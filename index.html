@@ -4,254 +4,980 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Citiviser | Book Trusted Event Spaces & Stays</title>
+    <meta name="description" content="India's AI-governed platform to book verified banquet halls, farmhouses, hotels and event spaces.">
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
-        body { font-family: 'Inter', sans-serif; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background: #f8fafc; color: #0f172a; overflow-x: hidden; }
+
+        /* Brand */
+        :root {
+            --blue: #0b4a7d;
+            --blue-dark: #07365c;
+            --blue-light: #e0f0ff;
+            --orange: #f26b21;
+            --orange-light: #fff4ed;
+        }
+
+        /* Scrollbar */
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-        .text-citi-blue { color: #0b4a7d; }
-        .bg-citi-blue { background-color: #0b4a7d; }
-        .text-citi-orange { color: #f26b21; }
-        .bg-citi-orange { background-color: #f26b21; }
+
+        /* Glassmorphism */
+        .glass {
+            background: rgba(255,255,255,0.85);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        .glass-dark {
+            background: rgba(7,54,92,0.7);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* Animations */
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(242,107,33,0.4); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(242,107,33,0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(242,107,33,0); }
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        @keyframes gradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .fade-up { animation: fadeUp 0.6s ease forwards; }
+        .fade-up-delay-1 { animation: fadeUp 0.6s ease 0.1s forwards; opacity: 0; }
+        .fade-up-delay-2 { animation: fadeUp 0.6s ease 0.2s forwards; opacity: 0; }
+        .fade-up-delay-3 { animation: fadeUp 0.6s ease 0.3s forwards; opacity: 0; }
+        .float { animation: float 3s ease-in-out infinite; }
+
+        /* Skeleton loader */
+        .skeleton {
+            background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+            border-radius: 12px;
+        }
+
+        /* Venue Cards */
+        .venue-card {
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: pointer;
+        }
+        .venue-card:hover {
+            transform: translateY(-8px) scale(1.01);
+            box-shadow: 0 30px 60px rgba(11,74,125,0.15);
+        }
+        .venue-card img {
+            transition: transform 0.7s ease;
+        }
+        .venue-card:hover img {
+            transform: scale(1.08);
+        }
+
+        /* Category pills */
+        .cat-pill {
+            transition: all 0.2s ease;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .cat-pill:hover, .cat-pill.active {
+            background: var(--blue);
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(11,74,125,0.3);
+        }
+
+        /* Search bar */
+        .search-bar {
+            transition: all 0.3s ease;
+            box-shadow: 0 25px 60px rgba(0,0,0,0.25);
+        }
+        .search-bar:focus-within {
+            box-shadow: 0 30px 80px rgba(0,0,0,0.35);
+            transform: translateY(-2px);
+        }
+
+        /* Buttons */
+        .btn-primary {
+            background: linear-gradient(135deg, #0b4a7d, #1a6bb5);
+            transition: all 0.3s ease;
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #07365c, #0b4a7d);
+            transform: translateY(-1px);
+            box-shadow: 0 8px 25px rgba(11,74,125,0.4);
+        }
+
+        .btn-orange {
+            background: linear-gradient(135deg, #f26b21, #ff8c42);
+            transition: all 0.3s ease;
+            animation: pulse-ring 2s infinite;
+        }
+        .btn-orange:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(242,107,33,0.5);
+        }
+
+        /* Modal */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.75);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            backdrop-filter: blur(8px);
+        }
+        .modal-overlay.open { display: flex; }
+
+        /* Hero gradient */
+        .hero-gradient {
+            background: linear-gradient(135deg, #07365c 0%, #0b4a7d 40%, #1a6bb5 70%, #0f5a8f 100%);
+            background-size: 300% 300%;
+            animation: gradientShift 8s ease infinite;
+        }
+
+        /* Stats counter */
+        .stat-card {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 16px;
+            padding: 1rem 1.5rem;
+            text-align: center;
+        }
+
+        /* City cards */
+        .city-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+            overflow: hidden;
+            border-radius: 20px;
+        }
+        .city-card:hover {
+            transform: scale(1.03);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+        }
+        .city-card:hover .city-overlay {
+            background: rgba(11,74,125,0.6);
+        }
+
+        /* Verified badge */
+        .verified-badge {
+            background: linear-gradient(135deg, #10b981, #059669);
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+        }
+
+        /* Review stars */
+        .stars { color: #f59e0b; letter-spacing: -2px; }
+
+        /* Mobile bottom nav */
+        .bottom-nav {
+            display: none;
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: white;
+            border-top: 1px solid #e5e7eb;
+            z-index: 50;
+            padding: 0.5rem 0;
+        }
+        @media (max-width: 768px) {
+            .bottom-nav { display: flex; }
+            .desktop-nav { display: none; }
+        }
     </style>
 </head>
-<body class="bg-gray-50 text-gray-900">
-  <!-- NAVBAR -->
-    <nav class="bg-white shadow-sm px-6 py-4 flex justify-between items-center fixed w-full top-0 z-40 border-b border-gray-100">
-        <div class="text-xl md:text-2xl font-extrabold tracking-tighter text-citi-blue flex items-center gap-2 cursor-pointer" onclick="window.scrollTo(0,0)">
-            <div class="w-8 h-8 rounded-full border-4 border-citi-blue border-b-orange-400 relative flex items-center justify-center">
-                <div class="w-3 h-4 bg-citi-blue rounded-sm"></div>
+<body>
+    <!-- NAVBAR -->
+    <nav id="navbar" class="fixed w-full top-0 z-50 transition-all duration-300 bg-transparent">
+        <div class="max-w-7xl mx-auto px-4 md:px-6 py-4 flex justify-between items-center">
+
+            <!-- Logo -->
+            <div onclick="window.scrollTo({top:0,behavior:'smooth'})" class="flex items-center gap-2 cursor-pointer group">
+                <div class="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm border border-white/30 flex items-center justify-center group-hover:scale-110 transition-transform">
+                    <span class="text-white font-black text-sm">CV</span>
+                </div>
+                <span class="text-white font-black text-xl tracking-tight">CITIVISER</span>
             </div>
-            CITIVISER
+
+            <!-- Desktop Nav -->
+            <div class="desktop-nav hidden md:flex items-center gap-6">
+                <a href="about.html" class="text-white/80 hover:text-white font-semibold text-sm transition">About</a>
+                <a href="blog.html" class="text-white/80 hover:text-white font-semibold text-sm transition">Blog</a>
+                <a href="host.html" class="text-white/80 hover:text-white font-semibold text-sm transition">List Your Space</a>
+                <button id="authBtn" onclick="window.openAuthModal()" class="btn-primary text-white font-bold text-sm px-5 py-2.5 rounded-xl">
+                    Log In / Sign Up
+                </button>
+            </div>
+
+            <!-- Mobile Menu Button -->
+            <button onclick="window.toggleMobileMenu()" class="md:hidden text-white p-2 rounded-xl bg-white/10">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+            </button>
         </div>
-        <div class="flex items-center gap-3">
-            <button onclick="window.location.href='about.html'" class="text-sm font-bold text-gray-600 hover:text-citi-blue transition hidden md:inline-block">About</button>
-            <button onclick="window.location.href='blog.html'" class="text-sm font-bold text-gray-600 hover:text-citi-blue transition hidden md:inline-block">Blog</button>
-            <button id="authBtn" onclick="window.openAuthModal()" class="text-sm font-bold bg-citi-blue text-white px-4 py-2 rounded-lg shadow-md hover:bg-blue-800 transition">Log In / Sign Up</button>
+
+        <!-- Mobile Dropdown Menu -->
+        <div id="mobileMenu" class="hidden md:hidden glass mx-4 mb-4 rounded-2xl overflow-hidden">
+            <div class="p-4 space-y-2">
+                <a href="about.html" class="block px-4 py-3 rounded-xl text-gray-700 font-semibold hover:bg-blue-50 transition">About & Trust</a>
+                <a href="blog.html" class="block px-4 py-3 rounded-xl text-gray-700 font-semibold hover:bg-blue-50 transition">Read Blog</a>
+                <a href="host.html" class="block px-4 py-3 rounded-xl text-gray-700 font-semibold hover:bg-blue-50 transition">List Your Space</a>
+                <button onclick="window.openAuthModal()" class="w-full btn-primary text-white font-bold py-3 rounded-xl mt-2">
+                    Log In / Sign Up
+                </button>
+            </div>
         </div>
     </nav>
+
+    <!-- Navbar scroll effect -->
+    <script>
+        window.addEventListener('scroll', () => {
+            const nav = document.getElementById('navbar');
+            if (window.scrollY > 80) {
+                nav.classList.remove('bg-transparent');
+                nav.classList.add('glass', 'shadow-lg');
+                nav.querySelectorAll('a, span').forEach(el => {
+                    el.classList.remove('text-white', 'text-white/80');
+                    el.classList.add('text-gray-800');
+                });
+            } else {
+                nav.classList.add('bg-transparent');
+                nav.classList.remove('glass', 'shadow-lg');
+                nav.querySelectorAll('a, span').forEach(el => {
+                    el.classList.add('text-white/80');
+                    el.classList.remove('text-gray-800');
+                });
+            }
+        });
+        window.toggleMobileMenu = () => {
+            const menu = document.getElementById('mobileMenu');
+            menu.classList.toggle('hidden');
+        };
+    </script>
     <!-- HERO -->
-    <header class="bg-gradient-to-b from-[#0b4a7d] to-[#07365c] text-white pt-36 pb-40 px-6 text-center shadow-2xl relative overflow-hidden mt-16">
-        <div class="absolute top-0 left-0 w-full h-full overflow-hidden z-0 opacity-10">
-            <div class="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-white blur-3xl"></div>
-            <div class="absolute bottom-10 -right-10 w-64 h-64 rounded-full bg-orange-400 blur-3xl"></div>
+    <section class="hero-gradient min-h-screen relative overflow-hidden flex flex-col justify-center">
+
+        <!-- Background decorations -->
+        <div class="absolute inset-0 overflow-hidden pointer-events-none">
+            <div class="absolute top-20 left-10 w-72 h-72 bg-white/5 rounded-full blur-3xl"></div>
+            <div class="absolute bottom-20 right-10 w-96 h-96 bg-orange-500/10 rounded-full blur-3xl"></div>
+            <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-blue-400/5 rounded-full blur-3xl"></div>
+            <!-- Grid pattern -->
+            <div class="absolute inset-0 opacity-5" style="background-image: linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px); background-size: 50px 50px;"></div>
         </div>
-        <div class="relative z-10">
-            <div class="inline-block bg-white/10 backdrop-blur-sm border border-white/20 text-white text-xs font-bold px-4 py-2 rounded-full mb-6 tracking-wider">
-                🏙️ INDIA'S EVENT INFRASTRUCTURE PLATFORM
-            </div>
-            <h1 class="text-5xl md:text-7xl font-extrabold mb-6 tracking-tighter leading-[1.1]">
-                Book Trusted Spaces.<br>
-                <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-200 to-orange-300">Make it Memorable.</span>
-            </h1>
-            <p class="text-blue-100/80 max-w-2xl mx-auto text-lg md:text-xl mb-12 font-medium">
-                Weddings, corporate offsites, and premium stays. AI-verified venues across India.
-            </p>
-        </div>
-        <!-- Search Bar -->
-        <div class="max-w-5xl mx-auto bg-white/95 backdrop-blur-xl p-3 md:p-4 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.3)] absolute left-4 right-4 md:left-auto md:right-auto md:w-full bottom-0 transform translate-y-1/2 z-20 border border-white/20">
-            <div class="flex flex-col md:flex-row items-center gap-3">
-                <div class="flex-1 w-full flex items-center bg-gray-50 hover:bg-gray-100 transition rounded-2xl px-5 py-4 border border-gray-200">
-                    <span class="text-xl">🔍</span>
-                    <input type="text" id="searchInput" placeholder="Search city, venue name, or category..." class="w-full bg-transparent outline-none ml-3 font-bold text-gray-900 placeholder-gray-400 text-base">
-                </div>
-                <div class="grid grid-cols-3 gap-3 w-full md:w-auto">
-                    <select id="filterType" class="bg-gray-50 hover:bg-gray-100 cursor-pointer rounded-2xl px-4 py-4 border border-gray-200 outline-none font-bold text-gray-700 transition">
-                        <option value="All">All Types</option>
-                        <option value="Event Space">Events</option>
-                        <option value="Stay">Stays</option>
-                    </select>
-                    <select id="filterPrice" class="bg-gray-50 hover:bg-gray-100 cursor-pointer rounded-2xl px-4 py-4 border border-gray-200 outline-none font-bold text-gray-700 transition">
-                        <option value="9999999">Any Price</option>
-                        <option value="10000">Under ₹10k</option>
-                        <option value="50000">Under ₹50k</option>
-                        <option value="100000">Under ₹1L</option>
-                    </select>
-                    <input type="number" id="filterGuests" placeholder="Guests" class="bg-gray-50 focus:bg-white rounded-2xl px-4 py-4 border border-gray-200 outline-none font-bold text-gray-700 text-center transition w-full">
+
+        <!-- Hero Content -->
+        <div class="relative z-10 max-w-7xl mx-auto px-4 md:px-6 pt-32 pb-48 md:pt-40 md:pb-56">
+
+            <!-- Top badge -->
+            <div class="fade-up flex justify-center mb-8">
+                <div class="glass-dark text-white text-xs font-bold px-5 py-2.5 rounded-full flex items-center gap-2 border border-white/20">
+                    <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
+                    🏙️ INDIA'S AI-GOVERNED EVENT INFRASTRUCTURE
                 </div>
             </div>
-        </div>
-    </header>
-    <!-- VENUES GRID -->
-    <section class="max-w-6xl mx-auto px-6 pt-32 pb-16">
-        <div class="flex justify-between items-end mb-8 border-b pb-4">
-            <div>
-                <h2 class="text-2xl font-extrabold text-gray-900 tracking-tight">Verified Spaces</h2>
-                <p class="text-sm text-gray-500 mt-1">AI-verified venues across India</p>
+
+            <!-- Main Headline -->
+            <div class="text-center mb-8">
+                <h1 class="fade-up-delay-1 text-5xl md:text-7xl lg:text-8xl font-black text-white leading-[1.05] tracking-tighter mb-6">
+                    Book Trusted<br>
+                    <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-200 via-white to-orange-300">
+                        Spaces.
+                    </span>
+                </h1>
+                <p class="fade-up-delay-2 text-blue-100/80 max-w-2xl mx-auto text-lg md:text-xl font-medium leading-relaxed">
+                    AI-verified banquet halls, farmhouses, hotels and event spaces.<br class="hidden md:block">
+                    Transparent pricing. Instant booking. Zero trust friction.
+                </p>
             </div>
-            <span id="resultCount" class="text-sm font-bold text-gray-500">Loading...</span>
+
+            <!-- CTA Buttons -->
+            <div class="fade-up-delay-3 flex flex-col sm:flex-row gap-4 justify-center mb-16">
+                <button onclick="document.getElementById('venuesSection').scrollIntoView({behavior:'smooth'})" class="btn-orange text-white font-bold px-8 py-4 rounded-2xl text-base shadow-2xl">
+                    🔍 Explore Spaces
+                </button>
+                <button onclick="window.location.href='host.html'" class="glass text-white font-bold px-8 py-4 rounded-2xl text-base hover:bg-white/20 transition">
+                    🏢 List Your Venue →
+                </button>
+            </div>
+
+            <!-- Stats Row -->
+            <div class="fade-up-delay-3 grid grid-cols-3 gap-4 max-w-lg mx-auto">
+                <div class="stat-card">
+                    <div class="text-2xl font-black text-white">500+</div>
+                    <div class="text-blue-200 text-xs font-semibold mt-1">Venues</div>
+                </div>
+                <div class="stat-card">
+                    <div class="text-2xl font-black text-white">50+</div>
+                    <div class="text-blue-200 text-xs font-semibold mt-1">Cities</div>
+                </div>
+                <div class="stat-card">
+                    <div class="text-2xl font-black text-white">AI</div>
+                    <div class="text-blue-200 text-xs font-semibold mt-1">Verified</div>
+                </div>
+            </div>
         </div>
-        <div id="venuesContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <p id="loadingMsg" class="text-gray-500 font-bold animate-pulse col-span-full text-center py-10">Loading verified spaces...</p>
+
+        <!-- Search Bar floating at bottom of hero -->
+        <div class="absolute bottom-0 left-0 right-0 transform translate-y-1/2 z-20 px-4">
+            <div class="max-w-5xl mx-auto search-bar glass rounded-3xl p-3 md:p-4">
+                <div class="flex flex-col md:flex-row items-center gap-3">
+
+                    <!-- Search Input -->
+                    <div class="flex-1 w-full flex items-center bg-gray-50 hover:bg-white transition rounded-2xl px-4 py-3.5 border border-gray-200 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
+                        <svg class="w-5 h-5 text-gray-400 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                        </svg>
+                        <input type="text" id="searchInput" placeholder="Search city, venue name, or category..." class="w-full bg-transparent outline-none font-semibold text-gray-900 placeholder-gray-400 text-sm md:text-base">
+                    </div>
+
+                    <!-- Filters -->
+                    <div class="grid grid-cols-3 gap-2 w-full md:w-auto">
+                        <select id="filterType" class="bg-gray-50 hover:bg-white cursor-pointer rounded-2xl px-3 py-3.5 border border-gray-200 outline-none font-bold text-gray-700 text-sm transition focus:border-blue-400">
+                            <option value="All">All Types</option>
+                            <option value="Event Space">🎪 Events</option>
+                            <option value="Stay">🛏️ Stays</option>
+                        </select>
+                        <select id="filterPrice" class="bg-gray-50 hover:bg-white cursor-pointer rounded-2xl px-3 py-3.5 border border-gray-200 outline-none font-bold text-gray-700 text-sm transition focus:border-blue-400">
+                            <option value="9999999">Any Price</option>
+                            <option value="10000">Under ₹10k</option>
+                            <option value="50000">Under ₹50k</option>
+                            <option value="100000">Under ₹1L</option>
+                        </select>
+                        <input type="number" id="filterGuests" placeholder="Guests" class="bg-gray-50 hover:bg-white focus:bg-white rounded-2xl px-3 py-3.5 border border-gray-200 outline-none font-bold text-gray-700 text-sm text-center transition focus:border-blue-400 w-full">
+                    </div>
+
+                    <!-- Search Button -->
+                    <button onclick="applyFilters()" class="btn-primary text-white font-bold px-6 py-3.5 rounded-2xl text-sm w-full md:w-auto flex items-center justify-center gap-2 whitespace-nowrap">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                        </svg>
+                        Search
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+    <!-- CATEGORY QUICK FILTERS -->
+    <section class="pt-32 pb-8 px-4 max-w-7xl mx-auto">
+        <div class="flex items-center gap-3 overflow-x-auto no-scrollbar pb-2">
+            <button onclick="filterByCategory('All')" class="cat-pill active flex items-center gap-2 bg-white border border-gray-200 text-gray-700 font-bold text-sm px-5 py-3 rounded-2xl shadow-sm">
+                🏠 All Spaces
+            </button>
+            <button onclick="filterByCategory('Banquet Hall')" class="cat-pill flex items-center gap-2 bg-white border border-gray-200 text-gray-700 font-bold text-sm px-5 py-3 rounded-2xl shadow-sm">
+                🎊 Banquet Halls
+            </button>
+            <button onclick="filterByCategory('Farmhouse')" class="cat-pill flex items-center gap-2 bg-white border border-gray-200 text-gray-700 font-bold text-sm px-5 py-3 rounded-2xl shadow-sm">
+                🌿 Farmhouses
+            </button>
+            <button onclick="filterByCategory('Conference Room')" class="cat-pill flex items-center gap-2 bg-white border border-gray-200 text-gray-700 font-bold text-sm px-5 py-3 rounded-2xl shadow-sm">
+                💼 Conference
+            </button>
+            <button onclick="filterByCategory('Rooftop')" class="cat-pill flex items-center gap-2 bg-white border border-gray-200 text-gray-700 font-bold text-sm px-5 py-3 rounded-2xl shadow-sm">
+                🌆 Rooftops
+            </button>
+            <button onclick="filterByCategory('Resort')" class="cat-pill flex items-center gap-2 bg-white border border-gray-200 text-gray-700 font-bold text-sm px-5 py-3 rounded-2xl shadow-sm">
+                🏖️ Resorts
+            </button>
+            <button onclick="filterByCategory('Villa')" class="cat-pill flex items-center gap-2 bg-white border border-gray-200 text-gray-700 font-bold text-sm px-5 py-3 rounded-2xl shadow-sm">
+                🏡 Villas
+            </button>
+            <button onclick="filterByCategory('Birthday Party Hall')" class="cat-pill flex items-center gap-2 bg-white border border-gray-200 text-gray-700 font-bold text-sm px-5 py-3 rounded-2xl shadow-sm">
+                🎂 Birthday
+            </button>
+            <button onclick="filterByCategory('Marriage Garden')" class="cat-pill flex items-center gap-2 bg-white border border-gray-200 text-gray-700 font-bold text-sm px-5 py-3 rounded-2xl shadow-sm">
+                💍 Wedding
+            </button>
         </div>
     </section>
 
-    <!-- TRUST SECTION -->
-    <section class="bg-white border-t border-b border-gray-100 py-16 px-6">
-        <div class="max-w-6xl mx-auto">
-            <h2 class="text-2xl font-extrabold text-center text-gray-900 mb-10">Why Citiviser?</h2>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-                <div class="text-center p-6">
-                    <div class="text-4xl mb-4">🛡️</div>
-                    <h3 class="font-extrabold text-gray-900 mb-2">AI Verified Venues</h3>
-                    <p class="text-gray-500 text-sm">Every listing passes our 3-layer AI governance system before going live.</p>
+    <!-- BROWSE BY CITY -->
+    <section class="py-10 px-4 max-w-7xl mx-auto">
+        <div class="flex justify-between items-center mb-6">
+            <div>
+                <h2 class="text-2xl md:text-3xl font-black text-gray-900">Browse by City</h2>
+                <p class="text-gray-500 text-sm mt-1">Find the best spaces near you</p>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+            <div onclick="filterByCity('Delhi')" class="city-card relative h-28 bg-gray-200 group">
+                <img src="https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=400&q=80" class="w-full h-full object-cover">
+                <div class="city-overlay absolute inset-0 bg-gradient-to-t from-black/70 to-black/20 transition-all duration-300 flex items-end p-3">
+                    <span class="text-white font-black text-sm">Delhi NCR</span>
                 </div>
-                <div class="text-center p-6">
-                    <div class="text-4xl mb-4">📅</div>
-                    <h3 class="font-extrabold text-gray-900 mb-2">Real Availability</h3>
-                    <p class="text-gray-500 text-sm">Live calendar system prevents double bookings automatically.</p>
+            </div>
+            <div onclick="filterByCity('Mumbai')" class="city-card relative h-28 bg-gray-200 group">
+                <img src="https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=400&q=80" class="w-full h-full object-cover">
+                <div class="city-overlay absolute inset-0 bg-gradient-to-t from-black/70 to-black/20 transition-all duration-300 flex items-end p-3">
+                    <span class="text-white font-black text-sm">Mumbai</span>
                 </div>
-                <div class="text-center p-6">
-                    <div class="text-4xl mb-4">💳</div>
-                    <h3 class="font-extrabold text-gray-900 mb-2">Secure UPI Booking</h3>
-                    <p class="text-gray-500 text-sm">Pay advance via UPI. Your UTR secures your date instantly.</p>
+            </div>
+            <div onclick="filterByCity('Jaipur')" class="city-card relative h-28 bg-gray-200 group">
+                <img src="https://images.unsplash.com/photo-1477587458883-47145ed94245?auto=format&fit=crop&w=400&q=80" class="w-full h-full object-cover">
+                <div class="city-overlay absolute inset-0 bg-gradient-to-t from-black/70 to-black/20 transition-all duration-300 flex items-end p-3">
+                    <span class="text-white font-black text-sm">Jaipur</span>
+                </div>
+            </div>
+            <div onclick="filterByCity('Bangalore')" class="city-card relative h-28 bg-gray-200 group">
+                <img src="https://images.unsplash.com/photo-1596176530529-78163a4f7af2?auto=format&fit=crop&w=400&q=80" class="w-full h-full object-cover">
+                <div class="city-overlay absolute inset-0 bg-gradient-to-t from-black/70 to-black/20 transition-all duration-300 flex items-end p-3">
+                    <span class="text-white font-black text-sm">Bangalore</span>
+                </div>
+            </div>
+            <div onclick="filterByCity('Lucknow')" class="city-card relative h-28 bg-gray-200 group">
+                <img src="https://images.unsplash.com/photo-1545126764-24671861fa3f?auto=format&fit=crop&w=400&q=80" class="w-full h-full object-cover">
+                <div class="city-overlay absolute inset-0 bg-gradient-to-t from-black/70 to-black/20 transition-all duration-300 flex items-end p-3">
+                    <span class="text-white font-black text-sm">Lucknow</span>
+                </div>
+            </div>
+            <div onclick="filterByCity('Chandigarh')" class="city-card relative h-28 bg-gray-200 group">
+                <img src="https://images.unsplash.com/photo-1625504615927-c14f4f309b5a?auto=format&fit=crop&w=400&q=80" class="w-full h-full object-cover">
+                <div class="city-overlay absolute inset-0 bg-gradient-to-t from-black/70 to-black/20 transition-all duration-300 flex items-end p-3">
+                    <span class="text-white font-black text-sm">Chandigarh</span>
+                </div>
+            </div>
+        </div>
+    </section>
+    <!-- VENUES GRID -->
+    <section id="venuesSection" class="py-10 px-4 max-w-7xl mx-auto">
+        <div class="flex justify-between items-center mb-8">
+            <div>
+                <h2 class="text-2xl md:text-3xl font-black text-gray-900">Verified Spaces</h2>
+                <p class="text-gray-500 text-sm mt-1">Every venue is AI-verified before listing</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <span id="resultCount" class="text-sm font-bold text-gray-500 bg-gray-100 px-3 py-1.5 rounded-xl"></span>
+                <select id="sortBy" onchange="applySorting()" class="bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm font-bold text-gray-700 outline-none cursor-pointer">
+                    <option value="default">Sort: Default</option>
+                    <option value="price_low">Price: Low to High</option>
+                    <option value="price_high">Price: High to Low</option>
+                    <option value="rating">Top Rated</option>
+                    <option value="capacity">Capacity</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Skeleton Loaders -->
+        <div id="skeletonGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <div class="rounded-3xl overflow-hidden">
+                <div class="skeleton h-52 w-full"></div>
+                <div class="p-4 space-y-3 bg-white rounded-b-3xl">
+                    <div class="skeleton h-4 w-3/4"></div>
+                    <div class="skeleton h-3 w-1/2"></div>
+                    <div class="skeleton h-4 w-1/3"></div>
+                </div>
+            </div>
+            <div class="rounded-3xl overflow-hidden">
+                <div class="skeleton h-52 w-full"></div>
+                <div class="p-4 space-y-3 bg-white rounded-b-3xl">
+                    <div class="skeleton h-4 w-3/4"></div>
+                    <div class="skeleton h-3 w-1/2"></div>
+                    <div class="skeleton h-4 w-1/3"></div>
+                </div>
+            </div>
+            <div class="rounded-3xl overflow-hidden hidden md:block">
+                <div class="skeleton h-52 w-full"></div>
+                <div class="p-4 space-y-3 bg-white rounded-b-3xl">
+                    <div class="skeleton h-4 w-3/4"></div>
+                    <div class="skeleton h-3 w-1/2"></div>
+                    <div class="skeleton h-4 w-1/3"></div>
+                </div>
+            </div>
+            <div class="rounded-3xl overflow-hidden hidden lg:block">
+                <div class="skeleton h-52 w-full"></div>
+                <div class="p-4 space-y-3 bg-white rounded-b-3xl">
+                    <div class="skeleton h-4 w-3/4"></div>
+                    <div class="skeleton h-3 w-1/2"></div>
+                    <div class="skeleton h-4 w-1/3"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Actual Venues Grid -->
+        <div id="venuesContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 hidden">
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden text-center py-24">
+            <div class="text-6xl mb-4">🔍</div>
+            <h3 class="text-2xl font-black text-gray-900 mb-2">No spaces found</h3>
+            <p class="text-gray-500 mb-6">Try adjusting your filters or search in a different city</p>
+            <button onclick="resetFilters()" class="btn-primary text-white font-bold px-8 py-3 rounded-2xl">
+                Reset Filters
+            </button>
+        </div>
+    </section>
+
+    <!-- WHY CITIVISER -->
+    <section class="py-20 px-4 bg-white mt-10">
+        <div class="max-w-7xl mx-auto">
+            <div class="text-center mb-14">
+                <div class="inline-block bg-blue-50 text-blue-700 text-xs font-bold px-4 py-2 rounded-full mb-4 tracking-wider">
+                    WHY CHOOSE US
+                </div>
+                <h2 class="text-3xl md:text-4xl font-black text-gray-900 mb-4">Built Different. Built Better.</h2>
+                <p class="text-gray-500 max-w-2xl mx-auto">We don't just list venues. We govern them with AI, verify them with data, and deliver trust at scale.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div class="bg-gradient-to-br from-blue-50 to-blue-100 rounded-3xl p-7 hover:shadow-lg transition-all duration-300 hover:-translate-y-1">
+                    <div class="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center mb-5 text-xl">🛡️</div>
+                    <h3 class="font-black text-gray-900 text-lg mb-2">AI Verified</h3>
+                    <p class="text-gray-600 text-sm leading-relaxed">Every listing passes a 3-layer AI governance check before going live. No fake venues ever.</p>
+                </div>
+                <div class="bg-gradient-to-br from-orange-50 to-orange-100 rounded-3xl p-7 hover:shadow-lg transition-all duration-300 hover:-translate-y-1">
+                    <div class="w-12 h-12 bg-orange-500 rounded-2xl flex items-center justify-center mb-5 text-xl">📅</div>
+                    <h3 class="font-black text-gray-900 text-lg mb-2">Real Availability</h3>
+                    <p class="text-gray-600 text-sm leading-relaxed">Live calendar locking prevents double bookings. Your date is yours the moment you pay.</p>
+                </div>
+                <div class="bg-gradient-to-br from-green-50 to-green-100 rounded-3xl p-7 hover:shadow-lg transition-all duration-300 hover:-translate-y-1">
+                    <div class="w-12 h-12 bg-green-600 rounded-2xl flex items-center justify-center mb-5 text-xl">💳</div>
+                    <h3 class="font-black text-gray-900 text-lg mb-2">UPI Instant Pay</h3>
+                    <p class="text-gray-600 text-sm leading-relaxed">Pay advance via GPay, PhonePe or Paytm. Your 12-digit UTR locks your booking instantly.</p>
+                </div>
+                <div class="bg-gradient-to-br from-purple-50 to-purple-100 rounded-3xl p-7 hover:shadow-lg transition-all duration-300 hover:-translate-y-1">
+                    <div class="w-12 h-12 bg-purple-600 rounded-2xl flex items-center justify-center mb-5 text-xl">🤖</div>
+                    <h3 class="font-black text-gray-900 text-lg mb-2">Zero Manual Admin</h3>
+                    <p class="text-gray-600 text-sm leading-relaxed">AI governs the entire platform. Fraud detection, risk scoring and payouts all automated.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+    <!-- HOW IT WORKS -->
+    <section class="py-20 px-4 max-w-7xl mx-auto">
+        <div class="text-center mb-14">
+            <div class="inline-block bg-orange-50 text-orange-600 text-xs font-bold px-4 py-2 rounded-full mb-4 tracking-wider">
+                HOW IT WORKS
+            </div>
+            <h2 class="text-3xl md:text-4xl font-black text-gray-900 mb-4">Book in 4 Simple Steps</h2>
+            <p class="text-gray-500 max-w-xl mx-auto">From discovery to confirmation in minutes. No calls. No WhatsApp chaos.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 relative">
+
+            <!-- Connector line desktop -->
+            <div class="hidden md:block absolute top-10 left-1/4 right-1/4 h-0.5 bg-gradient-to-r from-blue-200 via-orange-200 to-blue-200 z-0"></div>
+
+            <div class="relative z-10 text-center group">
+                <div class="w-20 h-20 bg-gradient-to-br from-blue-500 to-blue-700 rounded-3xl flex items-center justify-center mx-auto mb-5 text-3xl shadow-lg group-hover:scale-110 transition-transform">
+                    🔍
+                </div>
+                <div class="bg-blue-600 text-white text-xs font-black w-6 h-6 rounded-full flex items-center justify-center mx-auto -mt-2 mb-3">1</div>
+                <h3 class="font-black text-gray-900 text-lg mb-2">Search</h3>
+                <p class="text-gray-500 text-sm">Search by city, type, price and guest count to find your perfect space.</p>
+            </div>
+
+            <div class="relative z-10 text-center group">
+                <div class="w-20 h-20 bg-gradient-to-br from-orange-400 to-orange-600 rounded-3xl flex items-center justify-center mx-auto mb-5 text-3xl shadow-lg group-hover:scale-110 transition-transform">
+                    📋
+                </div>
+                <div class="bg-orange-500 text-white text-xs font-black w-6 h-6 rounded-full flex items-center justify-center mx-auto -mt-2 mb-3">2</div>
+                <h3 class="font-black text-gray-900 text-lg mb-2">Select</h3>
+                <p class="text-gray-500 text-sm">View photos, amenities, capacity and real guest reviews before deciding.</p>
+            </div>
+
+            <div class="relative z-10 text-center group">
+                <div class="w-20 h-20 bg-gradient-to-br from-green-500 to-green-700 rounded-3xl flex items-center justify-center mx-auto mb-5 text-3xl shadow-lg group-hover:scale-110 transition-transform">
+                    💳
+                </div>
+                <div class="bg-green-600 text-white text-xs font-black w-6 h-6 rounded-full flex items-center justify-center mx-auto -mt-2 mb-3">3</div>
+                <h3 class="font-black text-gray-900 text-lg mb-2">Pay Advance</h3>
+                <p class="text-gray-500 text-sm">Pay 20% advance via UPI. Enter your UTR number to verify payment.</p>
+            </div>
+
+            <div class="relative z-10 text-center group">
+                <div class="w-20 h-20 bg-gradient-to-br from-purple-500 to-purple-700 rounded-3xl flex items-center justify-center mx-auto mb-5 text-3xl shadow-lg group-hover:scale-110 transition-transform">
+                    ✅
+                </div>
+                <div class="bg-purple-600 text-white text-xs font-black w-6 h-6 rounded-full flex items-center justify-center mx-auto -mt-2 mb-3">4</div>
+                <h3 class="font-black text-gray-900 text-lg mb-2">Confirmed</h3>
+                <p class="text-gray-500 text-sm">AI verifies your booking. Date is locked. Vendor is notified instantly.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- TRUST BANNER -->
+    <section class="py-16 px-4 hero-gradient relative overflow-hidden">
+        <div class="absolute inset-0 opacity-10" style="background-image: linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px); background-size: 40px 40px;"></div>
+        <div class="max-w-7xl mx-auto relative z-10">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+                <div>
+                    <div class="text-4xl md:text-5xl font-black text-white mb-2">500+</div>
+                    <div class="text-blue-200 font-semibold text-sm">Verified Venues</div>
+                </div>
+                <div>
+                    <div class="text-4xl md:text-5xl font-black text-white mb-2">50+</div>
+                    <div class="text-blue-200 font-semibold text-sm">Cities Covered</div>
+                </div>
+                <div>
+                    <div class="text-4xl md:text-5xl font-black text-white mb-2">10K+</div>
+                    <div class="text-blue-200 font-semibold text-sm">Happy Bookings</div>
+                </div>
+                <div>
+                    <div class="text-4xl md:text-5xl font-black text-white mb-2">4.9★</div>
+                    <div class="text-blue-200 font-semibold text-sm">Average Rating</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- VENDOR CTA -->
+    <section class="py-20 px-4 bg-white">
+        <div class="max-w-4xl mx-auto">
+            <div class="bg-gradient-to-br from-gray-900 to-gray-800 rounded-3xl p-10 md:p-14 text-center relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl"></div>
+                <div class="absolute bottom-0 left-0 w-64 h-64 bg-orange-500/10 rounded-full blur-3xl"></div>
+                <div class="relative z-10">
+                    <div class="text-5xl mb-6 float">🏢</div>
+                    <h2 class="text-3xl md:text-4xl font-black text-white mb-4">Own a Venue or Stay?</h2>
+                    <p class="text-gray-400 max-w-xl mx-auto mb-8 leading-relaxed">Join India's most trusted event infrastructure platform. Get verified leads, automated bookings, and AI-powered analytics — all free to start.</p>
+                    <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                        <button onclick="window.location.href='host.html'" class="btn-orange text-white font-bold px-8 py-4 rounded-2xl text-base">
+                            🚀 List Your Space Free
+                        </button>
+                        <button onclick="window.location.href='about.html'" class="bg-white/10 border border-white/20 text-white font-bold px-8 py-4 rounded-2xl text-base hover:bg-white/20 transition">
+                            Learn More →
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
     </section>
     <!-- AUTH MODAL -->
-    <div id="authModal" style="display:none;" class="fixed inset-0 bg-black bg-opacity-70 z-50 items-center justify-center px-4 backdrop-blur-sm">
+    <div id="authModal" class="modal-overlay">
         <div class="bg-white rounded-3xl p-8 max-w-sm w-full relative shadow-2xl">
-            <button onclick="window.closeAuthModal()" class="absolute top-4 right-4 text-gray-400 font-bold text-xl w-8 h-8 flex items-center justify-center bg-gray-50 rounded-full hover:bg-gray-200">✕</button>
-            <div class="text-center mb-6">
-                <div class="text-4xl mb-3">🏙️</div>
-                <h2 class="text-2xl font-extrabold text-gray-900">Welcome to Citiviser</h2>
-                <p class="text-gray-500 text-sm mt-1">How would you like to continue?</p>
+            <button onclick="window.closeAuthModal()" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center bg-gray-100 rounded-full text-gray-500 font-bold text-lg hover:bg-gray-200 transition">✕</button>
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-700 rounded-2xl flex items-center justify-center mx-auto mb-4 text-2xl shadow-lg">
+                    🏙️
+                </div>
+                <h2 class="text-2xl font-black text-gray-900">Welcome to Citiviser</h2>
+                <p class="text-gray-500 text-sm mt-2">India's AI-governed event platform</p>
             </div>
             <div class="space-y-3">
-                <button onclick="window.loginWithGoogle('guest')" class="w-full bg-white border border-gray-300 text-gray-700 font-bold py-4 rounded-xl shadow-sm flex items-center justify-center gap-3 hover:bg-gray-50 transition active:scale-95">
-                    <span class="text-xl">🎟️</span> I want to Book Spaces
+                <button onclick="window.loginWithGoogle('guest')" class="w-full bg-white border-2 border-gray-200 text-gray-700 font-bold py-4 rounded-2xl flex items-center justify-center gap-3 hover:border-blue-300 hover:bg-blue-50 transition active:scale-95">
+                    <span class="text-xl">🎟️</span>
+                    <div class="text-left">
+                        <div class="font-black text-gray-900 text-sm">I want to Book Spaces</div>
+                        <div class="text-xs text-gray-500 font-normal">Find and book venues instantly</div>
+                    </div>
                 </button>
-                <button onclick="window.loginWithGoogle('host')" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl shadow-sm flex items-center justify-center gap-3 hover:bg-gray-800 transition active:scale-95">
-                    <span class="text-xl">🏢</span> I am a Venue Owner
+                <button onclick="window.loginWithGoogle('host')" class="w-full bg-gray-900 text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-3 hover:bg-gray-800 transition active:scale-95">
+                    <span class="text-xl">🏢</span>
+                    <div class="text-left">
+                        <div class="font-black text-sm">I am a Venue Owner</div>
+                        <div class="text-xs text-gray-400 font-normal">List and manage your property</div>
+                    </div>
                 </button>
             </div>
-            <p class="text-xs text-gray-400 text-center mt-4">By continuing you agree to our Terms of Service</p>
+            <p class="text-xs text-gray-400 text-center mt-5">By continuing you agree to our <a href="terms.html" class="underline hover:text-gray-600">Terms of Service</a></p>
         </div>
     </div>
 
     <!-- DETAILS MODAL -->
-    <div id="detailsModal" style="display:none;" class="fixed inset-0 bg-black bg-opacity-70 z-50 items-center justify-center px-4 backdrop-blur-sm pt-10 pb-10">
-        <div class="bg-white rounded-3xl overflow-hidden max-w-lg w-full relative shadow-2xl max-h-full flex flex-col no-scrollbar overflow-y-auto">
-            <button onclick="window.closeDetailsModal()" class="absolute top-4 right-4 bg-white rounded-full p-2 text-gray-900 font-bold shadow-lg z-20 w-8 h-8 flex items-center justify-center hover:bg-gray-100">✕</button>
-            <div class="relative w-full h-56 md:h-72 bg-gray-100">
+    <div id="detailsModal" class="modal-overlay">
+        <div class="bg-white rounded-3xl overflow-hidden max-w-xl w-full relative shadow-2xl max-h-[90vh] flex flex-col no-scrollbar overflow-y-auto">
+            <button onclick="window.closeDetailsModal()" class="absolute top-4 right-4 bg-white/90 backdrop-blur-sm rounded-full w-9 h-9 flex items-center justify-center text-gray-900 font-bold shadow-lg z-20 hover:bg-white transition">✕</button>
+
+            <!-- Image Gallery -->
+            <div class="relative w-full h-64 md:h-80 bg-gray-100 flex-shrink-0">
                 <img id="detailImage" src="" class="w-full h-full object-cover">
-                <button onclick="window.prevImage()" class="absolute left-3 top-1/2 -translate-y-1/2 bg-white/90 rounded-full w-10 h-10 flex items-center justify-center shadow-lg hover:bg-white font-bold text-citi-blue text-xl">❮</button>
-                <button onclick="window.nextImage()" class="absolute right-3 top-1/2 -translate-y-1/2 bg-white/90 rounded-full w-10 h-10 flex items-center justify-center shadow-lg hover:bg-white font-bold text-citi-blue text-xl">❯</button>
-                <div class="absolute bottom-3 right-3 bg-black/70 text-white text-xs font-bold px-3 py-1.5 rounded-lg" id="imageCounter">1 / 1</div>
-                <div class="absolute top-4 left-4 bg-green-500 text-white text-xs font-bold px-3 py-1 rounded-full">✓ AI Verified</div>
+
+                <!-- Gallery Controls -->
+                <button onclick="window.prevImage()" class="absolute left-3 top-1/2 -translate-y-1/2 bg-white/90 backdrop-blur-sm rounded-full w-10 h-10 flex items-center justify-center shadow-lg hover:bg-white font-bold text-gray-800 text-lg transition active:scale-90">❮</button>
+                <button onclick="window.nextImage()" class="absolute right-3 top-1/2 -translate-y-1/2 bg-white/90 backdrop-blur-sm rounded-full w-10 h-10 flex items-center justify-center shadow-lg hover:bg-white font-bold text-gray-800 text-lg transition active:scale-90">❯</button>
+
+                <!-- Image Counter -->
+                <div class="absolute bottom-3 right-3 bg-black/60 backdrop-blur-sm text-white text-xs font-bold px-3 py-1.5 rounded-xl" id="imageCounter">1 / 1</div>
+
+                <!-- Verified Badge -->
+                <div class="absolute top-4 left-4 verified-badge text-white px-3 py-1.5 rounded-full flex items-center gap-1.5">
+                    <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+                    AI Verified
+                </div>
+
+                <!-- Type Badge -->
+                <div id="detailTypeBadgeImg" class="absolute top-4 right-14 text-[10px] font-extrabold uppercase tracking-widest px-2 py-1 rounded-lg"></div>
             </div>
-            <div class="p-6">
-                <span id="detailTypeBadge" class="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded mb-2 inline-block"></span>
-                <h2 id="detailTitle" class="text-2xl md:text-3xl font-extrabold leading-tight text-gray-900 mb-1"></h2>
-                <p id="detailLocation" class="text-gray-500 mb-3 font-semibold text-sm"></p>
-                <div class="flex items-center gap-2 mb-4">
-                    <div class="bg-green-100 text-green-800 text-xs font-bold px-2 py-1 rounded flex items-center gap-1">★ <span id="detailRating"></span></div>
-                    <span class="text-xs font-bold text-gray-400" id="detailReviews"></span>
+
+            <!-- Details Content -->
+            <div class="p-6 flex-1">
+                <!-- Title & Location -->
+                <div class="mb-4">
+                    <span id="detailTypeBadge" class="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded mb-2 inline-block"></span>
+                    <h2 id="detailTitle" class="text-2xl md:text-3xl font-black text-gray-900 leading-tight mt-1 mb-1"></h2>
+                    <p id="detailLocation" class="text-gray-500 font-semibold text-sm flex items-center gap-1">
+                        <svg class="w-4 h-4 text-red-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/></svg>
+                        <span></span>
+                    </p>
                 </div>
-                <div class="flex space-x-3 mb-6">
-                    <div class="bg-orange-50 text-citi-orange border border-orange-100 px-3 py-1.5 rounded-lg font-bold text-sm">₹<span id="detailPrice"></span> / <span id="detailPriceLabel"></span></div>
-                    <div class="bg-gray-50 text-gray-700 border border-gray-100 px-3 py-1.5 rounded-lg font-bold text-sm">👤 <span id="detailCapacity"></span> Guests max</div>
-                </div>
-                <div class="mb-6 border-t border-gray-100 pt-4">
-                    <h4 class="font-bold text-sm text-gray-900 mb-3">Guest Reviews</h4>
-                    <div id="reviewsListContainer" class="max-h-32 overflow-y-auto no-scrollbar space-y-2">
-                        <p class="text-xs text-gray-400">Loading reviews...</p>
+
+                <!-- Rating & Price Row -->
+                <div class="flex items-center justify-between mb-5">
+                    <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-1 bg-green-50 border border-green-100 px-3 py-1.5 rounded-xl">
+                            <span class="text-yellow-500 text-sm">★</span>
+                            <span id="detailRating" class="text-sm font-black text-gray-900"></span>
+                        </div>
+                        <span id="detailReviews" class="text-xs text-gray-400 font-semibold"></span>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-2xl font-black text-gray-900">₹<span id="detailPrice"></span></div>
+                        <div class="text-xs text-gray-500">per <span id="detailPriceLabel"></span></div>
                     </div>
                 </div>
-                <button onclick="window.proceedToBooking()" class="w-full bg-citi-orange text-white font-bold py-4 rounded-xl shadow-lg active:scale-95 transition text-lg">
+
+                <!-- Capacity & Category -->
+                <div class="flex gap-3 mb-5">
+                    <div class="flex items-center gap-2 bg-blue-50 px-3 py-2 rounded-xl flex-1">
+                        <span class="text-lg">👥</span>
+                        <div>
+                            <div class="text-xs text-gray-500 font-semibold">Max Capacity</div>
+                            <div class="font-black text-gray-900 text-sm"><span id="detailCapacity"></span> Guests</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 bg-orange-50 px-3 py-2 rounded-xl flex-1">
+                        <span class="text-lg">🏷️</span>
+                        <div>
+                            <div class="text-xs text-gray-500 font-semibold">Category</div>
+                            <div class="font-black text-gray-900 text-sm" id="detailCategory"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Reviews -->
+                <div class="border-t border-gray-100 pt-4 mb-5">
+                    <h4 class="font-black text-gray-900 text-sm mb-3 flex items-center gap-2">
+                        ⭐ Guest Reviews
+                        <span id="reviewCount" class="bg-gray-100 text-gray-600 text-xs font-bold px-2 py-0.5 rounded-full"></span>
+                    </h4>
+                    <div id="reviewsListContainer" class="max-h-36 overflow-y-auto no-scrollbar space-y-2">
+                        <p class="text-xs text-gray-400 italic">Loading reviews...</p>
+                    </div>
+                </div>
+
+                <!-- Book Button -->
+                <button onclick="window.proceedToBooking()" class="w-full btn-orange text-white font-black py-4 rounded-2xl text-base shadow-xl">
                     Request to Book →
                 </button>
+                <p class="text-xs text-gray-400 text-center mt-3">🔒 Secure booking · AI verified · No hidden fees</p>
             </div>
         </div>
     </div>
     <!-- BOOKING MODAL -->
-    <div id="bookingModal" style="display:none;" class="fixed inset-0 bg-black bg-opacity-70 z-50 items-center justify-center px-4 backdrop-blur-sm pt-10 pb-10">
-        <div class="bg-white rounded-3xl p-6 max-w-md w-full relative shadow-2xl max-h-full overflow-y-auto no-scrollbar">
-            <button onclick="window.closeBookingModal()" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-gray-50 rounded-full text-gray-500 font-bold text-xl hover:bg-gray-200">✕</button>
-            <h2 class="text-2xl font-extrabold mb-1 text-gray-900">Secure Booking</h2>
-            <p id="bookingVenueNameDisplay" class="text-citi-blue font-bold mb-4 text-sm"></p>
-            <form id="bookingForm" class="space-y-3">
-                <input type="text" id="b_name" placeholder="Your Full Name" required class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none">
-                <div class="flex space-x-2">
-                    <input type="tel" id="b_phone" placeholder="WhatsApp Number" required class="w-1/2 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none">
-                    <input type="email" id="b_email" placeholder="Email Address" required class="w-1/2 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none">
-                </div>
-                <!-- Event Fields -->
-                <div id="eventBookingFields" class="flex space-x-2 hidden">
-                    <div class="w-1/2 flex flex-col">
-                        <label class="text-[10px] text-gray-500 ml-1 font-bold uppercase tracking-wider mb-1">Event Date</label>
-                        <input type="date" id="b_event_date" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none">
+    <div id="bookingModal" class="modal-overlay">
+        <div class="bg-white rounded-3xl max-w-md w-full relative shadow-2xl max-h-[90vh] overflow-y-auto no-scrollbar">
+
+            <!-- Modal Header -->
+            <div class="bg-gradient-to-r from-blue-700 to-blue-900 p-6 rounded-t-3xl">
+                <button onclick="window.closeBookingModal()" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center bg-white/20 rounded-full text-white font-bold text-lg hover:bg-white/30 transition">✕</button>
+                <h2 class="text-xl font-black text-white mb-1">Secure Your Booking</h2>
+                <p id="bookingVenueNameDisplay" class="text-blue-200 font-semibold text-sm"></p>
+            </div>
+
+            <div class="p-6">
+                <form id="bookingForm" class="space-y-4">
+
+                    <!-- Personal Info -->
+                    <div>
+                        <label class="text-xs font-black text-gray-500 uppercase tracking-wider mb-1.5 block">Your Details</label>
+                        <input type="text" id="b_name" placeholder="Full Name" required class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition mb-2">
+                        <div class="flex gap-2">
+                            <input type="tel" id="b_phone" placeholder="WhatsApp Number" required class="w-1/2 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition">
+                            <input type="email" id="b_email" placeholder="Email Address" required class="w-1/2 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition">
+                        </div>
                     </div>
-                    <div class="w-1/2 flex flex-col">
-                        <label class="text-[10px] text-gray-500 ml-1 font-bold uppercase tracking-wider mb-1">Time Slot</label>
-                        <select id="b_event_slot" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none">
-                            <option value="Morning">Morning</option>
-                            <option value="Evening">Evening</option>
-                            <option value="Full Day">Full Day</option>
-                        </select>
+
+                    <!-- Event Date Fields -->
+                    <div id="eventBookingFields" class="hidden">
+                        <label class="text-xs font-black text-gray-500 uppercase tracking-wider mb-1.5 block">Event Details</label>
+                        <div class="flex gap-2">
+                            <div class="w-1/2">
+                                <label class="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1 block">Event Date</label>
+                                <input type="date" id="b_event_date" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-blue-400 transition">
+                            </div>
+                            <div class="w-1/2">
+                                <label class="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1 block">Time Slot</label>
+                                <select id="b_event_slot" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-blue-400 transition">
+                                    <option value="Morning">🌅 Morning</option>
+                                    <option value="Evening">🌆 Evening</option>
+                                    <option value="Full Day">☀️ Full Day</option>
+                                </select>
+                            </div>
+                        </div>
                     </div>
-                </div>
-                <!-- Stay Fields -->
-                <div id="stayBookingFields" class="flex space-x-2 hidden">
-                    <div class="w-1/2 flex flex-col">
-                        <label class="text-[10px] text-gray-500 ml-1 font-bold uppercase tracking-wider mb-1">Check-in</label>
-                        <input type="date" id="b_checkin" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none">
+
+                    <!-- Stay Date Fields -->
+                    <div id="stayBookingFields" class="hidden">
+                        <label class="text-xs font-black text-gray-500 uppercase tracking-wider mb-1.5 block">Stay Duration</label>
+                        <div class="flex gap-2">
+                            <div class="w-1/2">
+                                <label class="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1 block">Check-in</label>
+                                <input type="date" id="b_checkin" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-blue-400 transition">
+                            </div>
+                            <div class="w-1/2">
+                                <label class="text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1 block">Check-out</label>
+                                <input type="date" id="b_checkout" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-blue-400 transition">
+                            </div>
+                        </div>
                     </div>
-                    <div class="w-1/2 flex flex-col">
-                        <label class="text-[10px] text-gray-500 ml-1 font-bold uppercase tracking-wider mb-1">Check-out</label>
-                        <input type="date" id="b_checkout" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none">
+
+                    <!-- Guest Count -->
+                    <input type="number" id="b_guests" placeholder="Total Number of Guests" required min="1" class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition">
+
+                    <!-- UPI Payment Box -->
+                    <div class="bg-gradient-to-br from-green-50 to-emerald-50 border border-green-200 p-5 rounded-2xl">
+                        <div class="flex items-center gap-2 mb-3">
+                            <div class="w-8 h-8 bg-green-500 rounded-xl flex items-center justify-center text-white font-black text-sm">1</div>
+                            <div>
+                                <div class="text-sm font-black text-gray-900">Pay 20% Advance via UPI</div>
+                                <div class="text-xs text-gray-500">Secures your booking instantly</div>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-xl p-3 text-center mb-3 border border-green-100">
+                            <div class="text-xs text-gray-500 mb-1">Advance Amount</div>
+                            <div class="text-2xl font-black text-green-600" id="advanceAmountText">₹0</div>
+                        </div>
+                        <a id="upiPaymentLink" href="#" class="w-full bg-green-500 hover:bg-green-600 text-white font-black py-3.5 rounded-xl flex items-center justify-center gap-2 transition active:scale-95 text-sm">
+                            💳 Open UPI App to Pay
+                        </a>
+                        <div class="flex justify-center gap-4 mt-3">
+                            <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f2/Google_Pay_Logo.svg/512px-Google_Pay_Logo.svg.png" class="h-5 object-contain opacity-60">
+                            <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/PhonePe_Logo.svg/512px-PhonePe_Logo.svg.png" class="h-5 object-contain opacity-60">
+                        </div>
                     </div>
-                </div>
-                <input type="number" id="b_guests" placeholder="Total Guests" required class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none">
-                <!-- UPI Payment -->
-                <div class="bg-blue-50 border border-blue-100 p-4 rounded-xl text-center">
-                    <p class="text-[10px] text-blue-800 font-extrabold uppercase tracking-widest mb-1">Step 1 — Pay 20% Advance</p>
-                    <p class="text-xs text-gray-700 mb-3">Pay <span id="advanceAmountText" class="font-bold text-citi-blue">₹0</span> advance via UPI to secure your date</p>
-                    <a id="upiPaymentLink" href="#" class="w-full bg-green-500 text-white font-extrabold py-3.5 rounded-xl shadow-md hover:bg-green-600 transition flex items-center justify-center gap-2 active:scale-95">
-                        💳 Pay via UPI App
-                    </a>
-                </div>
-                <!-- UTR -->
-                <div>
-                    <p class="text-[10px] text-gray-500 font-extrabold uppercase tracking-widest mb-2">Step 2 — Enter UTR Number</p>
-                    <input type="text" id="b_utr" placeholder="Enter 12-Digit UTR Number" required minlength="12" maxlength="12" class="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl text-sm font-bold tracking-widest text-center focus:ring-2 focus:ring-citi-orange outline-none">
-                </div>
-                <!-- Warning -->
-                <div id="doubleBookingWarning" style="display:none;" class="bg-red-50 text-red-600 p-3 rounded-xl border border-red-200 text-sm font-bold text-center">
-                    🚨 This date and slot is already booked! Please select another.
-                </div>
-                <button type="submit" id="submitBookingBtn" class="w-full bg-citi-orange text-white font-bold py-4 rounded-xl mt-2 shadow-lg active:scale-95 transition">
-                    Submit & Confirm Booking
-                </button>
-            </form>
-            <div id="bookingStatusMessage" style="display:none;" class="text-center mt-4"></div>
+
+                    <!-- UTR Entry -->
+                    <div class="bg-blue-50 border border-blue-100 p-5 rounded-2xl">
+                        <div class="flex items-center gap-2 mb-3">
+                            <div class="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-sm">2</div>
+                            <div>
+                                <div class="text-sm font-black text-gray-900">Enter Your UTR Number</div>
+                                <div class="text-xs text-gray-500">12-digit transaction reference</div>
+                            </div>
+                        </div>
+                        <input type="text" id="b_utr" placeholder="e.g. 123456789012" required minlength="12" maxlength="12" class="w-full px-4 py-3 bg-white border border-blue-200 rounded-xl text-sm font-black tracking-widest text-center focus:ring-2 focus:ring-blue-300 outline-none">
+                    </div>
+
+                    <!-- Double Booking Warning -->
+                    <div id="doubleBookingWarning" style="display:none;" class="bg-red-50 text-red-600 p-4 rounded-2xl border border-red-200 text-sm font-bold text-center">
+                        🚨 This date and slot is already booked! Please select another.
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="submitBookingBtn" class="w-full btn-orange text-white font-black py-4 rounded-2xl text-base shadow-xl">
+                        Confirm Booking →
+                    </button>
+                    <p class="text-xs text-gray-400 text-center">🔒 AI verified · Secure · No hidden fees</p>
+                </form>
+                <div id="bookingStatusMessage" style="display:none;" class="mt-4"></div>
+            </div>
         </div>
     </div>
+
     <!-- FOOTER -->
-    <footer class="bg-gray-900 text-white py-10 px-6 mt-12">
-        <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-            <div class="text-xl font-extrabold tracking-tighter text-white flex items-center gap-2">
-                <div class="w-6 h-6 rounded-full border-4 border-white border-b-orange-400 relative flex items-center justify-center">
-                    <div class="w-2 h-3 bg-white rounded-sm"></div>
+    <footer class="bg-gray-950 text-white pt-16 pb-24 md:pb-16 px-4">
+        <div class="max-w-7xl mx-auto">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
+
+                <!-- Brand -->
+                <div class="md:col-span-2">
+                    <div class="flex items-center gap-2 mb-4">
+                        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center">
+                            <span class="text-white font-black text-sm">CV</span>
+                        </div>
+                        <span class="text-white font-black text-xl tracking-tight">CITIVISER</span>
+                    </div>
+                    <p class="text-gray-400 text-sm leading-relaxed max-w-xs mb-5">India's AI-governed event infrastructure platform. Structured, verified, automated.</p>
+                    <div class="flex gap-3">
+                        <div class="bg-gray-800 px-3 py-1.5 rounded-lg text-xs text-gray-400 font-semibold flex items-center gap-1">
+                            <span class="w-2 h-2 bg-green-400 rounded-full"></span> Platform Live
+                        </div>
+                        <div class="bg-gray-800 px-3 py-1.5 rounded-lg text-xs text-gray-400 font-semibold">
+                            🤖 AI Governed
+                        </div>
+                    </div>
                 </div>
-                CITIVISER
+
+                <!-- Links -->
+                <div>
+                    <h4 class="text-white font-black text-sm uppercase tracking-wider mb-4">Platform</h4>
+                    <div class="space-y-3">
+                        <a href="index.html" class="block text-gray-400 hover:text-white text-sm transition">Browse Spaces</a>
+                        <a href="host.html" class="block text-gray-400 hover:text-white text-sm transition">List Your Space</a>
+                        <a href="guest.html" class="block text-gray-400 hover:text-white text-sm transition">My Bookings</a>
+                        <a href="blog.html" class="block text-gray-400 hover:text-white text-sm transition">Blog</a>
+                    </div>
+                </div>
+
+                <!-- Legal -->
+                <div>
+                    <h4 class="text-white font-black text-sm uppercase tracking-wider mb-4">Legal</h4>
+                    <div class="space-y-3">
+                        <a href="terms.html" class="block text-gray-400 hover:text-white text-sm transition">Terms of Service</a>
+                        <a href="privacy.html" class="block text-gray-400 hover:text-white text-sm transition">Privacy Policy</a>
+                        <a href="about.html" class="block text-gray-400 hover:text-white text-sm transition">About & Trust</a>
+                        <a href="mailto:support@citiviser.com" class="block text-gray-400 hover:text-white text-sm transition">Support</a>
+                    </div>
+                </div>
             </div>
-            <p class="text-gray-500 text-sm">India's AI-Governed Event Infrastructure Platform</p>
-            <div class="flex gap-6 text-sm font-bold text-gray-400">
-                <a href="terms.html" class="hover:text-white transition">Terms</a>
-                <a href="privacy.html" class="hover:text-white transition">Privacy</a>
-                <a href="about.html" class="hover:text-white transition">About</a>
-                <a href="blog.html" class="hover:text-white transition">Blog</a>
+
+            <!-- Bottom Bar -->
+            <div class="border-t border-gray-800 pt-6 flex flex-col md:flex-row justify-between items-center gap-3">
+                <p class="text-gray-600 text-xs">© 2026 Citiviser. All rights reserved. Built in India 🇮🇳</p>
+                <p class="text-gray-600 text-xs">Structure over chaos · Automation over friction · Trust over hype</p>
             </div>
-        </div>
-        <div class="max-w-6xl mx-auto mt-6 pt-6 border-t border-gray-800 flex flex-col md:flex-row justify-between items-center gap-2">
-            <p class="text-gray-600 text-xs">© 2026 Citiviser. All rights reserved.</p>
-            <p class="text-gray-600 text-xs">Built on AI Governance · Trusted by India</p>
         </div>
     </footer>
-    <!-- FIREBASE + LOGIC -->
+
+    <!-- MOBILE BOTTOM NAV -->
+    <div class="bottom-nav justify-around items-center px-2 safe-area-bottom">
+        <button onclick="document.getElementById('venuesSection').scrollIntoView({behavior:'smooth'})" class="flex flex-col items-center gap-1 py-2 px-4 text-gray-500 hover:text-blue-600 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <span class="text-[10px] font-bold">Explore</span>
+        </button>
+        <button onclick="window.location.href='guest.html'" class="flex flex-col items-center gap-1 py-2 px-4 text-gray-500 hover:text-blue-600 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            <span class="text-[10px] font-bold">Bookings</span>
+        </button>
+        <button onclick="window.location.href='host.html'" class="flex flex-col items-center gap-1 py-2 px-4 text-gray-500 hover:text-blue-600 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+            <span class="text-[10px] font-bold">List Space</span>
+        </button>
+        <button onclick="window.openAuthModal()" class="flex flex-col items-center gap-1 py-2 px-4 text-gray-500 hover:text-blue-600 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+            <span class="text-[10px] font-bold">Account</span>
+        </button>
+    </div>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
         import { getFirestore, collection, getDocs, addDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
@@ -272,6 +998,7 @@
         const provider = new GoogleAuthProvider();
 
         let allVenues = [];
+        let filteredVenues = [];
         let currentUser = null;
         let currentVenue = null;
         let currentImageGallery = [];
@@ -280,92 +1007,104 @@
         onAuthStateChanged(auth, (user) => {
             currentUser = user;
             if (user) {
-                document.getElementById('b_email').value = user.email;
-                document.getElementById('authBtn').innerText = '👤 ' + (user.displayName || 'Account').split(' ')[0];
+                const emailField = document.getElementById('b_email');
+                if (emailField) emailField.value = user.email;
+                const authBtn = document.getElementById('authBtn');
+                if (authBtn) authBtn.innerText = '👤 ' + (user.displayName || 'Account').split(' ')[0];
                 const role = localStorage.getItem('citiviser_role');
-                if (role === 'host') {
-                    localStorage.removeItem('citiviser_role');
-                    window.location.href = 'host.html';
-                }
-                if (role === 'guest') {
-                    localStorage.removeItem('citiviser_role');
-                    window.location.href = 'guest.html';
-                }
+                if (role === 'host') { localStorage.removeItem('citiviser_role'); window.location.href = 'host.html'; }
+                if (role === 'guest') { localStorage.removeItem('citiviser_role'); window.location.href = 'guest.html'; }
             }
         });
 
-        window.openAuthModal = () => {
-            document.getElementById('authModal').style.display = 'flex';
-        }
-        window.closeAuthModal = () => {
-            document.getElementById('authModal').style.display = 'none';
-        }
+        window.openAuthModal = () => document.getElementById('authModal').classList.add('open');
+        window.closeAuthModal = () => document.getElementById('authModal').classList.remove('open');
         window.loginWithGoogle = async (role) => {
             localStorage.setItem('citiviser_role', role);
-            try {
-                await signInWithPopup(auth, provider);
-            } catch(e) {
-                alert('Login failed: ' + e.message);
-            }
+            try { await signInWithPopup(auth, provider); }
+            catch(e) { alert('Login failed: ' + e.message); }
         };
-      async function loadVenues() {
+
+        async function loadVenues() {
             try {
                 const snapshot = await getDocs(collection(db, "venues"));
                 allVenues = [];
                 snapshot.forEach(doc => allVenues.push({ id: doc.id, ...doc.data() }));
-                renderVenues(allVenues);
+                filteredVenues = [...allVenues];
+                renderVenues(filteredVenues);
             } catch(e) {
+                document.getElementById('skeletonGrid').classList.add('hidden');
+                document.getElementById('venuesContainer').classList.remove('hidden');
                 document.getElementById('venuesContainer').innerHTML =
-                    `<p class="col-span-full text-center text-red-500 font-bold py-10">Error loading venues. Please refresh.</p>`;
+                    `<div class="col-span-full text-center py-16">
+                        <div class="text-5xl mb-4">⚠️</div>
+                        <p class="text-red-500 font-bold text-lg">Error loading venues. Please refresh.</p>
+                    </div>`;
             }
         }
 
         function renderVenues(venues) {
+            const skeleton = document.getElementById('skeletonGrid');
             const container = document.getElementById('venuesContainer');
-            document.getElementById('resultCount').innerText = `${venues.length} Spaces Found`;
+            const emptyState = document.getElementById('emptyState');
+            const resultCount = document.getElementById('resultCount');
+            skeleton.classList.add('hidden');
+            resultCount.innerText = venues.length + ' Spaces Found';
             if (venues.length === 0) {
-                container.innerHTML = `<div class="col-span-full text-center py-16 bg-white rounded-3xl border border-dashed border-gray-200"><p class="text-gray-500 font-bold">No spaces found. Try adjusting filters.</p></div>`;
+                container.classList.add('hidden');
+                emptyState.classList.remove('hidden');
                 return;
             }
+            emptyState.classList.add('hidden');
+            container.classList.remove('hidden');
             container.innerHTML = venues.map(v => {
                 const isStay = v.listingType === 'Stay';
-                const badge = isStay ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800';
+                const badge = isStay ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700';
                 const priceLabel = isStay ? 'night' : 'day';
-                const rating = v.rating || '4.8';
+                const rating = v.rating || (4 + Math.random()).toFixed(1);
+                const image = v.image || (v.images && v.images[0]) || 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80';
                 return `
-                <div onclick="window.openDetailsModal('${v.id}')" class="bg-white rounded-3xl shadow-md border border-gray-100 overflow-hidden cursor-pointer hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 group flex flex-col">
-                    <div class="relative overflow-hidden">
-                        <img src="${v.image || v.images?.[0] || 'https://via.placeholder.com/400x250?text=Citiviser'}" class="w-full h-56 object-cover group-hover:scale-105 transition duration-700">
-                        <div class="absolute top-3 left-3 bg-green-500 text-white text-[10px] font-bold px-2 py-1 rounded-full">✓ Verified</div>
-                        <div class="absolute top-3 right-3 bg-white/95 text-gray-800 text-[10px] font-extrabold uppercase tracking-widest px-2 py-1 rounded-lg">${v.category || 'Space'}</div>
+                <div class="venue-card bg-white rounded-3xl overflow-hidden shadow-sm border border-gray-100" onclick="window.openDetailsModal('${v.id}')">
+                    <div class="relative overflow-hidden h-52">
+                        <img src="${image}" alt="${v.propertyName || 'Venue'}" class="w-full h-full object-cover" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80'">
+                        <div class="absolute top-3 left-3 verified-badge text-white px-2.5 py-1 rounded-full text-[10px] flex items-center gap-1">✓ AI Verified</div>
+                        <div class="absolute top-3 right-3 bg-white/95 text-gray-700 text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded-lg">${v.category || 'Space'}</div>
+                        <div class="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-black/40 to-transparent"></div>
                     </div>
-                    <div class="p-5 flex-1 flex flex-col justify-between">
-                        <div>
-                            <span class="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded ${badge}">${v.listingType || 'Event Space'}</span>
-                            <h3 class="font-extrabold text-gray-900 text-lg mt-2 mb-1 leading-tight">${v.propertyName || v.title}</h3>
-                            <p class="text-gray-500 text-sm mb-3">📍 ${v.location}</p>
+                    <div class="p-5">
+                        <div class="flex items-start justify-between gap-2 mb-1">
+                            <h3 class="font-black text-gray-900 text-base leading-tight">${v.propertyName || v.title || 'Unnamed Venue'}</h3>
+                            <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg flex-shrink-0 ${badge}">${v.listingType || 'Event'}</span>
                         </div>
+                        <p class="text-gray-500 text-xs mb-3 flex items-center gap-1">
+                            <svg class="w-3 h-3 text-red-400 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/></svg>
+                            ${v.location || 'Location not specified'}
+                        </p>
                         <div class="flex items-center justify-between">
                             <div>
-                                <span class="text-lg font-extrabold text-gray-900">₹${(v.price || 0).toLocaleString()}</span>
-                                <span class="text-xs text-gray-500"> / ${priceLabel}</span>
+                                <span class="text-lg font-black text-gray-900">₹${(v.price || 0).toLocaleString('en-IN')}</span>
+                                <span class="text-xs text-gray-400 font-semibold"> / ${priceLabel}</span>
                             </div>
-                            <div class="flex items-center gap-1 bg-green-50 px-2 py-1 rounded-lg">
-                                <span class="text-yellow-500 text-sm">★</span>
-                                <span class="text-xs font-bold text-gray-700">${rating}</span>
+                            <div class="flex items-center gap-1 bg-amber-50 px-2.5 py-1 rounded-xl">
+                                <span class="text-amber-400 text-xs">★</span>
+                                <span class="text-xs font-black text-gray-700">${rating}</span>
                             </div>
+                        </div>
+                        <div class="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between">
+                            <span class="text-xs text-gray-500 font-semibold">👥 Up to ${v.capacity || 'N/A'} guests</span>
+                            <span class="text-xs font-black text-blue-600">View Details →</span>
                         </div>
                     </div>
                 </div>`;
             }).join('');
         }
-
-        function applyFilters() {
-            const search = document.getElementById('searchInput').value.toLowerCase();
+        
+        window.applyFilters = function() {
+            const search = document.getElementById('searchInput').value.toLowerCase().trim();
             const type = document.getElementById('filterType').value;
             const maxPrice = parseInt(document.getElementById('filterPrice').value);
             const guests = parseInt(document.getElementById('filterGuests').value) || 0;
-            const filtered = allVenues.filter(v => {
+            filteredVenues = allVenues.filter(v => {
                 const matchSearch = !search ||
                     (v.propertyName || '').toLowerCase().includes(search) ||
                     (v.location || '').toLowerCase().includes(search) ||
@@ -375,69 +1114,127 @@
                 const matchGuests = guests === 0 || (v.capacity || 0) >= guests;
                 return matchSearch && matchType && matchPrice && matchGuests;
             });
-            renderVenues(filtered);
-        }
+            renderVenues(filteredVenues);
+        };
 
-        document.getElementById('searchInput').addEventListener('input', applyFilters);
-        document.getElementById('filterType').addEventListener('change', applyFilters);
-        document.getElementById('filterPrice').addEventListener('change', applyFilters);
-        document.getElementById('filterGuests').addEventListener('input', applyFilters);
+        window.filterByCategory = function(category) {
+            document.querySelectorAll('.cat-pill').forEach(p => p.classList.remove('active'));
+            filteredVenues = category === 'All' ? [...allVenues] : allVenues.filter(v =>
+                (v.category || '').toLowerCase().includes(category.toLowerCase())
+            );
+            renderVenues(filteredVenues);
+            document.getElementById('venuesSection').scrollIntoView({ behavior: 'smooth' });
+        };
 
+        window.filterByCity = function(city) {
+            document.getElementById('searchInput').value = city;
+            filteredVenues = allVenues.filter(v =>
+                (v.location || '').toLowerCase().includes(city.toLowerCase())
+            );
+            renderVenues(filteredVenues);
+            document.getElementById('venuesSection').scrollIntoView({ behavior: 'smooth' });
+        };
+
+        window.applySorting = function() {
+            const sort = document.getElementById('sortBy').value;
+            let sorted = [...filteredVenues];
+            if (sort === 'price_low') sorted.sort((a, b) => (a.price || 0) - (b.price || 0));
+            if (sort === 'price_high') sorted.sort((a, b) => (b.price || 0) - (a.price || 0));
+            if (sort === 'rating') sorted.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+            if (sort === 'capacity') sorted.sort((a, b) => (b.capacity || 0) - (a.capacity || 0));
+            renderVenues(sorted);
+        };
+
+        window.resetFilters = function() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('filterType').value = 'All';
+            document.getElementById('filterPrice').value = '9999999';
+            document.getElementById('filterGuests').value = '';
+            filteredVenues = [...allVenues];
+            renderVenues(filteredVenues);
+        };
+
+        document.getElementById('searchInput').addEventListener('input', window.applyFilters);
+        document.getElementById('filterType').addEventListener('change', window.applyFilters);
+        document.getElementById('filterPrice').addEventListener('change', window.applyFilters);
+        document.getElementById('filterGuests').addEventListener('input', window.applyFilters);
         window.openDetailsModal = async (venueId) => {
             currentVenue = allVenues.find(v => v.id === venueId);
             if (!currentVenue) return;
+
             currentImageGallery = currentVenue.images || [currentVenue.image];
             currentImageIndex = 0;
+
             const isStay = currentVenue.listingType === 'Stay';
-            document.getElementById('detailImage').src = currentImageGallery[0];
-            document.getElementById('imageCounter').innerText = `1 / ${currentImageGallery.length}`;
-            document.getElementById('detailTitle').innerText = currentVenue.propertyName || currentVenue.title;
-            document.getElementById('detailLocation').innerText = '📍 ' + currentVenue.location;
-            document.getElementById('detailPrice').innerText = (currentVenue.price || 0).toLocaleString();
+
+            document.getElementById('detailImage').src = currentImageGallery[0] || '';
+            document.getElementById('imageCounter').innerText = '1 / ' + currentImageGallery.length;
+            document.getElementById('detailTitle').innerText = currentVenue.propertyName || currentVenue.title || '';
+            document.getElementById('detailLocation').querySelector('span').innerText = currentVenue.location || '';
+            document.getElementById('detailPrice').innerText = (currentVenue.price || 0).toLocaleString('en-IN');
             document.getElementById('detailPriceLabel').innerText = isStay ? 'night' : 'day';
             document.getElementById('detailCapacity').innerText = currentVenue.capacity || 'N/A';
+            document.getElementById('detailCategory').innerText = currentVenue.category || 'Space';
             document.getElementById('detailRating').innerText = currentVenue.rating || '4.8';
-            document.getElementById('detailReviews').innerText = 'Verified Reviews';
+            document.getElementById('detailReviews').innerText = 'Verified Guest Reviews';
+
             const badge = document.getElementById('detailTypeBadge');
             badge.innerText = currentVenue.listingType || 'Event Space';
-            badge.className = `text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded mb-2 inline-block ${isStay ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800'}`;
+            badge.className = 'text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded mb-2 inline-block ' +
+                (isStay ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700');
+
             try {
                 const q = query(collection(db, "reviews"), where("venueId", "==", venueId));
                 const snap = await getDocs(q);
                 const rc = document.getElementById('reviewsListContainer');
+                const countEl = document.getElementById('reviewCount');
                 if (snap.empty) {
-                    rc.innerHTML = '<p class="text-xs text-gray-400">No reviews yet. Be the first!</p>';
+                    rc.innerHTML = '<p class="text-xs text-gray-400 italic">No reviews yet. Be the first to book!</p>';
+                    if (countEl) countEl.innerText = '0 reviews';
                 } else {
-                    rc.innerHTML = '';
+                    let reviewHTML = '';
+                    let count = 0;
                     snap.forEach(d => {
                         const r = d.data();
-                        rc.innerHTML += `
-                        <div class="bg-gray-50 rounded-xl p-3">
-                            <div class="flex items-center gap-2 mb-1">
-                                <span class="text-yellow-500 text-xs">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</span>
-                                <span class="text-xs font-bold text-gray-700">${r.customerName || 'Guest'}</span>
+                        count++;
+                        reviewHTML += `
+                        <div class="bg-gray-50 rounded-2xl p-3 border border-gray-100">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs font-black text-gray-900">${r.customerName || 'Guest'}</span>
+                                <span class="text-yellow-400 text-xs">${'★'.repeat(r.rating || 5)}${'☆'.repeat(5 - (r.rating || 5))}</span>
                             </div>
-                            <p class="text-xs text-gray-500">${r.comment}</p>
+                            <p class="text-xs text-gray-500 leading-relaxed">${r.comment || ''}</p>
                         </div>`;
                     });
+                    rc.innerHTML = reviewHTML;
+                    if (countEl) countEl.innerText = count + ' reviews';
                 }
-            } catch(e) {}
-            document.getElementById('detailsModal').style.display = 'flex';
+            } catch(e) {
+                document.getElementById('reviewsListContainer').innerHTML =
+                    '<p class="text-xs text-gray-400">Could not load reviews.</p>';
+            }
+
+            document.getElementById('detailsModal').classList.add('open');
         };
 
         window.closeDetailsModal = () => {
-            document.getElementById('detailsModal').style.display = 'none';
+            document.getElementById('detailsModal').classList.remove('open');
         };
+
         window.prevImage = () => {
+            if (currentImageGallery.length <= 1) return;
             currentImageIndex = (currentImageIndex - 1 + currentImageGallery.length) % currentImageGallery.length;
             document.getElementById('detailImage').src = currentImageGallery[currentImageIndex];
-            document.getElementById('imageCounter').innerText = `${currentImageIndex + 1} / ${currentImageGallery.length}`;
+            document.getElementById('imageCounter').innerText = (currentImageIndex + 1) + ' / ' + currentImageGallery.length;
         };
+
         window.nextImage = () => {
+            if (currentImageGallery.length <= 1) return;
             currentImageIndex = (currentImageIndex + 1) % currentImageGallery.length;
             document.getElementById('detailImage').src = currentImageGallery[currentImageIndex];
-            document.getElementById('imageCounter').innerText = `${currentImageIndex + 1} / ${currentImageGallery.length}`;
+            document.getElementById('imageCounter').innerText = (currentImageIndex + 1) + ' / ' + currentImageGallery.length;
         };
+
         window.proceedToBooking = () => {
             if (!currentUser) {
                 window.closeDetailsModal();
@@ -445,110 +1242,22 @@
                 return;
             }
             if (!currentVenue) return;
+
             const isStay = currentVenue.listingType === 'Stay';
-            document.getElementById('bookingVenueNameDisplay').innerText = currentVenue.propertyName || currentVenue.title;
+            document.getElementById('bookingVenueNameDisplay').innerText = currentVenue.propertyName || currentVenue.title || '';
             document.getElementById('eventBookingFields').classList.toggle('hidden', isStay);
             document.getElementById('stayBookingFields').classList.toggle('hidden', !isStay);
+
             const advance = Math.round((currentVenue.price || 0) * 0.20);
-            document.getElementById('advanceAmountText').innerText = '₹' + advance.toLocaleString();
-            document.getElementById('upiPaymentLink').href = `upi://pay?pa=YOUR_UPI_ID&pn=Citiviser&am=${advance}&cu=INR&tn=Advance for ${encodeURIComponent(currentVenue.propertyName || '')}`;
-            document.getElementById('detailsModal').style.display = 'none';
-            document.getElementById('bookingModal').style.display = 'flex';
+            document.getElementById('advanceAmountText').innerText = '₹' + advance.toLocaleString('en-IN');
+            document.getElementById('upiPaymentLink').href =
+                'upi://pay?pa=7df1580691744002bdad@okaxis&pn=Citiviser&am=' + advance +
+                '&cu=INR&tn=Advance for ' + encodeURIComponent(currentVenue.propertyName || '');
+
+            document.getElementById('detailsModal').classList.remove('open');
+            document.getElementById('bookingModal').classList.add('open');
         };
+
         window.closeBookingModal = () => {
-            document.getElementById('bookingModal').style.display = 'none';
+            document.getElementById('bookingModal').classList.remove('open');
         };
-      document.getElementById('bookingForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const btn = document.getElementById('submitBookingBtn');
-            btn.innerText = 'AI Verifying...';
-            btn.disabled = true;
-
-            const isStay = currentVenue?.listingType === 'Stay';
-            const bookingDate = isStay
-                ? `${document.getElementById('b_checkin').value} to ${document.getElementById('b_checkout').value}`
-                : document.getElementById('b_event_date').value;
-            const slot = isStay ? null : document.getElementById('b_event_slot').value;
-            const utr = document.getElementById('b_utr').value.trim();
-
-            if (!/^\d{12}$/.test(utr)) {
-                alert('UTR must be exactly 12 digits.');
-                btn.innerText = 'Submit & Confirm Booking';
-                btn.disabled = false;
-                return;
-            }
-
-            try {
-                const allBookings = await getDocs(collection(db, "bookings"));
-                const existingUTRs = [];
-                allBookings.forEach(d => {
-                    if(d.data().utrNumber) existingUTRs.push(d.data().utrNumber);
-                });
-
-                if (existingUTRs.includes(utr)) {
-                    document.getElementById('doubleBookingWarning').style.display = 'block';
-                    document.getElementById('doubleBookingWarning').innerText = '🚨 Duplicate UTR detected! This UTR has already been used.';
-                    btn.innerText = 'Submit & Confirm Booking';
-                    btn.disabled = false;
-                    return;
-                }
-
-                if (!isStay) {
-                    const q = query(
-                        collection(db, "bookings"),
-                        where("venueId", "==", currentVenue.id),
-                        where("bookingDate", "==", bookingDate),
-                        where("slot", "==", slot),
-                        where("status", "!=", "Cancelled")
-                    );
-                    const existing = await getDocs(q);
-                    if (!existing.empty) {
-                        document.getElementById('doubleBookingWarning').style.display = 'block';
-                        document.getElementById('doubleBookingWarning').innerText = '🚨 This date and slot is already booked!';
-                        btn.innerText = 'Submit & Confirm Booking';
-                        btn.disabled = false;
-                        return;
-                    }
-                }
-
-                const advance = Math.round((currentVenue.price || 0) * 0.20);
-                const commission = Math.round((currentVenue.price || 0) * 0.10);
-
-                await addDoc(collection(db, "bookings"), {
-                    venueId: currentVenue.id,
-                    venueName: currentVenue.propertyName || currentVenue.title,
-                    ownerEmail: currentVenue.ownerEmail,
-                    customerEmail: currentUser.email,
-                    customerName: document.getElementById('b_name').value,
-                    phone: document.getElementById('b_phone').value,
-                    bookingDate,
-                    slot: slot || 'N/A',
-                    guestCount: parseInt(document.getElementById('b_guests').value),
-                    utrNumber: utr,
-                    advancePaid: advance,
-                    commission,
-                    status: "Confirmed — Pending UTR Verification",
-                    paymentStatus: "Advance Paid",
-                    createdAt: new Date().toISOString()
-                });
-
-                document.getElementById('bookingStatusMessage').style.display = 'block';
-                document.getElementById('bookingStatusMessage').innerHTML = `
-                    <div class="bg-green-50 border border-green-200 rounded-2xl p-4">
-                        <p class="text-green-700 font-bold text-lg">✅ Booking Confirmed!</p>
-                        <p class="text-green-600 text-sm mt-1">Your booking is confirmed. UTR verification in progress.</p>
-                        <button onclick="window.location.href='guest.html'" class="mt-3 bg-green-600 text-white font-bold py-2 px-6 rounded-xl text-sm">View My Bookings</button>
-                    </div>`;
-                document.getElementById('bookingForm').style.display = 'none';
-
-            } catch(err) {
-                alert('Booking failed: ' + err.message);
-                btn.innerText = 'Submit & Confirm Booking';
-                btn.disabled = false;
-            }
-        });
-
-        loadVenues();
-    </script>
-</body>
-</html>
