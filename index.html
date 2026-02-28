@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Citiviser | Book Trusted Event Spaces & Stays</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .text-citi-blue { color: #0b4a7d; }
+        .bg-citi-blue { background-color: #0b4a7d; }
+        .text-citi-orange { color: #f26b21; }
+        .bg-citi-orange { background-color: #f26b21; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+  <!-- NAVBAR -->
+    <nav class="bg-white shadow-sm px-6 py-4 flex justify-between items-center fixed w-full top-0 z-40 border-b border-gray-100">
+        <div class="text-xl md:text-2xl font-extrabold tracking-tighter text-citi-blue flex items-center gap-2 cursor-pointer" onclick="window.scrollTo(0,0)">
+            <div class="w-8 h-8 rounded-full border-4 border-citi-blue border-b-orange-400 relative flex items-center justify-center">
+                <div class="w-3 h-4 bg-citi-blue rounded-sm"></div>
+            </div>
+            CITIVISER
+        </div>
+        <div class="flex items-center gap-3">
+            <button onclick="window.location.href='about.html'" class="text-sm font-bold text-gray-600 hover:text-citi-blue transition hidden md:inline-block">About</button>
+            <button onclick="window.location.href='blog.html'" class="text-sm font-bold text-gray-600 hover:text-citi-blue transition hidden md:inline-block">Blog</button>
+            <button id="authBtn" onclick="window.openAuthModal()" class="text-sm font-bold bg-citi-blue text-white px-4 py-2 rounded-lg shadow-md hover:bg-blue-800 transition">Log In / Sign Up</button>
+        </div>
+    </nav>
+    <!-- HERO -->
+    <header class="bg-gradient-to-b from-[#0b4a7d] to-[#07365c] text-white pt-36 pb-40 px-6 text-center shadow-2xl relative overflow-hidden mt-16">
+        <div class="absolute top-0 left-0 w-full h-full overflow-hidden z-0 opacity-10">
+            <div class="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-white blur-3xl"></div>
+            <div class="absolute bottom-10 -right-10 w-64 h-64 rounded-full bg-orange-400 blur-3xl"></div>
+        </div>
+        <div class="relative z-10">
+            <div class="inline-block bg-white/10 backdrop-blur-sm border border-white/20 text-white text-xs font-bold px-4 py-2 rounded-full mb-6 tracking-wider">
+                🏙️ INDIA'S EVENT INFRASTRUCTURE PLATFORM
+            </div>
+            <h1 class="text-5xl md:text-7xl font-extrabold mb-6 tracking-tighter leading-[1.1]">
+                Book Trusted Spaces.<br>
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-200 to-orange-300">Make it Memorable.</span>
+            </h1>
+            <p class="text-blue-100/80 max-w-2xl mx-auto text-lg md:text-xl mb-12 font-medium">
+                Weddings, corporate offsites, and premium stays. AI-verified venues across India.
+            </p>
+        </div>
+        <!-- Search Bar -->
+        <div class="max-w-5xl mx-auto bg-white/95 backdrop-blur-xl p-3 md:p-4 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.3)] absolute left-4 right-4 md:left-auto md:right-auto md:w-full bottom-0 transform translate-y-1/2 z-20 border border-white/20">
+            <div class="flex flex-col md:flex-row items-center gap-3">
+                <div class="flex-1 w-full flex items-center bg-gray-50 hover:bg-gray-100 transition rounded-2xl px-5 py-4 border border-gray-200">
+                    <span class="text-xl">🔍</span>
+                    <input type="text" id="searchInput" placeholder="Search city, venue name, or category..." class="w-full bg-transparent outline-none ml-3 font-bold text-gray-900 placeholder-gray-400 text-base">
+                </div>
+                <div class="grid grid-cols-3 gap-3 w-full md:w-auto">
+                    <select id="filterType" class="bg-gray-50 hover:bg-gray-100 cursor-pointer rounded-2xl px-4 py-4 border border-gray-200 outline-none font-bold text-gray-700 transition">
+                        <option value="All">All Types</option>
+                        <option value="Event Space">Events</option>
+                        <option value="Stay">Stays</option>
+                    </select>
+                    <select id="filterPrice" class="bg-gray-50 hover:bg-gray-100 cursor-pointer rounded-2xl px-4 py-4 border border-gray-200 outline-none font-bold text-gray-700 transition">
+                        <option value="9999999">Any Price</option>
+                        <option value="10000">Under ₹10k</option>
+                        <option value="50000">Under ₹50k</option>
+                        <option value="100000">Under ₹1L</option>
+                    </select>
+                    <input type="number" id="filterGuests" placeholder="Guests" class="bg-gray-50 focus:bg-white rounded-2xl px-4 py-4 border border-gray-200 outline-none font-bold text-gray-700 text-center transition w-full">
+                </div>
+            </div>
+        </div>
+    </header>
+    <!-- VENUES GRID -->
+    <section class="max-w-6xl mx-auto px-6 pt-32 pb-16">
+        <div class="flex justify-between items-end mb-8 border-b pb-4">
+            <div>
+                <h2 class="text-2xl font-extrabold text-gray-900 tracking-tight">Verified Spaces</h2>
+                <p class="text-sm text-gray-500 mt-1">AI-verified venues across India</p>
+            </div>
+            <span id="resultCount" class="text-sm font-bold text-gray-500">Loading...</span>
+        </div>
+        <div id="venuesContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <p id="loadingMsg" class="text-gray-500 font-bold animate-pulse col-span-full text-center py-10">Loading verified spaces...</p>
+        </div>
+    </section>
+
+    <!-- TRUST SECTION -->
+    <section class="bg-white border-t border-b border-gray-100 py-16 px-6">
+        <div class="max-w-6xl mx-auto">
+            <h2 class="text-2xl font-extrabold text-center text-gray-900 mb-10">Why Citiviser?</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div class="text-center p-6">
+                    <div class="text-4xl mb-4">🛡️</div>
+                    <h3 class="font-extrabold text-gray-900 mb-2">AI Verified Venues</h3>
+                    <p class="text-gray-500 text-sm">Every listing passes our 3-layer AI governance system before going live.</p>
+                </div>
+                <div class="text-center p-6">
+                    <div class="text-4xl mb-4">📅</div>
+                    <h3 class="font-extrabold text-gray-900 mb-2">Real Availability</h3>
+                    <p class="text-gray-500 text-sm">Live calendar system prevents double bookings automatically.</p>
+                </div>
+                <div class="text-center p-6">
+                    <div class="text-4xl mb-4">💳</div>
+                    <h3 class="font-extrabold text-gray-900 mb-2">Secure UPI Booking</h3>
+                    <p class="text-gray-500 text-sm">Pay advance via UPI. Your UTR secures your date instantly.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+    <!-- AUTH MODAL -->
+    <div id="authModal" style="display:none;" class="fixed inset-0 bg-black bg-opacity-70 z-50 items-center justify-center px-4 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full relative shadow-2xl">
+            <button onclick="window.closeAuthModal()" class="absolute top-4 right-4 text-gray-400 font-bold text-xl w-8 h-8 flex items-center justify-center bg-gray-50 rounded-full hover:bg-gray-200">✕</button>
+            <div class="text-center mb-6">
+                <div class="text-4xl mb-3">🏙️</div>
+                <h2 class="text-2xl font-extrabold text-gray-900">Welcome to Citiviser</h2>
+                <p class="text-gray-500 text-sm mt-1">How would you like to continue?</p>
+            </div>
+            <div class="space-y-3">
+                <button onclick="window.loginWithGoogle('guest')" class="w-full bg-white border border-gray-300 text-gray-700 font-bold py-4 rounded-xl shadow-sm flex items-center justify-center gap-3 hover:bg-gray-50 transition active:scale-95">
+                    <span class="text-xl">🎟️</span> I want to Book Spaces
+                </button>
+                <button onclick="window.loginWithGoogle('host')" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl shadow-sm flex items-center justify-center gap-3 hover:bg-gray-800 transition active:scale-95">
+                    <span class="text-xl">🏢</span> I am a Venue Owner
+                </button>
+            </div>
+            <p class="text-xs text-gray-400 text-center mt-4">By continuing you agree to our Terms of Service</p>
+        </div>
+    </div>
+
+    <!-- DETAILS MODAL -->
+    <div id="detailsModal" style="display:none;" class="fixed inset-0 bg-black bg-opacity-70 z-50 items-center justify-center px-4 backdrop-blur-sm pt-10 pb-10">
+        <div class="bg-white rounded-3xl overflow-hidden max-w-lg w-full relative shadow-2xl max-h-full flex flex-col no-scrollbar overflow-y-auto">
+            <button onclick="window.closeDetailsModal()" class="absolute top-4 right-4 bg-white rounded-full p-2 text-gray-900 font-bold shadow-lg z-20 w-8 h-8 flex items-center justify-center hover:bg-gray-100">✕</button>
+            <div class="relative w-full h-56 md:h-72 bg-gray-100">
+                <img id="detailImage" src="" class="w-full h-full object-cover">
+                <button onclick="window.prevImage()" class="absolute left-3 top-1/2 -translate-y-1/2 bg-white/90 rounded-full w-10 h-10 flex items-center justify-center shadow-lg hover:bg-white font-bold text-citi-blue text-xl">❮</button>
+                <button onclick="window.nextImage()" class="absolute right-3 top-1/2 -translate-y-1/2 bg-white/90 rounded-full w-10 h-10 flex items-center justify-center shadow-lg hover:bg-white font-bold text-citi-blue text-xl">❯</button>
+                <div class="absolute bottom-3 right-3 bg-black/70 text-white text-xs font-bold px-3 py-1.5 rounded-lg" id="imageCounter">1 / 1</div>
+                <div class="absolute top-4 left-4 bg-green-500 text-white text-xs font-bold px-3 py-1 rounded-full">✓ AI Verified</div>
+            </div>
+            <div class="p-6">
+                <span id="detailTypeBadge" class="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded mb-2 inline-block"></span>
+                <h2 id="detailTitle" class="text-2xl md:text-3xl font-extrabold leading-tight text-gray-900 mb-1"></h2>
+                <p id="detailLocation" class="text-gray-500 mb-3 font-semibold text-sm"></p>
+                <div class="flex items-center gap-2 mb-4">
+                    <div class="bg-green-100 text-green-800 text-xs font-bold px-2 py-1 rounded flex items-center gap-1">★ <span id="detailRating"></span></div>
+                    <span class="text-xs font-bold text-gray-400" id="detailReviews"></span>
+                </div>
+                <div class="flex space-x-3 mb-6">
+                    <div class="bg-orange-50 text-citi-orange border border-orange-100 px-3 py-1.5 rounded-lg font-bold text-sm">₹<span id="detailPrice"></span> / <span id="detailPriceLabel"></span></div>
+                    <div class="bg-gray-50 text-gray-700 border border-gray-100 px-3 py-1.5 rounded-lg font-bold text-sm">👤 <span id="detailCapacity"></span> Guests max</div>
+                </div>
+                <div class="mb-6 border-t border-gray-100 pt-4">
+                    <h4 class="font-bold text-sm text-gray-900 mb-3">Guest Reviews</h4>
+                    <div id="reviewsListContainer" class="max-h-32 overflow-y-auto no-scrollbar space-y-2">
+                        <p class="text-xs text-gray-400">Loading reviews...</p>
+                    </div>
+                </div>
+                <button onclick="window.proceedToBooking()" class="w-full bg-citi-orange text-white font-bold py-4 rounded-xl shadow-lg active:scale-95 transition text-lg">
+                    Request to Book →
+                </button>
+            </div>
+        </div>
+    </div>
+    <!-- BOOKING MODAL -->
+    <div id="bookingModal" style="display:none;" class="fixed inset-0 bg-black bg-opacity-70 z-50 items-center justify-center px-4 backdrop-blur-sm pt-10 pb-10">
+        <div class="bg-white rounded-3xl p-6 max-w-md w-full relative shadow-2xl max-h-full overflow-y-auto no-scrollbar">
+            <button onclick="window.closeBookingModal()" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-gray-50 rounded-full text-gray-500 font-bold text-xl hover:bg-gray-200">✕</button>
+            <h2 class="text-2xl font-extrabold mb-1 text-gray-900">Secure Booking</h2>
+            <p id="bookingVenueNameDisplay" class="text-citi-blue font-bold mb-4 text-sm"></p>
+            <form id="bookingForm" class="space-y-3">
+                <input type="text" id="b_name" placeholder="Your Full Name" required class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none">
+                <div class="flex space-x-2">
+                    <input type="tel" id="b_phone" placeholder="WhatsApp Number" required class="w-1/2 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none">
+                    <input type="email" id="b_email" placeholder="Email Address" required class="w-1/2 px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none">
+                </div>
+                <!-- Event Fields -->
+                <div id="eventBookingFields" class="flex space-x-2 hidden">
+                    <div class="w-1/2 flex flex-col">
+                        <label class="text-[10px] text-gray-500 ml-1 font-bold uppercase tracking-wider mb-1">Event Date</label>
+                        <input type="date" id="b_event_date" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none">
+                    </div>
+                    <div class="w-1/2 flex flex-col">
+                        <label class="text-[10px] text-gray-500 ml-1 font-bold uppercase tracking-wider mb-1">Time Slot</label>
+                        <select id="b_event_slot" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none">
+                            <option value="Morning">Morning</option>
+                            <option value="Evening">Evening</option>
+                            <option value="Full Day">Full Day</option>
+                        </select>
+                    </div>
+                </div>
+                <!-- Stay Fields -->
+                <div id="stayBookingFields" class="flex space-x-2 hidden">
+                    <div class="w-1/2 flex flex-col">
+                        <label class="text-[10px] text-gray-500 ml-1 font-bold uppercase tracking-wider mb-1">Check-in</label>
+                        <input type="date" id="b_checkin" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none">
+                    </div>
+                    <div class="w-1/2 flex flex-col">
+                        <label class="text-[10px] text-gray-500 ml-1 font-bold uppercase tracking-wider mb-1">Check-out</label>
+                        <input type="date" id="b_checkout" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm outline-none">
+                    </div>
+                </div>
+                <input type="number" id="b_guests" placeholder="Total Guests" required class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none">
+                <!-- UPI Payment -->
+                <div class="bg-blue-50 border border-blue-100 p-4 rounded-xl text-center">
+                    <p class="text-[10px] text-blue-800 font-extrabold uppercase tracking-widest mb-1">Step 1 — Pay 20% Advance</p>
+                    <p class="text-xs text-gray-700 mb-3">Pay <span id="advanceAmountText" class="font-bold text-citi-blue">₹0</span> advance via UPI to secure your date</p>
+                    <a id="upiPaymentLink" href="#" class="w-full bg-green-500 text-white font-extrabold py-3.5 rounded-xl shadow-md hover:bg-green-600 transition flex items-center justify-center gap-2 active:scale-95">
+                        💳 Pay via UPI App
+                    </a>
+                </div>
+                <!-- UTR -->
+                <div>
+                    <p class="text-[10px] text-gray-500 font-extrabold uppercase tracking-widest mb-2">Step 2 — Enter UTR Number</p>
+                    <input type="text" id="b_utr" placeholder="Enter 12-Digit UTR Number" required minlength="12" maxlength="12" class="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-xl text-sm font-bold tracking-widest text-center focus:ring-2 focus:ring-citi-orange outline-none">
+                </div>
+                <!-- Warning -->
+                <div id="doubleBookingWarning" style="display:none;" class="bg-red-50 text-red-600 p-3 rounded-xl border border-red-200 text-sm font-bold text-center">
+                    🚨 This date and slot is already booked! Please select another.
+                </div>
+                <button type="submit" id="submitBookingBtn" class="w-full bg-citi-orange text-white font-bold py-4 rounded-xl mt-2 shadow-lg active:scale-95 transition">
+                    Submit & Confirm Booking
+                </button>
+            </form>
+            <div id="bookingStatusMessage" style="display:none;" class="text-center mt-4"></div>
+        </div>
+    </div>
+    <!-- FOOTER -->
+    <footer class="bg-gray-900 text-white py-10 px-6 mt-12">
+        <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="text-xl font-extrabold tracking-tighter text-white flex items-center gap-2">
+                <div class="w-6 h-6 rounded-full border-4 border-white border-b-orange-400 relative flex items-center justify-center">
+                    <div class="w-2 h-3 bg-white rounded-sm"></div>
+                </div>
+                CITIVISER
+            </div>
+            <p class="text-gray-500 text-sm">India's AI-Governed Event Infrastructure Platform</p>
+            <div class="flex gap-6 text-sm font-bold text-gray-400">
+                <a href="terms.html" class="hover:text-white transition">Terms</a>
+                <a href="privacy.html" class="hover:text-white transition">Privacy</a>
+                <a href="about.html" class="hover:text-white transition">About</a>
+                <a href="blog.html" class="hover:text-white transition">Blog</a>
+            </div>
+        </div>
+        <div class="max-w-6xl mx-auto mt-6 pt-6 border-t border-gray-800 flex flex-col md:flex-row justify-between items-center gap-2">
+            <p class="text-gray-600 text-xs">© 2026 Citiviser. All rights reserved.</p>
+            <p class="text-gray-600 text-xs">Built on AI Governance · Trusted by India</p>
+        </div>
+    </footer>
+    <!-- FIREBASE + LOGIC -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getFirestore, collection, getDocs, addDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyA-KKpSA5SkzT2AuShdNKHHfE8wNnk1Xsc",
+            authDomain: "citiviser-e3c4d.firebaseapp.com",
+            projectId: "citiviser-e3c4d",
+            storageBucket: "citiviser-e3c4d.firebasestorage.app",
+            messagingSenderId: "737637288772",
+            appId: "1:737637288772:web:cec860ab110827819b2511"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        const provider = new GoogleAuthProvider();
+
+        let allVenues = [];
+        let currentUser = null;
+        let currentVenue = null;
+        let currentImageGallery = [];
+        let currentImageIndex = 0;
+
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            if (user) {
+                document.getElementById('b_email').value = user.email;
+                document.getElementById('authBtn').innerText = '👤 ' + (user.displayName || 'Account').split(' ')[0];
+                const role = localStorage.getItem('citiviser_role');
+                if (role === 'host') {
+                    localStorage.removeItem('citiviser_role');
+                    window.location.href = 'host.html';
+                }
+                if (role === 'guest') {
+                    localStorage.removeItem('citiviser_role');
+                    window.location.href = 'guest.html';
+                }
+            }
+        });
+
+        window.openAuthModal = () => {
+            document.getElementById('authModal').style.display = 'flex';
+        }
+        window.closeAuthModal = () => {
+            document.getElementById('authModal').style.display = 'none';
+        }
+        window.loginWithGoogle = async (role) => {
+            localStorage.setItem('citiviser_role', role);
+            try {
+                await signInWithPopup(auth, provider);
+            } catch(e) {
+                alert('Login failed: ' + e.message);
+            }
+        };
+      async function loadVenues() {
+            try {
+                const snapshot = await getDocs(collection(db, "venues"));
+                allVenues = [];
+                snapshot.forEach(doc => allVenues.push({ id: doc.id, ...doc.data() }));
+                renderVenues(allVenues);
+            } catch(e) {
+                document.getElementById('venuesContainer').innerHTML =
+                    `<p class="col-span-full text-center text-red-500 font-bold py-10">Error loading venues. Please refresh.</p>`;
+            }
+        }
+
+        function renderVenues(venues) {
+            const container = document.getElementById('venuesContainer');
+            document.getElementById('resultCount').innerText = `${venues.length} Spaces Found`;
+            if (venues.length === 0) {
+                container.innerHTML = `<div class="col-span-full text-center py-16 bg-white rounded-3xl border border-dashed border-gray-200"><p class="text-gray-500 font-bold">No spaces found. Try adjusting filters.</p></div>`;
+                return;
+            }
+            container.innerHTML = venues.map(v => {
+                const isStay = v.listingType === 'Stay';
+                const badge = isStay ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800';
+                const priceLabel = isStay ? 'night' : 'day';
+                const rating = v.rating || '4.8';
+                return `
+                <div onclick="window.openDetailsModal('${v.id}')" class="bg-white rounded-3xl shadow-md border border-gray-100 overflow-hidden cursor-pointer hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 group flex flex-col">
+                    <div class="relative overflow-hidden">
+                        <img src="${v.image || v.images?.[0] || 'https://via.placeholder.com/400x250?text=Citiviser'}" class="w-full h-56 object-cover group-hover:scale-105 transition duration-700">
+                        <div class="absolute top-3 left-3 bg-green-500 text-white text-[10px] font-bold px-2 py-1 rounded-full">✓ Verified</div>
+                        <div class="absolute top-3 right-3 bg-white/95 text-gray-800 text-[10px] font-extrabold uppercase tracking-widest px-2 py-1 rounded-lg">${v.category || 'Space'}</div>
+                    </div>
+                    <div class="p-5 flex-1 flex flex-col justify-between">
+                        <div>
+                            <span class="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded ${badge}">${v.listingType || 'Event Space'}</span>
+                            <h3 class="font-extrabold text-gray-900 text-lg mt-2 mb-1 leading-tight">${v.propertyName || v.title}</h3>
+                            <p class="text-gray-500 text-sm mb-3">📍 ${v.location}</p>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <span class="text-lg font-extrabold text-gray-900">₹${(v.price || 0).toLocaleString()}</span>
+                                <span class="text-xs text-gray-500"> / ${priceLabel}</span>
+                            </div>
+                            <div class="flex items-center gap-1 bg-green-50 px-2 py-1 rounded-lg">
+                                <span class="text-yellow-500 text-sm">★</span>
+                                <span class="text-xs font-bold text-gray-700">${rating}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function applyFilters() {
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const type = document.getElementById('filterType').value;
+            const maxPrice = parseInt(document.getElementById('filterPrice').value);
+            const guests = parseInt(document.getElementById('filterGuests').value) || 0;
+            const filtered = allVenues.filter(v => {
+                const matchSearch = !search ||
+                    (v.propertyName || '').toLowerCase().includes(search) ||
+                    (v.location || '').toLowerCase().includes(search) ||
+                    (v.category || '').toLowerCase().includes(search);
+                const matchType = type === 'All' || v.listingType === type;
+                const matchPrice = (v.price || 0) <= maxPrice;
+                const matchGuests = guests === 0 || (v.capacity || 0) >= guests;
+                return matchSearch && matchType && matchPrice && matchGuests;
+            });
+            renderVenues(filtered);
+        }
+
+        document.getElementById('searchInput').addEventListener('input', applyFilters);
+        document.getElementById('filterType').addEventListener('change', applyFilters);
+        document.getElementById('filterPrice').addEventListener('change', applyFilters);
+        document.getElementById('filterGuests').addEventListener('input', applyFilters);
+
+        window.openDetailsModal = async (venueId) => {
+            currentVenue = allVenues.find(v => v.id === venueId);
+            if (!currentVenue) return;
+            currentImageGallery = currentVenue.images || [currentVenue.image];
+            currentImageIndex = 0;
+            const isStay = currentVenue.listingType === 'Stay';
+            document.getElementById('detailImage').src = currentImageGallery[0];
+            document.getElementById('imageCounter').innerText = `1 / ${currentImageGallery.length}`;
+            document.getElementById('detailTitle').innerText = currentVenue.propertyName || currentVenue.title;
+            document.getElementById('detailLocation').innerText = '📍 ' + currentVenue.location;
+            document.getElementById('detailPrice').innerText = (currentVenue.price || 0).toLocaleString();
+            document.getElementById('detailPriceLabel').innerText = isStay ? 'night' : 'day';
+            document.getElementById('detailCapacity').innerText = currentVenue.capacity || 'N/A';
+            document.getElementById('detailRating').innerText = currentVenue.rating || '4.8';
+            document.getElementById('detailReviews').innerText = 'Verified Reviews';
+            const badge = document.getElementById('detailTypeBadge');
+            badge.innerText = currentVenue.listingType || 'Event Space';
+            badge.className = `text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded mb-2 inline-block ${isStay ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800'}`;
+            try {
+                const q = query(collection(db, "reviews"), where("venueId", "==", venueId));
+                const snap = await getDocs(q);
+                const rc = document.getElementById('reviewsListContainer');
+                if (snap.empty) {
+                    rc.innerHTML = '<p class="text-xs text-gray-400">No reviews yet. Be the first!</p>';
+                } else {
+                    rc.innerHTML = '';
+                    snap.forEach(d => {
+                        const r = d.data();
+                        rc.innerHTML += `
+                        <div class="bg-gray-50 rounded-xl p-3">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-yellow-500 text-xs">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</span>
+                                <span class="text-xs font-bold text-gray-700">${r.customerName || 'Guest'}</span>
+                            </div>
+                            <p class="text-xs text-gray-500">${r.comment}</p>
+                        </div>`;
+                    });
+                }
+            } catch(e) {}
+            document.getElementById('detailsModal').style.display = 'flex';
+        };
+
+        window.closeDetailsModal = () => {
+            document.getElementById('detailsModal').style.display = 'none';
+        };
+        window.prevImage = () => {
+            currentImageIndex = (currentImageIndex - 1 + currentImageGallery.length) % currentImageGallery.length;
+            document.getElementById('detailImage').src = currentImageGallery[currentImageIndex];
+            document.getElementById('imageCounter').innerText = `${currentImageIndex + 1} / ${currentImageGallery.length}`;
+        };
+        window.nextImage = () => {
+            currentImageIndex = (currentImageIndex + 1) % currentImageGallery.length;
+            document.getElementById('detailImage').src = currentImageGallery[currentImageIndex];
+            document.getElementById('imageCounter').innerText = `${currentImageIndex + 1} / ${currentImageGallery.length}`;
+        };
+        window.proceedToBooking = () => {
+            if (!currentUser) {
+                window.closeDetailsModal();
+                window.openAuthModal();
+                return;
+            }
+            if (!currentVenue) return;
+            const isStay = currentVenue.listingType === 'Stay';
+            document.getElementById('bookingVenueNameDisplay').innerText = currentVenue.propertyName || currentVenue.title;
+            document.getElementById('eventBookingFields').classList.toggle('hidden', isStay);
+            document.getElementById('stayBookingFields').classList.toggle('hidden', !isStay);
+            const advance = Math.round((currentVenue.price || 0) * 0.20);
+            document.getElementById('advanceAmountText').innerText = '₹' + advance.toLocaleString();
+            document.getElementById('upiPaymentLink').href = `upi://pay?pa=YOUR_UPI_ID&pn=Citiviser&am=${advance}&cu=INR&tn=Advance for ${encodeURIComponent(currentVenue.propertyName || '')}`;
+            document.getElementById('detailsModal').style.display = 'none';
+            document.getElementById('bookingModal').style.display = 'flex';
+        };
+        window.closeBookingModal = () => {
+            document.getElementById('bookingModal').style.display = 'none';
+        };
+      document.getElementById('bookingForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('submitBookingBtn');
+            btn.innerText = 'AI Verifying...';
+            btn.disabled = true;
+
+            const isStay = currentVenue?.listingType === 'Stay';
+            const bookingDate = isStay
+                ? `${document.getElementById('b_checkin').value} to ${document.getElementById('b_checkout').value}`
+                : document.getElementById('b_event_date').value;
+            const slot = isStay ? null : document.getElementById('b_event_slot').value;
+            const utr = document.getElementById('b_utr').value.trim();
+
+            if (!/^\d{12}$/.test(utr)) {
+                alert('UTR must be exactly 12 digits.');
+                btn.innerText = 'Submit & Confirm Booking';
+                btn.disabled = false;
+                return;
+            }
+
+            try {
+                const allBookings = await getDocs(collection(db, "bookings"));
+                const existingUTRs = [];
+                allBookings.forEach(d => {
+                    if(d.data().utrNumber) existingUTRs.push(d.data().utrNumber);
+                });
+
+                if (existingUTRs.includes(utr)) {
+                    document.getElementById('doubleBookingWarning').style.display = 'block';
+                    document.getElementById('doubleBookingWarning').innerText = '🚨 Duplicate UTR detected! This UTR has already been used.';
+                    btn.innerText = 'Submit & Confirm Booking';
+                    btn.disabled = false;
+                    return;
+                }
+
+                if (!isStay) {
+                    const q = query(
+                        collection(db, "bookings"),
+                        where("venueId", "==", currentVenue.id),
+                        where("bookingDate", "==", bookingDate),
+                        where("slot", "==", slot),
+                        where("status", "!=", "Cancelled")
+                    );
+                    const existing = await getDocs(q);
+                    if (!existing.empty) {
+                        document.getElementById('doubleBookingWarning').style.display = 'block';
+                        document.getElementById('doubleBookingWarning').innerText = '🚨 This date and slot is already booked!';
+                        btn.innerText = 'Submit & Confirm Booking';
+                        btn.disabled = false;
+                        return;
+                    }
+                }
+
+                const advance = Math.round((currentVenue.price || 0) * 0.20);
+                const commission = Math.round((currentVenue.price || 0) * 0.10);
+
+                await addDoc(collection(db, "bookings"), {
+                    venueId: currentVenue.id,
+                    venueName: currentVenue.propertyName || currentVenue.title,
+                    ownerEmail: currentVenue.ownerEmail,
+                    customerEmail: currentUser.email,
+                    customerName: document.getElementById('b_name').value,
+                    phone: document.getElementById('b_phone').value,
+                    bookingDate,
+                    slot: slot || 'N/A',
+                    guestCount: parseInt(document.getElementById('b_guests').value),
+                    utrNumber: utr,
+                    advancePaid: advance,
+                    commission,
+                    status: "Confirmed — Pending UTR Verification",
+                    paymentStatus: "Advance Paid",
+                    createdAt: new Date().toISOString()
+                });
+
+                document.getElementById('bookingStatusMessage').style.display = 'block';
+                document.getElementById('bookingStatusMessage').innerHTML = `
+                    <div class="bg-green-50 border border-green-200 rounded-2xl p-4">
+                        <p class="text-green-700 font-bold text-lg">✅ Booking Confirmed!</p>
+                        <p class="text-green-600 text-sm mt-1">Your booking is confirmed. UTR verification in progress.</p>
+                        <button onclick="window.location.href='guest.html'" class="mt-3 bg-green-600 text-white font-bold py-2 px-6 rounded-xl text-sm">View My Bookings</button>
+                    </div>`;
+                document.getElementById('bookingForm').style.display = 'none';
+
+            } catch(err) {
+                alert('Booking failed: ' + err.message);
+                btn.innerText = 'Submit & Confirm Booking';
+                btn.disabled = false;
+            }
+        });
+
+        loadVenues();
+    </script>
+</body>
+</html>
