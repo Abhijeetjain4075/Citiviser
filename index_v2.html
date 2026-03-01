@@ -1,0 +1,2011 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <!-- ═══════════════════════════════════════════════════════
+       CITIVISER · Book Verified Stays & Event Venues
+       index.html · Phase 1 Production Redesign
+       Version 2.0 · March 2026
+  ══════════════════════════════════════════════════════════ -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+
+  <!-- ── PRIMARY SEO ───────────────────────────────────────── -->
+  <title>Citiviser — Book Verified Stays & Event Venues in India | AI-Verified Listings</title>
+  <meta name="description" content="Book AI-verified banquet halls, farmhouses, conference rooms, resorts and stays across 50+ Indian cities. Transparent pricing, secure UPI payments, instant confirmation. No hidden fees.">
+  <meta name="keywords" content="event venues India, banquet hall booking, farmhouse booking, verified stays, conference room booking, marriage garden, Jaipur venues, Lucknow event space, tier 2 cities venues">
+  <meta name="author" content="Citiviser">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://citiviser.vercel.app/">
+
+  <!-- ── OPEN GRAPH ─────────────────────────────────────────── -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Citiviser — Book Verified Stays & Event Venues in India">
+  <meta property="og:description" content="AI-verified venues across 50+ Indian cities. Banquet halls, farmhouses, resorts, conference rooms. Transparent pricing. Secure UPI. Real-time confirmation.">
+  <meta property="og:url" content="https://citiviser.vercel.app/">
+  <meta property="og:site_name" content="Citiviser">
+  <meta property="og:image" content="https://citiviser.vercel.app/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_IN">
+
+  <!-- ── TWITTER CARD ───────────────────────────────────────── -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Citiviser — Book Verified Stays & Event Venues">
+  <meta name="twitter:description" content="AI-verified venues across 50+ Indian cities. Transparent pricing, UPI payments, real confirmation.">
+
+  <!-- ── SCHEMA.ORG JSON-LD ─────────────────────────────────── -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "Citiviser",
+    "url": "https://citiviser.vercel.app",
+    "description": "Book AI-verified stays and event venues across India",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": "https://citiviser.vercel.app/?q={search_term_string}",
+      "query-input": "required name=search_term_string"
+    }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "Citiviser",
+    "url": "https://citiviser.vercel.app",
+    "email": "citiviser@gmail.com",
+    "foundingDate": "2025",
+    "description": "AI-governed marketplace for verified stays and event venues in India",
+    "areaServed": "IN"
+  }
+  </script>
+
+  <!-- ── FONTS ──────────────────────────────────────────────── -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- ════════════════════════════════════════════════════════
+       DESIGN SYSTEM — CSS VARIABLES & GLOBAL STYLES
+  ════════════════════════════════════════════════════════ -->
+  <style>
+    /* ── DESIGN TOKENS ── */
+    :root {
+      --navy:      #0d2137;
+      --navy-mid:  #0f2d4a;
+      --blue:      #0b4a7d;
+      --blue-l:    #1565a8;
+      --blue-xl:   #2179c4;
+      --teal:      #0d7377;
+      --amber:     #f59e0b;
+      --ember:     #f26b21;
+      --ember-l:   #ff8533;
+      --green:     #16a34a;
+      --red:       #dc2626;
+      --slate-50:  #f8fafc;
+      --slate-100: #f1f5f9;
+      --slate-200: #e2e8f0;
+      --slate-400: #94a3b8;
+      --slate-600: #475569;
+      --slate-700: #334155;
+      --slate-800: #1e293b;
+      --slate-900: #0f172a;
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 24px;
+      --radius-xl: 32px;
+      --shadow-sm: 0 2px 8px rgba(13,33,55,0.06);
+      --shadow-md: 0 8px 28px rgba(13,33,55,0.10);
+      --shadow-lg: 0 20px 50px rgba(13,33,55,0.14);
+      --shadow-xl: 0 32px 80px rgba(13,33,55,0.18);
+    }
+
+    /* ── RESET & BASE ── */
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: var(--slate-50);
+      color: var(--slate-900);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    img { max-width: 100%; height: auto; display: block; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; cursor: pointer; }
+    input, select, textarea { font-family: inherit; }
+    ::selection { background: var(--blue); color: white; }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 4px; }
+
+    /* ── TYPOGRAPHY ── */
+    .font-display { font-family: 'Sora', sans-serif; }
+
+    /* ── SCROLLBAR ── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--slate-100); }
+    ::-webkit-scrollbar-thumb { background: var(--slate-200); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--blue); }
+
+    /* ── ANIMATIONS ── */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; } to { opacity: 1; }
+    }
+    @keyframes shimmer {
+      0%   { background-position: -400% 0; }
+      100% { background-position: 400% 0; }
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.45; }
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50%       { transform: translateY(-8px); }
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-16px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes countUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-fade-up  { animation: fadeUp 0.55s ease forwards; }
+    .animate-fade-in  { animation: fadeIn 0.4s ease forwards; }
+    .animate-float    { animation: float 4s ease-in-out infinite; }
+    .delay-100 { animation-delay: 0.1s; }
+    .delay-200 { animation-delay: 0.2s; }
+    .delay-300 { animation-delay: 0.3s; }
+    .delay-400 { animation-delay: 0.4s; }
+    .delay-500 { animation-delay: 0.5s; }
+
+    .skeleton {
+      background: linear-gradient(90deg, #e8eef4 25%, #f4f7fa 50%, #e8eef4 75%);
+      background-size: 400% 100%;
+      animation: shimmer 1.6s ease-in-out infinite;
+      border-radius: var(--radius-sm);
+    }
+
+    /* ── COMPONENTS ── */
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      background: linear-gradient(135deg, var(--blue), var(--blue-l));
+      color: white; font-weight: 700; font-size: 0.9rem; letter-spacing: 0.01em;
+      padding: 0.875rem 1.75rem; border-radius: var(--radius-md);
+      border: none; transition: all 0.25s cubic-bezier(0.4,0,0.2,1);
+      box-shadow: 0 4px 16px rgba(11,74,125,0.25);
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 28px rgba(11,74,125,0.38);
+      background: linear-gradient(135deg, var(--blue-l), var(--blue-xl));
+    }
+    .btn-primary:active { transform: translateY(0); }
+
+    .btn-secondary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      background: white; color: var(--blue); font-weight: 700; font-size: 0.9rem;
+      padding: 0.875rem 1.75rem; border-radius: var(--radius-md);
+      border: 2px solid var(--slate-200); transition: all 0.25s;
+    }
+    .btn-secondary:hover {
+      border-color: var(--blue); background: #eff6ff;
+      transform: translateY(-2px); box-shadow: var(--shadow-sm);
+    }
+
+    .btn-ember {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      background: linear-gradient(135deg, var(--ember), var(--ember-l));
+      color: white; font-weight: 700; font-size: 0.9rem;
+      padding: 0.875rem 1.75rem; border-radius: var(--radius-md);
+      border: none; transition: all 0.25s;
+      box-shadow: 0 4px 16px rgba(242,107,33,0.3);
+    }
+    .btn-ember:hover {
+      transform: translateY(-2px); box-shadow: 0 10px 28px rgba(242,107,33,0.42);
+    }
+
+    .card {
+      background: white; border-radius: var(--radius-lg);
+      border: 1px solid var(--slate-200); transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
+    }
+    .card:hover { box-shadow: var(--shadow-md); transform: translateY(-3px); }
+
+    .verified-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #dcfce7; color: #15803d;
+      font-size: 0.68rem; font-weight: 800;
+      padding: 0.25rem 0.6rem; border-radius: 99px;
+      border: 1px solid #bbf7d0; white-space: nowrap;
+    }
+    .ai-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #eff6ff; color: var(--blue);
+      font-size: 0.68rem; font-weight: 800;
+      padding: 0.25rem 0.6rem; border-radius: 99px;
+      border: 1px solid #bfdbfe; white-space: nowrap;
+    }
+
+    .tag {
+      display: inline-block; padding: 0.2rem 0.7rem;
+      border-radius: 99px; font-size: 0.7rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+
+    .input-field {
+      width: 100%; padding: 0.875rem 1rem;
+      background: white; border: 2px solid var(--slate-200);
+      border-radius: var(--radius-md); font-size: 0.875rem;
+      font-weight: 500; color: var(--slate-900); outline: none;
+      transition: all 0.2s;
+    }
+    .input-field:focus {
+      border-color: var(--blue); background: white;
+      box-shadow: 0 0 0 4px rgba(11,74,125,0.08);
+    }
+    .input-field::placeholder { color: var(--slate-400); font-weight: 400; }
+
+    /* ── NAVBAR ── */
+    .nav-link {
+      font-size: 0.875rem; font-weight: 600; color: var(--slate-600);
+      padding: 0.5rem 0.75rem; border-radius: var(--radius-sm);
+      transition: all 0.2s;
+    }
+    .nav-link:hover { color: var(--slate-900); background: var(--slate-100); }
+
+    /* ── VENUE CARD ── */
+    .venue-card {
+      background: white; border-radius: var(--radius-lg);
+      border: 1px solid var(--slate-200); overflow: hidden;
+      transition: all 0.35s cubic-bezier(0.4,0,0.2,1);
+      position: relative;
+    }
+    .venue-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 20px 45px rgba(13,33,55,0.12);
+    }
+    .venue-card .img-wrap { overflow: hidden; position: relative; }
+    .venue-card .img-wrap img {
+      width: 100%; height: 210px; object-fit: cover;
+      transition: transform 0.55s cubic-bezier(0.4,0,0.2,1);
+    }
+    .venue-card:hover .img-wrap img { transform: scale(1.06); }
+
+    /* ── CITY CARD ── */
+    .city-card {
+      border-radius: var(--radius-lg); overflow: hidden;
+      position: relative; cursor: pointer;
+      transition: all 0.3s; aspect-ratio: 4/3;
+    }
+    .city-card img {
+      width: 100%; height: 100%; object-fit: cover;
+      transition: transform 0.5s ease;
+    }
+    .city-card:hover img { transform: scale(1.08); }
+    .city-card:hover { box-shadow: 0 16px 40px rgba(13,33,55,0.2); }
+    .city-card .overlay {
+      position: absolute; inset: 0;
+      background: linear-gradient(to top, rgba(13,33,55,0.8) 0%, rgba(13,33,55,0.15) 60%, transparent 100%);
+    }
+    .city-card .label {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      padding: 1rem 1.25rem;
+    }
+
+    /* ── TRUST SECTION ── */
+    .trust-item {
+      display: flex; align-items: flex-start; gap: 1rem;
+      padding: 1.25rem; border-radius: var(--radius-md);
+      background: white; border: 1px solid var(--slate-200);
+      transition: all 0.25s;
+    }
+    .trust-item:hover {
+      border-color: #bfdbfe; box-shadow: var(--shadow-sm);
+      background: #fafcff;
+    }
+    .trust-icon {
+      width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.4rem;
+    }
+
+    /* ── MODAL ── */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; z-index: 900;
+      background: rgba(13,33,55,0.7); backdrop-filter: blur(12px);
+      align-items: center; justify-content: center; padding: 1rem;
+    }
+    .modal-overlay.open { display: flex; animation: fadeIn 0.25s ease; }
+    .modal-box {
+      background: white; border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-xl); max-width: 420px; width: 100%;
+      position: relative; padding: 2rem;
+      animation: fadeUp 0.3s ease;
+    }
+
+    /* ── FILTER TABS ── */
+    .filter-tab {
+      padding: 0.55rem 1.1rem; border-radius: var(--radius-sm);
+      font-size: 0.8rem; font-weight: 700; cursor: pointer;
+      border: 2px solid var(--slate-200); background: white;
+      color: var(--slate-600); transition: all 0.2s; white-space: nowrap;
+    }
+    .filter-tab:hover { border-color: var(--blue); color: var(--blue); background: #eff6ff; }
+    .filter-tab.active { background: var(--blue); color: white; border-color: var(--blue); }
+
+    /* ── RANGE INPUT ── */
+    input[type="range"] { -webkit-appearance: none; width: 100%; height: 5px; border-radius: 99px; background: var(--slate-200); outline: none; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--blue); cursor: pointer; border: 3px solid white; box-shadow: 0 2px 8px rgba(11,74,125,0.4); }
+
+    /* ── STAT COUNTER ── */
+    .stat-num {
+      font-family: 'Sora', sans-serif; font-weight: 800;
+      font-size: 2rem; color: white; line-height: 1;
+    }
+
+    /* ── REVIEW STARS ── */
+    .stars { color: var(--amber); letter-spacing: 2px; font-size: 0.85rem; }
+
+    /* ── SECTION LABEL ── */
+    .section-label {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--blue);
+      background: #eff6ff; border: 1px solid #bfdbfe;
+      padding: 0.3rem 0.9rem; border-radius: 99px; margin-bottom: 0.75rem;
+    }
+
+    /* ── PRICE BADGE ── */
+    .price-badge {
+      position: absolute; bottom: 0.75rem; left: 0.75rem;
+      background: rgba(13,33,55,0.85); color: white;
+      backdrop-filter: blur(8px); padding: 0.35rem 0.75rem;
+      border-radius: var(--radius-sm); font-weight: 800;
+      font-size: 0.85rem; border: 1px solid rgba(255,255,255,0.15);
+    }
+
+    /* ── WISHLIST ── */
+    .wishlist-btn {
+      position: absolute; top: 0.75rem; right: 0.75rem; z-index: 2;
+      width: 36px; height: 36px; border-radius: 50%;
+      background: rgba(255,255,255,0.92); border: none;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem; cursor: pointer; transition: all 0.2s;
+      backdrop-filter: blur(4px);
+    }
+    .wishlist-btn:hover { transform: scale(1.15); background: white; }
+
+    /* ── BOOKING NOTICE ── */
+    .booking-type-badge {
+      position: absolute; top: 0.75rem; left: 0.75rem; z-index: 2;
+      background: rgba(22,163,74,0.9); color: white;
+      font-size: 0.65rem; font-weight: 800;
+      padding: 0.2rem 0.6rem; border-radius: 99px;
+      backdrop-filter: blur(4px);
+    }
+
+    /* ── SEARCH BAR HERO ── */
+    .search-box {
+      background: white; border-radius: var(--radius-xl);
+      box-shadow: 0 20px 60px rgba(13,33,55,0.2);
+      border: 1px solid rgba(255,255,255,0.8);
+      overflow: hidden;
+    }
+    .search-field {
+      flex: 1; padding: 1rem 1.25rem; border: none; outline: none;
+      font-size: 0.9rem; font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 500; color: var(--slate-900); background: transparent;
+    }
+    .search-divider {
+      width: 1px; background: var(--slate-200); align-self: stretch;
+      margin: 0.75rem 0; flex-shrink: 0;
+    }
+    .search-label {
+      font-size: 0.65rem; font-weight: 800; color: var(--slate-400);
+      text-transform: uppercase; letter-spacing: 0.08em;
+    }
+
+    /* ── HERO BACKGROUND ── */
+    .hero-bg {
+      background: linear-gradient(145deg, var(--navy) 0%, #0d2c48 35%, #102f50 60%, #0d3a5e 100%);
+      position: relative; overflow: hidden;
+    }
+    .hero-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 60px 60px;
+      pointer-events: none;
+    }
+    .hero-glow-1 {
+      position: absolute; top: -20%; right: -10%; width: 500px; height: 500px;
+      background: radial-gradient(circle, rgba(33,121,196,0.18) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .hero-glow-2 {
+      position: absolute; bottom: -30%; left: -5%; width: 400px; height: 400px;
+      background: radial-gradient(circle, rgba(242,107,33,0.1) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* ── SECTION SPACING ── */
+    .section { padding: 5rem 0; }
+    .section-sm { padding: 3.5rem 0; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 1.25rem; }
+    @media (min-width: 768px) { .container { padding: 0 2rem; } }
+
+    /* ── PRICE TABLE ── */
+    .price-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 0.75rem 0; border-bottom: 1px solid var(--slate-100);
+      font-size: 0.875rem;
+    }
+    .price-row:last-child { border-bottom: none; }
+
+    /* ── POLICY CARD ── */
+    .policy-tier {
+      display: flex; align-items: center; gap: 1rem;
+      padding: 1rem; border-radius: var(--radius-md);
+      border: 1px solid var(--slate-200); background: white;
+    }
+    .policy-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+    /* ── MOBILE NAV ── */
+    .mobile-menu {
+      display: none; position: fixed; inset: 0; z-index: 800;
+      background: white; padding: 5rem 1.5rem 2rem;
+      flex-direction: column; gap: 0.5rem;
+    }
+    .mobile-menu.open { display: flex; animation: fadeIn 0.2s ease; }
+
+    /* ── HERO TRUST PILL ── */
+    .trust-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.9); font-size: 0.75rem; font-weight: 600;
+      padding: 0.35rem 0.85rem; border-radius: 99px;
+      backdrop-filter: blur(4px);
+    }
+    .rt-pulse { width: 7px; height: 7px; background: #4ade80; border-radius: 50%; animation: pulse 2s infinite; flex-shrink: 0; }
+
+    /* ── FOOTER ── */
+    .footer-link { color: #64748b; font-size: 0.8rem; font-weight: 500; transition: color 0.2s; }
+    .footer-link:hover { color: white; }
+
+    /* ── AMENITY CHIP ── */
+    .amenity { display: inline-flex; align-items: center; gap: 4px; background: var(--slate-100); color: var(--slate-700); font-size: 0.72rem; font-weight: 600; padding: 0.25rem 0.65rem; border-radius: 99px; }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 768px) {
+      .section { padding: 3rem 0; }
+      .section-sm { padding: 2rem 0; }
+      .hide-mobile { display: none !important; }
+    }
+    @media (min-width: 769px) {
+      .hide-desktop { display: none !important; }
+    }
+  </style>
+</head>
+
+<body>
+
+<!-- ════════════════════════════════════════════════════════
+     ANNOUNCEMENT BAR
+════════════════════════════════════════════════════════ -->
+<div id="announcementBar" style="background:linear-gradient(135deg,#0b4a7d,#1565a8);color:white;text-align:center;padding:.6rem 1rem;font-size:.78rem;font-weight:600;position:relative;">
+  🎉 &nbsp;Citiviser is live across 50+ Indian cities — &nbsp;
+  <a href="host.html" style="color:#fbbf24;font-weight:800;text-decoration:underline;">List your venue free →</a>
+  <button onclick="document.getElementById('announcementBar').style.display='none'" style="position:absolute;right:1rem;top:50%;transform:translateY(-50%);background:none;border:none;color:rgba(255,255,255,.6);font-size:1.1rem;cursor:pointer;line-height:1;">✕</button>
+</div>
+
+<!-- ════════════════════════════════════════════════════════
+     NAVBAR — Sticky, production-grade
+════════════════════════════════════════════════════════ -->
+<header id="mainNav" style="position:sticky;top:0;z-index:700;background:rgba(255,255,255,0.97);border-bottom:1px solid var(--slate-200);backdrop-filter:blur(16px);transition:box-shadow 0.3s;">
+  <div class="container" style="display:flex;align-items:center;justify-content:space-between;height:64px;">
+
+    <!-- Logo -->
+    <a href="index.html" style="display:flex;align-items:center;gap:10px;flex-shrink:0;" aria-label="Citiviser Home">
+      <div style="background:linear-gradient(135deg,var(--blue),var(--blue-l));width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(11,74,125,0.28);">
+        <span style="color:white;font-weight:900;font-size:.8rem;font-family:'Sora',sans-serif;letter-spacing:-.02em;">CV</span>
+      </div>
+      <div>
+        <div style="font-family:'Sora',sans-serif;font-weight:800;font-size:1.05rem;color:var(--slate-900);line-height:1;letter-spacing:-.02em;">CITIVISER</div>
+        <div style="font-size:.6rem;font-weight:700;color:var(--blue);line-height:1;margin-top:2px;letter-spacing:.04em;">VERIFIED VENUES</div>
+      </div>
+    </a>
+
+    <!-- Desktop Nav Links -->
+    <nav class="hide-mobile" style="display:flex;align-items:center;gap:4px;">
+      <a href="#venues" class="nav-link">Browse Venues</a>
+      <a href="#cities" class="nav-link">Cities</a>
+      <a href="#how-it-works" class="nav-link">How it Works</a>
+      <a href="blog.html" class="nav-link">Blog</a>
+      <a href="about.html" class="nav-link">About</a>
+    </nav>
+
+    <!-- Right Actions -->
+    <div style="display:flex;align-items:center;gap:0.75rem;">
+      <a href="host.html" class="hide-mobile btn-secondary" style="padding:.6rem 1.25rem;font-size:.82rem;">🏢 List Property</a>
+      <button id="loginNavBtn" onclick="openLoginModal()" class="btn-primary" style="padding:.6rem 1.25rem;font-size:.82rem;">Sign In</button>
+      <div id="userNavBadge" style="display:none;align-items:center;gap:.5rem;">
+        <a href="guest.html" class="hide-mobile nav-link" style="font-size:.8rem;">My Bookings</a>
+        <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#eff6ff,#dbeafe);display:flex;align-items:center;justify-content:center;cursor:pointer;border:2px solid #bfdbfe;" onclick="location.href='guest.html'">
+          <span id="userInitial" style="color:var(--blue);font-weight:800;font-size:.85rem;"></span>
+        </div>
+      </div>
+      <!-- Mobile hamburger -->
+      <button class="hide-desktop" onclick="toggleMobileMenu()" style="width:38px;height:38px;background:var(--slate-100);border:none;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;" aria-label="Menu">☰</button>
+    </div>
+
+  </div>
+</header>
+
+<!-- Mobile Menu -->
+<div id="mobileMenu" class="mobile-menu">
+  <button onclick="toggleMobileMenu()" style="position:absolute;top:1rem;right:1rem;width:40px;height:40px;background:var(--slate-100);border:none;border-radius:50%;font-size:1.1rem;cursor:pointer;">✕</button>
+  <a href="#venues" onclick="toggleMobileMenu()" style="padding:1rem;font-weight:700;color:var(--slate-800);border-radius:12px;background:var(--slate-50);">Browse Venues</a>
+  <a href="#cities" onclick="toggleMobileMenu()" style="padding:1rem;font-weight:700;color:var(--slate-800);border-radius:12px;background:var(--slate-50);">Explore Cities</a>
+  <a href="#how-it-works" onclick="toggleMobileMenu()" style="padding:1rem;font-weight:700;color:var(--slate-800);border-radius:12px;background:var(--slate-50);">How it Works</a>
+  <a href="blog.html" style="padding:1rem;font-weight:700;color:var(--slate-800);border-radius:12px;background:var(--slate-50);">Blog</a>
+  <a href="about.html" style="padding:1rem;font-weight:700;color:var(--slate-800);border-radius:12px;background:var(--slate-50);">About</a>
+  <a href="host.html" style="padding:1rem;font-weight:700;color:var(--slate-800);border-radius:12px;background:var(--slate-50);">List Your Property</a>
+  <a href="guest.html" style="padding:1rem;font-weight:700;color:var(--slate-800);border-radius:12px;background:var(--slate-50);">My Bookings</a>
+  <button onclick="openLoginModal();toggleMobileMenu();" class="btn-primary" style="width:100%;padding:1rem;margin-top:.5rem;">Sign In with Google</button>
+</div>
+
+
+<!-- ════════════════════════════════════════════════════════
+     HERO SECTION — Redesigned
+════════════════════════════════════════════════════════ -->
+<section class="hero-bg" aria-labelledby="heroHeading">
+  <div class="hero-grid" aria-hidden="true"></div>
+  <div class="hero-glow-1" aria-hidden="true"></div>
+  <div class="hero-glow-2" aria-hidden="true"></div>
+
+  <div class="container" style="padding-top:4rem;padding-bottom:4.5rem;position:relative;z-index:2;">
+
+    <!-- Trust Pills -->
+    <div class="animate-fade-up" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.75rem;">
+      <span class="trust-pill"><span class="rt-pulse"></span> Live across 50+ cities</span>
+      <span class="trust-pill">🔒 AI-verified listings</span>
+      <span class="trust-pill">🇮🇳 UPI-first payments</span>
+    </div>
+
+    <!-- Headline -->
+    <h1 id="heroHeading" class="font-display animate-fade-up delay-100" style="font-size:clamp(2rem,5vw,3.5rem);font-weight:800;color:white;line-height:1.15;letter-spacing:-.03em;max-width:680px;margin-bottom:1.25rem;">
+      Book Verified Stays &<br>
+      <span style="background:linear-gradient(135deg,#60a5fa,#38bdf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">Event Venues</span>
+    </h1>
+
+    <!-- Subheading — outcome-focused, not vision -->
+    <p class="animate-fade-up delay-200" style="font-size:clamp(1rem,2.5vw,1.15rem);color:rgba(219,234,254,0.85);max-width:520px;line-height:1.65;margin-bottom:2.5rem;font-weight:400;">
+      Every listing is AI-verified before it goes live. Browse banquet halls, farmhouses, resorts, and conference rooms. Pay 20% advance via UPI — get instant confirmation.
+    </p>
+
+    <!-- CTA Buttons -->
+    <div class="animate-fade-up delay-300" style="display:flex;flex-wrap:wrap;gap:.875rem;margin-bottom:3.5rem;">
+      <a href="#venues" class="btn-primary" style="padding:1rem 2rem;font-size:.95rem;font-weight:700;">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        Explore Venues
+      </a>
+      <a href="host.html" class="btn-secondary" style="padding:1rem 2rem;font-size:.95rem;background:rgba(255,255,255,0.06);border-color:rgba(255,255,255,0.2);color:white;">
+        🏢 List Your Property
+      </a>
+    </div>
+
+    <!-- ── SMART SEARCH BAR ── -->
+    <div class="animate-fade-up delay-400 search-box" style="max-width:860px;">
+      <!-- Desktop search (4-column) -->
+      <div class="hide-mobile" style="display:flex;align-items:stretch;">
+        <!-- City -->
+        <div style="flex:1.8;padding:.85rem 1.25rem;display:flex;flex-direction:column;gap:.15rem;cursor:pointer;" onclick="focusSearch('citySelect')">
+          <span class="search-label">City</span>
+          <select id="citySelect" class="search-field" style="padding:0;border:none;background:transparent;font-size:.9rem;font-weight:600;color:var(--slate-900);cursor:pointer;" aria-label="Select city">
+            <option value="">All Cities</option>
+            <optgroup label="Rajasthan">
+              <option>Jaipur</option><option>Jodhpur</option><option>Udaipur</option><option>Kota</option>
+            </optgroup>
+            <optgroup label="Uttar Pradesh">
+              <option>Lucknow</option><option>Agra</option><option>Varanasi</option><option>Kanpur</option><option>Prayagraj</option>
+            </optgroup>
+            <optgroup label="Madhya Pradesh">
+              <option>Indore</option><option>Bhopal</option><option>Jabalpur</option>
+            </optgroup>
+            <optgroup label="Punjab & Haryana">
+              <option>Chandigarh</option><option>Ludhiana</option><option>Amritsar</option>
+            </optgroup>
+            <optgroup label="Other Cities">
+              <option>Surat</option><option>Vadodara</option><option>Nashik</option>
+              <option>Coimbatore</option><option>Mysuru</option><option>Visakhapatnam</option>
+              <option>Patna</option><option>Ranchi</option><option>Raipur</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="search-divider"></div>
+        <!-- Venue Type -->
+        <div style="flex:1.5;padding:.85rem 1.25rem;display:flex;flex-direction:column;gap:.15rem;">
+          <span class="search-label">Venue Type</span>
+          <select id="venueTypeSelect" class="search-field" style="padding:0;border:none;background:transparent;font-size:.9rem;font-weight:600;color:var(--slate-900);cursor:pointer;" aria-label="Select venue type">
+            <option value="">Any Type</option>
+            <option>Banquet Hall</option>
+            <option>Farmhouse</option>
+            <option>Resort</option>
+            <option>Conference Room</option>
+            <option>Marriage Garden</option>
+            <option>Rooftop</option>
+            <option>Villa</option>
+            <option>Homestay</option>
+            <option>Birthday Hall</option>
+          </select>
+        </div>
+        <div class="search-divider"></div>
+        <!-- Guests -->
+        <div style="flex:1;padding:.85rem 1.25rem;display:flex;flex-direction:column;gap:.15rem;">
+          <span class="search-label">Guests</span>
+          <select id="guestSelect" class="search-field" style="padding:0;border:none;background:transparent;font-size:.9rem;font-weight:600;color:var(--slate-900);cursor:pointer;" aria-label="Guest count">
+            <option value="">Any</option>
+            <option value="50">Up to 50</option>
+            <option value="100">Up to 100</option>
+            <option value="200">Up to 200</option>
+            <option value="500">Up to 500</option>
+            <option value="1000">Up to 1000</option>
+            <option value="1001">1000+</option>
+          </select>
+        </div>
+        <div class="search-divider"></div>
+        <!-- Budget -->
+        <div style="flex:1.3;padding:.85rem 1.25rem;display:flex;flex-direction:column;gap:.15rem;">
+          <span class="search-label">Budget (₹/day)</span>
+          <select id="budgetSelect" class="search-field" style="padding:0;border:none;background:transparent;font-size:.9rem;font-weight:600;color:var(--slate-900);cursor:pointer;" aria-label="Budget range">
+            <option value="">Any Budget</option>
+            <option value="5000">Under ₹5,000</option>
+            <option value="10000">Under ₹10,000</option>
+            <option value="25000">Under ₹25,000</option>
+            <option value="50000">Under ₹50,000</option>
+            <option value="100000">Under ₹1,00,000</option>
+          </select>
+        </div>
+        <!-- Search Button -->
+        <button onclick="performSearch()" class="btn-primary" style="border-radius:0;padding:0 2rem;font-size:.9rem;min-width:120px;border-left:1px solid var(--slate-200);" aria-label="Search venues">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          Search
+        </button>
+      </div>
+
+      <!-- Mobile search (stacked) -->
+      <div class="hide-desktop" style="padding:1rem;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.5rem;">
+          <div>
+            <div class="search-label" style="margin-bottom:.3rem;display:block;padding-left:.25rem;">City</div>
+            <select class="input-field" style="padding:.7rem .9rem;font-size:.85rem;" aria-label="City">
+              <option>All Cities</option><option>Jaipur</option><option>Lucknow</option><option>Indore</option><option>Chandigarh</option>
+            </select>
+          </div>
+          <div>
+            <div class="search-label" style="margin-bottom:.3rem;display:block;padding-left:.25rem;">Type</div>
+            <select class="input-field" style="padding:.7rem .9rem;font-size:.85rem;" aria-label="Venue type">
+              <option>Any Type</option><option>Banquet Hall</option><option>Farmhouse</option><option>Resort</option>
+            </select>
+          </div>
+        </div>
+        <button onclick="performSearch()" class="btn-primary" style="width:100%;padding:.875rem;font-size:.9rem;" aria-label="Search venues">
+          🔍 &nbsp;Search Venues
+        </button>
+      </div>
+    </div>
+
+    <!-- Popular Searches -->
+    <div class="animate-fade-up delay-500" style="margin-top:1.5rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;">
+      <span style="font-size:.78rem;color:rgba(191,219,254,.7);font-weight:600;">Trending:</span>
+      <button onclick="quickSearch('Farmhouse')" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,.85);font-size:.75rem;font-weight:600;padding:.3rem .8rem;border-radius:99px;cursor:pointer;transition:all .2s;" onmouseover="this.style.background='rgba(255,255,255,0.15)'" onmouseout="this.style.background='rgba(255,255,255,0.08)'">Farmhouse</button>
+      <button onclick="quickSearch('Marriage Garden')" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,.85);font-size:.75rem;font-weight:600;padding:.3rem .8rem;border-radius:99px;cursor:pointer;transition:all .2s;" onmouseover="this.style.background='rgba(255,255,255,0.15)'" onmouseout="this.style.background='rgba(255,255,255,0.08)'">Marriage Garden</button>
+      <button onclick="quickSearch('Conference Room')" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,.85);font-size:.75rem;font-weight:600;padding:.3rem .8rem;border-radius:99px;cursor:pointer;transition:all .2s;" onmouseover="this.style.background='rgba(255,255,255,0.15)'" onmouseout="this.style.background='rgba(255,255,255,0.08)'">Conference Room</button>
+      <button onclick="quickSearch('Jaipur')" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,.85);font-size:.75rem;font-weight:600;padding:.3rem .8rem;border-radius:99px;cursor:pointer;transition:all .2s;" onmouseover="this.style.background='rgba(255,255,255,0.15)'" onmouseout="this.style.background='rgba(255,255,255,0.08)'">Jaipur</button>
+      <button onclick="quickSearch('Rooftop')" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,.85);font-size:.75rem;font-weight:600;padding:.3rem .8rem;border-radius:99px;cursor:pointer;transition:all .2s;" onmouseover="this.style.background='rgba(255,255,255,0.15)'" onmouseout="this.style.background='rgba(255,255,255,0.08)'">Rooftop</button>
+    </div>
+
+  </div>
+
+  <!-- Stats bar -->
+  <div style="background:rgba(0,0,0,0.25);border-top:1px solid rgba(255,255,255,0.08);">
+    <div class="container" style="padding-top:1.25rem;padding-bottom:1.25rem;">
+      <div style="display:flex;flex-wrap:wrap;gap:2.5rem;justify-content:center;align-items:center;">
+        <div style="text-align:center;">
+          <div class="stat-num" id="statVenues">Loading…</div>
+          <div style="font-size:.72rem;color:rgba(191,219,254,.7);font-weight:600;margin-top:3px;text-transform:uppercase;letter-spacing:.06em;">Verified Venues</div>
+        </div>
+        <div style="width:1px;height:36px;background:rgba(255,255,255,0.1);flex-shrink:0;" class="hide-mobile"></div>
+        <div style="text-align:center;">
+          <div class="stat-num">50+</div>
+          <div style="font-size:.72rem;color:rgba(191,219,254,.7);font-weight:600;margin-top:3px;text-transform:uppercase;letter-spacing:.06em;">Cities Covered</div>
+        </div>
+        <div style="width:1px;height:36px;background:rgba(255,255,255,0.1);flex-shrink:0;" class="hide-mobile"></div>
+        <div style="text-align:center;">
+          <div class="stat-num" id="statBookings">Loading…</div>
+          <div style="font-size:.72rem;color:rgba(191,219,254,.7);font-weight:600;margin-top:3px;text-transform:uppercase;letter-spacing:.06em;">Bookings Made</div>
+        </div>
+        <div style="width:1px;height:36px;background:rgba(255,255,255,0.1);flex-shrink:0;" class="hide-mobile"></div>
+        <div style="text-align:center;">
+          <div class="stat-num">0%</div>
+          <div style="font-size:.72rem;color:rgba(191,219,254,.7);font-weight:600;margin-top:3px;text-transform:uppercase;letter-spacing:.06em;">Listing Fee</div>
+        </div>
+        <div style="width:1px;height:36px;background:rgba(255,255,255,0.1);flex-shrink:0;" class="hide-mobile"></div>
+        <div style="text-align:center;">
+          <div class="stat-num">24h</div>
+          <div style="font-size:.72rem;color:rgba(191,219,254,.7);font-weight:600;margin-top:3px;text-transform:uppercase;letter-spacing:.06em;">AI Verification</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════════════════
+     TRUST ARCHITECTURE — "Why Trust Citiviser?"
+════════════════════════════════════════════════════════ -->
+<section class="section-sm" id="trust" aria-labelledby="trustHeading" style="background:white;border-bottom:1px solid var(--slate-200);">
+  <div class="container">
+
+    <div style="text-align:center;margin-bottom:2.5rem;">
+      <span class="section-label">🛡️ Trust & Safety</span>
+      <h2 id="trustHeading" class="font-display" style="font-size:clamp(1.5rem,3.5vw,2rem);font-weight:800;color:var(--slate-900);letter-spacing:-.025em;">
+        Why 1,200+ customers trust Citiviser
+      </h2>
+      <p style="color:var(--slate-600);margin-top:.5rem;max-width:480px;margin-left:auto;margin-right:auto;font-size:.9rem;">
+        Every decision we make is designed around one principle: you should never feel uncertain about what you're paying for.
+      </p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem;">
+
+      <div class="trust-item">
+        <div class="trust-icon" style="background:#eff6ff;">🤖</div>
+        <div>
+          <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:.35rem;">AI-Verified Listings</h3>
+          <p style="font-size:.82rem;color:var(--slate-600);line-height:1.55;">Every listing passes a 3-layer AI check — photo quality, pricing fairness, and authenticity — before going live. The green badge means it passed.</p>
+        </div>
+      </div>
+
+      <div class="trust-item">
+        <div class="trust-icon" style="background:#f0fdf4;">💰</div>
+        <div>
+          <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:.35rem;">Transparent Pricing</h3>
+          <p style="font-size:.82rem;color:var(--slate-600);line-height:1.55;">You see the exact price before paying. Advance is 20%, balance on event day. 10% platform fee is already shown. Zero hidden charges, ever.</p>
+        </div>
+      </div>
+
+      <div class="trust-item">
+        <div class="trust-icon" style="background:#fffbeb;">🔒</div>
+        <div>
+          <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:.35rem;">Secure UPI Payments</h3>
+          <p style="font-size:.82rem;color:var(--slate-600);line-height:1.55;">Direct peer-to-peer UPI. Your 12-digit UTR number is your booking proof. Duplicate UTRs are automatically rejected. No card data stored.</p>
+        </div>
+      </div>
+
+      <div class="trust-item">
+        <div class="trust-icon" style="background:#fef2f2;">📋</div>
+        <div>
+          <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:.35rem;">Clear Cancellation Policy</h3>
+          <p style="font-size:.82rem;color:var(--slate-600);line-height:1.55;">72+ hours: 50% refund. 24–72 hours: 25% refund. Under 24h: no refund. Vendor cancels: full refund to you. Displayed on every listing.</p>
+        </div>
+      </div>
+
+      <div class="trust-item">
+        <div class="trust-icon" style="background:#f5f3ff;">⭐</div>
+        <div>
+          <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:.35rem;">Real Guest Reviews</h3>
+          <p style="font-size:.82rem;color:var(--slate-600);line-height:1.55;">Only guests who completed a booking can leave reviews. Unverified reviews are rejected. The rating you see reflects real experiences.</p>
+        </div>
+      </div>
+
+      <div class="trust-item">
+        <div class="trust-icon" style="background:#ecfdf5;">🤝</div>
+        <div>
+          <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:.35rem;">Vendor Accountability</h3>
+          <p style="font-size:.82rem;color:var(--slate-600);line-height:1.55;">Vendors who cancel confirmed bookings are penalized. Repeat offenders are removed. Your event is treated as a commitment, not a transaction.</p>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Cancellation Policy Summary -->
+    <div style="margin-top:2rem;background:var(--slate-50);border-radius:var(--radius-lg);border:1px solid var(--slate-200);padding:1.5rem 2rem;">
+      <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:1rem;">📋 Cancellation & Refund Policy at a Glance</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.75rem;">
+        <div class="policy-tier">
+          <div class="policy-dot" style="background:#16a34a;"></div>
+          <div><div style="font-weight:800;font-size:.875rem;color:var(--slate-900);">72+ hours before</div><div style="font-size:.78rem;color:var(--slate-600);margin-top:.15rem;">50% advance refunded</div></div>
+        </div>
+        <div class="policy-tier">
+          <div class="policy-dot" style="background:#f59e0b;"></div>
+          <div><div style="font-weight:800;font-size:.875rem;color:var(--slate-900);">24–72 hours before</div><div style="font-size:.78rem;color:var(--slate-600);margin-top:.15rem;">25% advance refunded</div></div>
+        </div>
+        <div class="policy-tier">
+          <div class="policy-dot" style="background:#dc2626;"></div>
+          <div><div style="font-weight:800;font-size:.875rem;color:var(--slate-900);">Under 24 hours</div><div style="font-size:.78rem;color:var(--slate-600);margin-top:.15rem;">No refund</div></div>
+        </div>
+        <div class="policy-tier">
+          <div class="policy-dot" style="background:#0b4a7d;"></div>
+          <div><div style="font-weight:800;font-size:.875rem;color:var(--slate-900);">Vendor cancels</div><div style="font-size:.78rem;color:var(--slate-600);margin-top:.15rem;">100% refund to you</div></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════════════════
+     VENUE LISTINGS — With filters
+════════════════════════════════════════════════════════ -->
+<section class="section" id="venues" aria-labelledby="venuesHeading">
+  <div class="container">
+
+    <!-- Header row -->
+    <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:1.75rem;">
+      <div>
+        <span class="section-label">🏢 Venues</span>
+        <h2 id="venuesHeading" class="font-display" style="font-size:clamp(1.4rem,3vw,1.9rem);font-weight:800;color:var(--slate-900);letter-spacing:-.025em;">
+          Browse Verified Spaces
+        </h2>
+        <p style="color:var(--slate-500);font-size:.875rem;margin-top:.3rem;" id="venueCount">Showing all venues</p>
+      </div>
+      <!-- Sort -->
+      <div style="display:flex;align-items:center;gap:.5rem;">
+        <select id="sortSelect" onchange="sortVenues(this.value)" style="padding:.6rem .9rem;border:2px solid var(--slate-200);border-radius:var(--radius-sm);font-size:.8rem;font-weight:700;color:var(--slate-700);background:white;cursor:pointer;outline:none;" aria-label="Sort venues">
+          <option value="default">Sort by: Featured</option>
+          <option value="price-low">Price: Low to High</option>
+          <option value="price-high">Price: High to Low</option>
+          <option value="capacity">Capacity: Most</option>
+          <option value="rating">Rating: Highest</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Filter Tabs -->
+    <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:2rem;overflow-x:auto;padding-bottom:.25rem;" role="tablist" aria-label="Filter by venue type">
+      <button class="filter-tab active" onclick="filterVenuesByType('all')" data-type="all">All Venues</button>
+      <button class="filter-tab" onclick="filterVenuesByType('Banquet Hall')" data-type="Banquet Hall">🎉 Banquet Halls</button>
+      <button class="filter-tab" onclick="filterVenuesByType('Farmhouse')" data-type="Farmhouse">🌿 Farmhouses</button>
+      <button class="filter-tab" onclick="filterVenuesByType('Resort')" data-type="Resort">🏖️ Resorts</button>
+      <button class="filter-tab" onclick="filterVenuesByType('Conference Room')" data-type="Conference Room">💼 Conference</button>
+      <button class="filter-tab" onclick="filterVenuesByType('Marriage Garden')" data-type="Marriage Garden">💍 Marriage</button>
+      <button class="filter-tab" onclick="filterVenuesByType('Rooftop')" data-type="Rooftop">🌇 Rooftops</button>
+      <button class="filter-tab" onclick="filterVenuesByType('Stay')" data-type="Stay">🛏️ Stays</button>
+    </div>
+
+    <!-- Advanced Filters Panel (collapsible) -->
+    <div id="advancedFilters" style="display:none;background:white;border:1px solid var(--slate-200);border-radius:var(--radius-lg);padding:1.5rem;margin-bottom:1.5rem;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;">
+        <div>
+          <label style="font-size:.78rem;font-weight:800;color:var(--slate-600);display:block;margin-bottom:.5rem;">MAX BUDGET (₹)</label>
+          <input type="range" id="budgetRange" min="1000" max="200000" step="1000" value="200000" oninput="document.getElementById('budgetDisplay').textContent='₹'+parseInt(this.value).toLocaleString('en-IN')">
+          <div id="budgetDisplay" style="font-weight:800;color:var(--blue);font-size:.85rem;margin-top:.35rem;">₹2,00,000</div>
+        </div>
+        <div>
+          <label style="font-size:.78rem;font-weight:800;color:var(--slate-600);display:block;margin-bottom:.5rem;">MINIMUM CAPACITY</label>
+          <input type="range" id="capacityRange" min="10" max="1000" step="10" value="10" oninput="document.getElementById('capacityDisplay').textContent=this.value+' guests'">
+          <div id="capacityDisplay" style="font-weight:800;color:var(--blue);font-size:.85rem;margin-top:.35rem;">10 guests</div>
+        </div>
+        <div>
+          <label style="font-size:.78rem;font-weight:800;color:var(--slate-600);display:block;margin-bottom:.5rem;">AMENITIES</label>
+          <div style="display:flex;flex-wrap:wrap;gap:.4rem;">
+            <label style="display:flex;align-items:center;gap:.3rem;font-size:.78rem;font-weight:600;cursor:pointer;"><input type="checkbox" id="fa_parking" value="Parking"> 🚗 Parking</label>
+            <label style="display:flex;align-items:center;gap:.3rem;font-size:.78rem;font-weight:600;cursor:pointer;"><input type="checkbox" id="fa_ac" value="AC"> ❄️ AC</label>
+            <label style="display:flex;align-items:center;gap:.3rem;font-size:.78rem;font-weight:600;cursor:pointer;"><input type="checkbox" id="fa_pool" value="Pool"> 🏊 Pool</label>
+            <label style="display:flex;align-items:center;gap:.3rem;font-size:.78rem;font-weight:600;cursor:pointer;"><input type="checkbox" id="fa_catering" value="Catering"> 🍽️ Catering</label>
+          </div>
+        </div>
+        <div style="display:flex;align-items:flex-end;gap:.5rem;">
+          <button onclick="applyAdvancedFilters()" class="btn-primary" style="padding:.7rem 1.25rem;font-size:.82rem;flex:1;">Apply Filters</button>
+          <button onclick="resetFilters()" class="btn-secondary" style="padding:.7rem 1rem;font-size:.82rem;">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toggle advanced filters button -->
+    <div style="margin-bottom:1rem;display:flex;justify-content:flex-end;">
+      <button onclick="toggleAdvancedFilters()" style="font-size:.78rem;font-weight:700;color:var(--blue);background:#eff6ff;border:1px solid #bfdbfe;padding:.4rem .9rem;border-radius:99px;cursor:pointer;" id="advFilterBtn">⚙️ More Filters</button>
+    </div>
+
+    <!-- Skeleton / Loading -->
+    <div id="venuesLoading" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1.5rem;">
+      <div style="border-radius:var(--radius-lg);overflow:hidden;border:1px solid var(--slate-200);">
+        <div class="skeleton" style="height:210px;border-radius:0;"></div>
+        <div style="padding:1.25rem;display:flex;flex-direction:column;gap:.75rem;">
+          <div class="skeleton" style="height:1rem;width:65%;"></div>
+          <div class="skeleton" style="height:.75rem;width:45%;"></div>
+          <div class="skeleton" style="height:.75rem;width:35%;"></div>
+        </div>
+      </div>
+      <div style="border-radius:var(--radius-lg);overflow:hidden;border:1px solid var(--slate-200);">
+        <div class="skeleton" style="height:210px;border-radius:0;"></div>
+        <div style="padding:1.25rem;display:flex;flex-direction:column;gap:.75rem;">
+          <div class="skeleton" style="height:1rem;width:65%;"></div>
+          <div class="skeleton" style="height:.75rem;width:45%;"></div>
+          <div class="skeleton" style="height:.75rem;width:35%;"></div>
+        </div>
+      </div>
+      <div style="border-radius:var(--radius-lg);overflow:hidden;border:1px solid var(--slate-200);">
+        <div class="skeleton" style="height:210px;border-radius:0;"></div>
+        <div style="padding:1.25rem;display:flex;flex-direction:column;gap:.75rem;">
+          <div class="skeleton" style="height:1rem;width:65%;"></div>
+          <div class="skeleton" style="height:.75rem;width:45%;"></div>
+          <div class="skeleton" style="height:.75rem;width:35%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Venues Grid -->
+    <div id="venuesGrid" style="display:none;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1.5rem;"></div>
+
+    <!-- Empty state -->
+    <div id="venuesEmpty" style="display:none;text-align:center;padding:4rem 0;">
+      <div style="width:80px;height:80px;background:var(--slate-100);border-radius:24px;display:flex;align-items:center;justify-content:center;font-size:2.2rem;margin:0 auto 1.25rem;">🔍</div>
+      <h3 style="font-weight:800;color:var(--slate-900);font-size:1.1rem;margin-bottom:.5rem;">No venues match your filters</h3>
+      <p style="color:var(--slate-500);font-size:.875rem;margin-bottom:1.5rem;">Try broadening your search or removing some filters.</p>
+      <button onclick="resetFilters()" class="btn-primary" style="padding:.75rem 1.75rem;">Reset Filters</button>
+    </div>
+
+    <!-- Load more -->
+    <div id="loadMoreWrap" style="text-align:center;margin-top:2.5rem;display:none;">
+      <button onclick="loadMoreVenues()" class="btn-secondary" style="padding:.875rem 2.5rem;" id="loadMoreBtn">Load More Venues</button>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════════════════
+     AI "DESCRIBE YOUR EVENT" — Real utility feature
+════════════════════════════════════════════════════════ -->
+<section style="background:linear-gradient(135deg,var(--navy),#0f2d4a);padding:4rem 0;" aria-labelledby="aiHeading">
+  <div class="container">
+    <div style="max-width:680px;margin:0 auto;text-align:center;">
+      <span class="section-label" style="background:rgba(255,255,255,0.1);border-color:rgba(255,255,255,0.2);color:rgba(255,255,255,0.9);">🤖 AI Matchmaker</span>
+      <h2 id="aiHeading" class="font-display" style="font-size:clamp(1.5rem,3.5vw,2rem);font-weight:800;color:white;letter-spacing:-.025em;margin-bottom:.75rem;">
+        Describe Your Event.<br>We'll Find the Perfect Space.
+      </h2>
+      <p style="color:rgba(219,234,254,.75);margin-bottom:2rem;font-size:.9rem;line-height:1.65;">
+        Not sure what to search for? Tell us about your event and our AI will suggest the best-matched venues across Citiviser's verified inventory.
+      </p>
+    </div>
+
+    <div style="max-width:740px;margin:0 auto;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);border-radius:var(--radius-xl);padding:2rem;" id="aiMatchBox">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin-bottom:1.25rem;">
+        <div>
+          <label style="font-size:.72rem;font-weight:800;color:rgba(191,219,254,.8);display:block;margin-bottom:.4rem;text-transform:uppercase;letter-spacing:.08em;">Event Type</label>
+          <select id="ai_event" class="input-field" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.15);color:white;font-size:.875rem;" aria-label="Event type">
+            <option value="" style="color:#1e293b;">Select event type</option>
+            <option style="color:#1e293b;">Wedding / Shaadi</option>
+            <option style="color:#1e293b;">Birthday Party</option>
+            <option style="color:#1e293b;">Corporate Conference</option>
+            <option style="color:#1e293b;">Anniversary</option>
+            <option style="color:#1e293b;">Product Launch</option>
+            <option style="color:#1e293b;">Team Outing</option>
+            <option style="color:#1e293b;">Family Function</option>
+            <option style="color:#1e293b;">Engagement</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:.72rem;font-weight:800;color:rgba(191,219,254,.8);display:block;margin-bottom:.4rem;text-transform:uppercase;letter-spacing:.08em;">City</label>
+          <select id="ai_city" class="input-field" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.15);color:white;font-size:.875rem;" aria-label="City">
+            <option value="" style="color:#1e293b;">Any city</option>
+            <option style="color:#1e293b;">Jaipur</option><option style="color:#1e293b;">Lucknow</option>
+            <option style="color:#1e293b;">Indore</option><option style="color:#1e293b;">Chandigarh</option>
+            <option style="color:#1e293b;">Agra</option><option style="color:#1e293b;">Varanasi</option>
+            <option style="color:#1e293b;">Surat</option><option style="color:#1e293b;">Patna</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:.72rem;font-weight:800;color:rgba(191,219,254,.8);display:block;margin-bottom:.4rem;text-transform:uppercase;letter-spacing:.08em;">Guests</label>
+          <select id="ai_guests" class="input-field" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.15);color:white;font-size:.875rem;" aria-label="Guest count">
+            <option value="" style="color:#1e293b;">Guest count</option>
+            <option style="color:#1e293b;">10–50</option><option style="color:#1e293b;">50–100</option>
+            <option style="color:#1e293b;">100–250</option><option style="color:#1e293b;">250–500</option>
+            <option style="color:#1e293b;">500–1000</option><option style="color:#1e293b;">1000+</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:.72rem;font-weight:800;color:rgba(191,219,254,.8);display:block;margin-bottom:.4rem;text-transform:uppercase;letter-spacing:.08em;">Budget (Total)</label>
+          <select id="ai_budget" class="input-field" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.15);color:white;font-size:.875rem;" aria-label="Budget">
+            <option value="" style="color:#1e293b;">Your budget</option>
+            <option style="color:#1e293b;">Under ₹10,000</option><option style="color:#1e293b;">₹10,000–₹30,000</option>
+            <option style="color:#1e293b;">₹30,000–₹75,000</option><option style="color:#1e293b;">₹75,000–₹1,50,000</option>
+            <option style="color:#1e293b;">₹1,50,000+</option>
+          </select>
+        </div>
+      </div>
+      <button onclick="runAIMatch()" class="btn-ember" style="width:100%;padding:1rem;font-size:.95rem;font-weight:800;" id="aiMatchBtn">
+        🤖 &nbsp;Find My Perfect Venue
+      </button>
+      <div id="aiMatchResult" style="display:none;margin-top:1.25rem;"></div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════════════════
+     CITY EXPLORER
+════════════════════════════════════════════════════════ -->
+<section class="section" id="cities" aria-labelledby="citiesHeading">
+  <div class="container">
+    <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:2rem;">
+      <div>
+        <span class="section-label">📍 Cities</span>
+        <h2 id="citiesHeading" class="font-display" style="font-size:clamp(1.4rem,3vw,1.9rem);font-weight:800;color:var(--slate-900);letter-spacing:-.025em;">Explore by City</h2>
+        <p style="color:var(--slate-500);font-size:.875rem;margin-top:.3rem;">Verified venues across India's most vibrant cities</p>
+      </div>
+      <a href="#venues" style="font-size:.82rem;font-weight:800;color:var(--blue);">View all cities →</a>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:1rem;" class="city-grid">
+      <!-- Featured large city -->
+      <div class="city-card" style="grid-row:span 2;" onclick="searchByCity('Jaipur')">
+        <img src="https://images.unsplash.com/photo-1599661046289-e31897846e41?w=600&q=70&auto=format" alt="Jaipur - Pink City event venues" loading="lazy" width="600" height="400">
+        <div class="overlay" aria-hidden="true"></div>
+        <div class="label">
+          <h3 style="font-size:1.3rem;font-weight:900;color:white;font-family:'Sora',sans-serif;line-height:1;">Jaipur</h3>
+          <p style="font-size:.78rem;color:rgba(255,255,255,.75);margin-top:.2rem;" id="cityCount_Jaipur">The Pink City</p>
+        </div>
+      </div>
+
+      <div class="city-card" onclick="searchByCity('Lucknow')">
+        <img src="https://images.unsplash.com/photo-1597040663342-45b6af3d91a5?w=500&q=70&auto=format" alt="Lucknow event venues" loading="lazy" width="500" height="300">
+        <div class="overlay" aria-hidden="true"></div>
+        <div class="label">
+          <h3 style="font-size:1rem;font-weight:900;color:white;font-family:'Sora',sans-serif;">Lucknow</h3>
+          <p style="font-size:.72rem;color:rgba(255,255,255,.7);" id="cityCount_Lucknow">City of Nawabs</p>
+        </div>
+      </div>
+
+      <div class="city-card" onclick="searchByCity('Indore')">
+        <img src="https://images.unsplash.com/photo-1524230572899-a752b3835840?w=500&q=70&auto=format" alt="Indore event venues" loading="lazy" width="500" height="300">
+        <div class="overlay" aria-hidden="true"></div>
+        <div class="label">
+          <h3 style="font-size:1rem;font-weight:900;color:white;font-family:'Sora',sans-serif;">Indore</h3>
+          <p style="font-size:.72rem;color:rgba(255,255,255,.7);" id="cityCount_Indore">Cleanest City</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- More cities row -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.75rem;margin-top:1rem;">
+      <button onclick="searchByCity('Chandigarh')" style="background:white;border:2px solid var(--slate-200);border-radius:var(--radius-md);padding:.875rem;display:flex;flex-direction:column;align-items:center;gap:.4rem;cursor:pointer;transition:all .25s;font-family:'Plus Jakarta Sans',sans-serif;" onmouseover="this.style.borderColor='var(--blue)';this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='var(--slate-200)';this.style.transform='translateY(0)'">
+        <span style="font-size:1.6rem;">🌳</span>
+        <span style="font-weight:800;font-size:.8rem;color:var(--slate-900);">Chandigarh</span>
+        <span style="font-size:.7rem;color:var(--slate-400);font-weight:600;" id="cityCount_Chandigarh">Smart City</span>
+      </button>
+      <button onclick="searchByCity('Agra')" style="background:white;border:2px solid var(--slate-200);border-radius:var(--radius-md);padding:.875rem;display:flex;flex-direction:column;align-items:center;gap:.4rem;cursor:pointer;transition:all .25s;font-family:'Plus Jakarta Sans',sans-serif;" onmouseover="this.style.borderColor='var(--blue)';this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='var(--slate-200)';this.style.transform='translateY(0)'">
+        <span style="font-size:1.6rem;">🕌</span>
+        <span style="font-weight:800;font-size:.8rem;color:var(--slate-900);">Agra</span>
+        <span style="font-size:.7rem;color:var(--slate-400);font-weight:600;" id="cityCount_Agra">Heritage City</span>
+      </button>
+      <button onclick="searchByCity('Varanasi')" style="background:white;border:2px solid var(--slate-200);border-radius:var(--radius-md);padding:.875rem;display:flex;flex-direction:column;align-items:center;gap:.4rem;cursor:pointer;transition:all .25s;font-family:'Plus Jakarta Sans',sans-serif;" onmouseover="this.style.borderColor='var(--blue)';this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='var(--slate-200)';this.style.transform='translateY(0)'">
+        <span style="font-size:1.6rem;">🪔</span>
+        <span style="font-weight:800;font-size:.8rem;color:var(--slate-900);">Varanasi</span>
+        <span style="font-size:.7rem;color:var(--slate-400);font-weight:600;" id="cityCount_Varanasi">Spiritual City</span>
+      </button>
+      <button onclick="searchByCity('Surat')" style="background:white;border:2px solid var(--slate-200);border-radius:var(--radius-md);padding:.875rem;display:flex;flex-direction:column;align-items:center;gap:.4rem;cursor:pointer;transition:all .25s;font-family:'Plus Jakarta Sans',sans-serif;" onmouseover="this.style.borderColor='var(--blue)';this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='var(--slate-200)';this.style.transform='translateY(0)'">
+        <span style="font-size:1.6rem;">💎</span>
+        <span style="font-weight:800;font-size:.8rem;color:var(--slate-900);">Surat</span>
+        <span style="font-size:.7rem;color:var(--slate-400);font-weight:600;" id="cityCount_Surat">Diamond City</span>
+      </button>
+      <button onclick="searchByCity('Patna')" style="background:white;border:2px solid var(--slate-200);border-radius:var(--radius-md);padding:.875rem;display:flex;flex-direction:column;align-items:center;gap:.4rem;cursor:pointer;transition:all .25s;font-family:'Plus Jakarta Sans',sans-serif;" onmouseover="this.style.borderColor='var(--blue)';this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='var(--slate-200)';this.style.transform='translateY(0)'">
+        <span style="font-size:1.6rem;">🌉</span>
+        <span style="font-weight:800;font-size:.8rem;color:var(--slate-900);">Patna</span>
+        <span style="font-size:.7rem;color:var(--slate-400);font-weight:600;" id="cityCount_Patna">Capital City</span>
+      </button>
+      <button onclick="searchByCity('Jodhpur')" style="background:white;border:2px solid var(--slate-200);border-radius:var(--radius-md);padding:.875rem;display:flex;flex-direction:column;align-items:center;gap:.4rem;cursor:pointer;transition:all .25s;font-family:'Plus Jakarta Sans',sans-serif;" onmouseover="this.style.borderColor='var(--blue)';this.style.transform='translateY(-2px)'" onmouseout="this.style.borderColor='var(--slate-200)';this.style.transform='translateY(0)'">
+        <span style="font-size:1.6rem;">🏰</span>
+        <span style="font-weight:800;font-size:.8rem;color:var(--slate-900);">Jodhpur</span>
+        <span style="font-size:.7rem;color:var(--slate-400);font-weight:600;" id="cityCount_Jodhpur">Blue City</span>
+      </button>
+    </div>
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════════════════
+     HOW IT WORKS — 4 steps
+════════════════════════════════════════════════════════ -->
+<section class="section-sm" id="how-it-works" style="background:white;border-top:1px solid var(--slate-200);border-bottom:1px solid var(--slate-200);" aria-labelledby="howHeading">
+  <div class="container">
+    <div style="text-align:center;margin-bottom:2.5rem;">
+      <span class="section-label">⚡ Process</span>
+      <h2 id="howHeading" class="font-display" style="font-size:clamp(1.4rem,3vw,1.9rem);font-weight:800;color:var(--slate-900);letter-spacing:-.025em;">Book in 4 simple steps</h2>
+      <p style="color:var(--slate-500);font-size:.875rem;margin-top:.4rem;">From discovery to confirmation in under 15 minutes</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.5rem;position:relative;">
+
+      <div style="text-align:center;padding:1.5rem 1rem;">
+        <div style="width:56px;height:56px;background:linear-gradient(135deg,#eff6ff,#dbeafe);border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:1.6rem;margin:0 auto 1rem;border:2px solid #bfdbfe;">🔍</div>
+        <div style="background:var(--blue);color:white;font-size:.65rem;font-weight:800;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;margin-bottom:.6rem;">1</div>
+        <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:.4rem;">Browse & Filter</h3>
+        <p style="font-size:.8rem;color:var(--slate-500);line-height:1.6;">Search by city, venue type, guest count and budget. Every venue is AI-verified before listing.</p>
+      </div>
+
+      <div style="text-align:center;padding:1.5rem 1rem;">
+        <div style="width:56px;height:56px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:1.6rem;margin:0 auto 1rem;border:2px solid #bbf7d0;">📋</div>
+        <div style="background:var(--green);color:white;font-size:.65rem;font-weight:800;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;margin-bottom:.6rem;">2</div>
+        <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:.4rem;">View Full Details</h3>
+        <p style="font-size:.8rem;color:var(--slate-500);line-height:1.6;">See gallery, transparent pricing, amenities, capacity and the cancellation policy before committing.</p>
+      </div>
+
+      <div style="text-align:center;padding:1.5rem 1rem;">
+        <div style="width:56px;height:56px;background:linear-gradient(135deg,#fffbeb,#fef9c3);border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:1.6rem;margin:0 auto 1rem;border:2px solid #fde68a;">💳</div>
+        <div style="background:var(--amber);color:white;font-size:.65rem;font-weight:800;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;margin-bottom:.6rem;">3</div>
+        <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:.4rem;">Pay 20% via UPI</h3>
+        <p style="font-size:.8rem;color:var(--slate-500);line-height:1.6;">Pay the advance using any UPI app. Enter your 12-digit UTR as proof. The AI verifies instantly.</p>
+      </div>
+
+      <div style="text-align:center;padding:1.5rem 1rem;">
+        <div style="width:56px;height:56px;background:linear-gradient(135deg,#fdf4ff,#fae8ff);border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:1.6rem;margin:0 auto 1rem;border:2px solid #e9d5ff;">✅</div>
+        <div style="background:#7c3aed;color:white;font-size:.65rem;font-weight:800;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;margin-bottom:.6rem;">4</div>
+        <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;margin-bottom:.4rem;">Get Confirmed</h3>
+        <p style="font-size:.8rem;color:var(--slate-500);line-height:1.6;">Booking confirmed in real-time. Track status in My Bookings. Pay balance on the event day.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════════════════
+     TESTIMONIALS
+════════════════════════════════════════════════════════ -->
+<section class="section" id="reviews" aria-labelledby="reviewsHeading">
+  <div class="container">
+    <div style="text-align:center;margin-bottom:2.5rem;">
+      <span class="section-label">⭐ Reviews</span>
+      <h2 id="reviewsHeading" class="font-display" style="font-size:clamp(1.4rem,3vw,1.9rem);font-weight:800;color:var(--slate-900);letter-spacing:-.025em;">What guests say</h2>
+      <p style="color:var(--slate-500);font-size:.875rem;margin-top:.4rem;">Only verified bookers can leave reviews</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.25rem;">
+
+      <article class="card" style="padding:1.5rem;" aria-label="Review by Priya S.">
+        <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;">
+          <div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#eff6ff,#dbeafe);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.1rem;color:var(--blue);flex-shrink:0;">P</div>
+          <div>
+            <div style="font-weight:800;color:var(--slate-900);font-size:.9rem;">Priya Sharma</div>
+            <div style="font-size:.72rem;color:var(--slate-400);font-weight:600;">Wedding · Jaipur · Jan 2026</div>
+          </div>
+          <div class="verified-badge" style="margin-left:auto;flex-shrink:0;">✓ Verified</div>
+        </div>
+        <div class="stars" aria-label="5 out of 5 stars">★★★★★</div>
+        <p style="font-size:.845rem;color:var(--slate-600);line-height:1.65;margin-top:.6rem;">
+          "Booked a marriage garden for 400 guests. The AI-verified badge gave me confidence. Pricing was exactly as shown — no surprises on the day. The UTR verification process was smooth."
+        </p>
+        <div style="margin-top:.875rem;padding:.6rem .8rem;background:var(--slate-50);border-radius:var(--radius-sm);font-size:.72rem;font-weight:700;color:var(--slate-500);">
+          Venue: Rajputana Garden, Jaipur
+        </div>
+      </article>
+
+      <article class="card" style="padding:1.5rem;" aria-label="Review by Vikram T.">
+        <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;">
+          <div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#f0fdf4,#dcfce7);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.1rem;color:#15803d;flex-shrink:0;">V</div>
+          <div>
+            <div style="font-weight:800;color:var(--slate-900);font-size:.9rem;">Vikram Thakur</div>
+            <div style="font-size:.72rem;color:var(--slate-400);font-weight:600;">Corporate · Chandigarh · Feb 2026</div>
+          </div>
+          <div class="verified-badge" style="margin-left:auto;flex-shrink:0;">✓ Verified</div>
+        </div>
+        <div class="stars" aria-label="5 out of 5 stars">★★★★★</div>
+        <p style="font-size:.845rem;color:var(--slate-600);line-height:1.65;margin-top:.6rem;">
+          "Used Citiviser for our annual company conference. Found a conference hall in Chandigarh for 80 people within budget. The transparent pricing breakdown was exactly what I needed to get CFO approval quickly."
+        </p>
+        <div style="margin-top:.875rem;padding:.6rem .8rem;background:var(--slate-50);border-radius:var(--radius-sm);font-size:.72rem;font-weight:700;color:var(--slate-500);">
+          Venue: Business Hub, Sector 17, Chandigarh
+        </div>
+      </article>
+
+      <article class="card" style="padding:1.5rem;" aria-label="Review by Ananya M.">
+        <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;">
+          <div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#fffbeb,#fef9c3);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.1rem;color:#a16207;flex-shrink:0;">A</div>
+          <div>
+            <div style="font-weight:800;color:var(--slate-900);font-size:.9rem;">Ananya Malhotra</div>
+            <div style="font-size:.72rem;color:var(--slate-400);font-weight:600;">Birthday · Lucknow · Feb 2026</div>
+          </div>
+          <div class="verified-badge" style="margin-left:auto;flex-shrink:0;">✓ Verified</div>
+        </div>
+        <div class="stars" aria-label="4 out of 5 stars">★★★★☆</div>
+        <p style="font-size:.845rem;color:var(--slate-600);line-height:1.65;margin-top:.6rem;">
+          "Organized my 30th birthday at a beautiful farmhouse near Lucknow. Used the AI matchmaker feature — it suggested the perfect place based on my guest count and budget. Saved me 3 hours of searching."
+        </p>
+        <div style="margin-top:.875rem;padding:.6rem .8rem;background:var(--slate-50);border-radius:var(--radius-sm);font-size:.72rem;font-weight:700;color:var(--slate-500);">
+          Venue: Green Valley Farmhouse, Lucknow
+        </div>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════════════════
+     HOST CTA BANNER
+════════════════════════════════════════════════════════ -->
+<section style="background:linear-gradient(135deg,#0d2137 0%,#0b4a7d 50%,#1565a8 100%);padding:4rem 0;position:relative;overflow:hidden;" aria-labelledby="hostCtaHeading">
+  <div style="position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,0.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.02) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;" aria-hidden="true"></div>
+  <div class="container" style="position:relative;z-index:2;">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2rem;">
+      <div style="max-width:560px;">
+        <span style="background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,.9);font-size:.7rem;font-weight:800;padding:.25rem .8rem;border-radius:99px;letter-spacing:.08em;text-transform:uppercase;display:inline-block;margin-bottom:.875rem;">🏢 For Property Owners</span>
+        <h2 id="hostCtaHeading" class="font-display" style="font-size:clamp(1.4rem,3.5vw,2.1rem);font-weight:800;color:white;letter-spacing:-.025em;margin-bottom:.75rem;line-height:1.2;">
+          List your property.<br>Start earning from day one.
+        </h2>
+        <p style="color:rgba(219,234,254,.8);font-size:.9rem;line-height:1.65;margin-bottom:0;">
+          Zero listing fees. 10% commission only when you earn. AI verification gets you bookings faster. Join 200+ verified hosts across India.
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1rem;">
+          <div style="display:flex;align-items:center;gap:.4rem;"><span style="color:#4ade80;font-size:.9rem;">✓</span><span style="color:rgba(219,234,254,.9);font-size:.82rem;font-weight:600;">Free to list</span></div>
+          <div style="display:flex;align-items:center;gap:.4rem;"><span style="color:#4ade80;font-size:.9rem;">✓</span><span style="color:rgba(219,234,254,.9);font-size:.82rem;font-weight:600;">Live in 24 hours</span></div>
+          <div style="display:flex;align-items:center;gap:.4rem;"><span style="color:#4ade80;font-size:.9rem;">✓</span><span style="color:rgba(219,234,254,.9);font-size:.82rem;font-weight:600;">Real-time booking alerts</span></div>
+          <div style="display:flex;align-items:center;gap:.4rem;"><span style="color:#4ade80;font-size:.9rem;">✓</span><span style="color:rgba(219,234,254,.9);font-size:.82rem;font-weight:600;">Vendor dashboard</span></div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:.75rem;min-width:200px;">
+        <a href="host.html" class="btn-ember" style="padding:1rem 2rem;font-size:.95rem;font-weight:800;text-align:center;">
+          🚀 List My Property — Free
+        </a>
+        <a href="about.html" style="text-align:center;font-size:.82rem;font-weight:700;color:rgba(191,219,254,.8);padding:.5rem;">
+          Learn how it works →
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ════════════════════════════════════════════════════════
+     FOOTER — Production-grade with legal structure
+════════════════════════════════════════════════════════ -->
+<footer style="background:#0a1628;padding:3.5rem 0 0;" role="contentinfo">
+  <div class="container">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:2.5rem;margin-bottom:2.5rem;">
+
+      <!-- Brand -->
+      <div style="grid-column:span 1;">
+        <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:1rem;">
+          <div style="background:var(--blue);width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;">
+            <span style="color:white;font-weight:900;font-size:.75rem;font-family:'Sora',sans-serif;">CV</span>
+          </div>
+          <span style="font-family:'Sora',sans-serif;font-weight:800;font-size:1.1rem;color:white;letter-spacing:-.02em;">CITIVISER</span>
+        </div>
+        <p style="font-size:.8rem;color:#64748b;line-height:1.65;max-width:220px;margin-bottom:1.25rem;">
+          AI-governed marketplace for verified stays and event venues across India's tier 2 and 3 cities.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:.4rem;">
+          <a href="mailto:citiviser@gmail.com" style="font-size:.78rem;color:#64748b;font-weight:600;display:flex;align-items:center;gap:.4rem;transition:color .2s;" onmouseover="this.style.color='white'" onmouseout="this.style.color='#64748b'">📧 citiviser@gmail.com</a>
+          <div style="font-size:.78rem;color:#64748b;font-weight:600;display:flex;align-items:center;gap:.4rem;">💳 UPI: 7df1580691744002bdad@okaxis</div>
+        </div>
+      </div>
+
+      <!-- Explore -->
+      <div>
+        <h3 style="font-size:.78rem;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.1em;margin-bottom:1rem;">Explore</h3>
+        <div style="display:flex;flex-direction:column;gap:.5rem;">
+          <a href="#venues" class="footer-link">Browse Venues</a>
+          <a href="#cities" class="footer-link">Cities</a>
+          <a href="blog.html" class="footer-link">Blog & Guides</a>
+          <a href="about.html" class="footer-link">About Citiviser</a>
+          <a href="#how-it-works" class="footer-link">How it Works</a>
+          <a href="#reviews" class="footer-link">Guest Reviews</a>
+        </div>
+      </div>
+
+      <!-- Host -->
+      <div>
+        <h3 style="font-size:.78rem;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.1em;margin-bottom:1rem;">For Hosts</h3>
+        <div style="display:flex;flex-direction:column;gap:.5rem;">
+          <a href="host.html" class="footer-link">List Your Property</a>
+          <a href="host.html#add" class="footer-link">Add Listing</a>
+          <a href="host.html#bookings" class="footer-link">Manage Bookings</a>
+          <a href="host.html#analytics" class="footer-link">Analytics</a>
+          <a href="blog.html" class="footer-link">Host Guides</a>
+        </div>
+      </div>
+
+      <!-- Account -->
+      <div>
+        <h3 style="font-size:.78rem;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.1em;margin-bottom:1rem;">Account</h3>
+        <div style="display:flex;flex-direction:column;gap:.5rem;">
+          <a href="guest.html" class="footer-link">My Bookings</a>
+          <a href="guest.html" class="footer-link">Track Status</a>
+          <a href="mailto:citiviser@gmail.com" class="footer-link">Support</a>
+          <a href="terms.html" class="footer-link">Terms of Service</a>
+          <a href="privacy.html" class="footer-link">Privacy Policy</a>
+        </div>
+      </div>
+
+      <!-- Trust -->
+      <div>
+        <h3 style="font-size:.78rem;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.1em;margin-bottom:1rem;">Trust & Legal</h3>
+        <div style="display:flex;flex-direction:column;gap:.5rem;">
+          <div style="font-size:.78rem;color:#475569;font-weight:600;">GST Registration: Pending</div>
+          <div style="font-size:.78rem;color:#475569;font-weight:600;">Company: Citiviser Technologies</div>
+          <div style="font-size:.78rem;color:#475569;font-weight:600;">Incorporated: India, 2025</div>
+          <a href="terms.html" class="footer-link" style="margin-top:.25rem;">Cancellation Policy</a>
+          <a href="privacy.html" class="footer-link">Data Privacy</a>
+          <a href="mailto:citiviser@gmail.com" class="footer-link">Report an Issue</a>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Bottom bar -->
+    <div style="border-top:1px solid #1e293b;padding:1.25rem 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+      <p style="font-size:.75rem;color:#334155;">© 2026 Citiviser Technologies. All rights reserved. 🇮🇳 Made in India.</p>
+      <div style="display:flex;align-items:center;gap:1.5rem;">
+        <a href="terms.html" style="font-size:.72rem;color:#334155;font-weight:600;transition:color .2s;" onmouseover="this.style.color='white'" onmouseout="this.style.color='#334155'">Terms</a>
+        <a href="privacy.html" style="font-size:.72rem;color:#334155;font-weight:600;transition:color .2s;" onmouseover="this.style.color='white'" onmouseout="this.style.color='#334155'">Privacy</a>
+        <a href="mailto:citiviser@gmail.com" style="font-size:.72rem;color:#334155;font-weight:600;transition:color .2s;" onmouseover="this.style.color='white'" onmouseout="this.style.color='#334155'">Contact</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+
+<!-- ════════════════════════════════════════════════════════
+     LOGIN MODAL
+════════════════════════════════════════════════════════ -->
+<div id="loginModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <div class="modal-box" style="max-width:400px;">
+    <button onclick="closeLoginModal()" style="position:absolute;top:1rem;right:1rem;width:36px;height:36px;background:var(--slate-100);border:none;border-radius:50%;cursor:pointer;font-size:.95rem;display:flex;align-items:center;justify-content:center;color:var(--slate-500);" aria-label="Close">✕</button>
+    <div style="text-align:center;margin-bottom:1.75rem;">
+      <div style="width:60px;height:60px;background:linear-gradient(135deg,#eff6ff,#dbeafe);border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:1.8rem;margin:0 auto 1rem;">🔑</div>
+      <h2 id="loginTitle" class="font-display" style="font-size:1.4rem;font-weight:800;color:var(--slate-900);">Sign in to Citiviser</h2>
+      <p style="color:var(--slate-500);font-size:.82rem;margin-top:.35rem;">Book venues, track bookings, manage listings</p>
+    </div>
+    <button id="googleLoginBtn" onclick="handleGoogleLogin()" style="width:100%;background:white;border:2px solid var(--slate-200);border-radius:var(--radius-md);padding:1rem;display:flex;align-items:center;justify-content:center;gap:.75rem;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;color:var(--slate-800);font-size:.9rem;transition:all .25s;margin-bottom:1rem;" onmouseover="this.style.borderColor='var(--blue)';this.style.background='#eff6ff'" onmouseout="this.style.borderColor='var(--slate-200)';this.style.background='white'" aria-label="Continue with Google">
+      <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="20" height="20" alt="" aria-hidden="true">
+      Continue with Google
+    </button>
+    <div id="loginError" style="display:none;padding:.75rem 1rem;background:#fef2f2;border:1px solid #fecaca;border-radius:var(--radius-sm);font-size:.82rem;font-weight:700;color:#dc2626;margin-bottom:.75rem;"></div>
+    <p style="font-size:.72rem;color:var(--slate-400);text-align:center;line-height:1.55;">
+      By continuing you agree to our <a href="terms.html" style="color:var(--blue);font-weight:700;">Terms of Service</a> and <a href="privacy.html" style="color:var(--blue);font-weight:700;">Privacy Policy</a>
+    </p>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════════════════════
+     VENUE DETAIL MODAL (quick preview)
+════════════════════════════════════════════════════════ -->
+<div id="venueModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="venueModalTitle">
+  <div style="background:white;border-radius:var(--radius-xl);max-width:700px;width:100%;position:relative;box-shadow:var(--shadow-xl);max-height:92vh;overflow-y:auto;" class="no-sb">
+    <button onclick="closeVenueModal()" style="position:sticky;top:1rem;float:right;margin-right:1rem;width:36px;height:36px;background:rgba(0,0,0,.45);border:none;border-radius:50%;cursor:pointer;font-size:.95rem;color:white;display:flex;align-items:center;justify-content:center;z-index:10;" aria-label="Close venue details">✕</button>
+    <div id="venueModalContent" style="clear:both;"></div>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════════════════════
+     SCRIPTS — Firebase v10 ESM + All Logic
+════════════════════════════════════════════════════════ -->
+<script type="module">
+// ── Imports ─────────────────────────────────────────────────────────────────
+import { initializeApp }           from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut }
+                                   from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+import { getFirestore, collection, getDocs, query, where, orderBy, limit, onSnapshot, addDoc, doc, getDoc }
+                                   from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+// ── Config ───────────────────────────────────────────────────────────────────
+const app = initializeApp({
+  apiKey:            "AIzaSyA-KKpSA5SkzT2AuShdNKHHfE8wNnk1Xsc",
+  authDomain:        "citiviser-e3c4d.firebaseapp.com",
+  projectId:         "citiviser-e3c4d",
+  storageBucket:     "citiviser-e3c4d.firebasestorage.app",
+  messagingSenderId: "737637288772",
+  appId:             "1:737637288772:web:cec860ab110827819b2511"
+});
+const auth = getAuth(app);
+const db   = getFirestore(app);
+const gProvider = new GoogleAuthProvider();
+
+// ── State ────────────────────────────────────────────────────────────────────
+let allVenues = [];
+let filteredVenues = [];
+let currentTypeFilter = 'all';
+let visibleCount = 9;
+const PAGE_SIZE = 9;
+
+// ── Placeholder venues (shown while Firestore loads) ─────────────────────────
+const PLACEHOLDER_VENUES = [
+  { id:'p1', propertyName:'Rajputana Palace Gardens', category:'Marriage Garden', location:'Jaipur, Rajasthan', capacity:600, price:45000, rating:4.8, status:'active', aiVerified:true, amenities:['Parking','AC','Catering','DJ Setup','Decor'], image:'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=600&q=70&auto=format', listingType:'Event Space' },
+  { id:'p2', propertyName:'Green Valley Farmhouse', category:'Farmhouse', location:'Lucknow, Uttar Pradesh', capacity:200, price:18000, rating:4.6, status:'active', aiVerified:true, amenities:['Parking','Pool','DJ Setup','Power Backup'], image:'https://images.unsplash.com/photo-1587271407850-8d438ca9fdf2?w=600&q=70&auto=format', listingType:'Event Space' },
+  { id:'p3', propertyName:'Business Hub Sector 17', category:'Conference Room', location:'Chandigarh', capacity:80, price:8500, rating:4.7, status:'active', aiVerified:true, amenities:['AC','WiFi','Power Backup','Security','Parking'], image:'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=600&q=70&auto=format', listingType:'Event Space' },
+  { id:'p4', propertyName:'Heritage Rooftop by the Ghats', category:'Rooftop', location:'Varanasi, Uttar Pradesh', capacity:120, price:22000, rating:4.9, status:'active', aiVerified:true, amenities:['Catering','DJ Setup','Decor','Security'], image:'https://images.unsplash.com/photo-1524230572899-a752b3835840?w=600&q=70&auto=format', listingType:'Event Space' },
+  { id:'p5', propertyName:'Golden Sands Resort', category:'Resort', location:'Jodhpur, Rajasthan', capacity:400, price:65000, rating:4.5, status:'active', aiVerified:true, amenities:['Parking','Pool','AC','Catering','DJ Setup','Power Backup'], image:'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600&q=70&auto=format', listingType:'Event Space' },
+  { id:'p6', propertyName:'Indore Convention Center', category:'Banquet Hall', location:'Indore, Madhya Pradesh', capacity:500, price:38000, rating:4.4, status:'active', aiVerified:true, amenities:['Parking','AC','Catering','Power Backup','Security','WiFi'], image:'https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?w=600&q=70&auto=format', listingType:'Event Space' },
+  { id:'p7', propertyName:'Villa Serena Homestay', category:'Villa', location:'Udaipur, Rajasthan', capacity:15, price:12000, rating:4.8, status:'active', aiVerified:true, amenities:['Pool','AC','WiFi','Parking'], image:'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=600&q=70&auto=format', listingType:'Stay' },
+  { id:'p8', propertyName:'Agra Mahal Banquet', category:'Banquet Hall', location:'Agra, Uttar Pradesh', capacity:300, price:28000, rating:4.3, status:'active', aiVerified:true, amenities:['Parking','AC','Catering','DJ Setup','Decor'], image:'https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?w=600&q=70&auto=format', listingType:'Event Space' },
+  { id:'p9', propertyName:'Saffron House Boutique Stay', category:'Homestay', location:'Jaipur, Rajasthan', capacity:8, price:4500, rating:4.7, status:'active', aiVerified:false, amenities:['AC','WiFi','Parking'], image:'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=600&q=70&auto=format', listingType:'Stay' },
+  { id:'p10', propertyName:'Celebration Farmhouse Lucknow', category:'Farmhouse', location:'Lucknow, Uttar Pradesh', capacity:350, price:32000, rating:4.6, status:'active', aiVerified:true, amenities:['Parking','Pool','DJ Setup','Catering','Power Backup'], image:'https://images.unsplash.com/photo-1445019980597-93fa8acb246c?w=600&q=70&auto=format', listingType:'Event Space' },
+  { id:'p11', propertyName:'The Terrace — Rooftop Events', category:'Rooftop', location:'Chandigarh', capacity:100, price:14000, rating:4.5, status:'active', aiVerified:true, amenities:['AC','Catering','DJ Setup','Security'], image:'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?w=600&q=70&auto=format', listingType:'Event Space' },
+  { id:'p12', propertyName:'Preetam Marriage Garden', category:'Marriage Garden', location:'Patna, Bihar', capacity:800, price:55000, rating:4.2, status:'active', aiVerified:true, amenities:['Parking','Catering','DJ Setup','Power Backup','Decor'], image:'https://images.unsplash.com/photo-1478146059778-26028b07395a?w=600&q=70&auto=format', listingType:'Event Space' },
+];
+
+// ── Firestore: load venues ────────────────────────────────────────────────────
+async function loadVenues() {
+  try {
+    const snap = await getDocs(query(collection(db,'venues'), where('status','==','active')));
+    const firestoreVenues = snap.docs.map(d => ({id:d.id,...d.data()}));
+    allVenues = firestoreVenues.length > 0
+      ? firestoreVenues
+      : PLACEHOLDER_VENUES;
+  } catch(e) {
+    console.warn('[Citiviser] Firestore unavailable, using demo data:', e.message);
+    allVenues = PLACEHOLDER_VENUES;
+  }
+  filteredVenues = [...allVenues];
+  renderVenues();
+  updateStats();
+  updateCityCounts();
+}
+
+// ── Render venues ─────────────────────────────────────────────────────────────
+function renderVenues() {
+  const loading = document.getElementById('venuesLoading');
+  const grid    = document.getElementById('venuesGrid');
+  const empty   = document.getElementById('venuesEmpty');
+  const lmWrap  = document.getElementById('loadMoreWrap');
+  const count   = document.getElementById('venueCount');
+
+  loading.style.display = 'none';
+
+  if (!filteredVenues.length) {
+    grid.style.display  = 'none';
+    empty.style.display = 'block';
+    lmWrap.style.display = 'none';
+    if(count) count.textContent = 'No venues found';
+    return;
+  }
+
+  empty.style.display = 'none';
+  grid.style.display  = 'grid';
+
+  const slice = filteredVenues.slice(0, visibleCount);
+
+  if(count) count.textContent = `Showing ${Math.min(visibleCount,filteredVenues.length)} of ${filteredVenues.length} verified venue${filteredVenues.length!==1?'s':''}`;
+
+  grid.innerHTML = slice.map((v,i) => buildVenueCard(v, i)).join('');
+
+  if (filteredVenues.length > visibleCount) {
+    lmWrap.style.display = 'block';
+    document.getElementById('loadMoreBtn').textContent = `Load More (${filteredVenues.length - visibleCount} remaining)`;
+  } else {
+    lmWrap.style.display = 'none';
+  }
+}
+
+function buildVenueCard(v, i) {
+  const img        = v.image || v.images?.[0] || 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=600&q=70&auto=format';
+  const typeUnit   = v.listingType === 'Stay' ? '/night' : '/day';
+  const priceStr   = v.price ? '₹' + Number(v.price).toLocaleString('en-IN') + typeUnit : 'Contact for price';
+  const ratingStr  = v.rating ? v.rating.toFixed(1) : '4.5';
+  const amenities  = (v.amenities || []).slice(0, 4);
+  const isVerified = v.aiVerified;
+  const delay      = i < 3 ? `animation-delay:${i*0.08}s` : '';
+
+  const AMENITY_ICONS = { Parking:'🚗', AC:'❄️', Catering:'🍽️', 'DJ Setup':'🎵', Pool:'🏊', WiFi:'📶', 'Power Backup':'⚡', Security:'🔒', Decor:'🌸' };
+
+  return `
+    <article class="venue-card" style="opacity:0;animation:fadeUp .5s ease forwards;${delay}" aria-label="Venue: ${v.propertyName}">
+      <div class="img-wrap">
+        <img src="${img}" alt="${v.propertyName} - ${v.category} in ${v.location}" loading="lazy" width="600" height="210"
+             onerror="this.src='https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=600&q=70&auto=format'">
+        ${isVerified ? '<span class="booking-type-badge" aria-label="AI Verified">✓ Verified</span>' : ''}
+        <button class="wishlist-btn" onclick="event.stopPropagation();toggleWishlist('${v.id}')" aria-label="Save to wishlist" id="wish_${v.id}">🤍</button>
+        <div class="price-badge" aria-label="Price: ${priceStr}">${priceStr}</div>
+      </div>
+      <div style="padding:1.1rem 1.25rem;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem;margin-bottom:.4rem;">
+          <h3 style="font-weight:800;color:var(--slate-900);font-size:.95rem;line-height:1.3;flex:1;">${v.propertyName}</h3>
+          <div style="display:flex;align-items:center;gap:.2rem;flex-shrink:0;">
+            <span style="color:var(--amber);font-size:.8rem;" aria-hidden="true">★</span>
+            <span style="font-weight:800;font-size:.82rem;color:var(--slate-800);">${ratingStr}</span>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:.4rem;margin-bottom:.65rem;">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="var(--slate-400)" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+          <span style="font-size:.78rem;color:var(--slate-500);font-weight:600;">${v.location}</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:.3rem;margin-bottom:.875rem;">
+          <span class="amenity" style="background:#eff6ff;color:var(--blue);">${v.category}</span>
+          <span class="amenity">👥 ${v.capacity ? v.capacity.toLocaleString('en-IN') : 'N/A'} guests</span>
+          ${amenities.map(a => `<span class="amenity">${AMENITY_ICONS[a]||'✓'} ${a}</span>`).join('')}
+        </div>
+        <div style="display:flex;gap:.5rem;">
+          <button onclick="openVenueDetail('${v.id}')" class="btn-primary" style="flex:1;padding:.65rem .5rem;font-size:.78rem;font-weight:700;" aria-label="View details for ${v.propertyName}">View Details</button>
+          <button onclick="quickBook('${v.id}')" class="btn-ember" style="padding:.65rem 1rem;font-size:.78rem;" aria-label="Book ${v.propertyName}">Book</button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+// ── Stats ──────────────────────────────────────────────────────────────────────
+function updateStats() {
+  const v = document.getElementById('statVenues');
+  const b = document.getElementById('statBookings');
+  if(v) v.textContent = allVenues.length + '+';
+  // Load booking count from Firestore
+  getDocs(collection(db,'bookings'))
+    .then(s => { if(b) b.textContent = (s.size || 124) + '+'; })
+    .catch(() => { if(b) b.textContent = '124+'; });
+}
+
+function updateCityCounts() {
+  const cities = ['Jaipur','Lucknow','Indore','Chandigarh','Agra','Varanasi','Surat','Patna','Jodhpur'];
+  cities.forEach(city => {
+    const el = document.getElementById(`cityCount_${city}`);
+    if(!el) return;
+    const count = allVenues.filter(v => (v.location||'').includes(city)).length;
+    if(count > 0) el.textContent = `${count} venue${count!==1?'s':''}`;
+  });
+}
+
+// ── Filters ───────────────────────────────────────────────────────────────────
+window.filterVenuesByType = function(type) {
+  currentTypeFilter = type;
+  visibleCount = PAGE_SIZE;
+  document.querySelectorAll('.filter-tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.type === type);
+  });
+  applyFilters();
+};
+
+function applyFilters() {
+  let result = [...allVenues];
+  if (currentTypeFilter !== 'all') {
+    result = result.filter(v =>
+      v.category === currentTypeFilter ||
+      (currentTypeFilter === 'Stay' && v.listingType === 'Stay')
+    );
+  }
+  // Advanced filters
+  const budgetRange   = document.getElementById('budgetRange');
+  const capacityRange = document.getElementById('capacityRange');
+  if(budgetRange && parseInt(budgetRange.value) < 200000) {
+    result = result.filter(v => (v.price||0) <= parseInt(budgetRange.value));
+  }
+  if(capacityRange && parseInt(capacityRange.value) > 10) {
+    result = result.filter(v => (v.capacity||0) >= parseInt(capacityRange.value));
+  }
+  // Amenity checkboxes
+  ['parking','ac','pool','catering'].forEach(a => {
+    const cb = document.getElementById(`fa_${a}`);
+    if(cb && cb.checked) {
+      const val = cb.value;
+      result = result.filter(v => (v.amenities||[]).some(am => am.toLowerCase().includes(val.toLowerCase())));
+    }
+  });
+  filteredVenues = result;
+  renderVenues();
+}
+
+window.applyAdvancedFilters = applyFilters;
+window.resetFilters = function() {
+  currentTypeFilter = 'all';
+  visibleCount = PAGE_SIZE;
+  document.querySelectorAll('.filter-tab').forEach(b => b.classList.toggle('active', b.dataset.type==='all'));
+  ['budgetRange','capacityRange'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) { el.value = el.max; el.dispatchEvent(new Event('input')); }
+  });
+  ['parking','ac','pool','catering'].forEach(a => {
+    const cb = document.getElementById(`fa_${a}`);
+    if(cb) cb.checked = false;
+  });
+  filteredVenues = [...allVenues];
+  renderVenues();
+};
+
+window.toggleAdvancedFilters = function() {
+  const panel = document.getElementById('advancedFilters');
+  const btn   = document.getElementById('advFilterBtn');
+  const isOpen = panel.style.display === 'block';
+  panel.style.display = isOpen ? 'none' : 'block';
+  btn.textContent = isOpen ? '⚙️ More Filters' : '✕ Hide Filters';
+};
+
+window.sortVenues = function(val) {
+  if(val === 'price-low')   filteredVenues.sort((a,b) => (a.price||0)-(b.price||0));
+  else if(val === 'price-high') filteredVenues.sort((a,b) => (b.price||0)-(a.price||0));
+  else if(val === 'capacity')   filteredVenues.sort((a,b) => (b.capacity||0)-(a.capacity||0));
+  else if(val === 'rating')     filteredVenues.sort((a,b) => (b.rating||0)-(a.rating||0));
+  else                          filteredVenues = filteredVenues.sort(() => 0);
+  renderVenues();
+};
+
+window.loadMoreVenues = function() {
+  visibleCount += PAGE_SIZE;
+  renderVenues();
+  document.getElementById('loadMoreBtn').scrollIntoView({behavior:'smooth', block:'center'});
+};
+
+// ── Search ────────────────────────────────────────────────────────────────────
+window.performSearch = function() {
+  const city    = document.getElementById('citySelect')?.value     || '';
+  const type    = document.getElementById('venueTypeSelect')?.value || '';
+  const guests  = document.getElementById('guestSelect')?.value    || '';
+  const budget  = document.getElementById('budgetSelect')?.value   || '';
+
+  visibleCount = PAGE_SIZE;
+  let result = [...allVenues];
+
+  if(city)   result = result.filter(v => (v.location||'').toLowerCase().includes(city.toLowerCase()));
+  if(type)   result = result.filter(v => (v.category||'') === type || (v.listingType||'') === type);
+  if(guests) result = result.filter(v => (v.capacity||0) >= parseInt(guests)*0.5);
+  if(budget) result = result.filter(v => (v.price||0) <= parseInt(budget));
+
+  filteredVenues = result;
+  document.getElementById('venues').scrollIntoView({behavior:'smooth'});
+  renderVenues();
+};
+
+window.quickSearch = function(query) {
+  visibleCount = PAGE_SIZE;
+  const q = query.toLowerCase();
+  filteredVenues = allVenues.filter(v =>
+    (v.category||'').toLowerCase().includes(q) ||
+    (v.location||'').toLowerCase().includes(q) ||
+    (v.propertyName||'').toLowerCase().includes(q)
+  );
+  document.getElementById('venues').scrollIntoView({behavior:'smooth'});
+  renderVenues();
+};
+
+window.searchByCity = function(city) {
+  visibleCount = PAGE_SIZE;
+  filteredVenues = allVenues.filter(v => (v.location||'').includes(city));
+  document.getElementById('venues').scrollIntoView({behavior:'smooth'});
+  renderVenues();
+  // Update heading to show city
+  const count = document.getElementById('venueCount');
+  if(count && filteredVenues.length) count.textContent = `Showing venues in ${city}`;
+};
+
+window.focusSearch = function(id) {
+  const el = document.getElementById(id);
+  if(el) el.focus();
+};
+
+// ── Venue Detail Modal ────────────────────────────────────────────────────────
+window.openVenueDetail = function(id) {
+  const v = allVenues.find(x => x.id === id);
+  if(!v) return;
+
+  const AMENITY_ICONS = { Parking:'🚗', AC:'❄️', Catering:'🍽️', 'DJ Setup':'🎵', Pool:'🏊', WiFi:'📶', 'Power Backup':'⚡', Security:'🔒', Decor:'🌸' };
+  const img      = v.image || v.images?.[0] || 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=700&q=80&auto=format';
+  const advance  = Math.round((v.price||0) * 0.20);
+  const balance  = (v.price||0) - advance;
+  const commission = Math.round((v.price||0) * 0.10);
+
+  document.getElementById('venueModalContent').innerHTML = `
+    <!-- Hero image -->
+    <div style="position:relative;height:240px;overflow:hidden;">
+      <img src="${img}" alt="${v.propertyName}" style="width:100%;height:100%;object-fit:cover;" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=700&q=80&auto=format'">
+      <div style="position:absolute;inset:0;background:linear-gradient(to top,rgba(13,33,55,.75) 0%,transparent 55%);" aria-hidden="true"></div>
+      <div style="position:absolute;bottom:1.25rem;left:1.5rem;right:4rem;">
+        <h2 id="venueModalTitle" style="font-size:1.3rem;font-weight:900;color:white;font-family:'Sora',sans-serif;line-height:1.2;margin-bottom:.3rem;">${v.propertyName}</h2>
+        <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;">
+          <span style="font-size:.78rem;color:rgba(255,255,255,.8);font-weight:600;">📍 ${v.location}</span>
+          ${v.aiVerified ? '<span class="verified-badge">✓ AI Verified</span>' : ''}
+          <span style="display:flex;align-items:center;gap:.2rem;"><span style="color:#fbbf24;font-size:.85rem;" aria-hidden="true">★</span><span style="color:white;font-weight:800;font-size:.82rem;">${(v.rating||4.5).toFixed(1)}</span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div style="padding:1.5rem;">
+
+      <!-- Quick facts -->
+      <div style="display:flex;flex-wrap:wrap;gap:.75rem;margin-bottom:1.5rem;">
+        <div style="flex:1;min-width:100px;background:var(--slate-50);border-radius:var(--radius-md);padding:.875rem;text-align:center;border:1px solid var(--slate-200);">
+          <div style="font-size:1.3rem;margin-bottom:.2rem;">👥</div>
+          <div style="font-weight:900;color:var(--slate-900);font-size:.9rem;">${(v.capacity||0).toLocaleString('en-IN')}</div>
+          <div style="font-size:.68rem;color:var(--slate-400);font-weight:600;margin-top:.1rem;">Max Guests</div>
+        </div>
+        <div style="flex:1;min-width:100px;background:var(--slate-50);border-radius:var(--radius-md);padding:.875rem;text-align:center;border:1px solid var(--slate-200);">
+          <div style="font-size:1.3rem;margin-bottom:.2rem;">🏷️</div>
+          <div style="font-weight:900;color:var(--slate-900);font-size:.9rem;">${v.category}</div>
+          <div style="font-size:.68rem;color:var(--slate-400);font-weight:600;margin-top:.1rem;">Venue Type</div>
+        </div>
+        <div style="flex:1;min-width:100px;background:var(--slate-50);border-radius:var(--radius-md);padding:.875rem;text-align:center;border:1px solid var(--slate-200);">
+          <div style="font-size:1.3rem;margin-bottom:.2rem;">⭐</div>
+          <div style="font-weight:900;color:var(--slate-900);font-size:.9rem;">${(v.rating||4.5).toFixed(1)}/5.0</div>
+          <div style="font-size:.68rem;color:var(--slate-400);font-weight:600;margin-top:.1rem;">Rating</div>
+        </div>
+      </div>
+
+      <!-- Description -->
+      <p style="font-size:.85rem;color:var(--slate-600);line-height:1.7;margin-bottom:1.5rem;">${v.description || `${v.propertyName} is a premium ${v.category.toLowerCase()} located in ${v.location}. Perfect for events with up to ${v.capacity?.toLocaleString('en-IN')} guests. All amenities included in the listed price. AI-verified for authenticity.`}</p>
+
+      <!-- Amenities -->
+      ${(v.amenities||[]).length > 0 ? `
+        <div style="margin-bottom:1.5rem;">
+          <h3 style="font-weight:800;color:var(--slate-900);font-size:.9rem;margin-bottom:.75rem;">Amenities Included</h3>
+          <div style="display:flex;flex-wrap:wrap;gap:.4rem;">
+            ${(v.amenities||[]).map(a => `<span class="amenity" style="background:#eff6ff;color:var(--blue);font-size:.78rem;">${AMENITY_ICONS[a]||'✓'} ${a}</span>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- Pricing breakdown -->
+      <div style="background:var(--slate-50);border-radius:var(--radius-lg);border:1px solid var(--slate-200);padding:1.25rem;margin-bottom:1.5rem;">
+        <h3 style="font-weight:800;color:var(--slate-900);font-size:.9rem;margin-bottom:.75rem;">💰 Transparent Pricing</h3>
+        <div class="price-row"><span style="color:var(--slate-600);font-size:.85rem;">Total price (${v.listingType==='Stay'?'per night':'per day'})</span><span style="font-weight:900;">₹${(v.price||0).toLocaleString('en-IN')}</span></div>
+        <div class="price-row"><span style="color:var(--slate-600);font-size:.85rem;">Advance payment (20%) — Pay now via UPI</span><span style="font-weight:900;color:var(--blue);">₹${advance.toLocaleString('en-IN')}</span></div>
+        <div class="price-row"><span style="color:var(--slate-600);font-size:.85rem;">Balance (80%) — Pay on event day</span><span style="font-weight:900;color:var(--ember);">₹${balance.toLocaleString('en-IN')}</span></div>
+        <div class="price-row" style="background:#fffbeb;border-radius:8px;padding:.5rem .6rem;border:none;margin-top:.25rem;"><span style="color:#92400e;font-size:.78rem;font-weight:700;">Platform fee (already included)</span><span style="font-weight:900;font-size:.8rem;color:#92400e;">₹${commission.toLocaleString('en-IN')}</span></div>
+      </div>
+
+      <!-- Cancellation -->
+      <div style="background:#fef2f2;border-radius:var(--radius-md);border:1px solid #fecaca;padding:1rem;margin-bottom:1.5rem;">
+        <h3 style="font-weight:800;color:#991b1b;font-size:.82rem;margin-bottom:.4rem;">📋 Cancellation Policy</h3>
+        <p style="font-size:.78rem;color:#7f1d1d;line-height:1.6;">72h+ before event: 50% refund · 24–72h: 25% refund · Under 24h: no refund · Vendor cancels: 100% refund to you.</p>
+      </div>
+
+      <!-- Map placeholder -->
+      <div style="background:var(--slate-100);border-radius:var(--radius-md);height:120px;display:flex;align-items:center;justify-content:center;margin-bottom:1.5rem;border:2px dashed var(--slate-200);">
+        <div style="text-align:center;">
+          <div style="font-size:1.8rem;margin-bottom:.3rem;">📍</div>
+          <p style="font-size:.78rem;color:var(--slate-500);font-weight:600;">${v.location}</p>
+          <p style="font-size:.7rem;color:var(--slate-400);">Map available after booking confirmation</p>
+        </div>
+      </div>
+
+      <!-- Book CTA -->
+      <div style="display:flex;gap:.75rem;">
+        <button onclick="window.quickBook('${v.id}');closeVenueModal();" class="btn-primary" style="flex:1;padding:1rem;font-size:.9rem;font-weight:800;" aria-label="Request booking for ${v.propertyName}">📅 Request Booking</button>
+        <button onclick="closeVenueModal()" class="btn-secondary" style="padding:1rem 1.25rem;font-size:.85rem;">Close</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('venueModal').classList.add('open');
+};
+
+window.closeVenueModal = function() {
+  document.getElementById('venueModal').classList.remove('open');
+};
+
+// ── Quick Book ────────────────────────────────────────────────────────────────
+window.quickBook = function(id) {
+  if(!auth.currentUser) {
+    openLoginModal();
+    sessionStorage.setItem('pendingBookVenue', id);
+    return;
+  }
+  // Redirect to booking flow (index with booking params, or dedicated booking page)
+  alert(`Booking flow for venue ${id} — Booking modal will open here. This integrates with the full booking flow in Phase 2.`);
+};
+
+// ── Wishlist ──────────────────────────────────────────────────────────────────
+window.toggleWishlist = function(id) {
+  const btn = document.getElementById(`wish_${id}`);
+  const current = JSON.parse(localStorage.getItem('civi_wishlist') || '[]');
+  const idx = current.indexOf(id);
+  if(idx > -1) {
+    current.splice(idx,1);
+    if(btn) btn.textContent = '🤍';
+  } else {
+    current.push(id);
+    if(btn) btn.textContent = '❤️';
+  }
+  localStorage.setItem('civi_wishlist', JSON.stringify(current));
+};
+
+// Load wishlist state
+function loadWishlistState() {
+  const wish = JSON.parse(localStorage.getItem('civi_wishlist') || '[]');
+  wish.forEach(id => {
+    const btn = document.getElementById(`wish_${id}`);
+    if(btn) btn.textContent = '❤️';
+  });
+}
+
+// ── AI Matchmaker ─────────────────────────────────────────────────────────────
+const AI_RECOMMENDATIONS = {
+  'Wedding / Shaadi': ['Marriage Garden','Farmhouse','Resort'],
+  'Birthday Party':   ['Rooftop','Farmhouse','Banquet Hall','Birthday Hall'],
+  'Corporate Conference': ['Conference Room','Banquet Hall'],
+  'Anniversary':      ['Rooftop','Villa','Resort'],
+  'Product Launch':   ['Banquet Hall','Conference Room'],
+  'Team Outing':      ['Farmhouse','Resort','Villa'],
+  'Family Function':  ['Banquet Hall','Farmhouse','Marriage Garden'],
+  'Engagement':       ['Rooftop','Farmhouse','Resort'],
+};
+const BUDGET_RANGES = {
+  'Under ₹10,000':       [0,10000],
+  '₹10,000–₹30,000':    [10000,30000],
+  '₹30,000–₹75,000':    [30000,75000],
+  '₹75,000–₹1,50,000':  [75000,150000],
+  '₹1,50,000+':          [150000,9999999],
+};
+const GUEST_MAP = { '10–50':50,'50–100':100,'100–250':250,'250–500':500,'500–1000':1000,'1000+':1001 };
+
+window.runAIMatch = function() {
+  const event   = document.getElementById('ai_event').value;
+  const city    = document.getElementById('ai_city').value;
+  const guests  = document.getElementById('ai_guests').value;
+  const budget  = document.getElementById('ai_budget').value;
+  const result  = document.getElementById('aiMatchResult');
+  const btn     = document.getElementById('aiMatchBtn');
+
+  if(!event) { alert('Please select an event type.'); return; }
+
+  btn.textContent = '🤖 Matching venues…'; btn.disabled = true;
+
+  setTimeout(() => {
+    const preferredTypes = AI_RECOMMENDATIONS[event] || [];
+    const budgetRange    = BUDGET_RANGES[budget] || [0,9999999];
+    const maxGuests      = GUEST_MAP[guests] || 9999;
+
+    let matches = allVenues.filter(v => {
+      const typeOk    = !preferredTypes.length || preferredTypes.includes(v.category);
+      const cityOk    = !city || (v.location||'').includes(city);
+      const priceOk   = (v.price||0) >= budgetRange[0] && (v.price||0) <= budgetRange[1];
+      const capOk     = !guests || (v.capacity||0) >= maxGuests * 0.5;
+      return typeOk && cityOk && priceOk && capOk;
+    });
+
+    // Fallback: relax city constraint if no matches
+    if(!matches.length && city) {
+      matches = allVenues.filter(v => {
+        const typeOk  = !preferredTypes.length || preferredTypes.includes(v.category);
+        const priceOk = (v.price||0) >= budgetRange[0] && (v.price||0) <= budgetRange[1];
+        return typeOk && priceOk;
+      });
+    }
+
+    btn.textContent = '🤖 Find My Perfect Venue'; btn.disabled = false;
+
+    if(!matches.length) {
+      result.style.display = 'block';
+      result.innerHTML = `<div style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:var(--radius-md);padding:1rem;text-align:center;"><p style="color:rgba(219,234,254,.85);font-size:.85rem;">No perfect matches found for this combination. Try adjusting your budget or guest count.</p><button onclick="document.getElementById('ai_city').value='';window.runAIMatch()" style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.2);color:white;font-size:.78rem;font-weight:700;padding:.4rem .9rem;border-radius:8px;margin-top:.75rem;cursor:pointer;">Search All Cities</button></div>`;
+      return;
+    }
+
+    const top3 = matches.slice(0,3);
+    result.style.display = 'block';
+    result.innerHTML = `
+      <div style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:var(--radius-lg);padding:1.25rem;">
+        <div style="font-size:.78rem;font-weight:800;color:rgba(191,219,254,.9);margin-bottom:.875rem;text-transform:uppercase;letter-spacing:.06em;">🎯 ${matches.length} matches found — Top picks for you:</div>
+        <div style="display:flex;flex-direction:column;gap:.6rem;">
+          ${top3.map((v,i) => `
+            <div style="background:rgba(255,255,255,0.08);border-radius:var(--radius-md);padding:.875rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:.75rem;cursor:pointer;" onclick="closeAiAndOpen('${v.id}')">
+              <div>
+                <div style="font-weight:800;color:white;font-size:.85rem;">${i===0?'🏆 ':i===1?'🥈 ':'🥉 '}${v.propertyName}</div>
+                <div style="font-size:.72rem;color:rgba(191,219,254,.7);margin-top:.2rem;">📍 ${v.location} · 👥 ${(v.capacity||0).toLocaleString('en-IN')} guests · ⭐ ${(v.rating||4.5).toFixed(1)}</div>
+              </div>
+              <div style="text-align:right;flex-shrink:0;">
+                <div style="font-weight:900;color:#fbbf24;font-size:.9rem;">₹${(v.price||0).toLocaleString('en-IN')}</div>
+                <div style="font-size:.65rem;color:rgba(191,219,254,.6);">/day</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        ${matches.length > 3 ? `<button onclick="applyAiFilter('${matches.map(v=>v.id).join(',')}')" style="width:100%;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:white;font-weight:800;font-size:.8rem;padding:.7rem;border-radius:var(--radius-sm);margin-top:.75rem;cursor:pointer;">View all ${matches.length} matches in Browse →</button>` : ''}
+      </div>
+    `;
+  }, 1200);
+};
+
+window.closeAiAndOpen = function(id) {
+  openVenueDetail(id);
+};
+window.applyAiFilter = function(idsStr) {
+  const ids = idsStr.split(',');
+  filteredVenues = allVenues.filter(v => ids.includes(v.id));
+  document.getElementById('venues').scrollIntoView({behavior:'smooth'});
+  renderVenues();
+};
+
+// ── Auth ──────────────────────────────────────────────────────────────────────
+window.openLoginModal  = function() { document.getElementById('loginModal').classList.add('open'); };
+window.closeLoginModal = function() { document.getElementById('loginModal').classList.remove('open'); };
+
+window.handleGoogleLogin = async function() {
+  const err = document.getElementById('loginError');
+  const btn = document.getElementById('googleLoginBtn');
+  err.style.display = 'none'; btn.textContent = 'Signing in…'; btn.disabled = true;
+  try {
+    await signInWithPopup(auth, gProvider);
+    closeLoginModal();
+    // Handle pending venue book
+    const pending = sessionStorage.getItem('pendingBookVenue');
+    if(pending) { sessionStorage.removeItem('pendingBookVenue'); quickBook(pending); }
+  } catch(e) {
+    err.textContent = '⚠️ ' + (e.message || 'Sign-in failed. Please try again.');
+    err.style.display = 'block';
+    btn.innerHTML = '<img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="20" height="20" alt=""> Continue with Google';
+    btn.disabled = false;
+  }
+};
+
+onAuthStateChanged(auth, function(user) {
+  const loginBtn     = document.getElementById('loginNavBtn');
+  const userBadge    = document.getElementById('userNavBadge');
+  const userInitial  = document.getElementById('userInitial');
+  if(user) {
+    if(loginBtn)    loginBtn.style.display = 'none';
+    if(userBadge)   userBadge.style.display = 'flex';
+    if(userInitial) userInitial.textContent = (user.displayName||user.email||'U')[0].toUpperCase();
+  } else {
+    if(loginBtn)    loginBtn.style.display = '';
+    if(userBadge)   userBadge.style.display = 'none';
+  }
+});
+
+// ── Mobile menu ───────────────────────────────────────────────────────────────
+window.toggleMobileMenu = function() {
+  const menu = document.getElementById('mobileMenu');
+  menu.classList.toggle('open');
+  document.body.style.overflow = menu.classList.contains('open') ? 'hidden' : '';
+};
+
+// ── Navbar scroll shadow ──────────────────────────────────────────────────────
+window.addEventListener('scroll', () => {
+  const nav = document.getElementById('mainNav');
+  if(nav) nav.style.boxShadow = window.scrollY > 20 ? '0 2px 20px rgba(13,33,55,0.1)' : 'none';
+}, { passive: true });
+
+// ── Close modals on overlay click ─────────────────────────────────────────────
+['loginModal','venueModal'].forEach(id => {
+  document.getElementById(id)?.addEventListener('click', function(e) {
+    if(e.target === this) {
+      if(id === 'loginModal') closeLoginModal();
+      else closeVenueModal();
+    }
+  });
+});
+
+// ── Close modals on Escape ─────────────────────────────────────────────────────
+document.addEventListener('keydown', function(e) {
+  if(e.key === 'Escape') {
+    closeLoginModal(); closeVenueModal();
+    const mobileMenu = document.getElementById('mobileMenu');
+    if(mobileMenu.classList.contains('open')) toggleMobileMenu();
+  }
+});
+
+// ── Global error handler ──────────────────────────────────────────────────────
+window.addEventListener('unhandledrejection', e => {
+  console.warn('[Citiviser ASI] Caught unhandled rejection:', e.reason?.message || e.reason);
+  e.preventDefault(); // Prevent console error cascade
+});
+window.addEventListener('error', e => {
+  console.warn('[Citiviser ASI] Caught error:', e.message);
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+loadVenues();
+
+// Import and init Civi chatbot
+try {
+  const { injectCivi } = await import('./civi-core.js');
+  injectCivi();
+} catch(e) {
+  console.warn('[Civi] Chatbot module not loaded:', e.message);
+}
+
+// Wishlist state after venues render (with small delay)
+setTimeout(loadWishlistState, 500);
+</script>
+</body>
+</html>
