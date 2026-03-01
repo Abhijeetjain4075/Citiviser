@@ -4,20 +4,380 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Citiviser | My Bookings</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
-    <style>body { font-family: 'Inter', sans-serif; }</style>
+    <style>
+        :root{--blue:#0b4a7d;--blue-d:#07365c;--blue-l:#1a6bb5;--orange:#f26b21;}
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{font-family:'Plus Jakarta Sans',sans-serif;background:#f0f4f8;color:#0f172a;}
+        .no-sb::-webkit-scrollbar{display:none;} .no-sb{-ms-overflow-style:none;scrollbar-width:none;}
+        @keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+        @keyframes pulse2{0%,100%{opacity:1}50%{opacity:.5}}
+        .fade-up{animation:fadeUp .5s ease forwards;}
+        .skeleton{background:linear-gradient(90deg,#e2e8f0 25%,#f0f4f8 50%,#e2e8f0 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;border-radius:10px;}
+        .btn-p{background:linear-gradient(135deg,var(--blue),var(--blue-l));color:white;font-weight:800;border:none;cursor:pointer;border-radius:14px;font-family:'Plus Jakarta Sans',sans-serif;transition:all .25s;}
+        .btn-p:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(11,74,125,.35);}
+        .card{background:white;border-radius:20px;border:1px solid #e4eaf2;transition:all .3s;}
+        .card:hover{box-shadow:0 8px 28px rgba(0,0,0,.07);transform:translateY(-2px);}
+        .booking-card{background:white;border-radius:20px;border:1px solid #e4eaf2;padding:1.5rem;transition:all .3s;cursor:pointer;}
+        .booking-card:hover{box-shadow:0 10px 35px rgba(0,0,0,.1);transform:translateY(-3px);}
+        .modal-bg{display:none;position:fixed;inset:0;background:rgba(7,54,92,.65);z-index:999;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(12px);}
+        .modal-bg.open{display:flex;}
+        .badge-conf{background:#dcfce7;color:#15803d;font-size:.7rem;font-weight:800;padding:.3rem .8rem;border-radius:999px;}
+        .badge-pend{background:#fef9c3;color:#a16207;font-size:.7rem;font-weight:800;padding:.3rem .8rem;border-radius:999px;}
+        .badge-canc{background:#fee2e2;color:#dc2626;font-size:.7rem;font-weight:800;padding:.3rem .8rem;border-radius:999px;}
+        .rt-dot{width:8px;height:8px;background:#4ade80;border-radius:50%;display:inline-block;animation:pulse2 2s infinite;flex-shrink:0;}
+        .input{width:100%;padding:.85rem 1rem;background:#f8fafc;border:2px solid #e2e8f0;border-radius:12px;font-size:.875rem;font-family:'Plus Jakarta Sans',sans-serif;font-weight:600;outline:none;transition:all .2s;color:#1e293b;}
+        .input:focus{border-color:var(--blue);background:white;box-shadow:0 0 0 4px rgba(11,74,125,.08);}
+        .input::placeholder{color:#94a3b8;font-weight:500;}
+    </style>
 </head>
-<body class="bg-gray-50">
-    <nav class="bg-white shadow-sm px-6 py-4 flex justify-between items-center">
-        <a href="index.html" class="text-xl font-black text-blue-800">CITIVISER</a>
-        <button onclick="window.location.href='index.html'" class="text-sm font-bold text-gray-600">← Back</button>
-    </nav>
-    <div class="max-w-2xl mx-auto px-6 py-20 text-center">
-        <div class="text-6xl mb-6">📋</div>
-        <h1 class="text-3xl font-black text-gray-900 mb-4">My Bookings</h1>
-        <p class="text-gray-500 mb-8">Full booking dashboard coming soon. Your bookings are saved.</p>
-        <a href="index.html" class="bg-blue-800 text-white font-bold px-8 py-3 rounded-2xl">Browse More Spaces</a>
+<body>
+
+<!-- NAVBAR -->
+<nav style="background:white;border-bottom:1px solid #e4eaf2;position:sticky;top:0;z-index:500;" class="px-4 py-3.5">
+    <div class="max-w-5xl mx-auto flex justify-between items-center">
+        <a href="index.html" class="flex items-center gap-2.5">
+            <div style="background:linear-gradient(135deg,#0b4a7d,#1a6bb5);" class="w-10 h-10 rounded-2xl flex items-center justify-center">
+                <span class="text-white font-black" style="font-size:.9rem;">CV</span>
+            </div>
+            <div>
+                <div class="font-black text-gray-900 text-lg leading-none tracking-tight">CITIVISER</div>
+                <div style="color:#0b4a7d;" class="text-xs font-bold leading-none mt-0.5">My Bookings</div>
+            </div>
+        </a>
+        <div class="flex items-center gap-2" id="navRight">
+            <a href="index.html" class="hidden md:block text-gray-500 hover:text-gray-800 text-sm font-semibold transition px-3 py-2">← Browse</a>
+            <!-- Notif bell injected by JS -->
+            <div id="guestUserBadge" class="hidden items-center gap-2 px-2">
+                <div style="background:#eff6ff;width:36px;height:36px;" class="rounded-full flex items-center justify-center">
+                    <span id="guestUserInit" style="color:#0b4a7d;" class="font-black text-sm"></span>
+                </div>
+                <span id="guestUserName" class="hidden md:block text-sm font-bold text-gray-700"></span>
+            </div>
+            <button id="loginBtn" onclick="showLogin()" class="btn-p text-sm px-5 py-2.5">Login</button>
+            <button id="logoutBtn" onclick="doLogout()" class="hidden text-sm font-bold text-red-500 hover:text-red-700 px-3 py-2">Logout</button>
+        </div>
     </div>
+</nav>
+
+<!-- HERO -->
+<div style="background:linear-gradient(135deg,#07365c 0%,#0b4a7d 55%,#1a6bb5 100%);position:relative;overflow:hidden;" class="px-4 py-12 md:py-16">
+    <div style="position:absolute;top:-40px;right:-40px;width:220px;height:220px;background:rgba(255,255,255,0.04);border-radius:50%;pointer-events:none;"></div>
+    <div class="max-w-5xl mx-auto relative z-10 fade-up">
+        <div style="background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.15);" class="inline-flex items-center gap-2 text-white text-xs font-bold px-4 py-2 rounded-full mb-4">
+            <span class="rt-dot"></span> LIVE — MY BOOKINGS
+        </div>
+        <h1 class="text-3xl md:text-4xl font-black text-white mb-2">Track Your Bookings</h1>
+        <p style="color:#bfdbfe;" class="text-sm md:text-base">Real-time status updates for all your venue reservations.</p>
+    </div>
+</div>
+
+<div class="max-w-5xl mx-auto px-4 md:px-6 py-8">
+
+    <!-- NOT LOGGED IN -->
+    <div id="notLoggedIn" class="text-center py-24">
+        <div style="width:100px;height:100px;background:linear-gradient(135deg,#eff6ff,#dbeafe);border-radius:28px;font-size:2.5rem;" class="flex items-center justify-center mx-auto mb-6">🔒</div>
+        <h2 class="text-3xl font-black text-gray-900 mb-3">Login to View Your Bookings</h2>
+        <p class="text-gray-500 mb-8 max-w-md mx-auto">Sign in with the same Google account you used when booking a venue.</p>
+        <button onclick="showLogin()" class="btn-p text-base px-10 py-4">🔑 Login with Google</button>
+    </div>
+
+    <!-- LOGGED IN -->
+    <div id="loggedIn" class="hidden">
+
+        <!-- Real-time greeting -->
+        <div id="rtGreeting" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);border:1px solid #bfdbfe;" class="rounded-2xl px-5 py-4 mb-6 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <span class="text-2xl">👋</span>
+                <div>
+                    <div id="greetingText" class="font-black text-gray-900 text-sm"></div>
+                    <div id="suggestionText" style="color:#0b4a7d;" class="text-xs font-semibold mt-0.5"></div>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-bold text-green-600"><span class="rt-dot"></span> Live Updates</div>
+        </div>
+
+        <!-- Summary Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <div class="card p-5"><div style="color:var(--blue);" class="text-2xl font-black" id="g_total">—</div><div class="text-gray-500 text-sm font-semibold mt-1">Total Bookings</div></div>
+            <div class="card p-5"><div class="text-2xl font-black text-green-600" id="g_confirmed">—</div><div class="text-gray-500 text-sm font-semibold mt-1">Confirmed</div></div>
+            <div class="card p-5"><div class="text-2xl font-black text-amber-600" id="g_pending">—</div><div class="text-gray-500 text-sm font-semibold mt-1">Pending</div></div>
+            <div class="card p-5"><div style="color:var(--orange);" class="text-2xl font-black" id="g_spent">—</div><div class="text-gray-500 text-sm font-semibold mt-1">Advance Paid</div></div>
+        </div>
+
+        <!-- Filter bar -->
+        <div class="flex flex-wrap gap-3 mb-6">
+            <button class="filter-btn active-filter px-4 py-2 rounded-xl text-sm font-bold border transition" data-filter="all" onclick="filterBookings('all')" style="background:#0b4a7d;color:white;border-color:#0b4a7d;">All</button>
+            <button class="filter-btn px-4 py-2 rounded-xl text-sm font-bold border transition" data-filter="Confirmed" onclick="filterBookings('Confirmed')" style="background:white;color:#15803d;border-color:#bbf7d0;">✅ Confirmed</button>
+            <button class="filter-btn px-4 py-2 rounded-xl text-sm font-bold border transition" data-filter="Pending" onclick="filterBookings('Pending')" style="background:white;color:#a16207;border-color:#fde68a;">⏳ Pending</button>
+            <button class="filter-btn px-4 py-2 rounded-xl text-sm font-bold border transition" data-filter="Cancelled" onclick="filterBookings('Cancelled')" style="background:white;color:#dc2626;border-color:#fecaca;">❌ Cancelled</button>
+        </div>
+
+        <!-- Skeletons -->
+        <div id="guestLoading" class="space-y-4">
+            <div class="card p-6"><div class="skeleton" style="height:1rem;width:50%;margin-bottom:.75rem;"></div><div class="skeleton" style="height:.75rem;width:35%;margin-bottom:.5rem;"></div><div class="skeleton" style="height:.75rem;width:25%;"></div></div>
+            <div class="card p-6"><div class="skeleton" style="height:1rem;width:50%;margin-bottom:.75rem;"></div><div class="skeleton" style="height:.75rem;width:35%;margin-bottom:.5rem;"></div><div class="skeleton" style="height:.75rem;width:25%;"></div></div>
+        </div>
+
+        <div id="guestBookingsList" class="space-y-4 hidden"></div>
+        <div id="guestEmpty" class="hidden text-center py-24">
+            <div style="width:100px;height:100px;background:linear-gradient(135deg,#eff6ff,#dbeafe);border-radius:28px;font-size:2.5rem;" class="flex items-center justify-center mx-auto mb-5">📋</div>
+            <h3 class="text-2xl font-black text-gray-900 mb-2">No bookings yet</h3>
+            <p class="text-gray-500 mb-6">You haven't made any bookings. Explore verified spaces!</p>
+            <a href="index.html" class="btn-p text-sm px-8 py-3.5 inline-block">🔍 Browse Spaces</a>
+        </div>
+
+    </div>
+</div>
+
+<!-- LOGIN MODAL -->
+<div id="loginModal" class="modal-bg">
+    <div style="background:white;border-radius:28px;max-width:380px;width:100%;position:relative;box-shadow:0 40px 80px rgba(7,54,92,.3);padding:2rem;">
+        <button onclick="hideLogin()" style="position:absolute;top:1rem;right:1rem;width:36px;height:36px;background:#f1f5f9;border-radius:50%;border:none;cursor:pointer;font-size:1rem;font-weight:900;color:#64748b;display:flex;align-items:center;justify-content:center;">✕</button>
+        <div class="text-center mb-7">
+            <div class="text-5xl mb-4">🎟️</div>
+            <h2 class="text-2xl font-black text-gray-900">Guest Login</h2>
+            <p class="text-gray-500 text-sm mt-1.5">View all your bookings in one place</p>
+        </div>
+        <button id="googleLoginBtn" onclick="doLogin()" style="width:100%;background:white;border:2px solid #e2e8f0;border-radius:14px;padding:1rem;display:flex;align-items:center;justify-content:center;gap:.75rem;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;color:#1e293b;font-size:.9rem;transition:all .25s;" onmouseover="this.style.borderColor='#0b4a7d';this.style.background='#eff6ff';" onmouseout="this.style.borderColor='#e2e8f0';this.style.background='white';">
+            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" style="width:20px;height:20px;" onerror="this.style.display='none'"> Continue with Google
+        </button>
+        <div id="loginErr" class="hidden mt-3 p-3 bg-red-50 text-red-600 font-bold text-sm rounded-xl"></div>
+        <p style="color:#94a3b8;font-size:.72rem;text-align:center;margin-top:1rem;">Use the same account you used when booking</p>
+    </div>
+</div>
+
+<!-- BOOKING DETAIL MODAL -->
+<div id="detailModal" class="modal-bg">
+    <div style="background:white;border-radius:28px;max-width:440px;width:100%;position:relative;box-shadow:0 40px 80px rgba(7,54,92,.3);max-height:90vh;overflow-y:auto;" class="no-sb">
+        <button onclick="closeDetail()" style="position:absolute;top:1rem;right:1rem;width:36px;height:36px;background:rgba(0,0,0,.15);border-radius:50%;border:none;cursor:pointer;font-size:1rem;font-weight:900;color:white;z-index:10;display:flex;align-items:center;justify-content:center;">✕</button>
+        <div id="detailContent" class="p-6"></div>
+    </div>
+</div>
+
+<footer style="background:#0a1628;" class="mt-12 py-10 px-4">
+    <div class="max-w-5xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+        <div class="flex items-center gap-2"><div style="background:#0b4a7d;" class="w-9 h-9 rounded-xl flex items-center justify-center"><span class="text-white font-black text-sm">CV</span></div><span class="text-white font-black text-xl tracking-tight">CITIVISER</span></div>
+        <div class="flex flex-wrap gap-5 justify-center">
+            <a href="index.html" style="color:#64748b;" class="hover:text-white text-sm font-semibold transition">Home</a>
+            <a href="host.html" style="color:#64748b;" class="hover:text-white text-sm font-semibold transition">List Your Space</a>
+            <a href="about.html" style="color:#64748b;" class="hover:text-white text-sm font-semibold transition">About</a>
+            <a href="blog.html" style="color:#64748b;" class="hover:text-white text-sm font-semibold transition">Blog</a>
+            <a href="mailto:citiviser@gmail.com" style="color:#64748b;" class="hover:text-white text-sm font-semibold transition">citiviser@gmail.com</a>
+        </div>
+        <p style="color:#334155;font-size:.75rem;">© 2026 Citiviser 🇮🇳</p>
+    </div>
+</footer>
+
+<script type="module">
+import {
+  db, auth, CIVI, ASI,
+  collection, getDocs, query, where, onSnapshot, orderBy,
+  loginWithGoogle, logout, onAuth,
+  startNotifications, stopNotifications, injectCivi, injectNotifBell
+} from './civi-core.js';
+
+window.showLogin = () => document.getElementById('loginModal').classList.add('open');
+window.hideLogin = () => document.getElementById('loginModal').classList.remove('open');
+window.doLogout = () => { logout(); stopNotifications(); };
+window.closeDetail = () => document.getElementById('detailModal').classList.remove('open');
+
+let allBookings = [];
+let bookingsUnsub = null;
+
+window.doLogin = async function() {
+  const err = document.getElementById('loginErr');
+  const btn = document.getElementById('googleLoginBtn');
+  btn.innerText = 'Signing in...'; btn.disabled = true;
+  err.classList.add('hidden');
+  try {
+    await loginWithGoogle('guest');
+    window.hideLogin();
+  } catch(e) {
+    err.innerText = '❌ ' + (e.message || 'Login failed. Try again.');
+    err.classList.remove('hidden');
+    btn.innerHTML = '<img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" style="width:20px;height:20px;"> Continue with Google';
+    btn.disabled = false;
+  }
+};
+
+onAuth(function(user) {
+  CIVI.user = user;
+  CIVI.role = 'guest';
+  if (user) {
+    document.getElementById('notLoggedIn').classList.add('hidden');
+    document.getElementById('loggedIn').classList.remove('hidden');
+    document.getElementById('loginBtn').classList.add('hidden');
+    document.getElementById('logoutBtn').classList.remove('hidden');
+    document.getElementById('guestUserBadge').classList.remove('hidden');
+    document.getElementById('guestUserBadge').classList.add('flex');
+    document.getElementById('guestUserInit').innerText = (user.displayName || user.email || 'G')[0].toUpperCase();
+    document.getElementById('guestUserName').innerText = (user.displayName || '').split(' ')[0];
+
+    const navRight = document.getElementById('navRight');
+    injectNotifBell(navRight);
+
+    document.getElementById('greetingText').innerText = ASI.getGreeting();
+    document.getElementById('suggestionText').innerText = 'Your bookings update in real time below ✨';
+    ASI.track('visit', 'guest');
+
+    startNotifications(user.email, 'guest');
+    startBookingsListener(user.email);
+  } else {
+    document.getElementById('notLoggedIn').classList.remove('hidden');
+    document.getElementById('loggedIn').classList.add('hidden');
+    document.getElementById('loginBtn').classList.remove('hidden');
+    document.getElementById('logoutBtn').classList.add('hidden');
+    document.getElementById('guestUserBadge').classList.add('hidden');
+    if (bookingsUnsub) { bookingsUnsub(); bookingsUnsub = null; }
+  }
+});
+
+function startBookingsListener(email) {
+  if (bookingsUnsub) bookingsUnsub();
+  try {
+    const q = query(collection(db,'bookings'), where('customerEmail','==',email), orderBy('createdAt','desc'));
+    bookingsUnsub = onSnapshot(q, snap => {
+      allBookings = snap.docs.map(d => ({id:d.id,...d.data()}));
+      document.getElementById('guestLoading').classList.add('hidden');
+      updateStats(allBookings);
+      renderBookings(allBookings, 'all');
+    }, err => {
+      console.warn('Bookings RT:', err.message);
+      loadBookingsFallback(email);
+    });
+  } catch(e) {
+    console.warn('RT init fail:', e.message);
+    loadBookingsFallback(email);
+  }
+}
+
+async function loadBookingsFallback(email) {
+  try {
+    const snap = await getDocs(query(collection(db,'bookings'), where('customerEmail','==',email)));
+    allBookings = snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b) => new Date(b.createdAt||0)-new Date(a.createdAt||0));
+    document.getElementById('guestLoading').classList.add('hidden');
+    updateStats(allBookings);
+    renderBookings(allBookings, 'all');
+  } catch(e) {
+    document.getElementById('guestLoading').classList.add('hidden');
+    document.getElementById('guestEmpty').classList.remove('hidden');
+  }
+}
+
+function updateStats(bookings) {
+  const conf = bookings.filter(b => (b.status||'').includes('Confirmed')).length;
+  const pend = bookings.filter(b => (b.status||'').includes('Pending')).length;
+  const spent = bookings.reduce((s,b) => s+(b.advancePaid||0), 0);
+  document.getElementById('g_total').innerText = bookings.length;
+  document.getElementById('g_confirmed').innerText = conf;
+  document.getElementById('g_pending').innerText = pend;
+  document.getElementById('g_spent').innerText = '₹'+spent.toLocaleString('en-IN');
+}
+
+function renderBookings(bookings, filter) {
+  const list = document.getElementById('guestBookingsList');
+  const empty = document.getElementById('guestEmpty');
+  const filtered = filter === 'all' ? bookings : bookings.filter(b => (b.status||'').includes(filter));
+  if (!filtered.length) {
+    list.classList.add('hidden'); empty.classList.remove('hidden'); return;
+  }
+  empty.classList.add('hidden'); list.classList.remove('hidden');
+  list.innerHTML = filtered.map(b => {
+    const isConf = (b.status||'').includes('Confirmed');
+    const isCan = (b.status||'').includes('Cancel');
+    const badgeClass = isConf ? 'badge-conf' : isCan ? 'badge-canc' : 'badge-pend';
+    const dateStr = b.createdAt ? new Date(b.createdAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : '';
+    const venueImg = b.venueImage || 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=400&q=60';
+    return `<div class="booking-card" onclick="window.openDetail('${b.id}')">
+      <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:1rem;">
+        <div style="display:flex;gap:1rem;flex:1;">
+          <img src="${venueImg}" style="width:72px;height:72px;border-radius:14px;object-fit:cover;flex-shrink:0;" onerror="this.src='https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=400&q=60'" loading="lazy">
+          <div style="flex:1;">
+            <h3 style="font-weight:900;color:#1e293b;font-size:1rem;margin-bottom:.3rem;">${b.venueName||'Unnamed Venue'}</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:.5rem;font-size:.78rem;color:#64748b;font-weight:600;">
+              <span>📅 ${b.bookingDate||''}</span>
+              ${b.slot&&b.slot!=='N/A'?`<span>🕐 ${b.slot}</span>`:''}
+              <span>👥 ${b.guestCount||1}</span>
+            </div>
+            <div style="font-size:.7rem;color:#94a3b8;font-weight:600;margin-top:.25rem;">Booked ${dateStr}</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:.5rem;flex-shrink:0;">
+          <span class="${badgeClass}">${b.status||'Pending'}</span>
+          <div style="font-weight:900;color:#1e293b;font-size:1.05rem;">₹${(b.advancePaid||0).toLocaleString('en-IN')}</div>
+          <div style="font-size:.68rem;color:#94a3b8;">advance paid</div>
+        </div>
+      </div>
+      <div style="margin-top:.75rem;padding-top:.75rem;border-top:1px solid #f1f5f9;font-size:.72rem;color:#94a3b8;font-weight:600;display:flex;justify-content:space-between;">
+        <span>UTR: ${b.utrNumber||'N/A'}</span>
+        <span style="color:#0b4a7d;font-weight:800;">Tap for details →</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+window.filterBookings = function(filter) {
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    const isActive = btn.dataset.filter === filter;
+    btn.style.background = isActive ? '#0b4a7d' : 'white';
+    btn.style.color = isActive ? 'white' : '';
+    btn.style.borderColor = isActive ? '#0b4a7d' : '';
+  });
+  renderBookings(allBookings, filter);
+};
+
+window.openDetail = function(id) {
+  const b = allBookings.find(x => x.id === id);
+  if (!b) return;
+  const isConf = (b.status||'').includes('Confirmed');
+  const isCan = (b.status||'').includes('Cancel');
+  const badgeClass = isConf ? 'badge-conf' : isCan ? 'badge-canc' : 'badge-pend';
+  const balance = (b.totalPrice||0) - (b.advancePaid||0);
+  const venueImg = b.venueImage || 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=600&q=70';
+  document.getElementById('detailContent').innerHTML = `
+    <div style="background:linear-gradient(135deg,#07365c,#0b4a7d);margin:-1.5rem -1.5rem 1.5rem -1.5rem;padding:0;border-radius:28px 28px 0 0;overflow:hidden;position:relative;">
+      <img src="${venueImg}" style="width:100%;height:160px;object-fit:cover;opacity:.5;" onerror="this.src='https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=600&q=70'">
+      <div style="position:absolute;bottom:0;left:0;right:0;padding:1.25rem 1.75rem;background:linear-gradient(to top,rgba(7,54,92,1),transparent);">
+        <h2 style="font-size:1.2rem;font-weight:900;color:white;">${b.venueName||'Booking Details'}</h2>
+        <p style="color:#bfdbfe;font-size:.8rem;">📍 ${b.venueLocation||''}</p>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:.85rem;">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:.75rem;background:#f8fafc;border-radius:14px;">
+        <span style="color:#64748b;font-weight:600;font-size:.85rem;">Status</span>
+        <span class="${badgeClass}">${b.status||''}</span>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:.75rem;background:#f8fafc;border-radius:14px;">
+        <span style="color:#64748b;font-weight:600;font-size:.85rem;">Booking Date</span>
+        <span style="font-weight:900;color:#1e293b;">${b.bookingDate||''}</span>
+      </div>
+      ${b.slot&&b.slot!=='N/A'?`<div style="display:flex;align-items:center;justify-content:space-between;padding:.75rem;background:#f8fafc;border-radius:14px;"><span style="color:#64748b;font-weight:600;font-size:.85rem;">Time Slot</span><span style="font-weight:900;color:#1e293b;">${b.slot}</span></div>`:''}
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:.75rem;background:#f8fafc;border-radius:14px;">
+        <span style="color:#64748b;font-weight:600;font-size:.85rem;">Guests</span>
+        <span style="font-weight:900;color:#1e293b;">${b.guestCount||1}</span>
+      </div>
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:16px;padding:1rem;">
+        <div style="font-size:.7rem;color:#64748b;font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem;">💰 Pricing Breakdown</div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:.5rem;"><span style="color:#64748b;font-weight:600;font-size:.85rem;">Total Price</span><span style="font-weight:900;color:#1e293b;">₹${(b.totalPrice||0).toLocaleString('en-IN')}</span></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:.5rem;"><span style="color:#64748b;font-weight:600;font-size:.85rem;">Advance Paid (20%)</span><span style="font-weight:900;color:#16a34a;">₹${(b.advancePaid||0).toLocaleString('en-IN')}</span></div>
+        <div style="display:flex;justify-content:space-between;padding-top:.5rem;border-top:1px dashed #86efac;"><span style="color:#64748b;font-weight:600;font-size:.85rem;">Balance Due (on day)</span><span style="font-weight:900;color:#f26b21;">₹${balance.toLocaleString('en-IN')}</span></div>
+      </div>
+      <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:14px;padding:1rem;">
+        <div style="font-size:.68rem;color:#64748b;font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin-bottom:.4rem;">UTR Number</div>
+        <div style="font-weight:900;color:#1e293b;letter-spacing:.12em;font-size:1.05rem;">${b.utrNumber||'N/A'}</div>
+      </div>
+      <a href="index.html" style="display:block;text-align:center;background:linear-gradient(135deg,#0b4a7d,#1a6bb5);color:white;font-weight:900;padding:1rem;border-radius:14px;text-decoration:none;font-family:'Plus Jakarta Sans',sans-serif;">🔍 Book Another Space →</a>
+    </div>
+  `;
+  document.getElementById('detailModal').classList.add('open');
+};
+
+injectCivi();
+</script>
 </body>
 </html>
