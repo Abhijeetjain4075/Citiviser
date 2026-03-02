@@ -80,7 +80,7 @@ ${cleanBody}`;
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model:      'claude-haiku-4-5-20251001',  // Fast + cheap for moderation
+        model:      'claude-opus-4-6',  // Fast + cheap for moderation
         max_tokens: 400,
         system:     systemPrompt,
         messages:   [{ role: 'user', content: userMessage }],
