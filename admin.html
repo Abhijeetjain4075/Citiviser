@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Admin CRM — Citiviser</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0d2137;--blue:#0b4a7d;--blue-l:#1565a8;--ember:#f26b21;--green:#16a34a;--amber:#f59e0b;--red:#dc2626;--purple:#7c3aed;--s50:#f8fafc;--s100:#f1f5f9;--s200:#e2e8f0;--s400:#94a3b8;--s500:#64748b;--s600:#475569;--s700:#334155;--s800:#1e293b;--s900:#0f172a}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:auto}
+body{font-family:'Plus Jakarta Sans',sans-serif;background:#eef2f7;color:var(--s900);min-height:100vh;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none} button{font-family:inherit;cursor:pointer}
+::selection{background:var(--blue);color:white}
+::-webkit-scrollbar{width:5px;height:5px} ::-webkit-scrollbar-thumb{background:var(--s300,#cbd5e1);border-radius:99px}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shimmer{0%{background-position:-600% 0}100%{background-position:600% 0}}
+@keyframes pip{0%,100%{transform:scale(1)}50%{transform:scale(1.3)}}
+.spin{animation:spin .7s linear infinite}
+.sk{background:linear-gradient(90deg,#dde6f0 25%,#edf1f7 50%,#dde6f0 75%);background-size:600% 100%;animation:shimmer 1.6s ease infinite;border-radius:8px}
+
+/* ─── LOCK ─── */
+#lock{position:fixed;inset:0;z-index:9999;background:linear-gradient(148deg,#0a1c2e,#0d2a47,#0e3358);display:flex;align-items:center;justify-content:center;padding:1.5rem}
+.lock-card{background:white;border-radius:28px;padding:2.75rem;max-width:400px;width:100%;text-align:center;box-shadow:0 40px 100px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.05);animation:fadeUp .45s ease}
+.lock-card h1{font-family:'Sora',sans-serif;font-size:1.45rem;font-weight:800;color:var(--s900);margin-bottom:.4rem}
+
+/* ─── SIDEBAR ─── */
+#sb{width:248px;min-height:100vh;background:var(--navy);position:fixed;left:0;top:0;display:flex;flex-direction:column;z-index:100;transition:transform .28s}
+.sb-logo{padding:1.4rem 1.25rem;border-bottom:1px solid rgba(255,255,255,.07)}
+.sb-section{font-size:.59rem;font-weight:800;color:rgba(255,255,255,.28);letter-spacing:.1em;text-transform:uppercase;padding:.85rem 1.2rem .25rem}
+.ni{display:flex;align-items:center;gap:.7rem;padding:.7rem 1rem;border-radius:12px;color:rgba(255,255,255,.62);font-size:.835rem;font-weight:600;cursor:pointer;transition:all .18s;border:none;background:none;width:100%;text-align:left;margin:.08rem .25rem;width:calc(100% - .5rem)}
+.ni:hover{background:rgba(255,255,255,.07);color:white}
+.ni.active{background:linear-gradient(135deg,rgba(21,101,168,.7),rgba(33,121,196,.4));color:white;box-shadow:0 3px 10px rgba(0,0,0,.15)}
+.ni .ico{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:.95rem;flex-shrink:0}
+.ni.active .ico{background:rgba(255,255,255,.12)}
+.nbadge{margin-left:auto;background:var(--ember);color:white;font-size:.58rem;font-weight:800;padding:.1rem .42rem;border-radius:99px;line-height:1.5;min-width:18px;text-align:center}
+
+/* ─── MAIN ─── */
+#main{margin-left:248px;min-height:100vh;display:flex;flex-direction:column}
+@media(max-width:920px){#sb{transform:translateX(-100%)}#sb.open{transform:translateX(0)} #main{margin-left:0}}
+
+/* ─── TOPBAR ─── */
+#topbar{background:white;border-bottom:1px solid var(--s200);padding:.9rem 2rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50;box-shadow:0 2px 14px rgba(0,0,0,.04)}
+.search-row{display:flex;align-items:center;gap:.5rem;background:var(--s50);border:1.5px solid var(--s200);border-radius:11px;padding:.5rem 1rem;flex:1;max-width:360px;transition:border-color .2s}
+.search-row:focus-within{border-color:var(--blue)}
+.search-row input{border:none;background:transparent;outline:none;font-family:inherit;font-size:.83rem;color:var(--s800);flex:1}
+.search-row input::placeholder{color:var(--s400)}
+
+/* ─── CONTENT ─── */
+#content{padding:2rem;flex:1}
+.page{display:none;animation:fadeIn .28s ease}
+.page.active{display:block}
+
+/* ─── STAT GRID ─── */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:1.1rem;margin-bottom:2rem}
+.sc{background:white;border-radius:20px;padding:1.4rem;border:1px solid var(--s200);position:relative;overflow:hidden;transition:all .28s;cursor:default}
+.sc:hover{transform:translateY(-3px);box-shadow:0 12px 30px rgba(0,0,0,.07)}
+.sc-icon{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;margin-bottom:.875rem}
+.sc-num{font-family:'Sora',sans-serif;font-size:1.9rem;font-weight:800;line-height:1;margin-bottom:.25rem}
+.sc-label{font-size:.73rem;font-weight:700;color:var(--s500);text-transform:uppercase;letter-spacing:.04em}
+.sc-sub{font-size:.69rem;color:var(--s400);font-weight:600;margin-top:.3rem}
+
+/* ─── TABLE ─── */
+.tw{background:white;border-radius:20px;border:1px solid var(--s200);overflow:hidden}
+.ts{overflow-x:auto}
+.dt{width:100%;border-collapse:collapse}
+.dt th{font-size:.68rem;font-weight:800;color:var(--s500);text-transform:uppercase;letter-spacing:.06em;padding:.85rem 1rem;text-align:left;background:var(--s50);border-bottom:2px solid var(--s200);white-space:nowrap}
+.dt td{padding:.82rem 1rem;border-bottom:1px solid var(--s100);font-size:.835rem;font-weight:500;color:var(--s700);vertical-align:middle}
+.dt tr:last-child td{border-bottom:none}
+.dt tr:hover td{background:var(--s50)}
+.dt tr{cursor:default}
+
+/* ─── BADGES ─── */
+.b{display:inline-flex;align-items:center;gap:3px;padding:.18rem .6rem;border-radius:99px;font-size:.66rem;font-weight:800;white-space:nowrap}
+.b-g{background:#dcfce7;color:#15803d}
+.b-a{background:#fef9c3;color:#92400e}
+.b-r{background:#fef2f2;color:#dc2626}
+.b-b{background:#eff6ff;color:#1565a8}
+.b-p{background:#fdf4ff;color:#7e22ce}
+.b-s{background:#f1f5f9;color:#475569}
+
+/* ─── SECTION HEADER ─── */
+.sh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:1.25rem}
+.sh-t{font-family:'Sora',sans-serif;font-weight:800;font-size:1.2rem;color:var(--s900)}
+.sh-s{font-size:.78rem;color:var(--s500);font-weight:500;margin-top:.14rem}
+
+/* ─── BUTTONS ─── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:.52rem 1.1rem;border-radius:10px;font-size:.79rem;font-weight:700;border:none;transition:all .2s;cursor:pointer;font-family:inherit;white-space:nowrap}
+.btn-blue{background:linear-gradient(135deg,var(--blue),var(--blue-l));color:white;box-shadow:0 3px 12px rgba(11,74,125,.22)}
+.btn-blue:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(11,74,125,.32)}
+.btn-green{background:linear-gradient(135deg,#16a34a,#15803d);color:white}
+.btn-green:hover{transform:translateY(-1px)}
+.btn-red{background:linear-gradient(135deg,#dc2626,#b91c1c);color:white}
+.btn-red:hover{transform:translateY(-1px)}
+.btn-ghost{background:white;color:var(--s700);border:1.5px solid var(--s200)}
+.btn-ghost:hover{border-color:var(--blue);color:var(--blue)}
+.btn-amber{background:linear-gradient(135deg,#f59e0b,#d97706);color:white}
+
+/* ─── FILTER ROW ─── */
+.fr{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center;margin-bottom:1.1rem}
+.fsel{padding:.48rem .85rem;border:1.5px solid var(--s200);border-radius:10px;font-family:inherit;font-size:.79rem;font-weight:600;color:var(--s700);background:white;outline:none;cursor:pointer;transition:border-color .2s}
+.fsel:focus{border-color:var(--blue)}
+.finp{padding:.48rem .85rem;border:1.5px solid var(--s200);border-radius:10px;font-family:inherit;font-size:.79rem;font-weight:500;color:var(--s800);background:white;outline:none;flex:1;min-width:180px;transition:border-color .2s}
+.finp:focus{border-color:var(--blue)}
+
+/* ─── ACTIVITY ─── */
+.ai{display:flex;align-items:flex-start;gap:.8rem;padding:.82rem 0;border-bottom:1px solid var(--s100)}
+.ai:last-child{border-bottom:none}
+.aidot{width:9px;height:9px;border-radius:50%;flex-shrink:0;margin-top:5px}
+
+/* ─── EMPTY STATE ─── */
+.es{padding:3.5rem 1rem;text-align:center;color:var(--s500)}
+.es .ei{font-size:2.5rem;margin-bottom:.75rem}
+.es p{font-size:.855rem;font-weight:600}
+
+/* ─── MODAL ─── */
+.mo{display:none;position:fixed;inset:0;z-index:800;background:rgba(10,18,32,.68);backdrop-filter:blur(12px);align-items:center;justify-content:center;padding:1rem}
+.mo.open{display:flex;animation:fadeIn .18s ease}
+.mb{background:white;border-radius:22px;box-shadow:0 28px 72px rgba(7,54,92,.22);width:100%;max-width:560px;max-height:92vh;overflow-y:auto;animation:fadeUp .28s ease}
+
+/* ─── REVENUE BAR ─── */
+.rev{display:flex;align-items:center;justify-content:space-between;padding:.82rem 1.2rem;border-bottom:1px solid var(--s100)}
+.rev:last-child{border-bottom:none}
+
+/* ─── MINI PROGRESS ─── */
+.bar{height:8px;border-radius:99px;background:var(--s100);overflow:hidden;flex:1;margin:0 .75rem}
+.bar-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--blue),var(--blue-l));transition:width .6s ease}
+</style>
+</head>
+<body>
+
+<!-- ══ LOCK SCREEN ══ -->
+<div id="lock" role="main" aria-label="Admin login">
+  <div class="lock-card">
+    <div style="width:64px;height:64px;background:linear-gradient(135deg,#eff6ff,#dbeafe);border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:2rem;margin:0 auto 1.25rem;">⚡</div>
+    <h1>Admin Dashboard</h1>
+    <p style="color:var(--s500);font-size:.82rem;margin-bottom:1.75rem;line-height:1.55;">Restricted access. Sign in with your authorised Google account to manage Citiviser.</p>
+    <button id="lockBtn" onclick="adminLogin()" style="width:100%;background:white;border:2px solid var(--s200);border-radius:14px;padding:1rem;display:flex;align-items:center;justify-content:center;gap:.75rem;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;color:var(--s800);font-size:.9rem;transition:all .25s;margin-bottom:.75rem;" onmouseover="this.style.borderColor='var(--blue)';this.style.background='#eff6ff'" onmouseout="this.style.borderColor='var(--s200)';this.style.background='white'">
+      <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="20" height="20" alt="">
+      Continue with Google
+    </button>
+    <div id="lockErr" style="display:none;background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:.75rem 1rem;font-size:.82rem;font-weight:700;color:#dc2626;"></div>
+    <a href="index.html" style="display:block;text-align:center;font-size:.77rem;color:var(--s400);margin-top:1rem;font-weight:600;">← Back to Citiviser</a>
+  </div>
+</div>
+
+<!-- ══ SIDEBAR ══ -->
+<aside id="sb" aria-label="Admin navigation">
+  <div class="sb-logo">
+    <div style="display:flex;align-items:center;gap:.625rem;">
+      <div style="background:linear-gradient(135deg,#1565a8,#2179c4);width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;"><span style="color:white;font-weight:900;font-size:.72rem;font-family:'Sora',sans-serif;">CV</span></div>
+      <div>
+        <div style="font-family:'Sora',sans-serif;font-weight:800;font-size:.9rem;color:white;line-height:1;">CITIVISER</div>
+        <div style="font-size:.59rem;font-weight:800;color:rgba(191,219,254,.55);margin-top:2px;letter-spacing:.08em;text-transform:uppercase;">Admin Panel</div>
+      </div>
+    </div>
+  </div>
+  <nav>
+    <span class="sb-section">Overview</span>
+    <button class="ni active" onclick="showPage('ov')" id="nav-ov"><span class="ico">📊</span> Dashboard</button>
+    <span class="sb-section">Management</span>
+    <button class="ni" onclick="showPage('bk')" id="nav-bk"><span class="ico">📅</span> Bookings<span class="nbadge" id="pbadge" style="display:none;">0</span></button>
+    <button class="ni" onclick="showPage('vn')" id="nav-vn"><span class="ico">🏢</span> Venues</button>
+    <button class="ni" onclick="showPage('ho')" id="nav-ho"><span class="ico">🤝</span> Hosts / Vendors</button>
+    <button class="ni" onclick="showPage('us')" id="nav-us"><span class="ico">👥</span> Customers</button>
+    <button class="ni" onclick="showPage('bl')" id="nav-bl"><span class="ico">📝</span> Blog Posts</button>
+    <span class="sb-section">Analytics</span>
+    <button class="ni" onclick="showPage('rv')" id="nav-rv"><span class="ico">💰</span> Revenue</button>
+    <button class="ni" onclick="showPage('ct')" id="nav-ct"><span class="ico">📍</span> Cities</button>
+    <button class="ni" onclick="showPage('el')" id="nav-el"><span class="ico">⚠️</span> Error Logs</button>
+  </nav>
+  <div style="padding:.875rem;border-top:1px solid rgba(255,255,255,.07);margin-top:auto;">
+    <div id="sbProfile" style="display:flex;align-items:center;gap:.6rem;margin-bottom:.65rem;">
+      <div id="sbAv" style="width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#1565a8,#2179c4);display:flex;align-items:center;justify-content:center;font-size:.9rem;font-weight:800;color:white;flex-shrink:0;"></div>
+      <div style="flex:1;min-width:0;">
+        <div id="sbName" style="font-size:.79rem;font-weight:800;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+        <div style="font-size:.61rem;color:rgba(191,219,254,.55);font-weight:700;text-transform:uppercase;letter-spacing:.06em;">Founder · Super Admin</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:.4rem;">
+      <button onclick="adminLogout()" class="btn btn-ghost" style="flex:1;font-size:.73rem;padding:.42rem;color:rgba(255,255,255,.55);background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1);" onmouseover="this.style.background='rgba(255,255,255,.12)'" onmouseout="this.style.background='rgba(255,255,255,.05)'">Sign Out</button>
+      <a href="index.html" class="btn btn-ghost" style="flex:1;font-size:.73rem;padding:.42rem;color:rgba(255,255,255,.55);background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;" onmouseover="this.style.background='rgba(255,255,255,.12)'" onmouseout="this.style.background='rgba(255,255,255,.05)'">View Site</a>
+    </div>
+  </div>
+</aside>
+
+<!-- ══ MAIN ══ -->
+<div id="main">
+  <!-- Topbar -->
+  <div id="topbar">
+    <div style="display:flex;align-items:center;gap:.875rem;">
+      <button onclick="document.getElementById('sb').classList.toggle('open')" style="background:var(--s100);border:none;width:36px;height:36px;border-radius:10px;display:none;align-items:center;justify-content:center;cursor:pointer;" id="mobMenu" aria-label="Menu">
+        <svg width="16" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 16 12"><line x1="0" y1="1" x2="16" y2="1"/><line x1="0" y1="6" x2="16" y2="6"/><line x1="0" y1="11" x2="16" y2="11"/></svg>
+      </button>
+      <div class="search-row">
+        <svg width="13" height="13" fill="none" stroke="var(--s400)" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input type="text" id="gSearch" placeholder="Search bookings, venues, customers…" oninput="globalSearch(this.value)">
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:.875rem;">
+      <div id="tbDate" style="font-size:.77rem;font-weight:700;color:var(--s500);"></div>
+      <div id="tbRefresh" style="font-size:.7rem;color:var(--s400);font-weight:600;"></div>
+      <button onclick="refreshAll()" class="btn btn-ghost" style="padding:.44rem .9rem;font-size:.75rem;">
+        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        Refresh
+      </button>
+    </div>
+  </div>
+
+  <!-- Content -->
+  <div id="content">
+
+    <!-- ─── OVERVIEW ─── -->
+    <div class="page active" id="page-ov">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:2rem;">
+        <div>
+          <h1 id="greeting" style="font-family:'Sora',sans-serif;font-weight:900;font-size:1.5rem;color:var(--s900);">Dashboard</h1>
+          <p style="color:var(--s500);font-size:.82rem;margin-top:.2rem;">Real-time data from Firestore</p>
+        </div>
+        <div style="display:flex;gap:.5rem;">
+          <a href="index.html" class="btn btn-ghost" style="font-size:.77rem;">🌐 Site</a>
+          <button onclick="exportCSV('bookings')" class="btn btn-blue" style="font-size:.77rem;">⬇ Export</button>
+        </div>
+      </div>
+      <div class="stat-grid">
+        <div class="sc"><div class="sc-icon" style="background:#eff6ff;">📅</div><div class="sc-num" id="s_b" style="color:var(--blue);">—</div><div class="sc-label">Total Bookings</div><div class="sc-sub" id="ss_b">Loading…</div></div>
+        <div class="sc"><div class="sc-icon" style="background:#f0fdf4;">💰</div><div class="sc-num" id="s_r" style="color:var(--green);font-size:1.5rem;">—</div><div class="sc-label">Est. Revenue</div><div class="sc-sub">10% of confirmed bookings</div></div>
+        <div class="sc"><div class="sc-icon" style="background:#fdf4ff;">🤝</div><div class="sc-num" id="s_h" style="color:var(--purple);">—</div><div class="sc-label">Hosts / Vendors</div><div class="sc-sub">Registered hosts</div></div>
+        <div class="sc"><div class="sc-icon" style="background:#fffbeb;">👥</div><div class="sc-num" id="s_u" style="color:var(--amber);">—</div><div class="sc-label">Customers</div><div class="sc-sub">Registered users</div></div>
+        <div class="sc"><div class="sc-icon" style="background:#ecfdf5;">🏢</div><div class="sc-num" id="s_v" style="color:var(--green);">—</div><div class="sc-label">Active Venues</div><div class="sc-sub" id="ss_v">AI-verified listings</div></div>
+        <div class="sc"><div class="sc-icon" style="background:#fff7ed;">📍</div><div class="sc-num" id="s_c" style="color:var(--ember);">—</div><div class="sc-label">Cities Covered</div><div class="sc-sub">Unique locations</div></div>
+        <div class="sc"><div class="sc-icon" style="background:#f0f6ff;">📝</div><div class="sc-num" id="s_bl" style="color:var(--blue-l);">—</div><div class="sc-label">Blog Posts</div><div class="sc-sub">AI-approved articles</div></div>
+        <div class="sc"><div class="sc-icon" style="background:#fef2f2;">⏳</div><div class="sc-num" id="s_p" style="color:var(--red);">—</div><div class="sc-label">Pending Bookings</div><div class="sc-sub">Awaiting confirmation</div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;margin-bottom:1.5rem;" id="ovGrid">
+        <div>
+          <div class="sh"><div><div class="sh-t">Recent Bookings</div></div><button onclick="showPage('bk')" class="btn btn-ghost" style="font-size:.73rem;">All →</button></div>
+          <div class="tw"><div id="ovBk" class="es"><div class="ei">📅</div><p>Loading…</p></div></div>
+        </div>
+        <div>
+          <div class="sh"><div><div class="sh-t">Venues Pending Review</div></div><button onclick="showPage('vn')" class="btn btn-ghost" style="font-size:.73rem;">All →</button></div>
+          <div class="tw"><div id="ovPV" class="es"><div class="ei">🏢</div><p>Loading…</p></div></div>
+        </div>
+      </div>
+      <div class="sh"><div><div class="sh-t">Activity Feed</div><div class="sh-s">Recent platform events</div></div></div>
+      <div class="tw" style="padding:1rem 1.5rem;"><div id="ovAF"><div class="es"><div class="ei">⚡</div><p>Loading…</p></div></div></div>
+    </div>
+
+    <!-- ─── BOOKINGS ─── -->
+    <div class="page" id="page-bk">
+      <div class="sh"><div><div class="sh-t">📅 All Bookings</div><div class="sh-s" id="lbk">Loading…</div></div><button onclick="exportCSV('bookings')" class="btn btn-blue">⬇ CSV</button></div>
+      <div class="fr">
+        <input class="finp" placeholder="Search guest, UTR, venue…" oninput="filterT('bk',this.value)">
+        <select class="fsel" onchange="filterS('bk',this.value)"><option value="">All Statuses</option><option>confirmed</option><option>pending</option><option>utr_submitted</option><option>cancelled</option><option>completed</option></select>
+        <select class="fsel" onchange="sortT('bk',this.value)"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="amount">Amount ↓</option></select>
+      </div>
+      <div class="tw ts"><div id="tbk"><div class="es"><div class="spin" style="width:28px;height:28px;border:3px solid var(--s200);border-top-color:var(--blue);border-radius:50%;margin:2rem auto;"></div></div></div></div>
+    </div>
+
+    <!-- ─── VENUES ─── -->
+    <div class="page" id="page-vn">
+      <div class="sh"><div><div class="sh-t">🏢 All Venues</div><div class="sh-s" id="lvn">Loading…</div></div><button onclick="exportCSV('venues')" class="btn btn-blue">⬇ CSV</button></div>
+      <div class="fr">
+        <input class="finp" placeholder="Search name, city, type…" oninput="filterT('vn',this.value)">
+        <select class="fsel" onchange="filterS('vn',this.value)"><option value="">All</option><option>active</option><option>pending</option><option>rejected</option><option>inactive</option></select>
+      </div>
+      <div class="tw ts"><div id="tvn"><div class="es"><div class="spin" style="width:28px;height:28px;border:3px solid var(--s200);border-top-color:var(--blue);border-radius:50%;margin:2rem auto;"></div></div></div></div>
+    </div>
+
+    <!-- ─── HOSTS ─── -->
+    <div class="page" id="page-ho">
+      <div class="sh"><div><div class="sh-t">🤝 Hosts / Vendors</div><div class="sh-s" id="lho">Loading…</div></div><button onclick="exportCSV('vendors')" class="btn btn-blue">⬇ CSV</button></div>
+      <div class="fr">
+        <input class="finp" placeholder="Search name, email, city…" oninput="filterT('ho',this.value)">
+        <select class="fsel" onchange="filterS('ho',this.value)"><option value="">All</option><option>active</option><option>pending</option><option>suspended</option></select>
+      </div>
+      <div class="tw ts"><div id="tho"><div class="es"><div class="spin" style="width:28px;height:28px;border:3px solid var(--s200);border-top-color:var(--blue);border-radius:50%;margin:2rem auto;"></div></div></div></div>
+    </div>
+
+    <!-- ─── CUSTOMERS ─── -->
+    <div class="page" id="page-us">
+      <div class="sh"><div><div class="sh-t">👥 Customers</div><div class="sh-s" id="lus">Loading…</div></div><button onclick="exportCSV('users')" class="btn btn-blue">⬇ CSV</button></div>
+      <div class="fr"><input class="finp" placeholder="Search name, email…" oninput="filterT('us',this.value)"></div>
+      <div class="tw ts"><div id="tus"><div class="es"><div class="spin" style="width:28px;height:28px;border:3px solid var(--s200);border-top-color:var(--blue);border-radius:50%;margin:2rem auto;"></div></div></div></div>
+    </div>
+
+    <!-- ─── BLOGS ─── -->
+    <div class="page" id="page-bl">
+      <div class="sh"><div><div class="sh-t">📝 Blog Posts</div><div class="sh-s" id="lbl">Loading…</div></div></div>
+      <div class="fr">
+        <input class="finp" placeholder="Search title, author…" oninput="filterT('bl',this.value)">
+        <select class="fsel" onchange="filterS('bl',this.value)"><option value="">All</option><option>published</option></select>
+      </div>
+      <div class="tw ts"><div id="tbl"><div class="es"><div class="spin" style="width:28px;height:28px;border:3px solid var(--s200);border-top-color:var(--blue);border-radius:50%;margin:2rem auto;"></div></div></div></div>
+    </div>
+
+    <!-- ─── REVENUE ─── -->
+    <div class="page" id="page-rv">
+      <div class="sh"><div><div class="sh-t">💰 Revenue Analytics</div><div class="sh-s">10% commission on confirmed bookings</div></div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1.1rem;margin-bottom:1.75rem;">
+        <div class="sc"><div class="sc-icon" style="background:#f0fdf4;">💰</div><div class="sc-num" id="r_t" style="color:var(--green);font-size:1.5rem;">—</div><div class="sc-label">Total Commission</div></div>
+        <div class="sc"><div class="sc-icon" style="background:#eff6ff;">📅</div><div class="sc-num" id="r_c" style="color:var(--blue);">—</div><div class="sc-label">Confirmed Bookings</div></div>
+        <div class="sc"><div class="sc-icon" style="background:#fffbeb;">📊</div><div class="sc-num" id="r_a" style="color:var(--amber);font-size:1.45rem;">—</div><div class="sc-label">Avg Booking Value</div></div>
+        <div class="sc"><div class="sc-icon" style="background:#fdf4ff;">⏳</div><div class="sc-num" id="r_p" style="color:var(--purple);font-size:1.45rem;">—</div><div class="sc-label">Pending Revenue</div></div>
+      </div>
+      <div class="tw"><div id="trv"></div></div>
+    </div>
+
+    <!-- ─── CITIES ─── -->
+    <div class="page" id="page-ct">
+      <div class="sh"><div><div class="sh-t">📍 Cities Coverage</div><div class="sh-s">Venue distribution across India</div></div></div>
+      <div class="tw ts"><div id="tct"></div></div>
+    </div>
+
+    <!-- ─── ERROR LOGS ─── -->
+    <div class="page" id="page-el">
+      <div class="sh"><div><div class="sh-t">⚠️ Error Logs</div><div class="sh-s">Auto-captured platform errors</div></div><button onclick="clearErrors()" class="btn btn-red">🗑 Clear All</button></div>
+      <div class="tw ts"><div id="tel"></div></div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<!-- DETAIL MODAL -->
+<div id="dm" class="mo" role="dialog" aria-modal="true">
+  <div class="mb"><div id="dc" style="padding:1.75rem;"></div></div>
+</div>
+
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+import{getAuth,signInWithPopup,GoogleAuthProvider,onAuthStateChanged,signOut}from"https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+import{getFirestore,collection,getDocs,doc,updateDoc,deleteDoc,query,where,orderBy,limit,getDoc,serverTimestamp}from"https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+const FB={apiKey:"AIzaSyA-KKpSA5SkzT2AuShdNKHHfE8wNnk1Xsc",authDomain:"citiviser-e3c4d.firebaseapp.com",projectId:"citiviser-e3c4d",storageBucket:"citiviser-e3c4d.firebasestorage.app",messagingSenderId:"737637288772",appId:"1:737637288772:web:cec860ab110827819b2511"};
+const ADMIN="therealabhijeetjain@gmail.com";
+const fbApp=initializeApp(FB);const auth=getAuth(fbApp);const db=getFirestore(fbApp);const gp=new GoogleAuthProvider();
+
+const D={bookings:[],venues:[],users:[],vendors:[],blogs:[],errors:[]};
+const FD={};
+let _currentPage='ov';
+
+/* ─── AUTH ─── */
+window.adminLogin=async function(){
+  const btn=document.getElementById('lockBtn'),err=document.getElementById('lockErr');
+  err.style.display='none';btn.textContent='Signing in…';btn.disabled=true;
+  try{
+    const r=await signInWithPopup(auth,gp);
+    if(r.user.email!==ADMIN){await signOut(auth);throw new Error('Access denied. Only the authorised admin account can access this panel.');}
+  }catch(e){err.textContent='🔒 '+e.message;err.style.display='block';btn.innerHTML='<img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="20" height="20" alt=""> Continue with Google';btn.disabled=false;}
+};
+window.adminLogout=async()=>{await signOut(auth);window.location.href='index.html';};
+
+onAuthStateChanged(auth,u=>{
+  if(u&&u.email===ADMIN){
+    document.getElementById('lock').style.display='none';
+    const nm=u.displayName||u.email.split('@')[0];
+    document.getElementById('sbName').textContent=nm;
+    document.getElementById('sbAv').textContent=nm[0].toUpperCase();
+    const h=new Date().getHours();const g=h<12?'Good morning':h<17?'Good afternoon':'Good evening';
+    const el=document.getElementById('greeting');if(el)el.textContent=`${g}, ${nm.split(' ')[0]} 👋`;
+    // Show mobile menu btn
+    const mb=document.getElementById('mobMenu');if(mb)mb.style.display='flex';
+    _tick();setInterval(_tick,30000);
+    loadAll();
+  }else if(u){signOut(auth);}
+});
+
+function _tick(){
+  const e=document.getElementById('tbDate');if(e)e.textContent=new Date().toLocaleString('en-IN',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+}
+
+/* ─── LOAD ALL ─── */
+async function loadAll(){
+  await Promise.allSettled([_col('bookings'),_col('venues'),_col('users'),_col('blogs'),_loadVendors(),_loadErrors()]);
+  _stats();_renderOv();_setRefresh();
+}
+window.refreshAll=async()=>{
+  const b=document.querySelector('[onclick="refreshAll()"]');if(b){b.innerHTML='<div class="spin" style="width:13px;height:13px;border:2px solid var(--s200);border-top-color:var(--blue);border-radius:50%;"></div>';};
+  await loadAll();_renderPage(_currentPage);
+  if(b)b.innerHTML='<svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> Refresh';
+};
+async function _col(n){try{const s=await getDocs(collection(db,n));D[n]=s.docs.map(d=>({id:d.id,...d.data()}));FD[n]=[...D[n]];}catch(e){console.warn(`[Admin] ${n}:`,e.message);D[n]=[];FD[n]=[];}}
+async function _loadVendors(){try{const s=await getDocs(collection(db,'vendors'));D.vendors=s.docs.map(d=>({id:d.id,...d.data()}));FD.vendors=[...D.vendors];}catch{const em=[...new Set(D.venues.map(v=>v.ownerEmail||v.hostEmail||'').filter(Boolean))];D.vendors=em.map((e,i)=>({id:`_v${i}`,email:e,status:'active',name:''}));FD.vendors=[...D.vendors];}}
+async function _loadErrors(){try{const s=await getDocs(query(collection(db,'errorLogs'),orderBy('ts','desc'),limit(50)));D.errors=s.docs.map(d=>({id:d.id,...d.data()}));FD.errors=[...D.errors];}catch{D.errors=[];FD.errors=[];}}
+function _setRefresh(){const e=document.getElementById('tbRefresh');if(e)e.textContent=`Updated ${new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}` ;}
+
+/* ─── STATS ─── */
+function _stats(){
+  const set=(i,v)=>{const e=document.getElementById(i);if(e)e.textContent=v;};
+  const conf=D.bookings.filter(b=>b.status==='confirmed'||b.status==='completed');
+  const pend=D.bookings.filter(b=>b.status==='pending'||b.status==='utr_submitted');
+  const totalVal=conf.reduce((s,b)=>s+(Number(b.totalAmount)||0),0);
+  const commission=Math.round(totalVal*.1);
+  const pendVal=pend.reduce((s,b)=>s+(Number(b.totalAmount)||0)*.1,0);
+  const avgVal=conf.length?Math.round(totalVal/conf.length):0;
+  const cities=new Set(D.venues.map(v=>(v.location||'').split(',')[0].trim()).filter(Boolean));
+  const activeV=D.venues.filter(v=>v.status==='active'||v.aiVerified).length;
+  const pubBlogs=D.blogs.filter(b=>b.status==='published').length;
+
+  set('s_b',D.bookings.length||'—');set('s_r',commission?`₹${commission.toLocaleString('en-IN')}`:'—');
+  set('s_h',D.vendors.length||'—');set('s_u',D.users.length||'—');
+  set('s_v',activeV||'—');set('s_c',cities.size||'—');
+  set('s_bl',pubBlogs||'—');set('s_p',pend.length||'—');
+  // Sub labels
+  set('ss_b',`${conf.length} confirmed · ${pend.length} pending`);
+  set('ss_v',`${D.venues.length} total submitted`);
+  // Revenue page
+  set('r_t',commission?`₹${commission.toLocaleString('en-IN')}`:'—');
+  set('r_c',conf.length||'—');
+  set('r_a',avgVal?`₹${avgVal.toLocaleString('en-IN')}`:'—');
+  set('r_p',pendVal>0?`₹${Math.round(pendVal).toLocaleString('en-IN')}`:'—');
+  // Sidebar pending badge
+  const pb=document.getElementById('pbadge');if(pb){pb.textContent=pend.length;pb.style.display=pend.length?'':'none';}
+  // Table subtitles
+  const s=(id,t)=>{const e=document.getElementById(id);if(e)e.textContent=t;};
+  s('lbk',`${D.bookings.length} total booking${D.bookings.length!==1?'s':''}`);
+  s('lvn',`${D.venues.length} total venue${D.venues.length!==1?'s':''}`);
+  s('lho',`${D.vendors.length} host${D.vendors.length!==1?'s':''}`);
+  s('lus',`${D.users.length} registered customer${D.users.length!==1?'s':''}`);
+  s('lbl',`${D.blogs.length} article${D.blogs.length!==1?'s':''}`);
+}
+
+/* ─── OVERVIEW RENDER ─── */
+function _renderOv(){
+  // Recent bookings
+  const bk=document.getElementById('ovBk');
+  const recent=[...D.bookings].sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)).slice(0,5);
+  if(!recent.length){bk.innerHTML='<div class="es"><div class="ei">📅</div><p>No bookings yet</p></div>';}
+  else bk.innerHTML=`<table class="dt"><thead><tr><th>Guest</th><th>Venue</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody>${recent.map(b=>`<tr><td><div style="font-weight:700;font-size:.82rem;">${b.guestName||b.customerName||'—'}</div><div style="font-size:.68rem;color:var(--s400);">${b.phone||''}</div></td><td style="font-size:.78rem;">${(b.venueName||'—').slice(0,22)}</td><td style="font-weight:800;font-size:.82rem;">₹${Number(b.totalAmount||0).toLocaleString('en-IN')}</td><td>${_bd(b.status)}</td><td><button onclick="showDetail('bookings','${b.id}')" class="btn btn-ghost" style="padding:.25rem .55rem;font-size:.68rem;">View</button></td></tr>`).join('')}</tbody></table>`;
+  // Pending venues
+  const pv=document.getElementById('ovPV');
+  const pvlist=D.venues.filter(v=>v.status!=='active'||!v.aiVerified).slice(0,5);
+  if(!pvlist.length){pv.innerHTML='<div class="es"><div class="ei">✅</div><p>All venues reviewed</p></div>';}
+  else pv.innerHTML=`<table class="dt"><thead><tr><th>Venue</th><th>City</th><th>Status</th><th>Action</th></tr></thead><tbody>${pvlist.map(v=>`<tr><td style="font-weight:700;font-size:.82rem;">${(v.propertyName||'—').slice(0,24)}</td><td style="font-size:.76rem;color:var(--s500);">${(v.location||'—').split(',')[0]}</td><td>${_bd(v.status||'pending')}</td><td><button onclick="approveVenue('${v.id}')" class="btn btn-green" style="padding:.28rem .65rem;font-size:.7rem;">Approve</button></td></tr>`).join('')}</tbody></table>`;
+  // Activity feed
+  const af=document.getElementById('ovAF');
+  const items=[
+    ...D.bookings.slice(0,3).map(b=>({ic:'📅',col:'var(--blue)',t:`New booking by ${b.guestName||b.customerName||'guest'}`,ts:b.createdAt?.seconds})),
+    ...D.venues.filter(v=>v.status==='pending').slice(0,2).map(v=>({ic:'🏢',col:'var(--amber)',t:`Pending venue: ${v.propertyName||'—'}`,ts:v.createdAt?.seconds})),
+    ...D.blogs.slice(0,2).map(b=>({ic:'📝',col:'var(--green)',t:`Blog published: ${(b.title||'—').slice(0,40)}`,ts:b.publishedAt?.seconds})),
+  ].sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,8);
+  if(!items.length){af.innerHTML='<div class="es"><div class="ei">⚡</div><p>No recent activity</p></div>';}
+  else af.innerHTML=items.map(i=>`<div class="ai"><div class="aidot" style="background:${i.ic==='📅'?'var(--blue)':i.ic==='🏢'?'var(--amber)':'var(--green)'};"></div><div style="flex:1;"><div style="font-size:.83rem;font-weight:600;color:var(--s800);">${i.t}</div>${i.ts?`<div style="font-size:.69rem;color:var(--s400);margin-top:.1rem;">${new Date(i.ts*1000).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:''}</div><span>${i.ic}</span></div>`).join('');
+}
+
+/* ─── PAGE NAVIGATION ─── */
+window.showPage=function(p){
+  document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));
+  document.querySelectorAll('.ni').forEach(e=>e.classList.remove('active'));
+  const pg=document.getElementById(`page-${p}`);const nv=document.getElementById(`nav-${p}`);
+  if(pg)pg.classList.add('active');if(nv)nv.classList.add('active');
+  _currentPage=p;_renderPage(p);
+  document.getElementById('sb').classList.remove('open');
+};
+function _renderPage(p){
+  if(p==='bk')_tbk();else if(p==='vn')_tvn();else if(p==='ho')_tho();
+  else if(p==='us')_tus();else if(p==='bl')_tbl();
+  else if(p==='rv')_trv();else if(p==='ct')_tct();
+  else if(p==='el')_tel();else if(p==='ov'){_stats();_renderOv();}
+}
+
+/* ─── TABLE RENDERERS ─── */
+function _tbk(){
+  const el=document.getElementById('tbk');const list=FD.bookings||D.bookings;
+  if(!list.length){el.innerHTML='<div class="es"><div class="ei">📅</div><p>No bookings found</p></div>';return;}
+  el.innerHTML=`<table class="dt"><thead><tr><th>#</th><th>Guest</th><th>Contact</th><th>Venue</th><th>Event Date</th><th>Amount</th><th>Advance</th><th>UTR</th><th>Status</th><th>Action</th></tr></thead><tbody>${list.map((b,i)=>`<tr><td style="color:var(--s400);font-size:.7rem;">${i+1}</td><td><div style="font-weight:700;">${b.guestName||b.customerName||'—'}</div><div style="font-size:.68rem;color:var(--s400);">${b.customerEmail||b.guestEmail||''}</div></td><td style="font-size:.76rem;">${b.phone||'—'}</td><td style="font-size:.78rem;font-weight:600;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${b.venueName||b.venueId||'—'}</td><td style="font-size:.76rem;">${b.eventDate||'—'}</td><td style="font-weight:800;color:var(--green);">₹${Number(b.totalAmount||0).toLocaleString('en-IN')}</td><td style="font-weight:700;">₹${Number(b.advanceAmount||0).toLocaleString('en-IN')}</td><td style="font-family:monospace;font-size:.76rem;color:var(--blue);font-weight:700;">${b.utr||'—'}</td><td>${_bd(b.status)}</td><td><div style="display:flex;gap:.3rem;"><button onclick="setBkStatus('${b.id}','confirmed')" class="btn btn-green" style="padding:.24rem .5rem;font-size:.67rem;" title="Confirm">✓</button><button onclick="setBkStatus('${b.id}','cancelled')" class="btn btn-red" style="padding:.24rem .5rem;font-size:.67rem;" title="Cancel">✗</button><button onclick="showDetail('bookings','${b.id}')" class="btn btn-ghost" style="padding:.24rem .5rem;font-size:.67rem;">📋</button></div></td></tr>`).join('')}</tbody></table>`;
+}
+
+function _tvn(){
+  const el=document.getElementById('tvn');const list=FD.venues||D.venues;
+  if(!list.length){el.innerHTML='<div class="es"><div class="ei">🏢</div><p>No venues found</p></div>';return;}
+  el.innerHTML=`<table class="dt"><thead><tr><th>#</th><th>Name</th><th>City</th><th>Type</th><th>Price</th><th>Capacity</th><th>Owner</th><th>AI Verified</th><th>Status</th><th>Action</th></tr></thead><tbody>${list.map((v,i)=>`<tr><td style="color:var(--s400);font-size:.7rem;">${i+1}</td><td><div style="font-weight:700;max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${v.propertyName||'—'}</div></td><td style="font-size:.78rem;">${(v.location||'—').split(',')[0]}</td><td><span class="b b-b" style="font-size:.6rem;">${v.category||'—'}</span></td><td style="font-weight:700;">₹${Number(v.price||0).toLocaleString('en-IN')}</td><td style="font-weight:700;">${v.capacity||'—'}</td><td style="font-size:.74rem;">${v.ownerEmail||v.hostEmail||'—'}</td><td style="text-align:center;">${v.aiVerified?'<span style="color:var(--green);font-weight:800;">✓</span>':'<span style="color:var(--s400);">✗</span>'}</td><td>${_bd(v.status||'pending')}</td><td><div style="display:flex;gap:.3rem;">${v.status!=='active'?`<button onclick="approveVenue('${v.id}')" class="btn btn-green" style="padding:.24rem .5rem;font-size:.67rem;">Approve</button>`:''}<button onclick="showDetail('venues','${v.id}')" class="btn btn-ghost" style="padding:.24rem .5rem;font-size:.67rem;">View</button><button onclick="rejectVenue('${v.id}')" class="btn btn-red" style="padding:.24rem .5rem;font-size:.67rem;">Reject</button></div></td></tr>`).join('')}</tbody></table>`;
+}
+
+function _tho(){
+  const el=document.getElementById('tho');const list=FD.vendors||D.vendors;
+  if(!list.length){el.innerHTML='<div class="es"><div class="ei">🤝</div><p>No hosts found</p></div>';return;}
+  el.innerHTML=`<table class="dt"><thead><tr><th>#</th><th>Name</th><th>Email</th><th>Venues</th><th>Bookings</th><th>Status</th><th>Action</th></tr></thead><tbody>${list.map((v,i)=>{const vv=D.venues.filter(x=>x.ownerEmail===v.email||x.hostEmail===v.email).length;const vb=D.bookings.filter(b=>b.vendorEmail===v.email||b.ownerEmail===v.email).length;return`<tr><td style="color:var(--s400);font-size:.7rem;">${i+1}</td><td style="font-weight:700;">${v.name||v.displayName||'—'}</td><td style="font-size:.78rem;">${v.email||'—'}</td><td style="font-weight:700;text-align:center;">${vv}</td><td style="font-weight:700;text-align:center;">${vb}</td><td>${_bd(v.status||'active')}</td><td><div style="display:flex;gap:.3rem;">${v.status!=='suspended'?`<button onclick="suspendHost('${v.id}')" class="btn btn-red" style="padding:.24rem .5rem;font-size:.67rem;">Suspend</button>`:`<button onclick="reinstateHost('${v.id}')" class="btn btn-green" style="padding:.24rem .5rem;font-size:.67rem;">Reinstate</button>`}</div></td></tr>`;}).join('')}</tbody></table>`;
+}
+
+function _tus(){
+  const el=document.getElementById('tus');const list=FD.users||D.users;
+  if(!list.length){el.innerHTML='<div class="es"><div class="ei">👥</div><p>No customers yet</p></div>';return;}
+  el.innerHTML=`<table class="dt"><thead><tr><th>#</th><th>Name</th><th>Email</th><th>Bookings</th><th>Joined</th></tr></thead><tbody>${list.map((u,i)=>{const ub=D.bookings.filter(b=>b.customerEmail===u.email||b.guestEmail===u.email).length;const joined=u.createdAt?.seconds?new Date(u.createdAt.seconds*1000).toLocaleDateString('en-IN'):u.joinedAt||'—';return`<tr><td style="color:var(--s400);font-size:.7rem;">${i+1}</td><td style="font-weight:700;">${u.displayName||u.name||'—'}</td><td style="font-size:.78rem;">${u.email||'—'}</td><td style="font-weight:700;text-align:center;">${ub}</td><td style="font-size:.74rem;color:var(--s500);">${joined}</td></tr>`;}).join('')}</tbody></table>`;
+}
+
+function _tbl(){
+  const el=document.getElementById('tbl');const list=FD.blogs||D.blogs;
+  if(!list.length){el.innerHTML='<div class="es"><div class="ei">📝</div><p>No blog posts yet</p></div>';return;}
+  el.innerHTML=`<table class="dt"><thead><tr><th>#</th><th>Title</th><th>Author</th><th>Category</th><th>Views</th><th>AI OK</th><th>Status</th><th>Action</th></tr></thead><tbody>${list.map((b,i)=>`<tr><td style="color:var(--s400);font-size:.7rem;">${i+1}</td><td style="font-weight:700;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${b.title||'—'}</td><td style="font-size:.78rem;">${b.authorName||'—'}</td><td><span class="b b-b" style="font-size:.6rem;">${b.category||'—'}</span></td><td style="font-weight:700;text-align:center;">${b.views||0}</td><td style="text-align:center;">${b.aiApproved?'<span style="color:var(--green);">✓</span>':'<span style="color:var(--s400);">—</span>'}</td><td>${_bd(b.status)}</td><td><button onclick="deleteBlog('${b.id}')" class="btn btn-red" style="padding:.24rem .5rem;font-size:.67rem;">Delete</button></td></tr>`).join('')}</tbody></table>`;
+}
+
+function _trv(){
+  const el=document.getElementById('trv');
+  const conf=D.bookings.filter(b=>b.status==='confirmed'||b.status==='completed');
+  if(!conf.length){el.innerHTML='<div class="es"><div class="ei">💰</div><p>No confirmed bookings yet</p></div>';return;}
+  el.innerHTML=conf.map(b=>`<div class="rev"><div style="flex:1;"><div style="font-weight:700;font-size:.875rem;">${b.guestName||b.customerName||'Guest'}</div><div style="font-size:.71rem;color:var(--s400);margin-top:.1rem;">${b.venueName||'—'} · ${b.eventDate||'—'} · UTR: ${b.utr||'—'}</div></div><div style="text-align:right;margin-left:1rem;"><div style="font-weight:800;">₹${Number(b.totalAmount||0).toLocaleString('en-IN')}</div><div style="font-size:.71rem;color:var(--green);font-weight:700;">Commission: ₹${Math.round((b.totalAmount||0)*.1).toLocaleString('en-IN')}</div></div><div style="margin-left:.75rem;">${_bd(b.status)}</div></div>`).join('');
+}
+
+function _tct(){
+  const el=document.getElementById('tct');
+  const cm={};D.venues.forEach(v=>{const c=(v.location||'Unknown').split(',')[0].trim();cm[c]=(cm[c]||0)+1;});
+  const cs=Object.entries(cm).sort((a,b)=>b[1]-a[1]);
+  if(!cs.length){el.innerHTML='<div class="es"><div class="ei">📍</div><p>No city data</p></div>';return;}
+  const mx=cs[0][1];
+  el.innerHTML=`<table class="dt"><thead><tr><th>City</th><th>Venues</th><th>Distribution</th><th>Bookings</th></tr></thead><tbody>${cs.map(([c,n])=>{const bk=D.bookings.filter(b=>(b.venueCity||'').includes(c)).length;const pct=Math.round(n/mx*100);return`<tr><td style="font-weight:800;">${c}</td><td style="font-weight:700;">${n}</td><td style="min-width:160px;"><div style="display:flex;align-items:center;gap:.5rem;"><div class="bar"><div class="bar-fill" style="width:${pct}%;"></div></div><span style="font-size:.73rem;font-weight:700;color:var(--s500);">${pct}%</span></div></td><td style="font-weight:700;">${bk}</td></tr>`;}).join('')}</tbody></table>`;
+}
+
+function _tel(){
+  const el=document.getElementById('tel');
+  if(!D.errors.length){el.innerHTML='<div class="es"><div class="ei">✅</div><p>No errors logged</p></div>';return;}
+  el.innerHTML=`<table class="dt"><thead><tr><th>#</th><th>Message</th><th>URL</th><th>User</th><th>Time</th><th>Action</th></tr></thead><tbody>${D.errors.slice(0,50).map((e,i)=>`<tr><td style="color:var(--s400);font-size:.7rem;">${i+1}</td><td style="font-size:.77rem;color:var(--red);font-weight:600;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${e.message||'—'}</td><td style="font-size:.7rem;color:var(--s500);max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${(e.url||'—').replace('https://citiviser.vercel.app','')}</td><td style="font-size:.71rem;">${e.userId||'anonymous'}</td><td style="font-size:.7rem;color:var(--s400);">${e.ts?new Date(e.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}</td><td><button onclick="delErr('${e.id}')" class="btn btn-ghost" style="padding:.24rem .5rem;font-size:.67rem;">Dismiss</button></td></tr>`).join('')}</tbody></table>`;
+}
+
+/* ─── STATUS BADGE ─── */
+function _bd(s){const m={confirmed:['b-g','● Confirmed'],completed:['b-g','✓ Done'],active:['b-g','● Active'],published:['b-g','● Live'],verified:['b-g','✓ Verified'],pending:['b-a','⏳ Pending'],utr_submitted:['b-a','⏳ UTR In'],cancelled:['b-r','✗ Cancelled'],rejected:['b-r','✗ Rejected'],suspended:['b-r','⊘ Suspended'],inactive:['b-s','○ Inactive'],draft:['b-b','✎ Draft']};const[c,l]=m[s]||['b-s',s||'—'];return`<span class="b ${c}">${l}</span>`;}
+
+/* ─── ACTIONS ─── */
+window.approveVenue=async(id)=>{try{await updateDoc(doc(db,'venues',id),{status:'active',aiVerified:true,approvedAt:new Date().toISOString(),approvedBy:ADMIN});const v=D.venues.find(x=>x.id===id);if(v){v.status='active';v.aiVerified=true;}FD.venues=[...D.venues];_renderPage(_currentPage);_stats();_renderOv();_toast('✅ Venue approved and verified');}catch(e){_toast('⚠️ '+e.message,true);}};
+window.rejectVenue=async(id)=>{if(!confirm('Reject this venue?'))return;try{await updateDoc(doc(db,'venues',id),{status:'rejected'});const v=D.venues.find(x=>x.id===id);if(v)v.status='rejected';FD.venues=[...D.venues];_renderPage('vn');_stats();_toast('Venue rejected');}catch(e){_toast('⚠️ '+e.message,true);}};
+window.setBkStatus=async(id,st)=>{try{await updateDoc(doc(db,'bookings',id),{status:st,updatedAt:new Date().toISOString(),updatedBy:ADMIN});const b=D.bookings.find(x=>x.id===id);if(b)b.status=st;FD.bookings=[...D.bookings];_renderPage('bk');_stats();_renderOv();_toast(`✅ Booking marked as ${st}`);}catch(e){_toast('⚠️ '+e.message,true);}};
+window.suspendHost=async(id)=>{if(!confirm('Suspend this host?'))return;try{await updateDoc(doc(db,'vendors',id),{status:'suspended'});const v=D.vendors.find(x=>x.id===id);if(v)v.status='suspended';FD.vendors=[...D.vendors];_renderPage('ho');_toast('⊘ Host suspended');}catch(e){_toast('⚠️ '+e.message,true);}};
+window.reinstateHost=async(id)=>{try{await updateDoc(doc(db,'vendors',id),{status:'active'});const v=D.vendors.find(x=>x.id===id);if(v)v.status='active';FD.vendors=[...D.vendors];_renderPage('ho');_toast('✅ Host reinstated');}catch(e){_toast('⚠️ '+e.message,true);}};
+window.deleteBlog=async(id)=>{if(!confirm('Delete this post?'))return;try{await deleteDoc(doc(db,'blogs',id));D.blogs=D.blogs.filter(b=>b.id!==id);FD.blogs=[...D.blogs];_renderPage('bl');_stats();_toast('🗑 Post deleted');}catch(e){_toast('⚠️ '+e.message,true);}};
+window.delErr=async(id)=>{try{await deleteDoc(doc(db,'errorLogs',id));D.errors=D.errors.filter(e=>e.id!==id);FD.errors=[...D.errors];_tel();}catch{}};
+window.clearErrors=async()=>{if(!confirm('Clear all error logs?'))return;try{await Promise.all(D.errors.map(e=>deleteDoc(doc(db,'errorLogs',e.id))));D.errors=[];FD.errors=[];_tel();_toast('🗑 Cleared');}catch(e){_toast('⚠️ '+e.message,true);}};
+
+/* ─── FILTER / SEARCH ─── */
+const _SF={bk:['guestName','customerName','customerEmail','venueName','utr','phone'],vn:['propertyName','location','category','ownerEmail'],ho:['name','displayName','email'],us:['displayName','name','email'],bl:['title','authorName','category']};
+const _LD={bk:'bookings',vn:'venues',ho:'vendors',us:'users',bl:'blogs'};
+window.filterT=(p,q)=>{const n=_LD[p];const t=q.toLowerCase();const f=_SF[p]||[];FD[n]=t?D[n].filter(i=>f.some(k=>(i[k]||'').toLowerCase().includes(t))):[...D[n]];_renderPage(p);};
+window.filterS=(p,s)=>{const n=_LD[p];FD[n]=s?D[n].filter(i=>i.status===s):[...D[n]];_renderPage(p);};
+window.sortT=(p,v)=>{const n=_LD[p];const l=FD[n]||D[n];if(v==='newest')l.sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));else if(v==='oldest')l.sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0));else if(v==='amount')l.sort((a,b)=>(b.totalAmount||0)-(a.totalAmount||0));FD[n]=[...l];_renderPage(p);};
+window.globalSearch=(q)=>{if(!q)return;const t=q.toLowerCase();FD.bookings=D.bookings.filter(b=>['guestName','customerName','customerEmail','venueName','utr'].some(f=>(b[f]||'').toLowerCase().includes(t)));showPage('bk');document.getElementById('lbk').textContent=`Results for "${q}" — ${FD.bookings.length} found`;};
+
+/* ─── DETAIL MODAL ─── */
+window.showDetail=(col,id)=>{
+  const item=D[col]?.find(x=>x.id===id);if(!item)return;
+  const m=document.getElementById('dm');const c=document.getElementById('dc');
+  m.classList.add('open');
+  const keys=Object.keys(item).filter(k=>k!=='id');
+  c.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;"><h2 style="font-family:'Sora',sans-serif;font-weight:800;font-size:1.1rem;">${col.slice(0,-1)} Details</h2><button onclick="document.getElementById('dm').classList.remove('open')" style="width:32px;height:32px;background:var(--s100);border:none;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button></div>${keys.map(k=>`<div style="display:flex;justify-content:space-between;padding:.55rem 0;border-bottom:1px solid var(--s100);gap:.5rem;"><span style="font-size:.75rem;font-weight:700;color:var(--s500);text-transform:capitalize;flex-shrink:0;">${k.replace(/([A-Z])/g,' $1').trim()}</span><span style="font-size:.82rem;font-weight:600;color:var(--s800);text-align:right;word-break:break-all;max-width:65%;">${String(item[k]||'—').slice(0,150)}</span></div>`).join('')}`;
+};
+document.getElementById('dm').addEventListener('click',function(e){if(e.target===this)this.classList.remove('open');});
+
+/* ─── EXPORT CSV ─── */
+window.exportCSV=(type='bookings')=>{
+  const list=D[type]||[];if(!list.length){_toast('No data to export');return;}
+  const keys=Object.keys(list[0]||{});
+  const csv=[keys.join(','),...list.map(r=>keys.map(k=>`"${String(r[k]||'').replace(/"/g,'""')}"`).join(','))].join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`citiviser_${type}_${new Date().toISOString().slice(0,10)}.csv`;a.click();
+  _toast(`⬇ Exported ${list.length} ${type}`);
+};
+
+/* ─── TOAST ─── */
+function _toast(msg,err=false){
+  const ex=document.getElementById('_toast');if(ex)ex.remove();
+  const t=document.createElement('div');t.id='_toast';
+  t.style.cssText=`position:fixed;bottom:24px;right:24px;z-index:9999;background:${err?'#dc2626':'#0d2137'};color:white;padding:.9rem 1.3rem;border-radius:14px;font-size:.84rem;font-weight:700;font-family:'Plus Jakarta Sans',sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.25);animation:fadeUp .3s ease;max-width:320px;line-height:1.4;`;
+  t.textContent=msg;document.body.appendChild(t);
+  setTimeout(()=>t.style.opacity='0',2800);setTimeout(()=>t.remove(),3100);
+}
+
+/* ─── RESPONSIVE ─── */
+const _mq=window.matchMedia('(max-width:920px)');
+_mq.addEventListener('change',e=>{const mb=document.getElementById('mobMenu');if(mb)mb.style.display=e.matches?'flex':'none';});
+if(_mq.matches){const mb=document.getElementById('mobMenu');if(mb)mb.style.display='flex';}
+
+/* ─── KEYDOWN ─── */
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('dm')?.classList.remove('open');});
+
+document.addEventListener('click',e=>{
+  const sb=document.getElementById('sb');const mb=document.getElementById('mobMenu');
+  if(sb&&mb&&sb.classList.contains('open')&&!sb.contains(e.target)&&!mb.contains(e.target))sb.classList.remove('open');
+});
+
+loadAll();
+</script>
+</body>
+</html>
