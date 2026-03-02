@@ -1,5 +1,5 @@
 // api/verify-blog.js
-// Vercel Serverless Function — Blog verification via Groq (Llama 3, free tier)
+// Hardened Blog Verification + SEO Optimizer via Groq (Free Tier)
 
 export default async function handler(req, res) {
 
@@ -9,108 +9,216 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'POST')    return res.status(405).json({ error: 'Method not allowed' });
+  if (req.method !== 'POST')
+    return res.status(405).json({ error: 'Method not allowed' });
 
-  // ── API key from Vercel env ──
+  // ── ENV CHECK ──
   const GROQ_API_KEY = process.env.GROQ_API_KEY;
   if (!GROQ_API_KEY) {
-    console.error('[verify-blog] GROQ_API_KEY not set');
-    return res.status(500).json({ error: 'Server config error: GROQ_API_KEY missing' });
+    console.error('[verify-blog] GROQ_API_KEY missing');
+    return res.status(500).json({ error: 'Server config error' });
   }
 
-  // ── Parse body ──
-  const { title, excerpt, body, category } = req.body || {};
+  // ── BODY PARSE ──
+  const { title, excerpt = '', body, category = 'General' } = req.body || {};
+
   if (!title || !body) {
     return res.status(400).json({ error: 'Missing required fields: title, body' });
   }
 
-  // Strip HTML tags, cap at 3000 chars
+  // ── CLEAN CONTENT ──
   const cleanBody = body
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 3000);
+    .slice(0, 4500);
 
   const wordCount = cleanBody.split(/\s+/).filter(Boolean).length;
 
-  // ── Prompt ──
-  const prompt = `You are the content moderator for Citiviser — an AI marketplace for verified event venues and stays in India.
+  // ── HARD PRE-VALIDATION ──
+  if (wordCount < 200) {
+    return res.status(200).json({
+      approved: false,
+      reason: 'Content under 200 words.'
+    });
+  }
 
-Review this blog submission and decide whether to APPROVE or REJECT it.
+  const spamWords = ['casino', 'bitcoin scam', 'adult content'];
+  const lowerContent = cleanBody.toLowerCase();
+  for (let word of spamWords) {
+    if (lowerContent.includes(word)) {
+      return res.status(200).json({
+        approved: false,
+        reason: 'Spam or prohibited topic detected.'
+      });
+    }
+  }
+
+  // ── MASTER PROMPT ──
+  const prompt = `
+You are a senior SEO strategist and EEAT evaluator for Citiviser — India's verified marketplace for event venues and stays.
+
+Task:
+1) APPROVE or REJECT.
+2) If approved, optimize for:
+   - SEO (on-page)
+   - AEO (FAQ optimization)
+   - GEO (India targeting)
+   - EEAT signals
+   - Semantic keywords
+   - Search intent alignment
 
 APPROVE if:
-- Relevant to event venues, banquet halls, farmhouses, resorts, conference rooms, homestays, weddings, corporate events, or travel in India
-- Genuine, helpful, well-written content
-- At least 200 words
+- Relevant to venues, weddings, resorts, corporate events, travel, or stays in India
+- Minimum 200 words
+- Valuable and informative
 
 REJECT if:
-- Spam, off-topic, or unrelated to venues/events/travel
-- Harmful or false content
-- Under 200 words or low-quality filler
+- Off-topic
+- Spam
+- Harmful
+- Low-value filler
 
-Article to review:
+Article:
 Title: ${title}
-Category: ${category || 'General'}
+Category: ${category}
 Word count: ${wordCount}
-Excerpt: ${excerpt || '(none)'}
+Excerpt: ${excerpt}
 Body: ${cleanBody}
 
-Respond with ONLY a valid JSON object. No markdown, no backticks, no explanation outside the JSON:
-{"approved":true,"reason":"one concise sentence explaining decision","improvedExcerpt":"improved 1-sentence excerpt if approved, empty string if rejected","seoTitle":"better SEO-optimised title if approved, empty string if rejected"}`;
+Respond ONLY as JSON:
+
+{
+  "approved": true/false,
+  "reason": "",
+
+  "seo": {
+    "primaryKeyword": "",
+    "secondaryKeywords": [],
+    "searchIntent": "",
+    "seoTitle": "",
+    "metaDescription": "",
+    "slugSuggestion": "",
+    "recommendedWordCount": "",
+    "readabilityScore": ""
+  },
+
+  "aeo": {
+    "faqSuggestions": [
+      {"question": "", "shortAnswer": ""}
+    ]
+  },
+
+  "geoOptimization": {
+    "suggestedCities": [],
+    "localSignalsToAdd": []
+  },
+
+  "eeat": {
+    "experienceSignalsToAdd": [],
+    "expertiseSignalsToAdd": [],
+    "authoritySignalsToAdd": [],
+    "trustSignalsToAdd": []
+  },
+
+  "internalLinkSuggestions": [],
+  "schemaType": "",
+  "improvedExcerpt": ""
+}
+
+If rejected:
+{
+  "approved": false,
+  "reason": ""
+}
+`;
 
   try {
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type':  'application/json',
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model:       'llama-3.1-8b-instant',   // free, fast, reliable
-        max_tokens:  400,
-        temperature: 0.1,                       // low temp = consistent JSON
-        messages: [
-          {
-            role:    'user',
-            content: prompt,
-          },
-        ],
-      }),
-    });
+
+    // ── TIMEOUT CONTROL (10s) ──
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+
+    const response = await fetch(
+      'https://api.groq.com/openai/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${GROQ_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: 'llama-3.1-8b-instant',
+          max_tokens: 1200,
+          temperature: 0.15,
+          messages: [
+            { role: 'user', content: prompt }
+          ],
+        }),
+        signal: controller.signal
+      }
+    );
+
+    clearTimeout(timeout);
 
     if (!response.ok) {
-      const errBody = await response.text();
-      console.error('[verify-blog] Groq error:', response.status, errBody);
+      const errText = await response.text();
+      console.error('[verify-blog] Groq error:', response.status, errText);
       return res.status(502).json({
-        error:  `Groq API returned ${response.status}`,
-        detail: errBody,
+        approved: false,
+        reason: 'AI verification failed.'
       });
     }
 
     const data = await response.json();
-    const raw  = data.choices?.[0]?.message?.content?.trim() || '';
+    const raw = data.choices?.[0]?.message?.content?.trim() || '';
 
-    // Strip any accidental markdown fences
     const cleaned = raw.replace(/```json|```/gi, '').trim();
 
     let result;
+
     try {
       result = JSON.parse(cleaned);
-    } catch {
-      console.error('[verify-blog] JSON parse failed. Raw:', raw);
-      // Fallback — approve with generic reason if JSON is malformed
-      result = {
-        approved:        true,
-        reason:          'Content reviewed and approved.',
-        improvedExcerpt: excerpt || '',
-        seoTitle:        title,
-      };
+    } catch (err) {
+      console.error('[verify-blog] JSON parse failed:', raw);
+      return res.status(200).json({
+        approved: false,
+        reason: 'AI response invalid.'
+      });
     }
+
+    // ── STRUCTURE SAFETY CHECK ──
+    if (!result || typeof result.approved !== 'boolean') {
+      return res.status(200).json({
+        approved: false,
+        reason: 'Malformed AI response.'
+      });
+    }
+
+    if (!result.approved) {
+      return res.status(200).json({
+        approved: false,
+        reason: result.reason || 'Rejected by AI.'
+      });
+    }
+
+    // Ensure nested fields exist
+    result.seo = result.seo || {};
+    result.aeo = result.aeo || { faqSuggestions: [] };
+    result.geoOptimization = result.geoOptimization || {};
+    result.eeat = result.eeat || {};
+    result.internalLinkSuggestions = result.internalLinkSuggestions || [];
+    result.schemaType = result.schemaType || 'BlogPosting';
+    result.improvedExcerpt = result.improvedExcerpt || excerpt;
 
     return res.status(200).json(result);
 
-  } catch (err) {
-    console.error('[verify-blog] Unexpected error:', err);
-    return res.status(500).json({ error: 'Internal server error: ' + err.message });
+  } catch (error) {
+    console.error('[verify-blog] Unexpected error:', error);
+
+    return res.status(200).json({
+      approved: false,
+      reason: 'System error during verification.'
+    });
   }
 }
