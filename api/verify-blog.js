@@ -1,224 +1,243 @@
 // api/verify-blog.js
-// Hardened Blog Verification + SEO Optimizer via Groq (Free Tier)
+// AI Blog Verification + Advanced SEO + Auto Publish (Event Venue Platform)
+
+import { initializeApp, cert, getApps } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 
 export default async function handler(req, res) {
 
-  // ── CORS ──
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  // ───────────── CORS ─────────────
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
-  if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'POST')
-    return res.status(405).json({ error: 'Method not allowed' });
-
-  // ── ENV CHECK ──
-  const GROQ_API_KEY = process.env.GROQ_API_KEY;
-  if (!GROQ_API_KEY) {
-    console.error('[verify-blog] GROQ_API_KEY missing');
-    return res.status(500).json({ error: 'Server config error' });
+  if (req.method === "OPTIONS") return res.status(200).end();
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed" });
   }
 
-  // ── BODY PARSE ──
-  const { title, excerpt = '', body, category = 'General' } = req.body || {};
+  // ───────────── ENVIRONMENT CHECK ─────────────
+  const {
+    GROQ_API_KEY,
+    FIREBASE_PROJECT_ID,
+    FIREBASE_CLIENT_EMAIL,
+    FIREBASE_PRIVATE_KEY
+  } = process.env;
 
-  if (!title || !body) {
-    return res.status(400).json({ error: 'Missing required fields: title, body' });
-  }
-
-  // ── CLEAN CONTENT ──
-  const cleanBody = body
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 4500);
-
-  const wordCount = cleanBody.split(/\s+/).filter(Boolean).length;
-
-  // ── HARD PRE-VALIDATION ──
-  if (wordCount < 200) {
-    return res.status(200).json({
+  if (!GROQ_API_KEY || !FIREBASE_PROJECT_ID || !FIREBASE_CLIENT_EMAIL || !FIREBASE_PRIVATE_KEY) {
+    return res.status(500).json({
       approved: false,
-      reason: 'Content under 200 words.'
+      reason: "Missing environment variables."
     });
   }
 
-  const spamWords = ['casino', 'bitcoin scam', 'adult content'];
-  const lowerContent = cleanBody.toLowerCase();
-  for (let word of spamWords) {
-    if (lowerContent.includes(word)) {
-      return res.status(200).json({
-        approved: false,
-        reason: 'Spam or prohibited topic detected.'
-      });
-    }
+  // ───────────── REQUEST BODY ─────────────
+  const { title, excerpt = "", body, category = "General" } = req.body || {};
+
+  if (!title || !body) {
+    return res.status(400).json({
+      approved: false,
+      reason: "Title and body are required."
+    });
   }
 
-  // ── MASTER PROMPT ──
+  // Clean body (prevent token explosion)
+  const cleanBody = body
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 6000);
+
+  const wordCount = cleanBody.split(/\s+/).filter(Boolean).length;
+
+  if (wordCount < 200) {
+    return res.status(200).json({
+      approved: false,
+      reason: "Content must be at least 200 words."
+    });
+  }
+
+  // ───────────── HIGH-INTENT SEO PROMPT ─────────────
   const prompt = `
-You are a senior SEO strategist and EEAT evaluator for Citiviser — India's verified marketplace for event venues and stays.
+You are a senior SEO strategist and EEAT auditor for an India-based event venue and stays booking marketplace.
 
-Task:
-1) APPROVE or REJECT.
+Platform focus:
+- Wedding venues
+- Banquet halls
+- Resorts for events
+- Corporate event spaces
+- Party halls
+- Villas and stays for celebrations
+- Destination event properties
+
+Your task:
+1) APPROVE or REJECT the article.
 2) If approved, optimize for:
-   - SEO (on-page)
-   - AEO (FAQ optimization)
-   - GEO (India targeting)
-   - EEAT signals
-   - Semantic keywords
-   - Search intent alignment
+   - Commercial intent SEO
+   - City-level GEO targeting (India focus)
+   - AEO (FAQ rich snippet readiness)
+   - EEAT (Experience, Expertise, Authority, Trust)
+   - Booking conversion alignment
 
-APPROVE if:
-- Relevant to venues, weddings, resorts, corporate events, travel, or stays in India
-- Minimum 200 words
-- Valuable and informative
+APPROVE ONLY IF:
+- Highly relevant to event venues, event stays, banquet halls, wedding locations, corporate venues.
+- Minimum 200 words.
+- Non-spam.
+- Real informational or commercial value.
 
-REJECT if:
-- Off-topic
-- Spam
-- Harmful
-- Low-value filler
+REJECT IF:
+- Generic travel blog.
+- Irrelevant lifestyle topic.
+- Crypto, gambling, adult, politics.
+- Thin content.
 
-Article:
-Title: ${title}
-Category: ${category}
-Word count: ${wordCount}
-Excerpt: ${excerpt}
-Body: ${cleanBody}
+Respond ONLY as valid JSON.
 
-Respond ONLY as JSON:
+If APPROVED:
 
 {
-  "approved": true/false,
+  "approved": true,
   "reason": "",
-
   "seo": {
     "primaryKeyword": "",
     "secondaryKeywords": [],
     "searchIntent": "",
-    "seoTitle": "",
+    "optimizedTitle": "",
     "metaDescription": "",
-    "slugSuggestion": "",
-    "recommendedWordCount": "",
-    "readabilityScore": ""
+    "slug": "",
+    "recommendedInternalTopics": []
   },
-
   "aeo": {
-    "faqSuggestions": [
-      {"question": "", "shortAnswer": ""}
+    "faqs": [
+      { "question": "", "answer": "" }
     ]
   },
-
-  "geoOptimization": {
-    "suggestedCities": [],
+  "geo": {
+    "targetCities": [],
     "localSignalsToAdd": []
   },
-
   "eeat": {
-    "experienceSignalsToAdd": [],
-    "expertiseSignalsToAdd": [],
-    "authoritySignalsToAdd": [],
-    "trustSignalsToAdd": []
+    "experienceSignals": [],
+    "expertiseSignals": [],
+    "authoritySignals": [],
+    "trustSignals": []
   },
-
-  "internalLinkSuggestions": [],
-  "schemaType": "",
-  "improvedExcerpt": ""
+  "conversion": {
+    "suggestedCTAs": [],
+    "bookingIntentSignals": []
+  }
 }
 
-If rejected:
+If REJECTED:
+
 {
   "approved": false,
   "reason": ""
 }
+
+Article:
+Title: ${title}
+Category: ${category}
+Word Count: ${wordCount}
+Excerpt: ${excerpt}
+Body: ${cleanBody}
 `;
 
   try {
 
-    // ── TIMEOUT CONTROL (10s) ──
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-
-    const response = await fetch(
-      'https://api.groq.com/openai/v1/chat/completions',
+    // ───────────── GROQ API CALL ─────────────
+    const aiResponse = await fetch(
+      "https://api.groq.com/openai/v1/chat/completions",
       {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${GROQ_API_KEY}`,
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${GROQ_API_KEY}`,
         },
         body: JSON.stringify({
-          model: 'llama-3.1-8b-instant',
-          max_tokens: 1200,
-          temperature: 0.15,
-          messages: [
-            { role: 'user', content: prompt }
-          ],
+          model: "llama-3.1-8b-instant",
+          temperature: 0.2,
+          max_tokens: 1500,
+          messages: [{ role: "user", content: prompt }],
         }),
-        signal: controller.signal
       }
     );
 
-    clearTimeout(timeout);
-
-    if (!response.ok) {
-      const errText = await response.text();
-      console.error('[verify-blog] Groq error:', response.status, errText);
+    if (!aiResponse.ok) {
       return res.status(502).json({
         approved: false,
-        reason: 'AI verification failed.'
+        reason: "AI verification failed."
       });
     }
 
-    const data = await response.json();
-    const raw = data.choices?.[0]?.message?.content?.trim() || '';
+    const aiData = await aiResponse.json();
+    const rawContent = aiData.choices?.[0]?.message?.content?.trim() || "";
 
-    const cleaned = raw.replace(/```json|```/gi, '').trim();
+    const cleaned = rawContent.replace(/```json|```/gi, "").trim();
 
     let result;
-
     try {
       result = JSON.parse(cleaned);
     } catch (err) {
-      console.error('[verify-blog] JSON parse failed:', raw);
       return res.status(200).json({
         approved: false,
-        reason: 'AI response invalid.'
-      });
-    }
-
-    // ── STRUCTURE SAFETY CHECK ──
-    if (!result || typeof result.approved !== 'boolean') {
-      return res.status(200).json({
-        approved: false,
-        reason: 'Malformed AI response.'
+        reason: "AI returned invalid JSON."
       });
     }
 
     if (!result.approved) {
       return res.status(200).json({
         approved: false,
-        reason: result.reason || 'Rejected by AI.'
+        reason: result.reason || "Rejected by AI."
       });
     }
 
-    // Ensure nested fields exist
-    result.seo = result.seo || {};
-    result.aeo = result.aeo || { faqSuggestions: [] };
-    result.geoOptimization = result.geoOptimization || {};
-    result.eeat = result.eeat || {};
-    result.internalLinkSuggestions = result.internalLinkSuggestions || [];
-    result.schemaType = result.schemaType || 'BlogPosting';
-    result.improvedExcerpt = result.improvedExcerpt || excerpt;
+    // ───────────── FIREBASE INIT (SAFE) ─────────────
+    if (!getApps().length) {
+      initializeApp({
+        credential: cert({
+          projectId: FIREBASE_PROJECT_ID,
+          clientEmail: FIREBASE_CLIENT_EMAIL,
+          privateKey: FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
+        }),
+      });
+    }
 
-    return res.status(200).json(result);
+    const db = getFirestore();
 
-  } catch (error) {
-    console.error('[verify-blog] Unexpected error:', error);
+    const slug =
+      result?.seo?.slug ||
+      title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+    // ───────────── SAVE BLOG ─────────────
+    const docRef = await db.collection("blogs").add({
+      title,
+      excerpt,
+      body,
+      category,
+      slug,
+      seo: result.seo,
+      aeo: result.aeo,
+      geo: result.geo,
+      eeat: result.eeat,
+      conversion: result.conversion,
+      wordCount,
+      status: "published",
+      createdAt: new Date()
+    });
 
     return res.status(200).json({
+      approved: true,
+      id: docRef.id,
+      slug,
+      seo: result.seo
+    });
+
+  } catch (error) {
+    console.error("Server error:", error);
+    return res.status(500).json({
       approved: false,
-      reason: 'System error during verification.'
+      reason: "Internal server error."
     });
   }
 }
