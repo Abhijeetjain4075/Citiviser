@@ -1,160 +1,312 @@
 "use client";
 import { useState, useEffect }    from "react";
-import { collection, query, where, getDocs, orderBy } from "firebase/firestore";
-import { db }                      from "@/lib/firebase";
-import { useAuth }                 from "@/components/AuthProvider";
-import { cancelBooking }           from "@/app/actions/booking";
-import type { Booking }            from "@/types";
-import { formatINR, formatDate }   from "@/lib/utils";
-import LoginModal                  from "@/components/LoginModal";
-import { Calendar, MapPin, Clock } from "lucide-react";
+import { useParams, useRouter }   from "next/navigation";
+import { doc, getDoc }            from "firebase/firestore";
+import { db }                     from "@/lib/firebase";
+import { useAuth }                from "@/components/AuthProvider";
+import { createBooking, submitUTR } from "@/app/actions/booking";
+import type { Venue }             from "@/types";
+import { formatINR, calcBookingAmounts, EVENT_TYPES } from "@/lib/utils";
+import { CheckCircle, ArrowRight, Copy, Shield } from "lucide-react";
+import LoginModal from "@/components/LoginModal";
 
-const STATUS_STYLES: Record<string, string> = {
-  slot_locked:    "bg-slate-100 text-slate-600",
-  pending_utr:    "bg-amber-50 text-amber-700",
-  utr_submitted:  "bg-blue-soft text-blue",
-  confirmed:      "bg-green-50 text-green-700",
-  completed:      "bg-green-100 text-green-800",
-  cancelled:      "bg-red-50 text-red-600",
-  refunded:       "bg-purple-50 text-purple-700",
-};
+type Step = 1 | 2 | 3 | 4 | 5;
 
-const STATUS_LABELS: Record<string, string> = {
-  slot_locked:    "⏳ Slot Locked",
-  pending_utr:    "⏳ Awaiting Payment",
-  utr_submitted:  "🔄 UTR Submitted",
-  confirmed:      "✅ Confirmed",
-  completed:      "🎉 Completed",
-  cancelled:      "❌ Cancelled",
-  refunded:       "💰 Refunded",
-};
-
-export default function GuestPage() {
-  const { user, loading: authLoading } = useAuth();
-  const [bookings, setBookings]  = useState<Booking[]>([]);
-  const [loading,  setLoading]   = useState(true);
+export default function BookingPage() {
+  const { venueId }         = useParams<{ venueId: string }>();
+  const { user }            = useAuth();
+  const router              = useRouter();
+  const [venue,   setVenue] = useState<Venue | null>(null);
+  const [step,    setStep]  = useState<Step>(1);
+  const [bookingId, setBookingId] = useState("");
+  const [loading, setLoading]     = useState(false);
+  const [error,   setError]       = useState("");
   const [showLogin, setShowLogin] = useState(false);
-  const [cancelling, setCancelling] = useState<string | null>(null);
-  const [filter, setFilter]      = useState("all");
+
+  // Form state
+  const [form, setForm] = useState({
+    eventDate: "", timeSlot: "Full Day", guestCount: 50,
+    eventType: "Wedding", specialRequests: "",
+    guestPhone: "", utr: "",
+  });
 
   useEffect(() => {
-    if (authLoading) return;
-    if (!user) { setShowLogin(true); setLoading(false); return; }
-    loadBookings();
-  }, [user, authLoading]);
+    if (!venueId) return;
+    getDoc(doc(db, "venues", venueId)).then(d => {
+      if (d.exists()) setVenue({ id: d.id, ...d.data() } as Venue);
+    });
+  }, [venueId]);
 
-  async function loadBookings() {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const snap = await getDocs(query(
-        collection(db, "bookings"),
-        where("guestUid", "==", user.uid),
-        orderBy("createdAt", "desc")
-      ));
-      setBookings(snap.docs.map(d => ({ id: d.id, ...d.data() } as Booking)));
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
-  }
+  useEffect(() => {
+    if (!user) setShowLogin(true);
+  }, [user]);
 
-  const handleCancel = async (bookingId: string) => {
-    if (!user || !confirm("Cancel this booking? Refund policy applies.")) return;
-    setCancelling(bookingId);
+  const amounts = venue ? calcBookingAmounts(venue.price) : null;
+
+  const handleBooking = async () => {
+    if (!user || !venue) return;
+    setLoading(true); setError("");
     const fd = new FormData();
-    fd.append("bookingId", bookingId);
-    fd.append("guestUid",  user.uid);
-    const res = await cancelBooking(fd);
-    if (res.success) loadBookings();
-    else alert(res.error);
-    setCancelling(null);
+    fd.append("venueId",         venue.id);
+    fd.append("guestUid",        user.uid);
+    fd.append("guestName",       user.displayName ?? "Guest");
+    fd.append("guestEmail",      user.email ?? "");
+    fd.append("guestPhone",      form.guestPhone);
+    fd.append("eventDate",       form.eventDate);
+    fd.append("timeSlot",        form.timeSlot);
+    fd.append("guestCount",      String(form.guestCount));
+    fd.append("eventType",       form.eventType);
+    fd.append("specialRequests", form.specialRequests);
+    const res = await createBooking(fd);
+    if (res.success && res.data) {
+      setBookingId(res.data.bookingId);
+      setStep(3);
+    } else setError(res.error ?? "Booking failed.");
+    setLoading(false);
   };
 
-  const filtered = filter === "all" ? bookings : bookings.filter(b => b.status === filter);
+  const handleUTR = async () => {
+    if (!user) return;
+    setLoading(true); setError("");
+    if (!/^\d{12}$/.test(form.utr)) { setError("UTR must be exactly 12 digits."); setLoading(false); return; }
+    const fd = new FormData();
+    fd.append("bookingId", bookingId);
+    fd.append("utr",       form.utr);
+    fd.append("guestUid",  user.uid);
+    const res = await submitUTR(fd);
+    if (res.success) setStep(5);
+    else setError(res.error ?? "UTR submission failed.");
+    setLoading(false);
+  };
 
-  if (!user && !authLoading) return (
-    <>
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-5xl mb-4">🔒</p>
-          <h2 className="font-bold text-xl mb-2">Sign in to view bookings</h2>
-          <button onClick={() => setShowLogin(true)} className="mt-4 px-6 py-3 bg-blue text-white font-bold rounded-xl">Sign In</button>
-        </div>
-      </div>
-    </>
+  const STEPS = ["Details", "Review", "Pay Advance", "Submit UTR", "Confirmed"];
+
+  if (!venue) return (
+    <div className="min-h-screen flex items-center justify-center">
+      <div className="w-10 h-10 border-4 border-blue/20 border-t-blue rounded-full animate-spin" />
+    </div>
   );
 
   return (
     <>
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
-      <div className="min-h-screen">
-        <div className="bg-gradient-to-r from-navy to-blue py-10">
-          <div className="container">
-            <h1 className="font-display font-black text-3xl text-white">My Bookings</h1>
-            <p className="text-slate-300 text-sm mt-1">Track and manage your venue bookings</p>
-          </div>
-        </div>
+      <div className="min-h-screen bg-slate-50 py-8">
+        <div className="container max-w-2xl">
 
-        <div className="container py-8">
-          {/* Filter tabs */}
-          <div className="flex flex-wrap gap-2 mb-6">
-            {[["all","All"],["confirmed","Confirmed"],["utr_submitted","Pending"],["completed","Completed"],["cancelled","Cancelled"]].map(([v,l])=>(
-              <button key={v} onClick={() => setFilter(v)}
-                className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${filter === v ? "bg-blue text-white shadow-blue" : "bg-white border border-slate-200 text-slate-600 hover:border-blue"}`}>
-                {l}
-              </button>
+          {/* Stepper */}
+          <div className="flex items-center justify-between mb-8">
+            {STEPS.map((label, i) => (
+              <div key={label} className="flex items-center gap-1 flex-1">
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black transition-all ${
+                  step > i + 1 ? "bg-green-500 text-white" :
+                  step === i + 1 ? "bg-blue text-white" :
+                  "bg-slate-200 text-slate-500"
+                }`}>
+                  {step > i + 1 ? "✓" : i + 1}
+                </div>
+                <span className={`text-xs font-bold hidden sm:block ${step === i + 1 ? "text-blue" : "text-slate-400"}`}>{label}</span>
+                {i < STEPS.length - 1 && <div className={`flex-1 h-0.5 mx-1 ${step > i + 1 ? "bg-green-400" : "bg-slate-200"}`} />}
+              </div>
             ))}
           </div>
 
-          {loading ? (
-            <div className="space-y-4">
-              {[...Array(3)].map((_,i)=>(
-                <div key={i} className="bg-white rounded-2xl border border-slate-200 p-5 flex gap-4">
-                  <div className="skeleton w-20 h-20 rounded-xl flex-shrink-0" />
-                  <div className="flex-1 space-y-2"><div className="skeleton h-4 w-1/2" /><div className="skeleton h-3 w-1/3" /><div className="skeleton h-8 w-24 mt-3" /></div>
+          {/* Venue summary card */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-6 flex gap-4">
+            {venue.coverImage && <img src={venue.coverImage} alt="" className="w-20 h-20 rounded-xl object-cover flex-shrink-0" />}
+            <div className="flex-1 min-w-0">
+              <h2 className="font-bold text-slate-900">{venue.propertyName}</h2>
+              <p className="text-sm text-slate-500 mt-0.5">📍 {venue.city}</p>
+              {amounts && (
+                <div className="flex gap-3 mt-2">
+                  <span className="text-xs font-bold text-slate-700">Total: <span className="text-blue">{formatINR(venue.price)}</span></span>
+                  <span className="text-xs font-bold text-green-600">Pay now: {formatINR(amounts.advanceAmount)}</span>
                 </div>
-              ))}
+              )}
             </div>
-          ) : filtered.length === 0 ? (
-            <div className="text-center py-20">
-              <Calendar className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-              <h3 className="font-bold text-slate-600 mb-2">No bookings yet</h3>
-              <p className="text-slate-400 text-sm mb-6">Find and book your perfect venue.</p>
-              <a href="/venues" className="px-6 py-3 bg-blue text-white font-bold rounded-xl hover:-translate-y-0.5 transition-all">Browse Venues</a>
+          </div>
+
+          {error && (
+            <div className="mb-4 p-3.5 bg-red-50 border border-red-200 rounded-xl text-sm font-semibold text-red-600">⚠️ {error}</div>
+          )}
+
+          {/* ── STEP 1: Event Details ── */}
+          {step === 1 && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 animate-fade-in">
+              <h3 className="font-display font-bold text-lg">Event Details</h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-1.5">Event Date *</label>
+                  <input type="date" value={form.eventDate} min={new Date().toISOString().split("T")[0]}
+                    onChange={e => setForm(f => ({ ...f, eventDate: e.target.value }))}
+                    className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold outline-none focus:border-blue" />
+                </div>
+                <div>
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-1.5">Time Slot</label>
+                  <select value={form.timeSlot} onChange={e => setForm(f => ({ ...f, timeSlot: e.target.value }))}
+                    className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold outline-none focus:border-blue bg-white">
+                    {["Full Day", "Morning (6am–2pm)", "Evening (2pm–10pm)", "Night (8pm–6am)"].map(s => <option key={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-1.5">Guests</label>
+                  <input type="number" value={form.guestCount} min={1} max={venue.capacity}
+                    onChange={e => setForm(f => ({ ...f, guestCount: Number(e.target.value) }))}
+                    className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold outline-none focus:border-blue" />
+                </div>
+                <div>
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-1.5">Event Type</label>
+                  <select value={form.eventType} onChange={e => setForm(f => ({ ...f, eventType: e.target.value }))}
+                    className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold outline-none focus:border-blue bg-white">
+                    {EVENT_TYPES.map(t => <option key={t}>{t}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-1.5">Your Phone *</label>
+                  <input type="tel" value={form.guestPhone} placeholder="10-digit mobile"
+                    onChange={e => setForm(f => ({ ...f, guestPhone: e.target.value }))}
+                    className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold outline-none focus:border-blue" />
+                </div>
+                <div className="col-span-2">
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-1.5">Special Requests</label>
+                  <textarea value={form.specialRequests} rows={2}
+                    onChange={e => setForm(f => ({ ...f, specialRequests: e.target.value }))}
+                    className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold outline-none focus:border-blue resize-none"
+                    placeholder="Any specific requirements..." />
+                </div>
+              </div>
+              <button onClick={() => { if (!form.eventDate || !form.guestPhone) { setError("Please fill event date and phone."); return; } setError(""); setStep(2); }}
+                className="w-full py-4 bg-gradient-to-r from-blue to-blue-light text-white font-bold rounded-xl shadow-blue hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2">
+                Continue <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
-          ) : (
-            <div className="space-y-4">
-              {filtered.map(b => (
-                <div key={b.id} className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row gap-5 hover:shadow-card transition-all">
-                  {b.venueImage && (
-                    <img src={b.venueImage} alt="" className="w-full sm:w-24 h-40 sm:h-24 rounded-xl object-cover flex-shrink-0" />
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
-                      <h3 className="font-bold text-slate-900">{b.venueName}</h3>
-                      <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${STATUS_STYLES[b.status] ?? "bg-slate-100 text-slate-600"}`}>
-                        {STATUS_LABELS[b.status] ?? b.status}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-3 text-xs text-slate-500 font-semibold mb-3">
-                      <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{b.venueCity}</span>
-                      <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{b.eventDate}</span>
-                      <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{b.timeSlot}</span>
-                    </div>
-                    <div className="flex flex-wrap gap-3 text-sm mb-3">
-                      <span className="font-bold text-blue">Total: {formatINR(b.totalAmount)}</span>
-                      <span className="text-green-600 font-semibold">Advance: {formatINR(b.advanceAmount)}</span>
-                      {b.utr && <span className="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded-lg">UTR: {b.utr}</span>}
-                    </div>
-                    {["slot_locked","pending_utr","utr_submitted","confirmed"].includes(b.status) && (
-                      <button onClick={() => handleCancel(b.id)} disabled={cancelling === b.id}
-                        className="text-xs font-bold text-red-500 hover:text-red-700 transition-colors disabled:opacity-50">
-                        {cancelling === b.id ? "Cancelling…" : "Cancel Booking"}
-                      </button>
-                    )}
+          )}
+
+          {/* ── STEP 2: Review & Confirm ── */}
+          {step === 2 && amounts && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 animate-fade-in">
+              <h3 className="font-display font-bold text-lg">Review Booking</h3>
+              <div className="space-y-2.5 text-sm">
+                {[
+                  ["Venue",       venue.propertyName],
+                  ["Date",        form.eventDate],
+                  ["Time Slot",   form.timeSlot],
+                  ["Guests",      `${form.guestCount}`],
+                  ["Event Type",  form.eventType],
+                  ["Your Name",   user?.displayName ?? "—"],
+                  ["Phone",       form.guestPhone],
+                ].map(([l, v]) => (
+                  <div key={l} className="flex justify-between py-2 border-b border-slate-100 last:border-0">
+                    <span className="text-slate-500 font-semibold">{l}</span>
+                    <span className="font-bold text-slate-900">{v}</span>
                   </div>
+                ))}
+              </div>
+              <div className="bg-blue-soft rounded-xl p-4 space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-slate-600">Total Amount</span><span className="font-black text-blue">{formatINR(venue.price)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Pay Now (20%)</span><span className="font-bold text-green-600">{formatINR(amounts.advanceAmount)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Pay on Event Day (80%)</span><span className="font-bold">{formatINR(amounts.balanceAmount)}</span></div>
+                <div className="flex justify-between border-t border-blue/20 pt-2"><span className="text-slate-500 text-xs">Platform fee (10%)</span><span className="text-xs font-semibold">{formatINR(amounts.platformFee)}</span></div>
+              </div>
+              <div className="flex gap-3">
+                <button onClick={() => setStep(1)} className="flex-1 py-3 border-2 border-slate-200 rounded-xl font-bold text-slate-600 hover:border-blue transition-all">← Back</button>
+                <button onClick={handleBooking} disabled={loading}
+                  className="flex-1 py-3 bg-gradient-to-r from-blue to-blue-light text-white font-bold rounded-xl shadow-blue hover:-translate-y-0.5 transition-all disabled:opacity-50">
+                  {loading ? "Locking slot…" : "Confirm & Continue →"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ── STEP 3: Pay Advance ── */}
+          {step === 3 && amounts && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 animate-fade-in">
+              <h3 className="font-display font-bold text-lg">Pay 20% Advance via UPI</h3>
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm font-semibold text-amber-800">
+                ⏰ Your slot is locked for 30 minutes. Complete UPI payment and submit UTR to confirm.
+              </div>
+              <div className="bg-slate-50 rounded-xl p-5 text-center border-2 border-dashed border-slate-300">
+                <p className="text-3xl font-black text-blue mb-1">{formatINR(amounts.advanceAmount)}</p>
+                <p className="text-sm text-slate-500 font-semibold">Amount to pay now</p>
+              </div>
+              <div className="space-y-3">
+                <p className="text-sm font-bold text-slate-700">Send UPI payment to:</p>
+                <div className="bg-navy rounded-xl p-4 flex items-center justify-between">
+                  <div>
+                    <p className="text-white font-black text-base">7df1580691744002bdad@okaxis</p>
+                    <p className="text-slate-400 text-xs mt-0.5">Citiviser Platform Account</p>
+                  </div>
+                  <button onClick={() => navigator.clipboard.writeText("7df1580691744002bdad@okaxis")}
+                    className="flex items-center gap-1.5 bg-white/10 text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-white/20 transition-all">
+                    <Copy className="w-3 h-3" /> Copy
+                  </button>
                 </div>
-              ))}
+              </div>
+              <div className="flex items-start gap-2 p-3 bg-blue-soft rounded-xl text-xs text-blue font-semibold">
+                <Shield className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                After payment, copy the 12-digit UTR from your UPI app (GPay/PhonePe/Paytm) and enter it on the next step.
+              </div>
+              <button onClick={() => setStep(4)}
+                className="w-full py-4 bg-gradient-to-r from-ember to-ember-light text-white font-bold rounded-xl shadow-ember hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2">
+                I've Paid — Enter UTR <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* ── STEP 4: Submit UTR ── */}
+          {step === 4 && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 animate-fade-in">
+              <h3 className="font-display font-bold text-lg">Enter Your UTR</h3>
+              <div className="bg-blue-soft rounded-xl p-4 text-sm font-semibold text-blue">
+                <p className="font-black mb-1">Where to find UTR:</p>
+                <ul className="space-y-0.5 text-xs font-semibold text-slate-600">
+                  <li>📱 GPay → Transactions → tap payment → copy UTR</li>
+                  <li>📱 PhonePe → History → tap payment → Transaction ID</li>
+                  <li>📱 Paytm → Passbook → tap payment → UTR/Reference number</li>
+                </ul>
+              </div>
+              <div>
+                <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-1.5">12-Digit UTR Number *</label>
+                <input type="text" value={form.utr} maxLength={12} placeholder="e.g. 123456789012"
+                  onChange={e => setForm(f => ({ ...f, utr: e.target.value.replace(/\D/g, "") }))}
+                  className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-lg font-mono font-black text-center tracking-widest outline-none focus:border-blue" />
+                <p className="text-xs text-slate-400 text-center mt-1">{form.utr.length}/12 digits</p>
+              </div>
+              <div className="flex gap-3">
+                <button onClick={() => setStep(3)} className="flex-1 py-3 border-2 border-slate-200 rounded-xl font-bold text-slate-600 hover:border-blue transition-all">← Back</button>
+                <button onClick={handleUTR} disabled={loading || form.utr.length !== 12}
+                  className="flex-1 py-3 bg-gradient-to-r from-blue to-blue-light text-white font-bold rounded-xl shadow-blue hover:-translate-y-0.5 transition-all disabled:opacity-50">
+                  {loading ? "Verifying…" : "Submit UTR →"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ── STEP 5: Confirmed ── */}
+          {step === 5 && (
+            <div className="bg-white rounded-2xl border border-green-200 p-8 text-center space-y-4 animate-fade-in">
+              <div className="w-16 h-16 bg-green-50 rounded-full flex items-center justify-center mx-auto">
+                <CheckCircle className="w-9 h-9 text-green-500" />
+              </div>
+              <h3 className="font-display font-black text-2xl text-slate-900">Booking Submitted!</h3>
+              <p className="text-slate-500 text-sm max-w-sm mx-auto leading-relaxed">
+                Your UTR has been submitted. The host will confirm within 2 hours. You&apos;ll receive a confirmation on your registered email.
+              </p>
+              <div className="bg-slate-50 rounded-xl p-4 text-left space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-slate-500">Booking ID</span><span className="font-mono font-bold text-xs">{bookingId.slice(0, 12)}…</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">UTR Submitted</span><span className="font-bold text-green-600">{form.utr}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Venue</span><span className="font-bold">{venue.propertyName}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Date</span><span className="font-bold">{form.eventDate}</span></div>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button onClick={() => router.push("/guest")}
+                  className="flex-1 py-3 bg-gradient-to-r from-blue to-blue-light text-white font-bold rounded-xl shadow-blue hover:-translate-y-0.5 transition-all">
+                  My Bookings
+                </button>
+                <button onClick={() => router.push("/venues")}
+                  className="flex-1 py-3 border-2 border-slate-200 rounded-xl font-bold text-slate-600 hover:border-blue transition-all">
+                  Browse More
+                </button>
+              </div>
             </div>
           )}
         </div>
