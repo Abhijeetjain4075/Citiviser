@@ -1,85 +1,55 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — Citiviser",
-  description: "Citiviser platform terms, booking policy, cancellation policy and payment terms.",
+  title: "Privacy Policy — Citiviser",
+  description: "Citiviser privacy policy — how we collect, use and protect your data.",
 };
 
-export default function TermsPage() {
-  const sections = [
-    {
-      id: "general",
-      title: "1. General Terms",
-      content: `Citiviser is a marketplace platform connecting venue hosts and guests for event bookings. By using Citiviser, you agree to these terms. Citiviser acts as an intermediary — we do not own any venues listed on the platform.`,
-    },
-    {
-      id: "bookings",
-      title: "2. Booking Process",
-      content: `Bookings are processed in four stages: (1) Slot Lock — your chosen date and time slot is reserved for 30 minutes; (2) Payment — you pay 20% advance via UPI to the Citiviser platform UPI ID; (3) UTR Submission — you submit your 12-digit Unique Transaction Reference within 30 minutes; (4) Confirmation — the host confirms within 2 hours of UTR verification. The remaining 80% is paid directly to the host on the event day.`,
-    },
-    {
-      id: "payment",
-      title: "3. Payment & Fees",
-      content: `Citiviser charges a 10% platform fee on the total booking value. This is included in the advance payment. All payments are made via UPI. Citiviser does not store payment card information. Duplicate UTRs are automatically rejected by our system to prevent fraud.`,
-    },
-    {
-      id: "cancellation",
-      title: "4. Cancellation Policy",
-      content: `Guest cancellations: If you cancel 72+ hours before the event, you receive 50% of the advance payment as a refund. If you cancel between 24–72 hours before the event, you receive 25% of the advance. Cancellations under 24 hours before the event are non-refundable. Host cancellations: If a host cancels a confirmed booking, 100% of the advance paid is refunded to the guest within 5–7 business days.`,
-    },
-    {
-      id: "ai",
-      title: "5. AI Moderation",
-      content: `All venue listings and blog posts on Citiviser are evaluated by our AI system before going live. The AI checks for content quality, relevance, accuracy, and compliance with our guidelines. AI decisions are final for initial screening, but you may contact us if you believe a listing was incorrectly rejected.`,
-    },
-    {
-      id: "liability",
-      title: "6. Limitation of Liability",
-      content: `Citiviser is not liable for disputes between hosts and guests regarding the condition or amenities of a venue. We provide a platform for discovery and booking — the contractual relationship for the event itself is between the host and guest. Citiviser's maximum liability in any dispute is limited to the platform fee collected.`,
-    },
-    {
-      id: "prohibited",
-      title: "7. Prohibited Use",
-      content: `You may not use Citiviser to list or book venues for illegal activities, to submit fraudulent UTRs or payment claims, to create fake reviews or listings, or to circumvent our booking and payment system. Violations result in immediate account suspension.`,
-    },
-    {
-      id: "contact",
-      title: "8. Contact",
-      content: `For disputes, refund requests, or platform issues, contact us at therealabhijeetjain@gmail.com. We aim to respond within 24–48 hours.`,
-    },
-  ];
-
+export default function PrivacyPage() {
   return (
     <div className="min-h-screen">
       <div className="bg-gradient-to-r from-navy to-blue py-12">
         <div className="container">
-          <h1 className="font-display font-black text-4xl text-white mb-2">Terms of Service</h1>
+          <h1 className="font-display font-black text-4xl text-white mb-2">Privacy Policy</h1>
           <p className="text-slate-300">Last updated: {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</p>
         </div>
       </div>
 
-      <div className="container max-w-3xl py-12">
-        {/* Quick nav */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 mb-8">
-          <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-3">Jump to section</p>
-          <div className="flex flex-wrap gap-2">
-            {sections.map(s => (
-              <a key={s.id} href={`#${s.id}`}
-                className="text-xs font-bold text-blue bg-blue-soft px-3 py-1 rounded-full hover:bg-blue hover:text-white transition-all">
-                {s.title.split(". ")[1]}
-              </a>
-            ))}
-          </div>
-        </div>
+      <div className="container max-w-3xl py-12 space-y-8 text-sm text-slate-600 leading-relaxed">
+        <section>
+          <h2 className="font-display font-black text-xl text-slate-900 mb-3">1. Data We Collect</h2>
+          <p>When you use Citiviser, we collect: your name and email address (via Google Sign-In), phone number (when you make a booking or list a property), booking details including event date, venue, and guest count, UTR numbers for payment verification, and venue details and photos uploaded by hosts.</p>
+        </section>
 
-        <div className="space-y-8">
-          {sections.map(s => (
-            <section key={s.id} id={s.id} className="scroll-mt-24">
-              <h2 className="font-display font-black text-xl text-slate-900 mb-3">{s.title}</h2>
-              <p className="text-slate-600 leading-relaxed text-sm">{s.content}</p>
-            </section>
-          ))}
-        </div>
+        <section>
+          <h2 className="font-display font-black text-xl text-slate-900 mb-3">2. How We Use Your Data</h2>
+          <p>Your data is used to process and manage bookings, verify payments via UTR, provide hosts with guest contact details for confirmed bookings, send booking confirmation and status updates, and improve our AI moderation systems. We do not sell your data to third parties.</p>
+        </section>
+
+        <section>
+          <h2 className="font-display font-black text-xl text-slate-900 mb-3">3. Data Storage</h2>
+          <p>All data is stored in Firebase Firestore (Google Cloud) with encryption at rest. Photos are stored in Firebase Storage. We retain booking data for 3 years for dispute resolution purposes. You can request deletion of your account and data by emailing therealabhijeetjain@gmail.com.</p>
+        </section>
+
+        <section>
+          <h2 className="font-display font-black text-xl text-slate-900 mb-3">4. AI Processing</h2>
+          <p>Blog posts and venue listings are processed by our AI system (Groq/Llama) for content moderation. This processing occurs on Groq&apos;s servers. Blog content is sent to the AI for evaluation — please do not include personally sensitive information in blog submissions.</p>
+        </section>
+
+        <section>
+          <h2 className="font-display font-black text-xl text-slate-900 mb-3">5. Cookies</h2>
+          <p>Citiviser uses a session cookie (citiviser_token) to maintain your login state. This cookie is essential for the platform to function and expires after 1 hour. We do not use advertising or tracking cookies.</p>
+        </section>
+
+        <section>
+          <h2 className="font-display font-black text-xl text-slate-900 mb-3">6. Your Rights</h2>
+          <p>You have the right to access your personal data, request corrections, request deletion of your account, and withdraw consent at any time by signing out and contacting us. For any privacy requests, email therealabhijeetjain@gmail.com.</p>
+        </section>
+
+        <section>
+          <h2 className="font-display font-black text-xl text-slate-900 mb-3">7. Contact</h2>
+          <p>Privacy Officer: Abhijeet Jain · therealabhijeetjain@gmail.com · Citiviser Platform</p>
+        </section>
       </div>
     </div>
   );
