@@ -1,78 +1,128 @@
 import type { Metadata }  from "next";
+import { notFound }        from "next/navigation";
+import Image               from "next/image";
+import Link                from "next/link";
 import { adminDb }         from "@/lib/firebaseAdmin";
-import BlogCard            from "@/components/BlogCard";
 import type { Blog }       from "@/types";
-import WriteBlogClient     from "@/components/WriteBlogClient";
+import { formatDate }      from "@/lib/utils";
+import { Clock, ArrowLeft } from "lucide-react";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Blog — Venue Guides, Wedding Tips & Travel India",
-  description: "AI-verified guides on event venues, wedding planning, corporate events and travel stays across India.",
-};
 
-async function getBlogs(category?: string): Promise<Blog[]> {
+interface Props { params: Promise<{ slug: string }> }
+
+async function getBlog(slug: string): Promise<Blog | null> {
   try {
-    let q = adminDb.collection("blogs").where("status", "==", "published").orderBy("publishedAt", "desc").limit(24);
-    const snap = await q.get();
-    const blogs = snap.docs.map(d => ({ id: d.id, ...d.data() } as Blog));
-    return category ? blogs.filter(b => b.category === category) : blogs;
-  } catch { return []; }
+    const snap = await adminDb.collection("blogs").where("slug", "==", slug).where("status", "==", "published").limit(1).get();
+    if (snap.empty) return null;
+    const d = snap.docs[0];
+    // increment views
+    await d.ref.update({ views: FieldValue.increment(1) });
+    return { id: d.id, ...d.data() } as Blog;
+  } catch { return null; }
 }
 
-const CATEGORIES = [
-  "All", "Venue Guide", "Wedding Tips", "Corporate Events",
-  "Travel & Stays", "Host Guide", "City Spotlights",
-];
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const blog = await getBlog(slug);
+  if (!blog) return { title: "Article Not Found" };
+  return {
+    title:       blog.seoTitle || blog.title,
+    description: blog.excerpt,
+    keywords:    blog.tags,
+    openGraph: {
+      title:       blog.seoTitle || blog.title,
+      description: blog.excerpt,
+      images:      blog.coverImage ? [blog.coverImage] : [],
+      type:        "article",
+    },
+  };
+}
 
-interface Props { searchParams: { category?: string } }
-
-export default async function BlogPage({ searchParams }: Props) {
-  const activeCategory = searchParams.category;
-  const blogs          = await getBlogs(activeCategory);
+export default async function BlogDetailPage({ params }: Props) {
+  const { slug } = await params;
+  const blog = await getBlog(slug);
+  if (!blog) notFound();
 
   return (
-    <div className="min-h-screen">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-navy to-blue py-14">
-        <div className="container text-center">
-          <h1 className="font-display font-black text-4xl text-white mb-3">Citiviser Blog</h1>
-          <p className="text-slate-300 text-lg max-w-xl mx-auto">AI-verified guides for venues, events &amp; travel across India</p>
+    <article className="min-h-screen">
+      {/* Cover image */}
+      {blog.coverImage && (
+        <div className="relative h-64 md:h-96 bg-slate-900 overflow-hidden">
+          <Image src={blog.coverImage} alt={blog.title} fill className="object-cover opacity-85"
+            sizes="100vw" priority />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent" />
         </div>
-      </div>
+      )}
 
-      <div className="container py-10">
-        {/* Category tabs */}
-        <div className="flex flex-wrap gap-2 mb-8 justify-center">
-          {CATEGORIES.map(cat => {
-            const href = cat === "All" ? "/blog" : `/blog?category=${encodeURIComponent(cat)}`;
-            const active = cat === "All" ? !activeCategory : activeCategory === cat;
-            return (
-              <a key={cat} href={href}
-                className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
-                  active ? "bg-blue text-white shadow-blue" : "bg-white border border-slate-200 text-slate-600 hover:border-blue hover:text-blue"
-                }`}>
-                {cat}
-              </a>
-            );
-          })}
+      <div className="container max-w-3xl py-10">
+        <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-500 hover:text-blue transition-colors mb-6">
+          <ArrowLeft className="w-4 h-4" /> Back to Blog
+        </Link>
+
+        {/* Meta */}
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <span className="bg-blue-soft text-blue text-xs font-bold px-3 py-1 rounded-full">{blog.category}</span>
+          {blog.aiApproved && <span className="bg-green-50 text-green-700 text-xs font-bold px-3 py-1 rounded-full">✓ AI Verified</span>}
+          <span className="flex items-center gap-1 text-xs text-slate-400 font-semibold">
+            <Clock className="w-3 h-3" /> {blog.readTime} min read
+          </span>
         </div>
 
-        {/* Blog grid */}
-        {blogs.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-            {blogs.map(b => <BlogCard key={b.id} blog={b} />)}
+        <h1 className="font-display font-black text-3xl md:text-4xl text-slate-900 leading-tight mb-4 text-balance">
+          {blog.title}
+        </h1>
+
+        {/* Author */}
+        <div className="flex items-center gap-3 pb-6 border-b border-slate-200 mb-8">
+          <div className="w-10 h-10 rounded-full bg-blue-soft flex items-center justify-center font-black text-blue text-sm flex-shrink-0">
+            {blog.authorName[0]}
           </div>
-        ) : (
-          <div className="text-center py-16">
-            <p className="text-4xl mb-4">📝</p>
-            <h3 className="font-bold text-slate-700 text-lg mb-2">No articles yet</h3>
-            <p className="text-slate-500 text-sm">Be the first to write about venues and events in India.</p>
+          <div>
+            <p className="font-bold text-slate-900 text-sm">{blog.authorName}</p>
+            <p className="text-xs text-slate-400">
+              {formatDate(blog.publishedAt ?? blog.createdAt)} · {blog.views} views
+            </p>
+          </div>
+          {blog.aiFeedback?.overall > 0 && (
+            <div className="ml-auto bg-slate-50 rounded-xl px-3 py-2 text-center">
+              <p className="text-xs text-slate-400 font-semibold">AI Score</p>
+              <p className="font-black text-blue">{blog.aiFeedback.overall}/100</p>
+            </div>
+          )}
+        </div>
+
+        {/* Body */}
+        <div className="prose prose-slate max-w-none text-slate-700 leading-relaxed"
+          dangerouslySetInnerHTML={{ __html: blog.body }} />
+
+        {/* Tags */}
+        {blog.tags?.length > 0 && (
+          <div className="flex flex-wrap gap-2 mt-10 pt-6 border-t border-slate-200">
+            {blog.tags.map(t => (
+              <Link key={t} href={`/blog?q=${t}`}
+                className="text-xs font-bold bg-slate-100 text-slate-600 px-3 py-1.5 rounded-full hover:bg-blue-soft hover:text-blue transition-all">
+                #{t}
+              </Link>
+            ))}
           </div>
         )}
 
-        {/* Write blog section */}
-        <WriteBlogClient />
+        {/* AI scores */}
+        {blog.aiFeedback && blog.aiFeedback.overall > 0 && (
+          <div className="mt-8 p-5 bg-slate-50 rounded-2xl border border-slate-200">
+            <h3 className="font-bold text-sm text-slate-700 mb-3">AI Content Scores</h3>
+            <div className="grid grid-cols-3 gap-3">
+              {Object.entries(blog.aiFeedback).filter(([k]) => k !== "overall").map(([k, v]) => (
+                <div key={k} className="text-center">
+                  <div className="font-black text-lg text-blue">{v}</div>
+                  <div className="text-xs text-slate-500 font-semibold uppercase tracking-wide">{k}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </article>
   );
 }
