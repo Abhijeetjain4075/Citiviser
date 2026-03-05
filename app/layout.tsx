@@ -3,6 +3,7 @@ import "./globals.css";
 import { AuthProvider }   from "@/components/AuthProvider";
 import Navbar             from "@/components/Navbar";
 import Footer             from "@/components/Footer";
+import { SpeedInsights }  from "@vercel/speed-insights/next";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main className="flex-1">{children}</main>
           <Footer />
         </AuthProvider>
+        <SpeedInsights />
       </body>
     </html>
   );
