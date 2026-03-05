@@ -3,7 +3,6 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { onIdTokenChanged, signInWithPopup, signOut, User }          from "firebase/auth";
-
 import { doc, setDoc, serverTimestamp }                               from "firebase/firestore";
 import { auth, db, gProvider }                                        from "@/lib/firebase";
 
@@ -34,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
+    const unsub = onIdTokenChanged(auth, async (u) => {
       setUser(u);
       setLoading(false);
 
