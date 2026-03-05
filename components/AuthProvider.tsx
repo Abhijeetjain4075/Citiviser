@@ -2,7 +2,8 @@
 // components/AuthProvider.tsx — Firebase auth context
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { onAuthStateChanged, signInWithPopup, signOut, User }        from "firebase/auth";
+import { onIdTokenChanged, signInWithPopup, signOut, User }          from "firebase/auth";
+
 import { doc, setDoc, serverTimestamp }                               from "firebase/firestore";
 import { auth, db, gProvider }                                        from "@/lib/firebase";
 
