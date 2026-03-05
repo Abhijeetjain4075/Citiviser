@@ -181,7 +181,8 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
       if (booking.guestUid !== guestUid) throw new Error("Unauthorised.");
       if (["completed", "cancelled", "refunded"].includes(booking.status)) throw new Error("Cannot cancel this booking.");
 
-      const eventDate    = new Date(booking.eventDate);
+      // Append midnight time and the IST (+05:30) timezone offset
+const eventDate    = new Date(`${booking.eventDate}T00:00:00+05:30`);
       const hoursToEvent = (eventDate.getTime() - Date.now()) / 3600000;
       let refundAmount = 0;
       if (hoursToEvent >= 72)       refundAmount = Math.round(booking.advanceAmount * 0.5);
