@@ -1,259 +1,240 @@
-import type { Metadata }     from "next";
-import Link                   from "next/link";
-import { adminDb }            from "@/lib/firebaseAdmin";
-import VenueCard              from "@/components/VenueCard";
-import BlogCard               from "@/components/BlogCard";
-import type { Venue, Blog }   from "@/types";
-import { Search, MapPin, Shield, Zap, Star, ArrowRight } from "lucide-react";
+import { redirect }      from "next/navigation";
+import { adminDb }        from "@/lib/firebaseAdmin";
+import { requireAdmin }   from "@/lib/auth";
+import { approveVenue, rejectVenue }   from "@/app/actions/venue";
+import { confirmBooking }              from "@/app/actions/booking";
+import { deleteBlog }                  from "@/app/actions/blog";
+import { formatINR, formatDate }       from "@/lib/utils";
+import type { Venue, Booking, Blog }   from "@/types";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Citiviser — Book Verified Venues & Stays Across India",
-};
 
-async function getFeaturedVenues(): Promise<Venue[]> {
-  try {
-    const snap = await adminDb.collection("venues")
-      .where("status", "==", "active")
-      .where("aiVerified", "==", true)
-      .orderBy("bookingCount", "desc")
-      .limit(6).get();
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue));
-  } catch { return []; }
-}
-
-async function getLatestBlogs(): Promise<Blog[]> {
-  try {
-    const snap = await adminDb.collection("blogs")
-      .where("status", "==", "published")
-      .orderBy("publishedAt", "desc")
-      .limit(3).get();
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as Blog));
-  } catch { return []; }
-}
-
-async function getStats() {
-  try {
-    const [venues, bookings] = await Promise.all([
-      adminDb.collection("venues").where("status", "==", "active").get(),
-      adminDb.collection("bookings").get(),
-    ]);
-    const cities = new Set(venues.docs.map(d => d.data().city)).size;
-    return { venues: venues.size, bookings: bookings.size, cities };
-  } catch { return { venues: 0, bookings: 0, cities: 0 }; }
-}
-
-const CITIES = [
-  { name: "Jaipur",      emoji: "🏰" },
-  { name: "Lucknow",     emoji: "🕌" },
-  { name: "Indore",      emoji: "🌆" },
-  { name: "Chandigarh",  emoji: "🌳" },
-  { name: "Varanasi",    emoji: "🪔" },
-  { name: "Jodhpur",     emoji: "🏯" },
-];
-
-export default async function HomePage() {
-  const [venues, blogs, stats] = await Promise.all([
-    getFeaturedVenues(), getLatestBlogs(), getStats(),
+async function getData() {
+  const [venuesSnap, bookingsSnap, blogsSnap] = await Promise.all([
+    adminDb.collection("venues").orderBy("createdAt","desc").limit(50).get(),
+    adminDb.collection("bookings").orderBy("createdAt","desc").limit(50).get(),
+    adminDb.collection("blogs").orderBy("createdAt","desc").limit(30).get(),
   ]);
+  const venues   = venuesSnap.docs.map(d   => ({ id: d.id, ...d.data() } as Venue));
+  const bookings = bookingsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Booking));
+  const blogs    = blogsSnap.docs.map(d    => ({ id: d.id, ...d.data() } as Blog));
+  return { venues, bookings, blogs };
+}
+
+// Named server actions — Next.js 15 best practice (no inline "use server" in JSX)
+async function handleApproveVenue(venueId: string) {
+  "use server";
+  await approveVenue(venueId, process.env.ADMIN_EMAIL!);
+}
+
+async function handleRejectVenue(venueId: string) {
+  "use server";
+  await rejectVenue(venueId, process.env.ADMIN_EMAIL!);
+}
+
+async function handleConfirmBooking(bookingId: string) {
+  "use server";
+  await confirmBooking(bookingId, process.env.ADMIN_EMAIL!);
+}
+
+async function handleDeleteBlog(blogId: string) {
+  "use server";
+  await deleteBlog(blogId, process.env.ADMIN_EMAIL!);
+}
+
+export default async function AdminPage() {
+  let admin;
+  try { admin = await requireAdmin(); }
+  catch { redirect("/?auth=required"); }
+
+  const { venues, bookings, blogs } = await getData();
+
+  const totalRevenue    = bookings.filter(b => ["confirmed","completed"].includes(b.status)).reduce((s,b) => s + (b.platformFee ?? 0), 0);
+  const pendingVenues   = venues.filter(v   => v.status === "pending");
+  const pendingBookings = bookings.filter(b => b.status === "utr_submitted");
+  const activeVenues    = venues.filter(v   => v.status === "active").length;
+  const publishedBlogs  = blogs.filter(b    => b.status === "published").length;
+  const cities          = new Set(venues.map(v => v.city)).size;
+
+  const STATUS: Record<string, string> = {
+    active: "✅", pending: "⏳", rejected: "❌", inactive: "○",
+    confirmed: "✅", utr_submitted: "🔄", slot_locked: "⏳",
+    completed: "🎉", cancelled: "❌", published: "✅",
+  };
 
   return (
-    <>
-      {/* ── HERO ────────────────────────────────────────────────────── */}
-      <section className="relative bg-gradient-to-br from-[#040d18] via-navy to-[#0b3d6e] overflow-hidden">
-        {/* Grid overlay */}
-        <div className="absolute inset-0 opacity-[0.04]"
-          style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.5) 1px, transparent 1px)", backgroundSize: "40px 40px" }} />
-        {/* Orbs */}
-        <div className="absolute top-20 right-20 w-80 h-80 bg-blue/20 rounded-full blur-[80px] pointer-events-none" />
-        <div className="absolute bottom-10 left-10 w-60 h-60 bg-ember/15 rounded-full blur-[60px] pointer-events-none" />
-
-        <div className="container relative py-24 md:py-32 text-center">
-          {/* Trust pills */}
-          <div className="flex flex-wrap items-center justify-center gap-2 mb-8">
-            {[["⚡","Live Platform"],["✓","AI‑Verified"],["₹","UPI‑First"],["0%","Listing Fee"]].map(([i,l])=>(
-              <span key={l} className="flex items-center gap-1.5 bg-white/10 text-white/85 text-xs font-bold px-3 py-1.5 rounded-full border border-white/15 backdrop-blur-sm">
-                <span className="text-blue-200">{i}</span>{l}
-              </span>
-            ))}
-          </div>
-
-          <h1 className="font-display font-black text-4xl md:text-6xl text-white leading-tight tracking-tight text-balance mb-5">
-            Book Verified Stays &<br />
-            <span className="bg-gradient-to-r from-blue-200 to-blue-300 bg-clip-text text-transparent">
-              Event Venues
-            </span>
-          </h1>
-          <p className="text-slate-300 text-lg md:text-xl max-w-2xl mx-auto mb-12 leading-relaxed">
-            AI-verified farmhouses, banquet halls, resorts and conference rooms across India.
-            Pay 20% advance via UPI. Instant confirmation.
-          </p>
-
-          {/* Search box */}
-          <div className="bg-white rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,.28)] p-2 max-w-3xl mx-auto">
-            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-              <div className="p-3">
-                <label className="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest block mb-0.5">City</label>
-                <select className="w-full bg-transparent text-sm font-semibold text-slate-900 outline-none cursor-pointer">
-                  <option value="">All Cities</option>
-                  {CITIES.map(c => <option key={c.name}>{c.emoji} {c.name}</option>)}
-                </select>
-              </div>
-              <div className="p-3">
-                <label className="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest block mb-0.5">Venue Type</label>
-                <select className="w-full bg-transparent text-sm font-semibold text-slate-900 outline-none cursor-pointer">
-                  <option value="">All Types</option>
-                  {["Banquet Hall","Farmhouse","Resort","Conference Room","Marriage Garden","Homestay"].map(t=><option key={t}>{t}</option>)}
-                </select>
-              </div>
-              <div className="p-3 flex items-end">
-                <Link href="/venues" className="w-full flex items-center justify-center gap-2 py-3 px-6 bg-gradient-to-r from-blue to-blue-light text-white font-bold rounded-xl shadow-blue hover:shadow-blue-lg hover:-translate-y-0.5 transition-all text-sm">
-                  <Search className="w-4 h-4" /> Search Venues
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          {/* Trending tags */}
-          <div className="flex flex-wrap items-center justify-center gap-2 mt-6">
-            <span className="text-slate-400 text-xs font-semibold">Trending:</span>
-            {["Farmhouse","Marriage Garden","Conference Room","Rooftop","Jaipur"].map(t=>(
-              <Link key={t} href={`/venues?q=${t}`}
-                className="text-xs font-bold text-white/70 bg-white/10 px-3 py-1 rounded-full border border-white/15 hover:bg-white/20 hover:text-white transition-all">
-                {t}
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── STATS BAR ───────────────────────────────────────────────── */}
-      <section className="bg-white border-b border-slate-200">
-        <div className="container py-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-            {[
-              { label: "Verified Venues",  value: stats.venues   || "—", icon: "🏢" },
-              { label: "Cities Covered",   value: stats.cities   || "—", icon: "📍" },
-              { label: "Bookings Made",    value: stats.bookings || "—", icon: "📅" },
-              { label: "Listing Fee",      value: "0%",                   icon: "🎉" },
-            ].map(s => (
-              <div key={s.label} className="flex flex-col items-center gap-1">
-                <span className="text-2xl">{s.icon}</span>
-                <span className="font-display font-black text-2xl text-slate-900">{s.value}</span>
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">{s.label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── FEATURED VENUES ─────────────────────────────────────────── */}
-      <section className="container py-20">
-        <div className="flex items-center justify-between mb-10">
+    <div className="min-h-screen bg-slate-50">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-navy to-blue py-8 sticky top-16 z-40">
+        <div className="container flex items-center justify-between">
           <div>
-            <h2 className="font-display font-black text-3xl text-slate-900">Featured Venues</h2>
-            <p className="text-slate-500 mt-1">AI-verified properties across India</p>
+            <h1 className="font-display font-black text-2xl text-white">⚙️ Dashboard</h1>
+            <p className="text-slate-300 text-xs mt-0.5">AI-governed · {admin.email}</p>
           </div>
-          <Link href="/venues" className="flex items-center gap-1.5 text-sm font-bold text-blue hover:underline">
-            View all <ArrowRight className="w-4 h-4" />
-          </Link>
+          <span className="flex items-center gap-1.5 text-xs font-bold text-white bg-white/10 px-3 py-1.5 rounded-full border border-white/20">
+            <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" /> Live
+          </span>
         </div>
-        {venues.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {venues.map((v, i) => <VenueCard key={v.id} venue={v} priority={i < 3} />)}
-          </div>
-        ) : (
-          <div className="text-center py-16 bg-white rounded-2xl border border-slate-200">
-            <p className="text-4xl mb-4">🏢</p>
-            <h3 className="font-bold text-slate-700 mb-2">No venues listed yet</h3>
-            <p className="text-slate-500 text-sm mb-6">Be the first to list your property.</p>
-            <Link href="/host" className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-blue to-blue-light text-white font-bold rounded-xl shadow-blue hover:-translate-y-0.5 transition-all">
-              List My Property — Free
-            </Link>
-          </div>
-        )}
-      </section>
+      </div>
 
-      {/* ── TRUST ───────────────────────────────────────────────────── */}
-      <section className="bg-white border-y border-slate-200">
-        <div className="container py-20">
-          <div className="text-center mb-12">
-            <h2 className="font-display font-black text-3xl text-slate-900 mb-3">Why Citiviser?</h2>
-            <p className="text-slate-500 max-w-xl mx-auto">Every listing is AI-verified. Every booking is protected.</p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[
-              { icon: <Shield className="w-6 h-6" />, color: "bg-green-50 text-green-600", title: "AI-Verified Listings", desc: "3-layer check: content, images, compliance. Only genuine venues go live." },
-              { icon: <Zap className="w-6 h-6" />,    color: "bg-blue-soft text-blue",     title: "Transparent Pricing", desc: "20% advance on booking. 80% on event day. 10% platform fee — no hidden charges." },
-              { icon: <Star className="w-6 h-6" />,   color: "bg-amber-50 text-amber-500", title: "Secure UPI Payments", desc: "Peer-to-peer UPI. Your 12-digit UTR is your proof. Duplicate payments auto-rejected." },
-              { icon: <MapPin className="w-6 h-6" />, color: "bg-purple-50 text-purple-600", title: "Tier 2 & 3 Cities", desc: "Focused on underserved cities where venue discovery is still broken." },
-              { icon: <Shield className="w-6 h-6" />, color: "bg-red-50 text-red-500",    title: "Clear Cancellations", desc: "72+ hrs: 50% refund. 24–72 hrs: 25%. Vendor cancels: 100% back to you." },
-              { icon: <Zap className="w-6 h-6" />,    color: "bg-navy/5 text-navy",        title: "Verified Reviews Only", desc: "Reviews only from confirmed bookings. Linked to UTR — unfakeable." },
-            ].map(t => (
-              <div key={t.title} className="p-6 rounded-2xl border border-slate-200 hover:border-blue/30 hover:shadow-card transition-all">
-                <div className={`w-12 h-12 rounded-xl ${t.color} flex items-center justify-center mb-4`}>{t.icon}</div>
-                <h3 className="font-bold text-slate-900 mb-2">{t.title}</h3>
-                <p className="text-sm text-slate-500 leading-relaxed">{t.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── CITY EXPLORER ───────────────────────────────────────────── */}
-      <section className="container py-20">
-        <div className="text-center mb-10">
-          <h2 className="font-display font-black text-3xl text-slate-900 mb-3">Explore by City</h2>
-          <p className="text-slate-500">Verified venues in India&apos;s fastest-growing cities</p>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-          {CITIES.map(c => (
-            <Link key={c.name} href={`/venues?city=${c.name}`}
-              className="flex flex-col items-center gap-2 p-5 bg-white rounded-2xl border border-slate-200 hover:border-blue/40 hover:shadow-card hover:-translate-y-1 transition-all group">
-              <span className="text-3xl">{c.emoji}</span>
-              <span className="text-sm font-bold text-slate-800 group-hover:text-blue transition-colors">{c.name}</span>
-            </Link>
+      <div className="container py-8">
+        {/* Stats */}
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-10">
+          {[
+            { label: "Total Bookings",  value: bookings.length,        color: "text-blue" },
+            { label: "Revenue (10%)",   value: formatINR(totalRevenue), color: "text-green-600", small: true },
+            { label: "Active Venues",   value: activeVenues,           color: "text-navy" },
+            { label: "Cities",          value: cities,                 color: "text-ember" },
+            { label: "Blog Posts",      value: publishedBlogs,         color: "text-purple-600" },
+            { label: "Pending Review",  value: pendingVenues.length + pendingBookings.length, color: "text-red-500" },
+          ].map(s => (
+            <div key={s.label} className="bg-white rounded-2xl border border-slate-200 p-4 text-center">
+              <div className={`font-display font-black text-2xl ${s.color} ${s.small ? "text-lg" : ""}`}>{s.value}</div>
+              <div className="text-xs font-bold text-slate-500 mt-0.5">{s.label}</div>
+            </div>
           ))}
         </div>
-      </section>
 
-      {/* ── BLOG ────────────────────────────────────────────────────── */}
-      {blogs.length > 0 && (
-        <section className="bg-white border-t border-slate-200">
-          <div className="container py-20">
-            <div className="flex items-center justify-between mb-10">
-              <div>
-                <h2 className="font-display font-black text-3xl text-slate-900">From the Blog</h2>
-                <p className="text-slate-500 mt-1">AI-verified guides for venues, events &amp; travel</p>
+        {/* Pending Venues */}
+        <section className="mb-10">
+          <h2 className="font-bold text-lg text-slate-900 mb-4 flex items-center gap-2">
+            🏢 Pending Venues
+            {pendingVenues.length > 0 && <span className="bg-amber-100 text-amber-700 text-xs font-black px-2 py-0.5 rounded-full">{pendingVenues.length}</span>}
+          </h2>
+          {pendingVenues.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400">✅ All venues reviewed</div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-slate-50 border-b border-slate-200">
+                    <tr>{["Name","City","Category","Price","Owner","AI Score","Actions"].map(h=><th key={h} className="text-left px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-widest">{h}</th>)}</tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {pendingVenues.map(v => (
+                      <tr key={v.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-bold text-sm text-slate-900">{v.propertyName}</td>
+                        <td className="px-4 py-3 text-sm text-slate-600">{v.city}</td>
+                        <td className="px-4 py-3"><span className="bg-blue-soft text-blue text-xs font-bold px-2 py-0.5 rounded-full">{v.category}</span></td>
+                        <td className="px-4 py-3 font-bold text-sm">{formatINR(v.price)}</td>
+                        <td className="px-4 py-3 text-xs text-slate-500">{v.ownerEmail}</td>
+                        <td className="px-4 py-3 font-black text-blue">{v.aiScore ?? "—"}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex gap-2">
+                            <form action={handleApproveVenue.bind(null, v.id)}>
+                              <button type="submit" className="px-3 py-1.5 bg-green-500 text-white text-xs font-bold rounded-lg hover:-translate-y-0.5 transition-all">Approve</button>
+                            </form>
+                            <form action={handleRejectVenue.bind(null, v.id)}>
+                              <button type="submit" className="px-3 py-1.5 bg-red-500 text-white text-xs font-bold rounded-lg hover:-translate-y-0.5 transition-all">Reject</button>
+                            </form>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <Link href="/blog" className="flex items-center gap-1.5 text-sm font-bold text-blue hover:underline">
-                All posts <ArrowRight className="w-4 h-4" />
-              </Link>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {blogs.map(b => <BlogCard key={b.id} blog={b} />)}
+          )}
+        </section>
+
+        {/* Pending Bookings (UTR submitted) */}
+        <section className="mb-10">
+          <h2 className="font-bold text-lg text-slate-900 mb-4 flex items-center gap-2">
+            📅 UTR Submitted — Confirm Bookings
+            {pendingBookings.length > 0 && <span className="bg-blue-soft text-blue text-xs font-black px-2 py-0.5 rounded-full">{pendingBookings.length}</span>}
+          </h2>
+          {pendingBookings.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400">✅ No pending UTRs</div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-slate-50 border-b border-slate-200">
+                    <tr>{["Guest","Venue","Date","Amount","UTR","Status","Action"].map(h=><th key={h} className="text-left px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-widest">{h}</th>)}</tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {pendingBookings.map(b => (
+                      <tr key={b.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3"><div className="font-bold text-sm">{b.guestName}</div><div className="text-xs text-slate-400">{b.guestPhone}</div></td>
+                        <td className="px-4 py-3 text-sm font-semibold">{b.venueName}</td>
+                        <td className="px-4 py-3 text-sm">{b.eventDate}</td>
+                        <td className="px-4 py-3 font-black text-green-600 text-sm">{formatINR(b.totalAmount)}</td>
+                        <td className="px-4 py-3 font-mono text-xs font-bold text-blue">{b.utr}</td>
+                        <td className="px-4 py-3"><span className="bg-blue-soft text-blue text-xs font-bold px-2 py-0.5 rounded-full">UTR Submitted</span></td>
+                        <td className="px-4 py-3">
+                          <form action={handleConfirmBooking.bind(null, b.id)}>
+                            <button type="submit" className="px-3 py-1.5 bg-green-500 text-white text-xs font-bold rounded-lg hover:-translate-y-0.5 transition-all">Confirm</button>
+                          </form>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* All Bookings */}
+        <section className="mb-10">
+          <h2 className="font-bold text-lg text-slate-900 mb-4">📊 All Bookings ({bookings.length})</h2>
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>{["Guest","Venue","Date","Amount","Advance","UTR","Status","Created"].map(h=><th key={h} className="text-left px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-widest">{h}</th>)}</tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {bookings.map(b => (
+                    <tr key={b.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3"><div className="font-bold text-sm">{b.guestName}</div><div className="text-xs text-slate-400">{b.guestEmail}</div></td>
+                      <td className="px-4 py-3 text-sm max-w-[140px] truncate font-semibold">{b.venueName}</td>
+                      <td className="px-4 py-3 text-xs">{b.eventDate}</td>
+                      <td className="px-4 py-3 font-black text-sm">{formatINR(b.totalAmount)}</td>
+                      <td className="px-4 py-3 text-sm font-bold text-green-600">{formatINR(b.advanceAmount)}</td>
+                      <td className="px-4 py-3 font-mono text-xs">{b.utr || "—"}</td>
+                      <td className="px-4 py-3 text-xs">{STATUS[b.status] ?? "?"} {b.status}</td>
+                      <td className="px-4 py-3 text-xs text-slate-400">{formatDate(b.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </section>
-      )}
 
-      {/* ── HOST CTA ────────────────────────────────────────────────── */}
-      <section className="container py-20">
-        <div className="relative bg-gradient-to-br from-navy to-[#0b3d6e] rounded-3xl p-10 md:p-16 text-center overflow-hidden">
-          <div className="absolute inset-0 opacity-[0.05]"
-            style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.5) 1px, transparent 1px)", backgroundSize: "32px 32px" }} />
-          <div className="relative">
-            <h2 className="font-display font-black text-3xl md:text-4xl text-white mb-4 text-balance">
-              List your property.<br />Start earning from day one.
-            </h2>
-            <p className="text-slate-300 text-lg mb-8 max-w-xl mx-auto">Free to list. Live in 24 hours. Real-time booking alerts. 10% commission only when you earn.</p>
-            <Link href="/host"
-              className="inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-ember to-ember-light text-white font-bold rounded-xl shadow-ember hover:shadow-[0_12px_30px_rgba(242,107,33,.45)] hover:-translate-y-1 transition-all text-base">
-              List My Property — Free →
-            </Link>
+        {/* Blog posts */}
+        <section>
+          <h2 className="font-bold text-lg text-slate-900 mb-4">📝 Blog Posts ({blogs.length})</h2>
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>{["Title","Author","Category","AI Score","Status","Views","Action"].map(h=><th key={h} className="text-left px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-widest">{h}</th>)}</tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {blogs.map(b => (
+                    <tr key={b.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-semibold text-sm max-w-[200px] truncate">{b.title}</td>
+                      <td className="px-4 py-3 text-sm text-slate-600">{b.authorName}</td>
+                      <td className="px-4 py-3"><span className="bg-blue-soft text-blue text-xs font-bold px-2 py-0.5 rounded-full">{b.category}</span></td>
+                      <td className="px-4 py-3 font-black text-blue">{b.aiScore ?? "—"}</td>
+                      <td className="px-4 py-3 text-xs">{STATUS[b.status] ?? "?"} {b.status}</td>
+                      <td className="px-4 py-3 text-sm">{b.views}</td>
+                      <td className="px-4 py-3">
+                        <form action={handleDeleteBlog.bind(null, b.id)}>
+                          <button type="submit" className="px-3 py-1.5 bg-red-500 text-white text-xs font-bold rounded-lg hover:-translate-y-0.5 transition-all">Delete</button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      </section>
-    </>
+        </section>
+      </div>
+    </div>
   );
 }
