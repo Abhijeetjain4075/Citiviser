@@ -1,0 +1,164 @@
+"use client";
+import { useState, useEffect, Suspense } from "react";
+import Link                      from "next/link";
+import Image                     from "next/image";
+import { usePathname }           from "next/navigation";
+import { useAuth }               from "@/components/AuthProvider";
+import { getInitials }           from "@/lib/utils";
+import { Menu, X, ChevronDown }  from "lucide-react";
+import LoginModal                from "@/components/LoginModal";
+
+const ADMIN_EMAIL = "therealabhijeetjain@gmail.com";
+
+function NavbarContent() {
+  const { user, isAdmin, logout } = useAuth();
+  const pathname   = usePathname();
+  const [open,     setOpen]     = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
+  const [userMenu,  setUserMenu]  = useState(false);
+
+  useEffect(() => {
+    const handler = () => setScrolled(window.scrollY > 8);
+    window.addEventListener("scroll", handler, { passive: true });
+    return () => window.removeEventListener("scroll", handler);
+  }, []);
+
+  // Close user menu when clicking outside
+  useEffect(() => {
+    if (!userMenu) return;
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Element;
+      if (!target.closest("[data-usermenu]")) setUserMenu(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [userMenu]);
+
+  const navLinks = [
+    { href: "/venues", label: "Browse Venues" },
+    { href: "/blog",   label: "Blog"           },
+  ];
+
+  return (
+    <>
+      <header className={`sticky top-0 z-50 bg-white/97 backdrop-blur-lg border-b border-slate-200 transition-shadow ${scrolled ? "shadow-md" : ""}`}>
+        <div className="container flex items-center justify-between h-16">
+
+          {/* Logo */}
+          <Link href="/" className="flex items-center gap-2.5 flex-shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue to-blue-light flex items-center justify-center shadow-blue">
+              <span className="text-white font-black text-xs font-display tracking-wide">CV</span>
+            </div>
+            <div className="hidden sm:block">
+              <div className="font-display font-black text-[1rem] text-slate-900 leading-none">CITIVISER</div>
+              <div className="text-[0.6rem] font-bold text-blue tracking-widest mt-0.5">VERIFIED VENUES</div>
+            </div>
+          </Link>
+
+          {/* Desktop Nav */}
+          <nav className="hidden md:flex items-center gap-1">
+            {navLinks.map(l => (
+              <Link key={l.href} href={l.href}
+                className={`px-3 py-2 rounded-xl text-sm font-semibold transition-all ${
+                  pathname.startsWith(l.href)
+                    ? "bg-blue-soft text-blue"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                }`}>
+                {l.label}
+              </Link>
+            ))}
+          </nav>
+
+          {/* Right side */}
+          <div className="flex items-center gap-2">
+            <Link href="/host"
+              className="hidden md:flex items-center gap-1.5 px-4 py-2 rounded-xl border-2 border-slate-200 text-sm font-bold text-blue hover:border-blue hover:bg-blue-soft transition-all">
+              🏢 List Property
+            </Link>
+
+            {user ? (
+              <div className="relative" data-usermenu>
+                <button onClick={() => setUserMenu(v => !v)}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-slate-100 transition-all">
+                  {user.photoURL ? (
+                    <Image src={user.photoURL} alt="" width={32} height={32} className="rounded-full w-8 h-8 object-cover" referrerPolicy="no-referrer" unoptimized />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-soft to-blue-light flex items-center justify-center text-blue font-black text-sm">
+                      {getInitials(user.displayName ?? user.email ?? "U")}
+                    </div>
+                  )}
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
+                </button>
+                {userMenu && (
+                  <div className="absolute right-0 top-full mt-2 w-52 bg-white rounded-2xl border border-slate-200 shadow-card-hover py-2 z-50">
+                    <div className="px-3 py-2 border-b border-slate-100">
+                      <p className="text-sm font-bold text-slate-900 truncate">{user.displayName}</p>
+                      <p className="text-xs text-slate-400 truncate">{user.email}</p>
+                    </div>
+                    <Link href="/guest" onClick={() => setUserMenu(false)} className="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                      📅 My Bookings
+                    </Link>
+                    <Link href="/host" onClick={() => setUserMenu(false)} className="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                      🏢 Host Portal
+                    </Link>
+                    {isAdmin && user.email === ADMIN_EMAIL && (
+                      <Link href="/admin" onClick={() => setUserMenu(false)} className="flex items-center gap-2 px-3 py-2.5 text-sm font-bold text-blue hover:bg-blue-soft">
+                        ⚙️ Dashboard
+                      </Link>
+                    )}
+                    <div className="border-t border-slate-100 mt-1 pt-1">
+                      <button onClick={() => { logout(); setUserMenu(false); }}
+                        className="w-full text-left flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-red-500 hover:bg-red-50">
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button onClick={() => setShowLogin(true)}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue to-blue-light text-white font-bold text-sm shadow-blue hover:shadow-blue-lg hover:-translate-y-0.5 transition-all">
+                Sign In
+              </button>
+            )}
+
+            {/* Mobile hamburger */}
+            <button onClick={() => setOpen(v => !v)}
+              className="md:hidden w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center">
+              {open ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile menu */}
+        {open && (
+          <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 flex flex-col gap-1 animate-fade-in">
+            {navLinks.map(l => (
+              <Link key={l.href} href={l.href} onClick={() => setOpen(false)}
+                className="px-4 py-3 rounded-xl text-sm font-bold text-slate-800 bg-slate-50 hover:bg-blue-soft hover:text-blue transition-all">
+                {l.label}
+              </Link>
+            ))}
+            <Link href="/host" onClick={() => setOpen(false)}
+              className="px-4 py-3 rounded-xl text-sm font-bold text-blue bg-blue-soft">
+              🏢 List My Property — Free
+            </Link>
+          </div>
+        )}
+      </header>
+
+      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+    </>
+  );
+}
+
+export default function Navbar() {
+  return (
+    <Suspense fallback={
+      <header className="sticky top-0 z-50 bg-white/97 backdrop-blur-lg border-b border-slate-200 h-16" />
+    }>
+      <NavbarContent />
+    </Suspense>
+  );
+}
