@@ -93,7 +93,8 @@ export default async function BlogDetailPage({ params }: Props) {
           <div>
             <p className="font-bold text-slate-900 text-sm">{blog.authorName}</p>
             <p className="text-xs text-slate-400">
-              {formatDate(blog.publishedAt ?? blog.createdAt)} · {blog.views} views
+              {formatDate(blog.publishedAt?.toDate?.() || blog.createdAt?.toDate?.() || new Date())}
+              · {blog.views} views
             </p>
           </div>
           {blog.aiFeedback?.overall > 0 && (
