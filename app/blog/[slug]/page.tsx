@@ -58,6 +58,7 @@ export default async function BlogDetailPage({ params }: Props) {
 
   return (
     <article className="min-h-screen">
+      {/* Cover image */}
       {blog.coverImage && (
         <div className="relative h-64 md:h-96 bg-slate-900 overflow-hidden">
           <Image src={blog.coverImage} alt={blog.title} fill className="object-cover opacity-85" sizes="100vw" priority />
@@ -70,6 +71,7 @@ export default async function BlogDetailPage({ params }: Props) {
           <ArrowLeft className="w-4 h-4" /> Back to Blog
         </Link>
 
+        {/* Meta tags */}
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <span className="bg-blue-soft text-blue text-xs font-bold px-3 py-1 rounded-full">{blog.category}</span>
           {blog.aiApproved && <span className="bg-green-50 text-green-700 text-xs font-bold px-3 py-1 rounded-full">✓ AI Verified</span>}
@@ -78,8 +80,11 @@ export default async function BlogDetailPage({ params }: Props) {
           </span>
         </div>
 
-        <h1 className="font-display font-black text-3xl md:text-4xl text-slate-900 leading-tight mb-4 text-balance">{blog.title}</h1>
+        <h1 className="font-display font-black text-3xl md:text-4xl text-slate-900 leading-tight mb-4 text-balance">
+          {blog.title}
+        </h1>
 
+        {/* Author info */}
         <div className="flex items-center gap-3 pb-6 border-b border-slate-200 mb-8">
           <div className="w-10 h-10 rounded-full bg-blue-soft flex items-center justify-center font-black text-blue text-sm flex-shrink-0">
             {blog.authorName[0]}
@@ -98,8 +103,16 @@ export default async function BlogDetailPage({ params }: Props) {
           )}
         </div>
 
-        <div className="prose prose-slate max-w-none text-slate-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: blog.body }} />
+        {/* The Body with fixed heading styles */}
+        <div 
+          className="prose prose-slate max-w-none text-slate-700 leading-relaxed 
+            prose-headings:font-black prose-headings:text-slate-900 
+            prose-h2:text-2xl prose-h2:mt-10 prose-h2:mb-4 
+            prose-p:mb-6 prose-strong:text-slate-900" 
+          dangerouslySetInnerHTML={{ __html: blog.body }} 
+        />
 
+        {/* Tags list */}
         {blog.tags?.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-10 pt-6 border-t border-slate-200">
             {blog.tags.map(t => (
@@ -110,6 +123,7 @@ export default async function BlogDetailPage({ params }: Props) {
           </div>
         )}
 
+        {/* AI Scores Section */}
         {blog.aiFeedback && blog.aiFeedback.overall > 0 && (
           <div className="mt-8 p-5 bg-slate-50 rounded-2xl border border-slate-200">
             <h3 className="font-bold text-sm text-slate-700 mb-3">AI Content Scores</h3>
@@ -126,4 +140,5 @@ export default async function BlogDetailPage({ params }: Props) {
       </div>
     </article>
   );
-}
+                }
+              
