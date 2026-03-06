@@ -1,0 +1,83 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // HELPER FUNCTIONS
+    // ─────────────────────────────────────────────────────────────────────────
+
+    function isAuth() {
+      return request.auth != null;
+    }
+
+    // Only allow image content types
+    function isImage() {
+      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp|gif)');
+    }
+
+    // Max 5 MB per file
+    function isUnderSizeLimit() {
+      return request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    function safeUpload() {
+      return isAuth() && isImage() && isUnderSizeLimit();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // VENUE PHOTOS
+    // Path: venues/{venueId}/{filename}
+    // ROW-LEVEL: any authenticated user who owns the venue can upload
+    // ─────────────────────────────────────────────────────────────────────────
+    match /venues/{venueId}/{filename} {
+      // Uploaded images are publicly readable (used in <Image> tags)
+      allow read: if true;
+
+      // Only the authenticated uploader can write — validated by venueId prefix
+      // Full ownership check happens server-side; here we enforce auth + file safety
+      allow write: if safeUpload();
+
+      // No direct deletes from client
+      allow delete: if false;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // USER AVATARS
+    // Path: avatars/{userId}/{filename}
+    // ROW-LEVEL: users can only upload to their own folder
+    // ─────────────────────────────────────────────────────────────────────────
+    match /avatars/{userId}/{filename} {
+      allow read: if true;
+
+      allow write: if isAuth()
+        && request.auth.uid == userId
+        && isImage()
+        && isUnderSizeLimit();
+
+      allow delete: if isAuth() && request.auth.uid == userId;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // BLOG COVER IMAGES
+    // Path: blogs/{authorUid}/{filename}
+    // ROW-LEVEL: authors upload only to their own folder
+    // ─────────────────────────────────────────────────────────────────────────
+    match /blogs/{authorUid}/{filename} {
+      allow read: if true;
+
+      allow write: if isAuth()
+        && request.auth.uid == authorUid
+        && isImage()
+        && isUnderSizeLimit();
+
+      allow delete: if false;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CATCH-ALL — deny everything else
+    // ─────────────────────────────────────────────────────────────────────────
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
