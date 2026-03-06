@@ -1,4 +1,4 @@
-// middleware.ts — server-side route protection for /admin and /host
+// proxy.ts — server-side route protection for /admin and /host
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
