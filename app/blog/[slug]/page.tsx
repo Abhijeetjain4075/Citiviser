@@ -93,7 +93,13 @@ export default async function BlogDetailPage({ params }: Props) {
           <div>
             <p className="font-bold text-slate-900 text-sm">{blog.authorName}</p>
             <p className="text-xs text-slate-400">
-              {formatDate(blog.publishedAt?.toDate?.() || blog.createdAt?.toDate?.() || new Date())}
+              {formatDate(
+  (blog.publishedAt as any)?.toDate?.() || 
+  (blog.createdAt as any)?.toDate?.() || 
+  blog.publishedAt || 
+  blog.createdAt || 
+  new Date()
+)}            
               · {blog.views} views
             </p>
           </div>
@@ -103,7 +109,6 @@ export default async function BlogDetailPage({ params }: Props) {
               <p className="font-black text-blue">{blog.aiFeedback.overall}/100</p>
             </div>
           )}
-        </div>
 
         {/* Body */}
         <div className="prose prose-slate max-w-none text-slate-700 leading-relaxed"
