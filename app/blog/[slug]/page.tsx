@@ -135,7 +135,7 @@ export default async function BlogDetailPage({ params }: Props) {
                   <div className="font-black text-lg text-blue">{v}</div>
                   <div className="text-xs text-slate-500 font-semibold uppercase tracking-wide">{k}</div>
                 </div>
-              ))}
+              )}
             </div>
           </div>
         )}
