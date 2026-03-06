@@ -5,6 +5,7 @@ import type { Blog }       from "@/types";
 import WriteBlogClient     from "@/components/WriteBlogClient";
 
 export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Blog — Venue Guides, Wedding Tips & Travel India",
   description: "AI-verified guides on event venues, wedding planning, corporate events and travel stays across India.",
@@ -12,14 +13,22 @@ export const metadata: Metadata = {
 
 async function getBlogs(category?: string): Promise<Blog[]> {
   try {
+    // We fetch by status and order by the most recent first
     const snap = await adminDb.collection("blogs")
       .where("status", "==", "published")
       .orderBy("publishedAt", "desc")
       .limit(24)
       .get();
+
     const blogs = snap.docs.map(d => ({ id: d.id, ...d.data() } as Blog));
-    return category ? blogs.filter(b => b.category === category) : blogs;
-  } catch { return []; }
+    
+    // Filter by category if one is selected, otherwise return all
+    if (!category || category === "All") return blogs;
+    return blogs.filter(b => b.category === category);
+  } catch (error) { 
+    console.error("Main Blog Feed Error:", error);
+    return []; 
+  }
 }
 
 const CATEGORIES = [
@@ -34,25 +43,32 @@ export default async function BlogPage({ searchParams }: Props) {
   const blogs = await getBlogs(activeCategory);
 
   return (
-    <div className="min-h-screen">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-navy to-blue py-14">
-        <div className="container text-center">
-          <h1 className="font-display font-black text-4xl text-white mb-3">Citiviser Blog</h1>
-          <p className="text-slate-300 text-lg max-w-xl mx-auto">AI-verified guides for venues, events &amp; travel across India</p>
+    <div className="min-h-screen bg-slate-50/30">
+      {/* Header with improved gradient to match Citiviser branding */}
+      <div className="bg-gradient-to-br from-slate-900 via-blue-900 to-blue-800 py-20">
+        <div className="container text-center px-4">
+          <h1 className="font-display font-black text-4xl md:text-5xl text-white mb-4 tracking-tight">
+            Citiviser Blog
+          </h1>
+          <p className="text-blue-100 text-lg md:text-xl max-w-2xl mx-auto opacity-90 font-medium">
+            Expert insights and AI-verified guides for India's best event spaces and stays.
+          </p>
         </div>
       </div>
 
-      <div className="container py-10">
-        {/* Category tabs */}
-        <div className="flex flex-wrap gap-2 mb-8 justify-center">
+      <div className="container py-12 px-4">
+        {/* Category tabs - Fixed navigation logic */}
+        <div className="flex flex-wrap gap-2 mb-12 justify-center">
           {CATEGORIES.map(cat => {
             const href = cat === "All" ? "/blog" : `/blog?category=${encodeURIComponent(cat)}`;
-            const active = cat === "All" ? !activeCategory : activeCategory === cat;
+            const active = (!activeCategory && cat === "All") || activeCategory === cat;
+            
             return (
               <a key={cat} href={href}
-                className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
-                  active ? "bg-blue text-white shadow-blue" : "bg-white border border-slate-200 text-slate-600 hover:border-blue hover:text-blue"
+                className={`px-5 py-2.5 rounded-2xl text-sm font-bold transition-all duration-200 ${
+                  active 
+                    ? "bg-blue-600 text-white shadow-lg shadow-blue-200 scale-105" 
+                    : "bg-white border border-slate-200 text-slate-600 hover:border-blue-400 hover:text-blue-600 hover:shadow-md"
                 }`}>
                 {cat}
               </a>
@@ -62,19 +78,28 @@ export default async function BlogPage({ searchParams }: Props) {
 
         {/* Blog grid */}
         {blogs.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-            {blogs.map(b => <BlogCard key={b.id} blog={b} />)}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 mb-20">
+            {blogs.map(b => (
+              <BlogCard key={b.id} blog={b} />
+            ))}
           </div>
         ) : (
-          <div className="text-center py-16">
-            <p className="text-4xl mb-4">📝</p>
-            <h3 className="font-bold text-slate-700 text-lg mb-2">No articles yet</h3>
-            <p className="text-slate-500 text-sm">Be the first to write about venues and events in India.</p>
+          <div className="text-center py-24 bg-white rounded-3xl border border-dashed border-slate-300 mb-12">
+            <p className="text-5xl mb-6">🔍</p>
+            <h3 className="font-black text-slate-800 text-xl mb-2">No articles found</h3>
+            <p className="text-slate-500 text-base max-w-xs mx-auto">
+              We couldn't find any stories in the "{activeCategory}" category yet.
+            </p>
+            <a href="/blog" className="inline-block mt-6 text-blue-600 font-bold hover:underline">
+              View all articles
+            </a>
           </div>
         )}
 
-        {/* Write blog section */}
-        <WriteBlogClient />
+        {/* Write blog section - Community call to action */}
+        <div className="pt-10 border-t border-slate-200">
+          <WriteBlogClient />
+        </div>
       </div>
     </div>
   );
