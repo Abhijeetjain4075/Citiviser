@@ -13,20 +13,26 @@ export const metadata: Metadata = {
 
 async function getBlogs(category?: string): Promise<Blog[]> {
   try {
-    // We fetch by status and order by the most recent first
+    // We query by 'status' only to ensure all published posts appear
+    // Note: If you add .orderBy('publishedAt'), posts missing that field will be hidden
     const snap = await adminDb.collection("blogs")
       .where("status", "==", "published")
-      .orderBy("publishedAt", "desc")
       .limit(24)
       .get();
 
     const blogs = snap.docs.map(d => ({ id: d.id, ...d.data() } as Blog));
     
-    // Filter by category if one is selected, otherwise return all
+    // Sort manually in memory to prevent Firestore from hiding posts with missing dates
+    blogs.sort((a, b) => {
+      const dateA = new Date((a.publishedAt as any)?.toDate?.() || a.publishedAt || 0).getTime();
+      const dateB = new Date((b.publishedAt as any)?.toDate?.() || b.publishedAt || 0).getTime();
+      return dateB - dateA;
+    });
+
     if (!category || category === "All") return blogs;
     return blogs.filter(b => b.category === category);
   } catch (error) { 
-    console.error("Main Blog Feed Error:", error);
+    console.error("CRITICAL: Main Blog Feed Failed to Fetch:", error);
     return []; 
   }
 }
@@ -43,40 +49,43 @@ export default async function BlogPage({ searchParams }: Props) {
   const blogs = await getBlogs(activeCategory);
 
   return (
-    <div className="min-h-screen bg-slate-50/30">
-      {/* Header with improved gradient to match Citiviser branding */}
+    <div className="min-h-screen bg-slate-50/40">
+      {/* Header with High-End Branding */}
       <div className="bg-gradient-to-br from-slate-900 via-blue-900 to-blue-800 py-20">
         <div className="container text-center px-4">
           <h1 className="font-display font-black text-4xl md:text-5xl text-white mb-4 tracking-tight">
             Citiviser Blog
           </h1>
-          <p className="text-blue-100 text-lg md:text-xl max-w-2xl mx-auto opacity-90 font-medium">
-            Expert insights and AI-verified guides for India's best event spaces and stays.
+          <p className="text-blue-100 text-lg md:text-xl max-w-2xl mx-auto opacity-90 font-medium leading-relaxed">
+            AI-verified insights for the most trusted event venues and travel stays in India.
           </p>
         </div>
       </div>
 
       <div className="container py-12 px-4">
-        {/* Category tabs - Fixed navigation logic */}
+        {/* Category tabs - Optimized for Mobile & Desktop */}
         <div className="flex flex-wrap gap-2 mb-12 justify-center">
           {CATEGORIES.map(cat => {
             const href = cat === "All" ? "/blog" : `/blog?category=${encodeURIComponent(cat)}`;
             const active = (!activeCategory && cat === "All") || activeCategory === cat;
             
             return (
-              <a key={cat} href={href}
-                className={`px-5 py-2.5 rounded-2xl text-sm font-bold transition-all duration-200 ${
+              <a 
+                key={cat} 
+                href={href}
+                className={`px-6 py-2.5 rounded-2xl text-sm font-black transition-all duration-300 ${
                   active 
-                    ? "bg-blue-600 text-white shadow-lg shadow-blue-200 scale-105" 
-                    : "bg-white border border-slate-200 text-slate-600 hover:border-blue-400 hover:text-blue-600 hover:shadow-md"
-                }`}>
+                    ? "bg-blue-600 text-white shadow-xl shadow-blue-200 scale-105" 
+                    : "bg-white border border-slate-200 text-slate-500 hover:border-blue-400 hover:text-blue-600 hover:shadow-md"
+                }`}
+              >
                 {cat}
               </a>
             );
           })}
         </div>
 
-        {/* Blog grid */}
+        {/* Blog Grid with Error Handling */}
         {blogs.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 mb-20">
             {blogs.map(b => (
@@ -84,20 +93,20 @@ export default async function BlogPage({ searchParams }: Props) {
             ))}
           </div>
         ) : (
-          <div className="text-center py-24 bg-white rounded-3xl border border-dashed border-slate-300 mb-12">
-            <p className="text-5xl mb-6">🔍</p>
-            <h3 className="font-black text-slate-800 text-xl mb-2">No articles found</h3>
-            <p className="text-slate-500 text-base max-w-xs mx-auto">
-              We couldn't find any stories in the "{activeCategory}" category yet.
+          <div className="text-center py-24 bg-white rounded-[3rem] border border-dashed border-slate-200 shadow-sm mb-12">
+            <div className="text-6xl mb-6 grayscale">📑</div>
+            <h3 className="font-black text-slate-800 text-2xl mb-2">Feed is currently quiet</h3>
+            <p className="text-slate-500 text-base max-w-sm mx-auto mb-8">
+              Check back soon for new AI-verified venue guides or try a different category.
             </p>
-            <a href="/blog" className="inline-block mt-6 text-blue-600 font-bold hover:underline">
-              View all articles
+            <a href="/blog" className="px-8 py-3 bg-slate-900 text-white rounded-full font-bold hover:bg-blue-600 transition-colors">
+              Refresh All Articles
             </a>
           </div>
         )}
 
-        {/* Write blog section - Community call to action */}
-        <div className="pt-10 border-t border-slate-200">
+        {/* Community Write Section */}
+        <div className="pt-16 border-t border-slate-200">
           <WriteBlogClient />
         </div>
       </div>
