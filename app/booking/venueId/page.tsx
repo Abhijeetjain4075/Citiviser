@@ -250,7 +250,7 @@ export default function BookingPage() {
               </div>
               <button onClick={() => setStep(4)}
                 className="w-full py-4 bg-gradient-to-r from-ember to-ember-light text-white font-bold rounded-xl shadow-ember hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2">
-                I've Paid — Enter UTR <ArrowRight className="w-4 h-4" />
+                I&apos;ve Paid — Enter UTR <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           )}
