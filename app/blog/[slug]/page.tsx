@@ -61,7 +61,14 @@ export default async function BlogDetailPage({ params }: Props) {
       {/* Cover image */}
       {blog.coverImage && (
         <div className="relative h-64 md:h-96 bg-slate-900 overflow-hidden">
-          <Image src={blog.coverImage} alt={blog.title} fill className="object-cover opacity-85" sizes="100vw" priority />
+          <Image 
+            src={blog.coverImage} 
+            alt={blog.title} 
+            fill 
+            className="object-cover opacity-85" 
+            sizes="100vw" 
+            priority 
+          />
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent" />
         </div>
       )}
@@ -103,12 +110,12 @@ export default async function BlogDetailPage({ params }: Props) {
           )}
         </div>
 
-        {/* The Body with fixed heading styles */}
+        {/* The Body with forced Global Selector styling */}
         <div 
           className="prose prose-slate max-w-none text-slate-700 leading-relaxed 
-            prose-headings:font-black prose-headings:text-slate-900 
-            prose-h2:text-2xl prose-h2:mt-10 prose-h2:mb-4 
-            prose-p:mb-6 prose-strong:text-slate-900" 
+            [&_h2]:font-black [&_h2]:text-slate-900 [&_h2]:text-2xl [&_h2]:mt-10 [&_h2]:mb-4 [&_h2]:block
+            [&_h3]:font-black [&_h3]:text-slate-900 [&_h3]:text-xl [&_h3]:mt-8 [&_h3]:mb-3
+            [&_p]:mb-6 [&_strong]:text-slate-900 [&_strong]:font-bold" 
           dangerouslySetInnerHTML={{ __html: blog.body }} 
         />
 
@@ -123,7 +130,7 @@ export default async function BlogDetailPage({ params }: Props) {
           </div>
         )}
 
-        {/* AI Scores Section */}
+        {/* AI Content Scores */}
         {blog.aiFeedback && blog.aiFeedback.overall > 0 && (
           <div className="mt-8 p-5 bg-slate-50 rounded-2xl border border-slate-200">
             <h3 className="font-bold text-sm text-slate-700 mb-3">AI Content Scores</h3>
@@ -140,5 +147,5 @@ export default async function BlogDetailPage({ params }: Props) {
       </div>
     </article>
   );
-                }
-              
+      }
+          
