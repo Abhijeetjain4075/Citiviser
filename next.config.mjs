@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Fixes direct link 404s by ensuring / and / index correctly
+  trailingSlash: true,
+
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "firebasestorage.googleapis.com" },
@@ -29,4 +32,6 @@ const nextConfig = {
   },
   serverExternalPackages: ["firebase-admin"],
 };
+
 export default nextConfig;
+
