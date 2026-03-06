@@ -4,7 +4,7 @@ import { adminDb }            from "@/lib/firebaseAdmin";
 import VenueCard              from "@/components/VenueCard";
 import BlogCard               from "@/components/BlogCard";
 import type { Venue, Blog }   from "@/types";
-import { Search, Shield, Zap, Star, ArrowRight } from "lucide-react";
+import { Search, MapPin, Shield, Zap, Star, ArrowRight } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -12,14 +12,14 @@ export const metadata: Metadata = {
   title: "Citiviser — Book Verified Venues & Stays Across India",
 };
 
-// Data Helpers with localized error logging
+// --- DATA HELPERS (With Safety) ---
 async function getFeaturedVenues(): Promise<Venue[]> {
   try {
     const snap = await adminDb.collection("venues")
       .where("status", "==", "active")
-      .limit(3).get();
+      .limit(6).get();
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue));
-  } catch (err) { console.error("Home Venues Error:", err); return []; }
+  } catch { return []; }
 }
 
 async function getLatestBlogs(): Promise<Blog[]> {
@@ -29,116 +29,151 @@ async function getLatestBlogs(): Promise<Blog[]> {
       .orderBy("publishedAt", "desc")
       .limit(3).get();
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as Blog));
-  } catch (err) { console.error("Home Blogs Error:", err); return []; }
+  } catch { return []; }
 }
 
+async function getStats() {
+  try {
+    const [v, b] = await Promise.all([
+      adminDb.collection("venues").where("status", "==", "active").get(),
+      adminDb.collection("bookings").get(),
+    ]);
+    const cities = new Set(v.docs.map(d => d.data().city)).size;
+    return { venues: v.size, bookings: b.size, cities };
+  } catch { return { venues: 0, bookings: 0, cities: 0 }; }
+}
+
+const CITIES = [
+  { name: "Jaipur", emoji: "🏰" }, { name: "Lucknow", emoji: "🕌" },
+  { name: "Indore", emoji: "🌆" }, { name: "Chandigarh", emoji: "🌳" },
+  { name: "Varanasi", emoji: "🪔" }, { name: "Jodhpur", emoji: "🏯" },
+];
+
 export default async function HomePage() {
-  // FIRST PRINCIPLE: Load everything in parallel so the user isn't waiting
-  const [vRes, bRes] = await Promise.allSettled([getFeaturedVenues(), getLatestBlogs()]);
-  
+  const [vRes, bRes, sRes] = await Promise.allSettled([
+    getFeaturedVenues(), getLatestBlogs(), getStats()
+  ]);
+
   const venues = vRes.status === 'fulfilled' ? vRes.value : [];
   const blogs = bRes.status === 'fulfilled' ? bRes.value : [];
+  const stats = sRes.status === 'fulfilled' ? sRes.value : { venues: 0, bookings: 0, cities: 0 };
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* ── HERO: Instant Value Prop ────────────────────────────────── */}
-      <section className="relative bg-slate-900 pt-24 pb-32 text-center text-white overflow-hidden">
-        <div className="container relative z-10 px-4">
-          <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 px-4 py-2 rounded-full mb-8 backdrop-blur-md">
-            <span className="text-blue-400">⚡</span>
-            <span className="text-xs font-black uppercase tracking-widest text-white/90">AI-Verified Platform</span>
-          </div>
-          
-          <h1 className="font-display font-black text-5xl md:text-7xl leading-[1.1] tracking-tighter mb-6 text-balance">
-            Book Verified Stays for <span className="text-blue-500 italic">India.</span>
+    <>
+      {/* ── HERO & SEARCH ────────────────────────────────────────── */}
+      <section className="relative bg-gradient-to-br from-[#040d18] via-navy to-[#0b3d6e] py-24 md:py-32 overflow-hidden">
+        <div className="container relative z-10 text-center px-4">
+          <h1 className="font-display font-black text-4xl md:text-6xl text-white mb-6 leading-tight tracking-tight">
+            Book Verified Stays &<br />
+            <span className="text-blue-300 italic">Event Venues</span>
           </h1>
-          <p className="text-slate-400 text-lg md:text-xl max-w-2xl mx-auto mb-10 font-medium leading-relaxed">
-            Farmhouses, banquet halls, and resorts. Every listing is physically verified. Pay 20% via UPI for instant confirmation.
+          <p className="text-slate-300 text-lg md:text-xl max-w-2xl mx-auto mb-12">
+            AI-verified farmhouses, resorts and halls across India. Pay 20% via UPI.
           </p>
-          
-          <div className="flex flex-wrap justify-center gap-4">
-            <Link href="/venues" className="px-10 py-4 bg-blue-600 text-white rounded-2xl font-black shadow-2xl shadow-blue-900/40 hover:scale-105 transition-all">
-              Find a Venue
-            </Link>
-            <Link href="/blog" className="px-10 py-4 bg-white/5 text-white border border-white/10 rounded-2xl font-black hover:bg-white/10 transition-all">
-              Read Guides
-            </Link>
+
+          {/* Search Box */}
+          <div className="bg-white rounded-3xl shadow-2xl p-2 max-w-3xl mx-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+              <div className="p-4 text-left">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">City</label>
+                <select className="w-full bg-transparent text-sm font-bold text-slate-900 outline-none">
+                  <option value="">All Cities</option>
+                  {CITIES.map(c => <option key={c.name}>{c.emoji} {c.name}</option>)}
+                </select>
+              </div>
+              <div className="p-4 text-left">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Type</label>
+                <select className="w-full bg-transparent text-sm font-bold text-slate-900 outline-none">
+                  <option value="">All Types</option>
+                  {["Farmhouse","Resort","Banquet Hall"].map(t => <option key={t}>{t}</option>)}
+                </select>
+              </div>
+              <div className="p-3 flex items-center">
+                <Link href="/venues" className="w-full py-4 bg-blue-600 text-white font-black rounded-2xl flex items-center justify-center gap-2 text-sm uppercase">
+                  <Search className="w-4 h-4" /> Search
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
-        {/* Design Element: Deep blue glow */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[600px] bg-blue-600/20 blur-[140px] pointer-events-none" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[600px] bg-blue-500/10 blur-[120px] pointer-events-none" />
       </section>
 
-      {/* ── TRUST BAR: Countering Uncertainty ───────────────────────── */}
-      <section className="py-10 border-b border-slate-100 bg-slate-50/50">
-        <div className="container px-4 grid grid-cols-1 md:grid-cols-3 gap-8">
+      {/* ── STATS ─────────────────────────────────────────────────── */}
+      <section className="bg-white border-b border-slate-100 py-8">
+        <div className="container grid grid-cols-2 md:grid-cols-4 gap-8 text-center px-4">
           {[
-            { icon: <Shield />, title: "AI-Verified Listings", desc: "Our agents perform a 3-layer physical check." },
-            { icon: <Zap />,    title: "Instant UPI Booking", desc: "Safe, peer-to-peer payments with 0% fees." },
-            { icon: <Star />,   title: "Verified Reviews",    desc: "Reviews linked to actual UPI transaction IDs." }
-          ].map((t, i) => (
-            <div key={i} className="flex items-start gap-4 p-4">
-              <div className="w-12 h-12 bg-white rounded-2xl shadow-sm flex items-center justify-center text-blue-600 shrink-0">{t.icon}</div>
-              <div>
-                <h3 className="font-black text-slate-900 text-sm tracking-tight">{t.title}</h3>
-                <p className="text-slate-500 text-xs mt-1 leading-relaxed font-medium">{t.desc}</p>
-              </div>
+            { l: "Verified Venues", v: stats.venues, i: "🏢" },
+            { l: "Cities Covered", v: stats.cities, i: "📍" },
+            { l: "Bookings Made", v: stats.bookings, i: "📅" },
+            { l: "Listing Fee", v: "0%", i: "🎉" },
+          ].map(s => (
+            <div key={s.l}>
+              <span className="text-2xl">{s.i}</span>
+              <div className="font-black text-2xl text-slate-900">{s.v || "—"}</div>
+              <div className="text-[10px] font-bold text-slate-400 uppercase">{s.l}</div>
             </div>
           ))}
         </div>
       </section>
 
-      {/* ── FEATURED COLLECTIONS ────────────────────────────────────── */}
-      <section className="py-24 container px-4">
-        <div className="flex items-end justify-between mb-12">
-          <div>
-            <h2 className="font-display font-black text-4xl text-slate-900 tracking-tight">Handpicked Stays</h2>
-            <p className="text-slate-500 mt-2 text-lg font-medium">Verified properties across India's fastest-growing cities</p>
-          </div>
-          <Link href="/venues" className="hidden md:flex items-center gap-2 text-sm font-black text-blue-600 hover:underline uppercase tracking-widest">
-            See All <ArrowRight className="w-4 h-4" />
+      {/* ── FEATURED VENUES ────────────────────────────────────────── */}
+      <section className="container py-20 px-4">
+        <div className="flex items-end justify-between mb-10">
+          <h2 className="font-black text-3xl text-slate-900 tracking-tight">Featured Venues</h2>
+          <Link href="/venues" className="text-sm font-black text-blue-600 uppercase tracking-widest flex items-center gap-1">
+            View All <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
-        
-        {venues.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {venues.map(v => <VenueCard key={v.id} venue={v} />)}
-          </div>
-        ) : (
-          <div className="py-20 text-center border-2 border-dashed border-slate-100 rounded-[3rem]">
-            <p className="text-slate-400 font-bold">New verified venues coming online soon.</p>
-          </div>
-        )}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {venues.map(v => <VenueCard key={v.id} venue={v} />)}
+        </div>
+      </section>
+
+      {/* ── WHY CITIVISER (TRUST) ───────────────────────────────────── */}
+      <section className="bg-slate-50 border-y border-slate-100 py-20">
+        <div className="container px-4 text-center mb-12">
+          <h2 className="font-black text-3xl text-slate-900 mb-4">Why Citiviser?</h2>
+          <p className="text-slate-500 font-medium">Every listing AI-verified. Every booking protected.</p>
+        </div>
+        <div className="container px-4 grid grid-cols-1 md:grid-cols-3 gap-8">
+          {[
+            { i: <Shield />, t: "AI-Verified", d: "3-layer physical and digital checks." },
+            { i: <Zap />, t: "UPI-First", d: "Safe, peer-to-peer payments with 0% fees." },
+            { i: <Star />, t: "Verified Reviews", d: "Reviews linked to actual transaction IDs." },
+          ].map((item, idx) => (
+            <div key={idx} className="bg-white p-8 rounded-[2rem] border border-slate-100 shadow-sm">
+              <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center mb-6">{item.i}</div>
+              <h3 className="font-black text-slate-900 mb-2">{item.t}</h3>
+              <p className="text-sm text-slate-500 font-medium leading-relaxed">{item.d}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── CITY EXPLORER ───────────────────────────────────────────── */}
+      <section className="container py-20 px-4">
+        <h2 className="font-black text-3xl text-slate-900 mb-10 text-center tracking-tight">Explore by City</h2>
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
+          {CITIES.map(c => (
+            <Link key={c.name} href={`/venues?city=${c.name}`} className="flex flex-col items-center p-6 bg-white border border-slate-100 rounded-2xl hover:shadow-xl transition-all">
+              <span className="text-3xl mb-2">{c.emoji}</span>
+              <span className="text-sm font-bold text-slate-800">{c.name}</span>
+            </Link>
+          ))}
+        </div>
       </section>
 
       {/* ── BLOG SECTION ────────────────────────────────────────────── */}
-      {blogs.length > 0 && (
-        <section className="py-24 bg-slate-50 border-y border-slate-100">
-          <div className="container px-4">
-            <h2 className="font-display font-black text-4xl text-slate-900 tracking-tight text-center mb-12">Expert Venue Guides</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {blogs.map(b => <BlogCard key={b.id} blog={b} />)}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* ── HOST CTA: The Business Model ────────────────────────────── */}
-      <section className="container py-16 px-4 mb-20">
-        <div className="relative bg-gradient-to-br from-slate-900 to-blue-900 rounded-[3rem] p-12 md:p-20 text-center overflow-hidden shadow-2xl">
-          <div className="relative z-10">
-            <h2 className="font-display font-black text-4xl md:text-5xl text-white mb-6 tracking-tight">
-              List your property.<br />Earn from day one.
-            </h2>
-            <p className="text-blue-100 text-lg mb-12 max-w-xl mx-auto opacity-80 font-medium">
-              Join India's most trusted venue network. Zero listing fees. Live in 24 hours. 10% commission only when you earn.
-            </p>
-            <Link href="/host" className="px-10 py-5 bg-white text-blue-900 font-black rounded-2xl shadow-xl hover:bg-blue-50 transition-all inline-block uppercase tracking-widest">
-              Get Started Free
-            </Link>
+      <section className="bg-white border-t border-slate-100 py-20">
+        <div className="container px-4">
+          <h2 className="font-black text-3xl text-slate-900 mb-10 text-center tracking-tight">Expert Guides</h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {blogs.map(b => <BlogCard key={b.id} blog={b} />)}
           </div>
         </div>
       </section>
-    </div>
+    </>
   );
-}
+      }
+              
