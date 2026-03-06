@@ -1,0 +1,110 @@
+// lib/utils.ts — shared utilities
+import { type ClassValue, clsx } from "clsx";
+import { twMerge }               from "tailwind-merge";
+import slugify                   from "slugify";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+export function makeSlug(text: string): string {
+  return slugify(text, { lower: true, strict: true, trim: true });
+}
+
+export function formatINR(amount: number): string {
+  return new Intl.NumberFormat("en-IN", {
+    style:    "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+export function formatDate(date: string | Date): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric", month: "long", year: "numeric",
+  }).format(new Date(date));
+}
+
+export function formatDateShort(date: string | Date): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric", month: "short", year: "numeric",
+  }).format(new Date(date));
+}
+
+export function calcReadTime(body: string): number {
+  const words = body.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.ceil(words / 200));
+}
+
+export function truncate(str: string, n: number): string {
+  return str.length > n ? str.slice(0, n - 1) + "…" : str;
+}
+
+export function getInitials(name: string): string {
+  return name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
+}
+
+export function isValidUTR(utr: string): boolean {
+  return /^\d{12}$/.test(utr.trim());
+}
+
+export function calcBookingAmounts(totalAmount: number) {
+  const advanceAmount  = Math.round(totalAmount * 0.20);
+  const balanceAmount  = totalAmount - advanceAmount;
+  const platformFee    = Math.round(totalAmount * 0.10);
+  return { advanceAmount, balanceAmount, platformFee };
+}
+
+export function getRefundAmount(totalAmount: number, hoursBeforeEvent: number): number {
+  if (hoursBeforeEvent >= 72)  return Math.round(totalAmount * 0.20 * 0.50); // 50% of advance
+  if (hoursBeforeEvent >= 24)  return Math.round(totalAmount * 0.20 * 0.25); // 25% of advance
+  return 0;
+}
+
+export function timeAgo(date: string | Date): string {
+  const seconds = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
+  if (seconds < 60)   return "just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+  if (seconds < 2592000) return `${Math.floor(seconds / 86400)}d ago`;
+  return formatDateShort(date);
+}
+
+export const AMENITY_ICONS: Record<string, string> = {
+  "Parking":       "🚗",
+  "AC":            "❄️",
+  "Catering":      "🍽️",
+  "DJ Setup":      "🎵",
+  "Pool":          "🏊",
+  "WiFi":          "📶",
+  "Power Backup":  "⚡",
+  "Security":      "🔒",
+  "Decor":         "🌸",
+  "Projector":     "📽️",
+  "Lawn":          "🌿",
+  "Stage":         "🎭",
+  "Valet":         "🚘",
+  "Bar":           "🥂",
+  "CCTV":          "📷",
+  "Changing Room": "🚪",
+  "Bridal Suite":  "💍",
+};
+
+export const INDIAN_CITIES = [
+  "Jaipur", "Lucknow", "Indore", "Chandigarh", "Varanasi",
+  "Agra", "Surat", "Patna", "Jodhpur", "Bhopal",
+  "Nashik", "Vadodara", "Coimbatore", "Visakhapatnam", "Ludhiana",
+  "Amritsar", "Dehradun", "Ranchi", "Raipur", "Guwahati",
+  "Mysuru", "Tiruchirappalli", "Kochi", "Bhubaneswar", "Thiruvananthapuram",
+];
+
+export const VENUE_CATEGORIES = [
+  "Banquet Hall", "Farmhouse", "Resort", "Conference Room",
+  "Marriage Garden", "Homestay", "Rooftop", "Lawn", "Hotel", "Other",
+];
+
+export const EVENT_TYPES = [
+  "Wedding", "Reception", "Birthday Party", "Corporate Event",
+  "Conference", "Product Launch", "Anniversary", "Engagement",
+  "Baby Shower", "Farewell", "Other",
+];
