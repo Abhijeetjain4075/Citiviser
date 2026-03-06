@@ -191,7 +191,7 @@ export default function HostBookingsPage() {
             <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
               <Calendar className="w-12 h-12 text-slate-300 mx-auto mb-4" />
               <h3 className="font-bold text-slate-600 mb-2">No bookings yet</h3>
-              <p className="text-slate-400 text-sm">Once guests book your venue, they'll appear here.</p>
+              <p className="text-slate-400 text-sm">Once guests book your venue, they&apos;ll appear here.</p>
             </div>
           ) : (
             <div className="space-y-4">
