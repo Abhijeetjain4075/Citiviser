@@ -140,6 +140,5 @@ export default async function BlogDetailPage({ params }: Props) {
           </div>
         )}
     </article>
-        );
-         }
-        
+   );
+}
