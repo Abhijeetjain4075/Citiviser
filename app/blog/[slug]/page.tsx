@@ -99,7 +99,7 @@ export default async function BlogDetailPage({ params }: Props) {
   blog.publishedAt || 
   blog.createdAt || 
   new Date()
-)}             · {blog.views} views
+) }             · {blog.views} views
             </p>
           </div>
           {blog.aiFeedback?.overall > 0 && (
@@ -139,7 +139,6 @@ export default async function BlogDetailPage({ params }: Props) {
             </div>
           </div>
         )}
-      </div>
     </article>
   );
 }
