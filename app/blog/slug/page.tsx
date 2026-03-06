@@ -26,7 +26,7 @@ async function getBlog(slug: string): Promise<Blog | null> {
     console.error("FIREBASE CRASH DETECTED:", error);
     return null;
   }
-
+}
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const blog = await getBlog(slug);
