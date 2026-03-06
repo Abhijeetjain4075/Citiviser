@@ -22,8 +22,10 @@ async function getBlog(slug: string): Promise<Blog | null> {
     if (snap.empty) return null;
     const d = snap.docs[0];
     return { id: d.id, ...d.data() } as Blog;
-  } catch { return null; }
-}
+  } catch (error) {
+    console.error("FIREBASE CRASH DETECTED:", error);
+    return null;
+  }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
