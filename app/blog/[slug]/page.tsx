@@ -5,7 +5,7 @@ import Link                from "next/link";
 import { adminDb, FieldValue } from "@/lib/firebaseAdmin";
 import type { Blog }       from "@/types";
 import { formatDate }      from "@/lib/utils";
-import { Clock, ArrowLeft } from "lucide-react";
+import { Clock, ArrowLeft, Calendar, Share2 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -19,25 +19,45 @@ async function getBlog(slug: string): Promise<Blog | null> {
       .where("status", "==", "published")
       .limit(1)
       .get();
+    
     if (snap.empty) return null;
     const d = snap.docs[0];
     return { id: d.id, ...d.data() } as Blog;
-  } catch { return null; }
+  } catch { 
+    return null; 
+  }
 }
 
+// 1. ADVANCED SEO METADATA (Twitter Cards & OpenGraph)
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const blog = await getBlog(slug);
+  
   if (!blog) return { title: "Article Not Found" };
+  
+  const title = blog.seoTitle || blog.title || "Citiviser Expert Guide";
+  const description = blog.excerpt || "Read the latest expert venue guide on Citiviser.";
+  const url = `https://citiviser.vercel.app/blog/${slug}`;
+
   return {
-    title:       blog.seoTitle || blog.title,
-    description: blog.excerpt,
-    keywords:    blog.tags,
+    title,
+    description,
+    keywords: blog.tags || ["venue booking", "Citiviser", "events"],
+    alternates: { canonical: url },
     openGraph: {
-      title:       blog.seoTitle || blog.title,
-      description: blog.excerpt,
-      images:      blog.coverImage ? [blog.coverImage] : [],
-      type:        "article",
+      title,
+      description,
+      url,
+      images: blog.coverImage ? [{ url: blog.coverImage }] : [],
+      type: "article",
+      publishedTime: blog.publishedAt || blog.createdAt,
+      authors: [blog.authorName || "Citiviser"],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: blog.coverImage ? [blog.coverImage] : [],
     },
   };
 }
@@ -45,102 +65,140 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function BlogDetailPage({ params }: Props) {
   const { slug } = await params;
   const blog = await getBlog(slug);
+  
   if (!blog) notFound();
 
-  // Increment view count after confirming the blog exists
+  // Increment view count safely
   try {
     await adminDb.collection("blogs").doc(blog.id).update({
       views: FieldValue.increment(1),
     });
-  } catch { /* non-critical — don't crash the page */ }
+  } catch { /* non-critical */ }
+
+  // 🛡️ SAFE FALLBACKS
+  const authorName = blog.authorName || "Citiviser Team";
+  const authorInitial = authorName.charAt(0).toUpperCase();
+  const safeBody = blog.body || "";
+  const safeTags = Array.isArray(blog.tags) ? blog.tags : [];
+  const safeDate = blog.publishedAt || blog.createdAt || new Date().toISOString();
+  const shareUrl = `https://citiviser.vercel.app/blog/${slug}`;
+
+  // 2. GOOGLE RICH SNIPPET SCHEMA (JSON-LD)
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: blog.seoTitle || blog.title,
+    description: blog.excerpt,
+    image: blog.coverImage ? [blog.coverImage] : [],
+    datePublished: safeDate,
+    dateModified: blog.updatedAt || safeDate,
+    author: [{ "@type": "Person", name: authorName }]
+  };
 
   return (
-    <article className="min-h-screen">
+    <article className="min-h-screen bg-white">
+      {/* Inject JSON-LD Schema directly into the page */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+
       {/* Cover image */}
       {blog.coverImage && (
-        <div className="relative h-64 md:h-96 bg-slate-900 overflow-hidden">
-          <Image src={blog.coverImage} alt={blog.title} fill className="object-cover opacity-85"
-            sizes="100vw" priority />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent" />
+        <div className="relative h-[40vh] md:h-[50vh] bg-slate-900 overflow-hidden">
+          <Image 
+            src={blog.coverImage} 
+            alt={blog.title || "Blog cover"} 
+            fill 
+            className="object-cover opacity-85"
+            sizes="100vw" 
+            priority 
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
         </div>
       )}
 
-      <div className="container max-w-3xl py-10">
-        <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-500 hover:text-blue transition-colors mb-6">
-          <ArrowLeft className="w-4 h-4" /> Back to Blog
+      <div className="container max-w-3xl py-10 px-4 -mt-10 relative z-10">
+        <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-100 md:text-slate-500 hover:text-white md:hover:text-blue-600 transition-colors mb-6 drop-shadow-md md:drop-shadow-none">
+          <ArrowLeft className="w-4 h-4" /> Back to Guides
         </Link>
 
-        {/* Meta */}
-        <div className="flex flex-wrap items-center gap-3 mb-4">
-          <span className="bg-blue-soft text-blue text-xs font-bold px-3 py-1 rounded-full">{blog.category}</span>
-          {blog.aiApproved && <span className="bg-green-50 text-green-700 text-xs font-bold px-3 py-1 rounded-full">✓ AI Verified</span>}
-          <span className="flex items-center gap-1 text-xs text-slate-400 font-semibold">
-            <Clock className="w-3 h-3" /> {blog.readTime} min read
-          </span>
-        </div>
-
-        <h1 className="font-display font-black text-3xl md:text-4xl text-slate-900 leading-tight mb-4 text-balance">
-          {blog.title}
-        </h1>
-
-        {/* Author */}
-        <div className="flex items-center gap-3 pb-6 border-b border-slate-200 mb-8">
-          <div className="w-10 h-10 rounded-full bg-blue-soft flex items-center justify-center font-black text-blue text-sm flex-shrink-0">
-            {blog.authorName[0]}
+        {/* Content Wrapper */}
+        <div className="bg-white md:bg-transparent rounded-3xl md:rounded-none p-6 md:p-0 shadow-xl md:shadow-none border border-slate-100 md:border-none">
+          
+          {/* Meta */}
+          <div className="flex flex-wrap items-center gap-3 mb-6">
+            <span className="bg-blue-50 text-blue-600 text-xs font-bold px-4 py-1.5 rounded-full uppercase tracking-wider">
+              {blog.category || "General"}
+            </span>
+            {blog.aiApproved && (
+              <span className="bg-green-50 text-green-700 text-xs font-bold px-4 py-1.5 rounded-full">✓ AI Verified</span>
+            )}
+            <span className="flex items-center gap-1.5 text-xs text-slate-400 font-bold ml-auto">
+              <Clock className="w-3.5 h-3.5" /> {blog.readTime || 1} min read
+            </span>
           </div>
-          <div>
-            <p className="font-bold text-slate-900 text-sm">{blog.authorName}</p>
-            <p className="text-xs text-slate-400">
-              {formatDate(blog.publishedAt ?? blog.createdAt)} · {blog.views} views
-            </p>
+
+          <h1 className="font-display font-black text-3xl md:text-5xl text-slate-900 leading-[1.15] mb-6 text-balance tracking-tight">
+            {blog.title || "Untitled Article"}
+          </h1>
+
+          {/* 3. ENHANCED AUTHOR BAR WITH PHOTO LOGIC */}
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-8 border-b border-slate-100 mb-8">
+            <div className="flex items-center gap-3">
+              {blog.authorPhoto ? (
+                <Image src={blog.authorPhoto} alt={authorName} width={44} height={44} className="rounded-full object-cover border-2 border-slate-100" />
+              ) : (
+                <div className="w-11 h-11 rounded-full bg-blue-50 flex items-center justify-center font-black text-blue-600 text-lg flex-shrink-0 border-2 border-blue-100">
+                  {authorInitial}
+                </div>
+              )}
+              <div>
+                <p className="font-bold text-slate-900">{authorName}</p>
+                <div className="flex items-center gap-2 text-xs text-slate-500 font-medium mt-0.5">
+                  <Calendar className="w-3 h-3" />
+                  {formatDate(safeDate)} · {blog.views || 0} views
+                </div>
+              </div>
+            </div>
+
+            {/* AI Score & Share */}
+            <div className="flex items-center gap-3">
+              {blog.aiFeedback?.overall > 0 && (
+                <div className="bg-slate-50 border border-slate-100 rounded-xl px-4 py-2 text-center">
+                  <p className="text-[9px] text-slate-400 font-black uppercase tracking-widest">Trust Score</p>
+                  <p className="font-black text-blue-600 text-sm">{blog.aiFeedback.overall}/100</p>
+                </div>
+              )}
+              {/* Native Web Share Button (Mobile friendly) */}
+              <a href={`whatsapp://send?text=${encodeURIComponent(title + " " + shareUrl)}`} className="md:hidden flex items-center justify-center w-10 h-10 bg-green-50 text-green-600 rounded-xl hover:bg-green-100 transition-colors">
+                <Share2 className="w-4 h-4" />
+              </a>
+            </div>
           </div>
-          {blog.aiFeedback?.overall > 0 && (
-            <div className="ml-auto bg-slate-50 rounded-xl px-3 py-2 text-center">
-              <p className="text-xs text-slate-400 font-semibold">AI Score</p>
-              <p className="font-black text-blue">{blog.aiFeedback.overall}/100</p>
+
+          {/* Body — Safely parse text without crashing on null values */}
+          <div className="prose prose-lg prose-slate max-w-none text-slate-700 leading-relaxed font-medium prose-headings:font-black prose-headings:tracking-tight prose-a:text-blue-600">
+            {safeBody
+              .replace(/<script[\s\S]*?<\/script>/gi, "")
+              .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+              .replace(/<object[\s\S]*?<\/object>/gi, "")
+              .split(/\n{2,}/)
+              .map((para, i) => {
+                const cleaned = para.replace(/<[^>]+>/g, "").trim();
+                return cleaned ? <p key={i}>{cleaned}</p> : null;
+              })}
+          </div>
+
+          {/* Tags */}
+          {safeTags.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-12 pt-8 border-t border-slate-100">
+              {safeTags.map((t: string) => (
+                <Link key={t} href={`/blog?q=${t}`}
+                  className="text-xs font-bold bg-slate-50 text-slate-500 px-4 py-2 rounded-full hover:bg-blue-600 hover:text-white transition-all border border-slate-100 hover:border-blue-600">
+                  #{t}
+                </Link>
+              ))}
             </div>
           )}
         </div>
-
-        {/* Body — blog.body is author-submitted text stored via server action.
-             Strip dangerous tags before rendering to prevent stored XSS. */}
-        <div className="prose prose-slate max-w-none text-slate-700 leading-relaxed">
-          {blog.body
-            .replace(/<script[\s\S]*?<\/script>/gi, "")
-            .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
-            .replace(/<object[\s\S]*?<\/object>/gi, "")
-            .split(/\n{2,}/)
-            .map((para, i) => (
-              <p key={i}>{para.replace(/<[^>]+>/g, "").trim()}</p>
-            ))}
-        </div>
-
-        {/* Tags */}
-        {blog.tags?.length > 0 && (
-          <div className="flex flex-wrap gap-2 mt-10 pt-6 border-t border-slate-200">
-            {blog.tags.map(t => (
-              <Link key={t} href={`/blog?q=${t}`}
-                className="text-xs font-bold bg-slate-100 text-slate-600 px-3 py-1.5 rounded-full hover:bg-blue-soft hover:text-blue transition-all">
-                #{t}
-              </Link>
-            ))}
-          </div>
-        )}
-
-        {/* AI scores */}
-        {blog.aiFeedback && blog.aiFeedback.overall > 0 && (
-          <div className="mt-8 p-5 bg-slate-50 rounded-2xl border border-slate-200">
-            <h3 className="font-bold text-sm text-slate-700 mb-3">AI Content Scores</h3>
-            <div className="grid grid-cols-3 gap-3">
-              {Object.entries(blog.aiFeedback).filter(([k]) => k !== "overall").map(([k, v]) => (
-                <div key={k} className="text-center">
-                  <div className="font-black text-lg text-blue">{v}</div>
-                  <div className="text-xs text-slate-500 font-semibold uppercase tracking-wide">{k}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     </article>
   );
