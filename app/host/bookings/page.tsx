@@ -1,9 +1,8 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
-import { collection, query, where, getDocs, orderBy } from "firebase/firestore";
-import { db }                      from "@/lib/firebase";
-import { useAuth }                 from "@/components/AuthProvider";
-import type { Booking }            from "@/types";
+import { useState }                         from "react";
+import { useAuth }                          from "@/components/AuthProvider";
+import { useRealtimeBookings }               from "@/hooks/useRealtime";
+import type { Booking }                      from "@/types";
 import { formatINR, formatDate }   from "@/lib/utils";
 import LoginModal                  from "@/components/LoginModal";
 import { Calendar, Phone, Mail, TrendingUp } from "lucide-react";
@@ -30,31 +29,12 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function HostBookingsPage() {
   const { user, loading: authLoading } = useAuth();
-  const [bookings,  setBookings]  = useState<Booking[]>([]);
-  const [loading,   setLoading]   = useState(true);
+  const { bookings, loading }          = useRealtimeBookings(user?.uid ?? null, "host");
   const [showLogin, setShowLogin] = useState(false);
   const [filter,    setFilter]    = useState("all");
   const [selected,  setSelected]  = useState<Booking | null>(null);
 
-  const loadBookings = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const snap = await getDocs(query(
-        collection(db, "bookings"),
-        where("ownerUid", "==", user.uid),
-        orderBy("createdAt", "desc")
-      ));
-      setBookings(snap.docs.map(d => ({ id: d.id, ...d.data() } as Booking)));
-    } catch { /* silent */ }
-    finally { setLoading(false); }
-  }, [user]);
-
-  useEffect(() => {
-    if (authLoading) return;
-    if (!user) { setShowLogin(true); setLoading(false); return; }
-    loadBookings();
-  }, [user, authLoading, loadBookings]);
+  const needsLogin = !authLoading && !user;
 
   const filtered = filter === "all" ? bookings : bookings.filter(b => b.status === filter);
 
@@ -62,7 +42,7 @@ export default function HostBookingsPage() {
   const confirmedCount = bookings.filter(b => b.status === "confirmed").length;
   const pendingCount   = bookings.filter(b => b.status === "utr_submitted").length;
 
-  if (!user && !authLoading) return (
+  if (needsLogin) return (
     <>
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
       <div className="min-h-screen flex items-center justify-center">
@@ -191,7 +171,7 @@ export default function HostBookingsPage() {
             <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
               <Calendar className="w-12 h-12 text-slate-300 mx-auto mb-4" />
               <h3 className="font-bold text-slate-600 mb-2">No bookings yet</h3>
-              <p className="text-slate-400 text-sm">Once guests book your venue, they&apos;ll appear here.</p>
+              <p className="text-slate-400 text-sm">Once guests book your venue, they'll appear here.</p>
             </div>
           ) : (
             <div className="space-y-4">
