@@ -75,14 +75,14 @@ export default async function BlogDetailPage({ params }: Props) {
     });
   } catch { /* non-critical */ }
 
-  // 🛡️ SAFE FALLBACKS & VARIABLES
+  // 🛡️ SAFE FALLBACKS & VARIABLES FOR THE UI
   const authorName = blog.authorName || "Citiviser Team";
   const authorInitial = authorName.charAt(0).toUpperCase();
   const safeBody = blog.body || "";
   const safeTags = Array.isArray(blog.tags) ? blog.tags : [];
   const safeDate = blog.publishedAt || blog.createdAt || new Date().toISOString();
   
-  // Define variables specifically for the component scope
+  // Scoped specifically for the JSX below so Vercel doesn't throw errors
   const shareUrl = `https://citiviser.vercel.app/blog/${slug}`;
   const displayTitle = blog.seoTitle || blog.title || "Citiviser Expert Guide";
 
@@ -205,4 +205,4 @@ export default async function BlogDetailPage({ params }: Props) {
       </div>
     </article>
   );
-            }
+}
