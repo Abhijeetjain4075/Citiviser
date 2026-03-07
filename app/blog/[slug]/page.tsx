@@ -168,7 +168,13 @@ function isLikelyHeading(trim: string, prevEmpty: boolean, nextLine: string): bo
 
 function extractTOC(body: string): TocItem[] {
   const toc: TocItem[] = [];
-  const lines = body.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<[^>]+>/g, "").split("\n");
+    const lines = body
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<\/?(p|div|br|li|ul|ol)[^>]*>/gi, "\n")
+    .replace(/<h([1-6])[^>]*>(.*?)<\/h\1>/gi, (_, level, text) => "\n" + "#".repeat(Number(level)) + " " + text + "\n")
+    .replace(/&nbsp;/g, " ")
+    .replace(/<[^>]+>/g, "")
+    .split("\n");
   const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const blanksBefore = (idx: number) => { let c = 0; for (let i = idx - 1; i >= 0; i--) { if (!lines[i].trim()) c++; else break; } return c; };
 
@@ -208,7 +214,17 @@ function InlineText({ text }: { text: string }) {
 
 function SafeBody({ body }: { body: string | null | undefined }) {
   if (!body?.trim()) return <p className="text-slate-400 italic">No content available.</p>;
-  const safe = body.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<iframe[\s\S]*?<\/iframe>/gi, "").replace(/<object[\s\S]*?<\/object>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, "");
+    const safe = body
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+    .replace(/<object[\s\S]*?<\/object>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<\/?(p|div|br|li|ul|ol)[^>]*>/gi, "\n") 
+    .replace(/<h([1-6])[^>]*>(.*?)<\/h\1>/gi, (_, level, text) => "\n" + "#".repeat(Number(level)) + " " + text + "\n") 
+    .replace(/<(strong|b)[^>]*>(.*?)<\/\1>/gi, "**$2**") 
+    .replace(/<(em|i)[^>]*>(.*?)<\/\1>/gi, "*$2*") 
+    .replace(/&nbsp;/g, " ") 
+    .replace(/<[^>]+>/g, ""); 
   const lines = safe.split("\n");
   const output: React.ReactNode[] = [];
   let key = 0, ulBuf: string[] = [], olBuf: { n: number; text: string }[] = [];
