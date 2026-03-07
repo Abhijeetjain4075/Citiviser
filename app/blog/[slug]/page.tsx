@@ -28,7 +28,7 @@ async function getBlog(slug: string): Promise<Blog | null> {
   }
 }
 
-// 1. ADVANCED SEO METADATA (Twitter Cards & OpenGraph)
+// 1. ADVANCED SEO METADATA
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const blog = await getBlog(slug);
@@ -75,19 +75,22 @@ export default async function BlogDetailPage({ params }: Props) {
     });
   } catch { /* non-critical */ }
 
-  // 🛡️ SAFE FALLBACKS
+  // 🛡️ SAFE FALLBACKS & VARIABLES
   const authorName = blog.authorName || "Citiviser Team";
   const authorInitial = authorName.charAt(0).toUpperCase();
   const safeBody = blog.body || "";
   const safeTags = Array.isArray(blog.tags) ? blog.tags : [];
   const safeDate = blog.publishedAt || blog.createdAt || new Date().toISOString();
+  
+  // Define variables specifically for the component scope
   const shareUrl = `https://citiviser.vercel.app/blog/${slug}`;
+  const displayTitle = blog.seoTitle || blog.title || "Citiviser Expert Guide";
 
-  // 2. GOOGLE RICH SNIPPET SCHEMA (JSON-LD)
+  // 2. GOOGLE RICH SNIPPET SCHEMA
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
-    headline: blog.seoTitle || blog.title,
+    headline: displayTitle,
     description: blog.excerpt,
     image: blog.coverImage ? [blog.coverImage] : [],
     datePublished: safeDate,
@@ -105,7 +108,7 @@ export default async function BlogDetailPage({ params }: Props) {
         <div className="relative h-[40vh] md:h-[50vh] bg-slate-900 overflow-hidden">
           <Image 
             src={blog.coverImage} 
-            alt={blog.title || "Blog cover"} 
+            alt={displayTitle} 
             fill 
             className="object-cover opacity-85"
             sizes="100vw" 
@@ -137,7 +140,7 @@ export default async function BlogDetailPage({ params }: Props) {
           </div>
 
           <h1 className="font-display font-black text-3xl md:text-5xl text-slate-900 leading-[1.15] mb-6 text-balance tracking-tight">
-            {blog.title || "Untitled Article"}
+            {displayTitle}
           </h1>
 
           {/* 3. ENHANCED AUTHOR BAR WITH PHOTO LOGIC */}
@@ -161,20 +164,20 @@ export default async function BlogDetailPage({ params }: Props) {
 
             {/* AI Score & Share */}
             <div className="flex items-center gap-3">
-              {blog.aiFeedback?.overall > 0 && (
+              {blog.aiFeedback && blog.aiFeedback.overall > 0 && (
                 <div className="bg-slate-50 border border-slate-100 rounded-xl px-4 py-2 text-center">
                   <p className="text-[9px] text-slate-400 font-black uppercase tracking-widest">Trust Score</p>
                   <p className="font-black text-blue-600 text-sm">{blog.aiFeedback.overall}/100</p>
                 </div>
               )}
               {/* Native Web Share Button (Mobile friendly) */}
-              <a href={`whatsapp://send?text=${encodeURIComponent(title + " " + shareUrl)}`} className="md:hidden flex items-center justify-center w-10 h-10 bg-green-50 text-green-600 rounded-xl hover:bg-green-100 transition-colors">
+              <a href={`whatsapp://send?text=${encodeURIComponent(displayTitle + " " + shareUrl)}`} className="md:hidden flex items-center justify-center w-10 h-10 bg-green-50 text-green-600 rounded-xl hover:bg-green-100 transition-colors">
                 <Share2 className="w-4 h-4" />
               </a>
             </div>
           </div>
 
-          {/* Body — Safely parse text without crashing on null values */}
+          {/* Body */}
           <div className="prose prose-lg prose-slate max-w-none text-slate-700 leading-relaxed font-medium prose-headings:font-black prose-headings:tracking-tight prose-a:text-blue-600">
             {safeBody
               .replace(/<script[\s\S]*?<\/script>/gi, "")
@@ -202,4 +205,4 @@ export default async function BlogDetailPage({ params }: Props) {
       </div>
     </article>
   );
-}
+            }
