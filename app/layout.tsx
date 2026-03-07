@@ -45,6 +45,11 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image" },
   robots:  { index: true, follow: true },
+  
+  // 👇 GOOGLE SITE VERIFICATION ADDED HERE 👇
+  verification: {
+    google: "4J1IhKHPPOnLCACn4f7X3SXd43Zzy7AIgxXT8WPdOEw",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
