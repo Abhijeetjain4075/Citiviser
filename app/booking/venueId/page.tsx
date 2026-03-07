@@ -15,7 +15,7 @@ type Step = 1 | 2 | 3 | 4 | 5;
 
 export default function BookingPage() {
   const { venueId }         = useParams<{ venueId: string }>();
-  const { user }            = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const router              = useRouter();
   const [venue,   setVenue] = useState<Venue | null>(null);
   const [step,    setStep]  = useState<Step>(1);
@@ -41,8 +41,9 @@ export default function BookingPage() {
   }, [venueId]);
 
   useEffect(() => {
+    if (authLoading) return;        // wait until Firebase resolves auth state
     if (!user) setShowLogin(true);
-  }, [user]);
+  }, [user, authLoading]);
 
   const amounts = venue ? calcBookingAmounts(venue.price) : null;
 
@@ -250,7 +251,7 @@ export default function BookingPage() {
               </div>
               <button onClick={() => setStep(4)}
                 className="w-full py-4 bg-gradient-to-r from-ember to-ember-light text-white font-bold rounded-xl shadow-ember hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2">
-                I&apos;ve Paid — Enter UTR <ArrowRight className="w-4 h-4" />
+                I've Paid — Enter UTR <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           )}
