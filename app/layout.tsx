@@ -46,13 +46,13 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
   robots:  { index: true, follow: true },
   
-  // 👇 GOOGLE SITE VERIFICATION ADDED HERE 👇
+  // ✅ NEW GOOGLE SITE VERIFICATION CODE UPDATED HERE ✅
   verification: {
-    google: "4J1IhKHPPOnLCACn4f7X3SXd43Zzy7AIgxXT8WPdOEw",
+    google: "TsT8Fpg_7TA86hgVgjGhhGNZ5nKajkG3deOupsS0XeE",
   },
 };
 
-// 👇 1. GLOBAL ORGANIZATION SCHEMA CREATED HERE 👇
+// 🏛️ GLOBAL ORGANIZATION SCHEMA
 const globalSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",
@@ -66,7 +66,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en-IN">
       <body className={`min-h-screen flex flex-col ${sora.variable} ${jakarta.variable}`}>
         
-        {/* 👇 2. GLOBAL SCHEMA SCRIPT INJECTED HERE 👇 */}
+        {/* 🤖 GLOBAL SCHEMA SCRIPT */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(globalSchema) }}
