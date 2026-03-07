@@ -7,6 +7,7 @@ import { useAuth }               from "@/components/AuthProvider";
 import { getInitials }           from "@/lib/utils";
 import { Menu, X, ChevronDown }  from "lucide-react";
 import LoginModal                from "@/components/LoginModal";
+import NotificationBell          from "@/components/NotificationBell";
 
 const ADMIN_EMAIL = "therealabhijeetjain@gmail.com";
 
@@ -123,6 +124,9 @@ function NavbarContent() {
                 Sign In
               </button>
             )}
+
+            {/* Notification bell — only for logged-in users */}
+            {user && <NotificationBell />}
 
             {/* Mobile hamburger */}
             <button onClick={() => setOpen(v => !v)}
