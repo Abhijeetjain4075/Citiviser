@@ -5,6 +5,7 @@ import { adminDb, FieldValue } from "@/lib/firebaseAdmin";
 import { isValidUTR, calcBookingAmounts } from "@/lib/utils";
 import type { ActionResult, Booking }     from "@/types";
 import { z }             from "zod";
+import { dispatchNotification } from "@/lib/notifications";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
 
@@ -115,6 +116,18 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
       return newRef.id;
     });
 
+    // Notify owner of new booking (fire-and-forget — non-blocking)
+    try {
+      const booking = await adminDb.collection("bookings").doc(bookingId).get();
+      const b = booking.data()!;
+      await dispatchNotification(
+        { uid: b.ownerUid, type: "booking_created", title: "New booking request",
+          body: `${b.guestName} booked ${b.venueName} on ${b.eventDate}.`, link: "/host/bookings" },
+        { guestName: b.guestName, venueName: b.venueName, eventDate: b.eventDate,
+          guestPhone: b.guestPhone, totalAmount: b.totalAmount }
+      );
+    } catch { /* non-critical */ }
+
     return { success: true, data: { bookingId } };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message : "Booking failed." };
@@ -158,6 +171,18 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       tx.set(ledgerRef, { utr, bookingId, guestUid, submittedAt: new Date().toISOString() });
     });
 
+    // Notify owner that UTR was submitted
+    try {
+      const bsnap = await adminDb.collection("bookings").doc(bookingId).get();
+      const b = bsnap.data()!;
+      await dispatchNotification(
+        { uid: b.ownerUid, type: "utr_submitted", title: "UTR submitted — verify payment",
+          body: `UTR ${utr} received for ${b.venueName} on ${b.eventDate}.`, link: "/host/bookings" },
+        { guestName: b.guestName, venueName: b.venueName, eventDate: b.eventDate,
+          utr, totalAmount: b.totalAmount }
+      );
+    } catch { /* non-critical */ }
+
     return { success: true };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message : "UTR submission failed." };
@@ -196,6 +221,24 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
       });
     });
 
+    // Notify owner and guest of cancellation
+    try {
+      const bsnap = await adminDb.collection("bookings").doc(bookingId).get();
+      const b = bsnap.data()!;
+      await Promise.all([
+        dispatchNotification(
+          { uid: b.ownerUid, type: "booking_cancelled", title: "Booking cancelled",
+            body: `${b.guestName} cancelled booking at ${b.venueName} on ${b.eventDate}.`, link: "/host/bookings" },
+          { guestName: b.guestName, venueName: b.venueName, eventDate: b.eventDate, reason }
+        ),
+        dispatchNotification(
+          { uid: b.guestUid, type: "booking_cancelled", title: "Booking cancelled",
+            body: `Your booking at ${b.venueName} on ${b.eventDate} was cancelled.`, link: "/guest" },
+          { guestName: b.guestName, venueName: b.venueName, eventDate: b.eventDate, reason }
+        ),
+      ]);
+    } catch { /* non-critical */ }
+
     return { success: true };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message : "Cancellation failed." };
@@ -212,6 +255,19 @@ export async function confirmBooking(bookingId: string, adminEmail: string): Pro
       confirmedAt: new Date().toISOString(),
       updatedAt:   new Date().toISOString(),
     });
+
+    // Notify guest their booking is confirmed
+    try {
+      const bsnap = await adminDb.collection("bookings").doc(bookingId).get();
+      const b = bsnap.data()!;
+      await dispatchNotification(
+        { uid: b.guestUid, type: "booking_confirmed", title: "Booking confirmed! 🎉",
+          body: `Your booking at ${b.venueName} on ${b.eventDate} is confirmed.`, link: "/guest" },
+        { venueName: b.venueName, eventDate: b.eventDate, timeSlot: b.timeSlot,
+          totalAmount: b.totalAmount, bookingId }
+      );
+    } catch { /* non-critical */ }
+
     return { success: true };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message : "Failed." };

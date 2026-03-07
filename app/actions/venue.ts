@@ -6,6 +6,7 @@ import { enhanceVenueListing }  from "@/lib/groq";
 import { makeSlug }             from "@/lib/utils";
 import type { ActionResult, Venue } from "@/types";
 import { z }                    from "zod";
+import { dispatchNotification } from "@/lib/notifications";
 
 const VenueSchema = z.object({
   propertyName: z.string().min(5, "Property name must be at least 5 characters"),
@@ -150,6 +151,18 @@ export async function approveVenue(venueId: string, adminEmail: string): Promise
       approvedAt: new Date().toISOString(),
       updatedAt:  new Date().toISOString(),
     });
+
+    // Notify owner venue is live
+    try {
+      const vsnap = await adminDb.collection("venues").doc(venueId).get();
+      const v = vsnap.data()!;
+      await dispatchNotification(
+        { uid: v.ownerUid, type: "venue_approved", title: "Your venue is live! 🎉",
+          body: `${v.propertyName} has been approved and is now visible to guests.`, link: "/host/listings" },
+        { venueName: v.propertyName, venueSlug: v.slug }
+      );
+    } catch { /* non-critical */ }
+
     return { success: true };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message : "Failed." };
@@ -163,6 +176,18 @@ export async function rejectVenue(venueId: string, adminEmail: string): Promise<
       status:    "rejected",
       updatedAt: new Date().toISOString(),
     });
+
+    // Notify owner venue was rejected
+    try {
+      const vsnap = await adminDb.collection("venues").doc(venueId).get();
+      const v = vsnap.data()!;
+      await dispatchNotification(
+        { uid: v.ownerUid, type: "venue_rejected", title: "Listing needs changes",
+          body: `${v.propertyName} was not approved. Please update and resubmit.`, link: "/host/listings" },
+        { venueName: v.propertyName, reason: "Listing did not meet Citiviser quality standards" }
+      );
+    } catch { /* non-critical */ }
+
     return { success: true };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message : "Failed." };

@@ -49,7 +49,7 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
       body:     data.body,
       category: data.category,
     });
-  } catch (e) {
+  } catch {
     // If AI fails, queue for manual review
     aiResult = {
       approved:        false,
