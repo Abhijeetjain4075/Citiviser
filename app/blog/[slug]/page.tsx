@@ -28,25 +28,25 @@ async function getBlog(slug: string): Promise<Blog | null> {
   }
 }
 
-// 1. ADVANCED SEO METADATA
+// ── 1. METADATA GENERATOR (Runs completely separate from the page UI) ──
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const blog = await getBlog(slug);
   
   if (!blog) return { title: "Article Not Found" };
   
-  const title = blog.seoTitle || blog.title || "Citiviser Expert Guide";
-  const description = blog.excerpt || "Read the latest expert venue guide on Citiviser.";
+  const seoTitle = blog.seoTitle || blog.title || "Citiviser Expert Guide";
+  const seoDesc = blog.excerpt || "Read the latest expert venue guide on Citiviser.";
   const url = `https://citiviser.vercel.app/blog/${slug}`;
 
   return {
-    title,
-    description,
+    title: seoTitle,
+    description: seoDesc,
     keywords: blog.tags || ["venue booking", "Citiviser", "events"],
     alternates: { canonical: url },
     openGraph: {
-      title,
-      description,
+      title: seoTitle,
+      description: seoDesc,
       url,
       images: blog.coverImage ? [{ url: blog.coverImage }] : [],
       type: "article",
@@ -55,13 +55,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     },
     twitter: {
       card: "summary_large_image",
-      title,
-      description,
+      title: seoTitle,
+      description: seoDesc,
       images: blog.coverImage ? [blog.coverImage] : [],
     },
   };
 }
 
+// ── 2. MAIN PAGE COMPONENT ──
 export default async function BlogDetailPage({ params }: Props) {
   const { slug } = await params;
   const blog = await getBlog(slug);
@@ -75,23 +76,24 @@ export default async function BlogDetailPage({ params }: Props) {
     });
   } catch { /* non-critical */ }
 
-  // 🛡️ SAFE FALLBACKS & VARIABLES FOR THE UI
+  // 🛡️ SAFE FALLBACKS (Prevents crashes if database fields are missing)
   const authorName = blog.authorName || "Citiviser Team";
   const authorInitial = authorName.charAt(0).toUpperCase();
   const safeBody = blog.body || "";
   const safeTags = Array.isArray(blog.tags) ? blog.tags : [];
   const safeDate = blog.publishedAt || blog.createdAt || new Date().toISOString();
   
-  // Scoped specifically for the JSX below so Vercel doesn't throw errors
-  const shareUrl = `https://citiviser.vercel.app/blog/${slug}`;
+  // 🚨 THE FIX: Variables are explicitly defined here so the JSX below can read them!
   const displayTitle = blog.seoTitle || blog.title || "Citiviser Expert Guide";
+  const shareUrl = `https://citiviser.vercel.app/blog/${slug}`;
+  const shareText = encodeURIComponent(`${displayTitle} - Read more at: ${shareUrl}`);
 
-  // 2. GOOGLE RICH SNIPPET SCHEMA
+  // Google Rich Snippet JSON-LD
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
     headline: displayTitle,
-    description: blog.excerpt,
+    description: blog.excerpt || "",
     image: blog.coverImage ? [blog.coverImage] : [],
     datePublished: safeDate,
     dateModified: blog.updatedAt || safeDate,
@@ -143,7 +145,7 @@ export default async function BlogDetailPage({ params }: Props) {
             {displayTitle}
           </h1>
 
-          {/* 3. ENHANCED AUTHOR BAR WITH PHOTO LOGIC */}
+          {/* Author Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-8 border-b border-slate-100 mb-8">
             <div className="flex items-center gap-3">
               {blog.authorPhoto ? (
@@ -170,8 +172,8 @@ export default async function BlogDetailPage({ params }: Props) {
                   <p className="font-black text-blue-600 text-sm">{blog.aiFeedback.overall}/100</p>
                 </div>
               )}
-              {/* Native Web Share Button (Mobile friendly) */}
-              <a href={`whatsapp://send?text=${encodeURIComponent(displayTitle + " " + shareUrl)}`} className="md:hidden flex items-center justify-center w-10 h-10 bg-green-50 text-green-600 rounded-xl hover:bg-green-100 transition-colors">
+              {/* Native Web Share Button - Bug Fixed Here! */}
+              <a href={`whatsapp://send?text=${shareText}`} className="md:hidden flex items-center justify-center w-10 h-10 bg-green-50 text-green-600 rounded-xl hover:bg-green-100 transition-colors">
                 <Share2 className="w-4 h-4" />
               </a>
             </div>
@@ -205,4 +207,5 @@ export default async function BlogDetailPage({ params }: Props) {
       </div>
     </article>
   );
-}
+    }
+                
