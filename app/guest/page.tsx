@@ -1,10 +1,9 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
-import { collection, query, where, getDocs, orderBy } from "firebase/firestore";
-import { db }                      from "@/lib/firebase";
-import { useAuth }                 from "@/components/AuthProvider";
-import { cancelBooking }           from "@/app/actions/booking";
-import type { Booking }            from "@/types";
+import { useState }                         from "react";
+import { useAuth }                          from "@/components/AuthProvider";
+import { useRealtimeBookings }               from "@/hooks/useRealtime";
+import { cancelBooking }                     from "@/app/actions/booking";
+import type { Booking }                      from "@/types";
 import { formatINR, formatDate }   from "@/lib/utils";
 import LoginModal                  from "@/components/LoginModal";
 import Image from "next/image";
@@ -32,33 +31,16 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function GuestPage() {
   const { user, loading: authLoading } = useAuth();
-  const [bookings, setBookings]        = useState<Booking[]>([]);
-  const [loading,  setLoading]         = useState(true);
+  const { bookings, loading }          = useRealtimeBookings(user?.uid ?? null, "guest");
   const [showLogin, setShowLogin]      = useState(false);
   const [cancelling, setCancelling]    = useState<string | null>(null);
   const [filter, setFilter]            = useState("all");
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [cancelError,     setCancelError]     = useState("");
 
-  const loadBookings = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const snap = await getDocs(query(
-        collection(db, "bookings"),
-        where("guestUid", "==", user.uid),
-        orderBy("createdAt", "desc")
-      ));
-      setBookings(snap.docs.map(d => ({ id: d.id, ...d.data() } as Booking)));
-    } catch { /* silent */ }
-    finally { setLoading(false); }
-  }, [user]);
-
-  useEffect(() => {
-    if (authLoading) return;
-    if (!user) { setShowLogin(true); setLoading(false); return; }
-    loadBookings();
-  }, [user, authLoading, loadBookings]);
+  // Show login modal once Firebase resolves that the user is not signed in
+  // Can't use useEffect with authLoading guard directly so we derive it inline:
+  const needsLogin = !authLoading && !user;
 
   const handleCancel = (bookingId: string) => {
     setCancelError("");
@@ -74,8 +56,7 @@ export default function GuestPage() {
     fd.append("guestUid",  user.uid);
     const res = await cancelBooking(fd);
     if (res.success) {
-      setConfirmCancelId(null);
-      loadBookings();
+      setConfirmCancelId(null); // real-time listener updates bookings automatically
     } else {
       setCancelError(res.error ?? "Cancellation failed. Please try again.");
     }
@@ -84,7 +65,7 @@ export default function GuestPage() {
 
   const filtered = filter === "all" ? bookings : bookings.filter(b => b.status === filter);
 
-  if (!user && !authLoading) return (
+  if (needsLogin) return (
     <>
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
       <div className="min-h-screen flex items-center justify-center">
