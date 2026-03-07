@@ -1,22 +1,30 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // 1. Keeps normal Next.js routing clean and Google-friendly
+  // This ensures /blog becomes /blog/ automatically.
   trailingSlash: true,
 
   // 2. 🚨 THE UNIVERSAL GOOGLE FIX: 
-  // This catches EVERY .html link on your site and redirects to the clean version.
+  // Redirects all old .html links to the new clean folder structure.
   async redirects() {
     return [
-      {
-        // This Regex looks for any path that ends with .html
-        source: '/:path*.html', 
-        destination: '/:path*/',
-        permanent: true, // Sends the 301 "Moved Permanently" signal to Google
-      },
-      // Special check for index.html specifically just in case
+      // Fixes the old Homepage specifically
       {
         source: '/index.html',
         destination: '/',
+        permanent: true,
+      },
+      // UNIVERSAL FIX: Catches any .html file anywhere in your structure
+      // The :path* catches folders, and :file catches the name.
+      {
+        source: '/:path*/:file.html',
+        destination: '/:path*/:file/',
+        permanent: true,
+      },
+      // Root-level .html fix (e.g., /about.html -> /about/)
+      {
+        source: '/:file.html',
+        destination: '/:file/',
         permanent: true,
       },
     ];
