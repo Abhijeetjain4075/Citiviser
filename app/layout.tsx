@@ -52,10 +52,26 @@ export const metadata: Metadata = {
   },
 };
 
+// 👇 1. GLOBAL ORGANIZATION SCHEMA CREATED HERE 👇
+const globalSchema = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "name": "Citiviser",
+  "url": "https://citiviser.vercel.app",
+  "description": "India's AI-governed marketplace for verified banquet halls, farmhouses, resorts, and event venues across Tier 2 & 3 cities.",
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-IN">
       <body className={`min-h-screen flex flex-col ${sora.variable} ${jakarta.variable}`}>
+        
+        {/* 👇 2. GLOBAL SCHEMA SCRIPT INJECTED HERE 👇 */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(globalSchema) }}
+        />
+
         <GlobalErrorBoundary>
           <AuthProvider>
             <Navbar />
