@@ -3,13 +3,21 @@ const nextConfig = {
   // 1. Keeps normal Next.js routing clean and Google-friendly
   trailingSlash: true,
 
-  // 2. 🚨 THE GOOGLE FIX: Intercepts the old link and redirects to the working homepage
+  // 2. 🚨 THE UNIVERSAL GOOGLE FIX: 
+  // This catches EVERY .html link on your site and redirects to the clean version.
   async redirects() {
     return [
       {
+        // This Regex looks for any path that ends with .html
+        source: '/:path*.html', 
+        destination: '/:path*/',
+        permanent: true, // Sends the 301 "Moved Permanently" signal to Google
+      },
+      // Special check for index.html specifically just in case
+      {
         source: '/index.html',
         destination: '/',
-        permanent: true, // Tells Google's search crawlers to permanently update this link
+        permanent: true,
       },
     ];
   },
