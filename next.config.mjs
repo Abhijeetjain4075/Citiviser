@@ -1,8 +1,20 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Fixes direct link 404s by ensuring / and / index correctly
+  // 1. Keeps normal Next.js routing clean and Google-friendly
   trailingSlash: true,
 
+  // 2. 🚨 THE GOOGLE FIX: Intercepts the old link and redirects to the working homepage
+  async redirects() {
+    return [
+      {
+        source: '/index.html',
+        destination: '/',
+        permanent: true, // Tells Google's search crawlers to permanently update this link
+      },
+    ];
+  },
+
+  // 3. Allows your external images to load without security blocks
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "firebasestorage.googleapis.com" },
@@ -17,6 +29,8 @@ const nextConfig = {
     ],
     formats: ["image/avif", "image/webp"],
   },
+  
+  // 4. Standard security headers to protect your app
   async headers() {
     return [
       {
@@ -30,8 +44,9 @@ const nextConfig = {
       },
     ];
   },
+
+  // 5. Ensures Firebase Admin works properly on Vercel's serverless environment
   serverExternalPackages: ["firebase-admin"],
 };
 
 export default nextConfig;
-
