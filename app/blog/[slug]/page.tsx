@@ -287,46 +287,110 @@ function faqSchema(faqs: Array<{ q: string; a: string }>) {
 }
 
 // ── Table of Contents extractor ───────────────────────────────────────────────
+// Mirrors the SAME heading detection logic as SafeBody so TOC stays in sync.
 interface TocItem { level: 1 | 2 | 3; text: string; id: string }
 
 function extractTOC(body: string): TocItem[] {
   const toc: TocItem[] = [];
-  const lines = body
+  const clean = body
     .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<[^>]+>/g, "")
-    .split("\n");
+    .replace(/<[^>]+>/g, "");
+  const lines = clean.split("\n");
+  const slug  = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 
-  for (const line of lines) {
-    const trim = line.trim();
-    const m1 = trim.match(/^(#{1,3})\s+(.+)/);
-    if (m1) {
-      const level = m1[1].length as 1 | 2 | 3;
-      const text  = m1[2].trim();
-      const id    = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      toc.push({ level, text, id });
+  const blanksBefore = (idx: number) => {
+    let c = 0;
+    for (let i = idx-1; i >= 0; i--) { if(!lines[i].trim()) c++; else break; }
+    return c;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const trim = lines[i].trim();
+    if (!trim) continue;
+
+    // Explicit Markdown
+    const md = trim.match(/^(#{1,3})\s+(.+)/);
+    if (md) {
+      toc.push({ level: md[1].length as 1|2|3, text: md[2].trim(), id: slug(md[2].trim()) });
+      continue;
+    }
+
+    // Smart detection — mirrors SafeBody logic
+    const blanks = blanksBefore(i);
+    if (blanks >= 1 && isLikelyHeading(trim)) {
+      const level: 1|2|3 = (blanks >= 2 || i <= 2) ? 1 : 2;
+      toc.push({ level, text: trim, id: slug(trim) });
     }
   }
-  return toc.slice(0, 12); // cap at 12 entries
+  return toc.slice(0, 12);
 }
 
 // ── Safe body renderer ────────────────────────────────────────────────────────
+// Handles BOTH plain text (written in textarea) AND Markdown-style syntax.
+//
+// HEADING DETECTION — two methods:
+//   Method 1 — Explicit Markdown: # Heading, ## Sub, ### Minor
+//   Method 2 — Smart heuristic (for plain-text textarea content):
+//     A line is treated as a heading when ALL of:
+//       · ≤ 70 characters long
+//       · 1–10 words
+//       · Does NOT end with . , ; ! ? (sentence punctuation)
+//       · The line before it is empty (a blank line gap precedes it)
+//       · Is not a bullet (- / *) or numbered list item (1.)
+//     Level: h2 if the gap before is ≥2 blank lines, else h3
+//
+// INLINE FORMATTING:
+//   **bold**, *italic*, `code`
+//
+// BLOCK ELEMENTS:
+//   - Bullet lists   (- item / * item)
+//   1. Numbered lists
+//   > Blockquote
+//   --- Horizontal rule
+//   Q: / A: FAQ cards
+// ─────────────────────────────────────────────────────────────────────────────
+
+function isLikelyHeading(line: string): boolean {
+  const t = line.trim();
+  if (!t) return false;
+  if (t.length > 70) return false;                         // too long
+  const words = t.split(/\s+/).filter(Boolean);
+  if (words.length < 1 || words.length > 10) return false; // wrong word count
+  if (/[.,;!?]$/.test(t)) return false;                    // ends like a sentence
+  if (/^[-*]\s/.test(t)) return false;                    // bullet item
+  if (/^\d+\.\s/.test(t)) return false;                 // numbered item
+  if (/^[#>]/.test(t)) return false;                       // already markdown
+  return true;
+}
+
 function SafeBody({ body }: { body: string | null | undefined }) {
   if (!body?.trim()) {
     return <p className="text-slate-400 italic">No content available.</p>;
   }
 
+  // Strip dangerous tags first
   const safe = body
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
     .replace(/<object[\s\S]*?<\/object>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi,   "")
-    .replace(/<[^>]+>/g,                    "");
+    .replace(/<[^>]+>/g, "");
 
-  const lines  = safe.split("\n");
+  const rawLines = safe.split("\n");
   const output: React.ReactNode[] = [];
-  let   key    = 0;
-  let   ulBuf: string[] = [];
-  let   olBuf: { n: number; text: string }[] = [];
+  let key = 0;
+  let ulBuf: string[] = [];
+  let olBuf: { n: number; text: string }[] = [];
+
+  // Count consecutive blank lines before current line
+  const blanksBefore = (idx: number): number => {
+    let count = 0;
+    for (let i = idx - 1; i >= 0; i--) {
+      if (rawLines[i].trim() === "") count++;
+      else break;
+    }
+    return count;
+  };
 
   const slug = (text: string) =>
     text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -334,9 +398,11 @@ function SafeBody({ body }: { body: string | null | undefined }) {
   const flushUL = () => {
     if (!ulBuf.length) return;
     output.push(
-      <ul key={key++} className="list-disc pl-6 mb-5 space-y-1.5">
+      <ul key={key++} className="list-disc pl-6 mb-6 space-y-2">
         {ulBuf.map((item, i) => (
-          <li key={i} className="text-slate-700 leading-relaxed"><InlineText text={item} /></li>
+          <li key={i} className="text-slate-700 leading-relaxed text-base">
+            <InlineText text={item} />
+          </li>
         ))}
       </ul>
     );
@@ -346,26 +412,30 @@ function SafeBody({ body }: { body: string | null | undefined }) {
   const flushOL = () => {
     if (!olBuf.length) return;
     output.push(
-      <ol key={key++} className="list-decimal pl-6 mb-5 space-y-1.5">
+      <ol key={key++} className="list-decimal pl-6 mb-6 space-y-2">
         {olBuf.map((item, i) => (
-          <li key={i} className="text-slate-700 leading-relaxed"><InlineText text={item.text} /></li>
+          <li key={i} className="text-slate-700 leading-relaxed text-base">
+            <InlineText text={item.text} />
+          </li>
         ))}
       </ol>
     );
     olBuf = [];
   };
 
-  for (const line of lines) {
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i];
     const trim = line.trim();
 
-    if (/^#\s+/.test(trim)) {
+    // ── Explicit Markdown headings ──────────────────────────────────────────
+    if (/^###\s+/.test(trim)) {
       flushUL(); flushOL();
       const text = trim.replace(/^#+\s*/, "");
       output.push(
-        <h2 key={key++} id={slug(text)}
-          className="font-display font-black text-2xl md:text-3xl text-slate-900 mt-10 mb-4 leading-tight border-l-4 border-blue pl-4 scroll-mt-20">
+        <h4 key={key++} id={slug(text)}
+          className="font-bold text-lg text-slate-800 mt-8 mb-3 scroll-mt-20" style={{fontWeight:700}}>
           {text}
-        </h2>
+        </h4>
       );
       continue;
     }
@@ -374,23 +444,25 @@ function SafeBody({ body }: { body: string | null | undefined }) {
       const text = trim.replace(/^#+\s*/, "");
       output.push(
         <h3 key={key++} id={slug(text)}
-          className="font-display font-black text-xl md:text-2xl text-slate-900 mt-8 mb-3 leading-tight scroll-mt-20">
+          className="font-display font-black text-xl md:text-2xl text-slate-900 mt-10 mb-4 leading-tight scroll-mt-20" style={{fontWeight:800}}>
           {text}
         </h3>
       );
       continue;
     }
-    if (/^###\s+/.test(trim)) {
+    if (/^#\s+/.test(trim)) {
       flushUL(); flushOL();
       const text = trim.replace(/^#+\s*/, "");
       output.push(
-        <h4 key={key++} id={slug(text)}
-          className="font-bold text-lg text-slate-800 mt-6 mb-2 scroll-mt-20">
+        <h2 key={key++} id={slug(text)}
+          className="font-display font-black text-2xl md:text-3xl text-slate-900 mt-12 mb-4 leading-tight border-l-4 border-blue pl-4 scroll-mt-20" style={{fontWeight:900,letterSpacing:"-0.01em"}}>
           {text}
-        </h4>
+        </h2>
       );
       continue;
     }
+
+    // ── Bullet / numbered lists ─────────────────────────────────────────────
     if (/^[-*]\s+/.test(trim)) {
       flushOL();
       ulBuf.push(trim.replace(/^[-*]\s+/, ""));
@@ -402,45 +474,81 @@ function SafeBody({ body }: { body: string | null | undefined }) {
       olBuf.push({ n: parseInt(olMatch[1], 10), text: olMatch[2] });
       continue;
     }
+
+    // ── Horizontal rule ─────────────────────────────────────────────────────
     if (/^[-*]{3,}$/.test(trim)) {
       flushUL(); flushOL();
-      output.push(<hr key={key++} className="my-8 border-slate-200" />);
+      output.push(<hr key={key++} className="my-10 border-slate-200" />);
       continue;
     }
+
+    // ── Blockquote ──────────────────────────────────────────────────────────
     if (/^>\s+/.test(trim)) {
       flushUL(); flushOL();
       output.push(
         <blockquote key={key++}
-          className="border-l-4 border-ember/50 pl-5 italic text-slate-500 my-6 text-[1.05rem] leading-relaxed">
+          className="border-l-4 border-ember/50 pl-5 italic text-slate-500 my-8 text-[1.05rem] leading-relaxed bg-orange-50/40 py-3 pr-4 rounded-r-xl">
           <InlineText text={trim.replace(/^>\s+/, "")} />
         </blockquote>
       );
       continue;
     }
+
+    // ── Q: / A: FAQ cards ───────────────────────────────────────────────────
     if (/^Q[:\s]/i.test(trim)) {
       flushUL(); flushOL();
       output.push(
-        <div key={key++} className="bg-blue-soft border border-blue/20 rounded-xl px-5 py-3 mt-6 mb-1">
-          <p className="font-black text-blue text-sm uppercase tracking-wide mb-1">Question</p>
-          <p className="font-bold text-slate-900"><InlineText text={trim.replace(/^Q[:\s]/i, "")} /></p>
+        <div key={key++} className="bg-blue-soft border border-blue/20 rounded-xl px-5 py-4 mt-8 mb-1">
+          <p className="font-black text-blue text-xs uppercase tracking-widest mb-1">Question</p>
+          <p className="font-bold text-slate-900 text-base"><InlineText text={trim.replace(/^Q[:\s]/i, "")} /></p>
         </div>
       );
       continue;
     }
     if (/^A[:\s]/i.test(trim)) {
       output.push(
-        <div key={key++} className="bg-green-50 border border-green-200 rounded-xl px-5 py-3 mb-6">
-          <p className="font-black text-green-700 text-sm uppercase tracking-wide mb-1">Answer</p>
-          <p className="text-slate-700 leading-relaxed"><InlineText text={trim.replace(/^A[:\s]/i, "")} /></p>
+        <div key={key++} className="bg-green-50 border border-green-200 rounded-xl px-5 py-4 mb-8">
+          <p className="font-black text-green-700 text-xs uppercase tracking-widest mb-1">Answer</p>
+          <p className="text-slate-700 leading-relaxed text-base"><InlineText text={trim.replace(/^A[:\s]/i, "")} /></p>
         </div>
       );
       continue;
     }
-    if (!trim) { flushUL(); flushOL(); continue; }
 
+    // ── Empty line — flush lists ─────────────────────────────────────────────
+    if (!trim) {
+      flushUL(); flushOL();
+      continue;
+    }
+
+    // ── Smart heading detection (plain-text content from textarea) ───────────
+    const blanks = blanksBefore(i);
+    if (blanks >= 1 && isLikelyHeading(trim)) {
+      flushUL(); flushOL();
+      const id = slug(trim);
+      // h2 for major gaps (2+ blank lines or at very start), h3 for single blank line
+      if (blanks >= 2 || i <= 2) {
+        output.push(
+          <h2 key={key++} id={id}
+            className="font-display font-black text-2xl md:text-3xl text-slate-900 mt-12 mb-4 leading-tight border-l-4 border-blue pl-4 scroll-mt-20" style={{fontWeight:900,letterSpacing:"-0.01em"}}>
+            {trim}
+          </h2>
+        );
+      } else {
+        output.push(
+          <h3 key={key++} id={id}
+            className="font-display font-black text-xl md:text-2xl text-slate-900 mt-10 mb-3 leading-tight scroll-mt-20" style={{fontWeight:800}}>
+            {trim}
+          </h3>
+        );
+      }
+      continue;
+    }
+
+    // ── Normal paragraph ─────────────────────────────────────────────────────
     flushUL(); flushOL();
     output.push(
-      <p key={key++} className="mb-5 leading-relaxed text-slate-700 text-[1.0625rem]">
+      <p key={key++} className="mb-6 leading-[1.85] text-slate-700 text-[1.0625rem]">
         <InlineText text={trim} />
       </p>
     );
@@ -450,16 +558,18 @@ function SafeBody({ body }: { body: string | null | undefined }) {
   return <>{output}</>;
 }
 
-// ── Inline text (**bold**, *italic*) ──────────────────────────────────────────
+// ── Inline text — **bold**, *italic*, `code` ──────────────────────────────────
 function InlineText({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g);
   return (
     <>
       {parts.map((part, i) => {
+        if (/^`[^`]+`$/.test(part))
+          return <code key={i} className="bg-slate-100 text-blue px-1.5 py-0.5 rounded text-[0.9em] font-mono">{part.slice(1,-1)}</code>;
         if (/^\*\*[^*]+\*\*$/.test(part))
-          return <strong key={i} className="font-bold text-slate-900">{part.slice(2, -2)}</strong>;
+          return <strong key={i} className="font-bold text-slate-900">{part.slice(2,-2)}</strong>;
         if (/^\*[^*]+\*$/.test(part))
-          return <em key={i} className="italic">{part.slice(1, -1)}</em>;
+          return <em key={i} className="italic text-slate-600">{part.slice(1,-1)}</em>;
         return <span key={i}>{part}</span>;
       })}
     </>
