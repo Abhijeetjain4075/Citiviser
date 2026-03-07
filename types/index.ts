@@ -179,3 +179,36 @@ export interface ActionResult<T = void> {
   data?:   T;
   error?:  string;
 }
+
+// ── IN-APP NOTIFICATIONS ──────────────────────────────────────────────────────
+export type NotificationType =
+  | "booking_created"
+  | "booking_confirmed"
+  | "booking_cancelled"
+  | "utr_submitted"
+  | "venue_approved"
+  | "venue_rejected"
+  | "general";
+
+export interface Notification {
+  id:        string;
+  uid:       string;
+  type:      NotificationType;
+  title:     string;
+  body:      string;
+  link?:     string;
+  read:      boolean;
+  createdAt: string;
+}
+
+// ── USER PREFERENCES ──────────────────────────────────────────────────────────
+export interface UserPreferences {
+  preferredCity:        string;
+  preferredCategories:  string[];
+  minPrice:             number;
+  maxPrice:             number;
+  emailNotifs:          boolean;
+  smsNotifs:            boolean;
+  phone:                string;
+  updatedAt:            string;
+}
