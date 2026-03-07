@@ -43,8 +43,31 @@ export default async function VenueDetailPage({ params }: Props) {
   if (!venue) notFound();
   const reviews = await getReviews(venue.id);
 
+  // 👇 1. JSON-LD SCHEMA OBJECT CREATED HERE 👇
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "EventVenue",
+    "name": venue.propertyName,
+    "description": venue.aiDescription || venue.description,
+    "url": `https://citiviser.vercel.app/venues/${slug}`,
+    "image": venue.images?.[0] || "",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": venue.location,
+      "addressLocality": venue.city,
+      "addressCountry": "IN"
+    }
+  };
+
   return (
     <div className="min-h-screen">
+      
+      {/* 👇 2. JSON-LD SCRIPT INJECTED INVISIBLY HERE 👇 */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
       {/* Hero images */}
       <div className="relative bg-slate-900 h-72 md:h-[420px] overflow-hidden">
         {venue.images?.[0] ? (
@@ -88,8 +111,8 @@ export default async function VenueDetailPage({ params }: Props) {
                 { label: "Capacity",   value: `${venue.capacity} guests`,            icon: "👥" },
                 { label: "Type",       value: venue.listingType,                     icon: "📋" },
                 { label: "Reviews",    value: `${venue.reviewCount} reviews`,        icon: "⭐" },
-              ].map(s => (
-                <div key={s.label} className="bg-white rounded-2xl border border-slate-200 p-4 text-center">
+              ].map((s, idx) => (
+                <div key={idx} className="bg-white rounded-2xl border border-slate-200 p-4 text-center">
                   <p className="text-2xl mb-1">{s.icon}</p>
                   <p className="font-bold text-slate-900 text-sm">{s.value}</p>
                   <p className="text-xs text-slate-500">{s.label}</p>
@@ -219,4 +242,5 @@ export default async function VenueDetailPage({ params }: Props) {
       </div>
     </div>
   );
-}
+      }
+            
