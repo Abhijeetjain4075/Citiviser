@@ -1,8 +1,24 @@
 import type { Metadata, Viewport }  from "next";
 import "./globals.css";
-import { AuthProvider }   from "@/components/AuthProvider";
-import Navbar             from "@/components/Navbar";
-import Footer             from "@/components/Footer";
+import { Sora, Plus_Jakarta_Sans } from "next/font/google";
+import { AuthProvider }      from "@/components/AuthProvider";
+import Navbar                 from "@/components/Navbar";
+import Footer                 from "@/components/Footer";
+import GlobalErrorBoundary    from "@/components/GlobalErrorBoundary";
+
+const sora = Sora({
+  subsets:  ["latin"],
+  variable: "--font-sora",
+  weight:   ["400", "600", "700", "800"],
+  display:  "swap",
+});
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets:  ["latin"],
+  variable: "--font-jakarta",
+  weight:   ["400", "500", "600", "700", "800"],
+  display:  "swap",
+});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -34,12 +50,14 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-IN">
-      <body className="min-h-screen flex flex-col">
-        <AuthProvider>
-          <Navbar />
-          <main className="flex-1">{children}</main>
-          <Footer />
-        </AuthProvider>
+      <body className={`min-h-screen flex flex-col ${sora.variable} ${jakarta.variable}`}>
+        <GlobalErrorBoundary>
+          <AuthProvider>
+            <Navbar />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </AuthProvider>
+        </GlobalErrorBoundary>
       </body>
     </html>
   );
