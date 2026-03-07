@@ -46,7 +46,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
   robots:  { index: true, follow: true },
   
-  // ✅ NEW GOOGLE SITE VERIFICATION CODE UPDATED HERE ✅
+  // ✅ GOOGLE SITE VERIFICATION (Updated with your current code)
   verification: {
     google: "TsT8Fpg_7TA86hgVgjGhhGNZ5nKajkG3deOupsS0XeE",
   },
@@ -58,6 +58,7 @@ const globalSchema = {
   "@type": "Organization",
   "name": "Citiviser",
   "url": "https://citiviser.vercel.app",
+  // "logo": "https://citiviser.vercel.app/your-logo.png", 
   "description": "India's AI-governed marketplace for verified banquet halls, farmhouses, resorts, and event venues across Tier 2 & 3 cities.",
 };
 
@@ -66,7 +67,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en-IN">
       <body className={`min-h-screen flex flex-col ${sora.variable} ${jakarta.variable}`}>
         
-        {/* 🤖 GLOBAL SCHEMA SCRIPT */}
+        {/* 🤖 THE GLOBAL SCHEMA: Injects into every page on the site */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(globalSchema) }}
