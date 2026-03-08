@@ -1,7 +1,8 @@
 // lib/indexnow.ts
 
 export async function pingIndexNow(url: string) {
-  const API_KEY = "citiviser-index-key-2026";
+  // 👇 Updated with your real Bing API Key
+  const API_KEY = "8addc1b12a0e40b0801e90de004ac22f"; 
   const HOST = "citiviser.vercel.app";
   
   const payload = {
