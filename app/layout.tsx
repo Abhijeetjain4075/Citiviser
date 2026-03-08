@@ -5,6 +5,7 @@ import { AuthProvider }      from "@/components/AuthProvider";
 import Navbar                 from "@/components/Navbar";
 import Footer                 from "@/components/Footer";
 import GlobalErrorBoundary    from "@/components/GlobalErrorBoundary";
+import Script                 from "next/script";
 
 const sora = Sora({
   subsets:  ["latin"],
@@ -35,6 +36,12 @@ export const metadata: Metadata = {
   keywords:    ["venue booking india", "banquet hall", "farmhouse booking", "event venue", "wedding venue", "citiviser"],
   authors:     [{ name: "Citiviser" }],
   metadataBase: new URL("https://citiviser.vercel.app"),
+  
+  // 🔒 CANONICAL TAG: Forces Google to only index the non-www version
+  alternates: {
+    canonical: "/",
+  },
+
   openGraph: {
     type:        "website",
     locale:      "en_IN",
@@ -46,7 +53,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
   robots:  { index: true, follow: true },
   
-  // ✅ GOOGLE SITE VERIFICATION (Updated with your current code)
+  // ✅ GOOGLE SITE VERIFICATION 
   verification: {
     google: "TsT8Fpg_7TA86hgVgjGhhGNZ5nKajkG3deOupsS0XeE",
   },
@@ -67,6 +74,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en-IN">
       <body className={`min-h-screen flex flex-col ${sora.variable} ${jakarta.variable}`}>
         
+        {/* 📈 MICROSOFT CLARITY TRACKING CODE */}
+        <Script id="microsoft-clarity" strategy="afterInteractive">
+          {`
+            (function(c,l,a,r,i,t,y){
+                c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+                t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i+"?ref=bwt";
+                y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+            })(window, document, "clarity", "script", "vske42ooox");
+          `}
+        </Script>
+
         {/* 🤖 THE GLOBAL SCHEMA: Injects into every page on the site */}
         <script
           type="application/ld+json"
