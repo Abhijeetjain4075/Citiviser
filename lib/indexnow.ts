@@ -1,15 +1,14 @@
 // lib/indexnow.ts
 
-export async function pingIndexNow(url: string) {
-  // 👇 Updated with your real Bing API Key
-  const API_KEY = "8addc1b12a0e40b0801e90de004ac22f"; 
+export async function submitBulkIndexNow(urls: string[]) {
+  const API_KEY = "8addc1b12a0e40b0801e90de004ac22f"; // Your official Bing Key
   const HOST = "citiviser.vercel.app";
   
   const payload = {
     host: HOST,
     key: API_KEY,
     keyLocation: `https://${HOST}/${API_KEY}.txt`,
-    urlList: [url],
+    urlList: urls, 
   };
 
   try {
@@ -19,9 +18,9 @@ export async function pingIndexNow(url: string) {
       body: JSON.stringify(payload),
     });
 
-    if (response.ok) {
-      console.log(`🚀 IndexNow: ${url} submitted successfully!`);
-      return { success: true };
+    if (response.ok || response.status === 200 || response.status === 202) {
+      console.log(`🚀 IndexNow: Successfully submitted ${urls.length} URLs!`);
+      return { success: true, count: urls.length };
     } else {
       const errorData = await response.text();
       console.error("❌ IndexNow Error:", errorData);
@@ -29,6 +28,6 @@ export async function pingIndexNow(url: string) {
     }
   } catch (error) {
     console.error("❌ IndexNow Network Error:", error);
-    return { success: false, error };
+    return { success: false, error: error?.toString() };
   }
 }
