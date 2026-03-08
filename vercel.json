@@ -1,0 +1,9 @@
+{
+  "crons": [
+    {
+      "path": "/api/seo/index-all",
+      "schedule": "0 18 * * *"
+    }
+  ]
+}
+
