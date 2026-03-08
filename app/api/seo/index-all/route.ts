@@ -5,7 +5,15 @@ import { submitBulkIndexNow } from "@/lib/indexnow";
 // ⚠️ IMPORT YOUR DATABASE CLIENT HERE
 // Example: import prisma from "@/lib/db"; 
 
-export async function GET() {
+// 👇 Note the added `req: Request` parameter
+export async function GET(req: Request) {
+  
+  // 🔒 SECURITY LOCK: Only allow Vercel Cron to run this route
+  const authHeader = req.headers.get('authorization');
+  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    return NextResponse.json({ error: "Unauthorized access. Cron secret required." }, { status: 401 });
+  }
+
   const baseUrl = "https://citiviser.vercel.app";
   
   // 1. THE FOUNDATION: All your static pages
@@ -81,4 +89,4 @@ export async function GET() {
     console.error("Master Indexing Error:", error);
     return NextResponse.json({ error: "Failed to compile and submit Master URL list" }, { status: 500 });
   }
-}
+  }
