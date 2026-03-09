@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/seo/index-all",
-      "schedule": "0 18 * * *"
+      "schedule": "30 12 * * *" 
     },
     {
       "path": "/api/cron/auto-blog",
@@ -10,5 +10,3 @@
     }
   ]
 }
-
-
