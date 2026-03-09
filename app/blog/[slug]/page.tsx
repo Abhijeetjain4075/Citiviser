@@ -36,6 +36,8 @@ import Image                   from "next/image";
 import Link                    from "next/link";
 import { adminDb, FieldValue } from "@/lib/firebaseAdmin";
 import type { Blog }           from "@/types";
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { formatDate }          from "@/lib/utils";
 import { Clock, Eye, ArrowLeft, ArrowRight, ChevronRight, ShieldCheck, CalendarDays, List } from "lucide-react";
 import ShareBar    from "@/components/ShareBar";
@@ -376,7 +378,29 @@ export default async function BlogDetailPage({ params }: Props) {
 
           {blog.excerpt && <p className="article-excerpt text-slate-500 text-lg leading-relaxed border-l-4 border-ember/40 pl-5 py-1 mb-8 italic" itemProp="description">{blog.excerpt}</p>}
           <TableOfContents toc={toc} />
-          <div className="mb-10" itemProp="articleBody"><SafeBody body={blog.body} /></div>
+                    <div className="mb-10 text-slate-800" itemProp="articleBody">
+            <ReactMarkdown 
+              remarkPlugins={[remarkGfm]}
+              components={{
+                h2: ({node, ...props}) => <h2 style={{ fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.2 }} className="text-2xl md:text-3xl text-slate-900 mt-12 mb-4 border-l-4 border-blue pl-4 scroll-mt-20" {...props} />,
+                h3: ({node, ...props}) => <h3 style={{ fontWeight: 800, lineHeight: 1.3 }} className="text-xl md:text-2xl text-slate-900 mt-10 mb-4 scroll-mt-20" {...props} />,
+                h4: ({node, ...props}) => <h4 style={{ fontWeight: 700, lineHeight: 1.4 }} className="text-lg text-slate-800 mt-8 mb-3 scroll-mt-20" {...props} />,
+                p: ({node, ...props}) => <p className="mb-5 text-slate-700 text-[1.0625rem]" style={{ lineHeight: 1.85 }} {...props} />,
+                ul: ({node, ...props}) => <ul className="list-disc pl-6 mb-6 space-y-2 mt-1 text-slate-700" {...props} />,
+                ol: ({node, ...props}) => <ol className="list-decimal pl-6 mb-6 space-y-2 mt-1 text-slate-700" {...props} />,
+                li: ({node, ...props}) => <li className="text-slate-700 leading-relaxed text-base" {...props} />,
+                strong: ({node, ...props}) => <strong style={{ fontWeight: 800 }} className="text-slate-900" {...props} />,
+                em: ({node, ...props}) => <em className="italic text-slate-600" {...props} />,
+                table: ({node, ...props}) => <div className="overflow-x-auto mb-8 rounded-xl border border-slate-200 shadow-sm"><table className="w-full text-left text-sm text-slate-600" {...props} /></div>,
+                thead: ({node, ...props}) => <thead className="bg-slate-50 text-slate-800 font-bold uppercase text-xs" {...props} />,
+                th: ({node, ...props}) => <th className="px-6 py-4 border-b border-slate-200" {...props} />,
+                td: ({node, ...props}) => <td className="px-6 py-4 border-b border-slate-100" {...props} />,
+                blockquote: ({node, ...props}) => <blockquote className="border-l-4 border-ember/50 pl-5 italic text-slate-500 my-8 text-[1.05rem] leading-relaxed bg-orange-50/40 py-3 pr-4 rounded-r-xl" {...props} />,
+              }}
+            >
+              {blog.body}
+            </ReactMarkdown>
+          </div>
 
           {Array.isArray(blog.tags) && blog.tags.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-8 border-t border-slate-200 mb-10">
