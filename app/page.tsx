@@ -7,6 +7,16 @@ import HeroSection        from "@/components/HeroSection";
 import PersonalizedFeed   from "@/components/PersonalizedFeed";
 import type { Venue, Blog } from "@/types";
 import { ShieldCheck, Zap, Star, ArrowRight, Building2 } from "lucide-react";
+import SchemaBuilder from '@/components/SchemaBuilder';
+
+export default function HomePage() {
+  return (
+    <div className="min-h-screen">
+      <SchemaBuilder type="home" />
+      {/* Your beautiful home page UI goes here */}
+    </div>
+  );
+}
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
