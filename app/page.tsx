@@ -9,6 +9,28 @@ import type { Venue, Blog } from "@/types";
 import { ShieldCheck, Zap, Star, ArrowRight, Building2 } from "lucide-react";
 import SchemaBuilder from '@/components/SchemaBuilder';
 
+const TRUST_FEATURES = [
+  {
+    title: "100% AI-Verified",
+    icon: <ShieldCheck className="w-6 h-6" />,
+    bg: "bg-blue-50",
+    color: "text-[#0A4D92]" // Your brand blue
+  },
+  {
+    title: "Zero Platform Fees",
+    icon: <Zap className="w-6 h-6" />,
+    bg: "bg-orange-50",
+    color: "text-[#F26B21]" // Your brand orange
+  },
+  {
+    title: "Direct UPI Payments",
+    icon: <Building2 className="w-6 h-6" />,
+    bg: "bg-emerald-50",
+    color: "text-emerald-600"
+  }
+];
+
+
 export default function HomePage() {
   return (
     <div className="min-h-screen">
