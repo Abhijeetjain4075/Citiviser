@@ -1,0 +1,11 @@
+/* TEAM */
+Founder: Abhijeet Jain
+Role: CEO & Lead Developer
+Location: New Delhi, NCR, India
+Twitter: @AbhijeetJain108
+
+/* SITE */
+Last update: 2026
+Language: English, Hinglish
+Tech Stack: Next.js, Firebase, Cloudinary, Tailwind CSS
+
