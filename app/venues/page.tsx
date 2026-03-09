@@ -9,7 +9,7 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import SchemaBuilder from '@/components/SchemaBuilder';
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-dynamic"
 
 interface Filters {
   q:           string;
