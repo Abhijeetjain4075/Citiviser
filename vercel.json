@@ -3,7 +3,12 @@
     {
       "path": "/api/seo/index-all",
       "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/cron/auto-blog",
+      "schedule": "0 0 * * *"
     }
   ]
 }
+
 
