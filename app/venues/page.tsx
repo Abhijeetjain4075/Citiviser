@@ -7,6 +7,16 @@ import type { Venue }     from "@/types";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
+import SchemaBuilder from '@/components/SchemaBuilder';
+
+export default function VenuesDirectory() {
+  return (
+    <div className="min-h-screen">
+      <SchemaBuilder type="venues_directory" />
+      {/* Your grid of venues goes here */}
+    </div>
+  );
+}
 
 export const dynamic = "force-dynamic";
 
