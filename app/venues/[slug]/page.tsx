@@ -6,6 +6,27 @@ import { adminDb }          from "@/lib/firebaseAdmin";
 import type { Venue, Review } from "@/types";
 import { formatINR, formatDate, AMENITY_ICONS } from "@/lib/utils";
 import { MapPin, Users, Star, Shield, Calendar } from "lucide-react";
+import SchemaBuilder from '@/components/SchemaBuilder';
+
+export default function VenuePage({ params }: { params: { slug: string } }) {
+  // Imagine you fetched this from Firestore
+  const mockVenueData = {
+    name: "Luxury Farmhouse New Delhi",
+    description: "A beautiful farmhouse for weddings.",
+    slug: params.slug,
+    city: "New Delhi",
+    priceRange: "₹₹₹"
+  };
+
+  return (
+    <div>
+      {/* Pass the dynamic data directly into the schema builder */}
+      <SchemaBuilder type="venue" data={mockVenueData} />
+      
+      <h1>{mockVenueData.name}</h1>
+    </div>
+  );
+}
 
 export const dynamic = "force-dynamic";
 
