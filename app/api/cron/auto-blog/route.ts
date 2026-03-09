@@ -54,7 +54,7 @@ export async function GET(request: Request) {
 
     try {
       const plannerCompletion = await groq.chat.completions.create({
-        model: "llama3-8b-8192", 
+        model: "llama-3.1-8b-instant", // 🚀 UPDATED LATEST FAST MODEL
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: "You are the Head of SEO Strategy for Citiviser India. Output STRICTLY valid JSON." },
@@ -115,7 +115,7 @@ export async function GET(request: Request) {
       attempts++;
       try {
         const generatorCompletion = await groq.chat.completions.create({
-          model: "llama3-70b-8192", 
+          model: "llama-3.3-70b-versatile", // 🚀 UPDATED LATEST HEAVY MODEL
           response_format: { type: "json_object" },
           temperature: 0.7, 
           messages: [
@@ -202,5 +202,4 @@ export async function GET(request: Request) {
     console.error("Critical RAG Engine Failure:", error);
     return NextResponse.json({ error: "Autonomous engine failed.", details: error.message }, { status: 500 });
   }
-            }
-  
+}
