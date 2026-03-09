@@ -29,7 +29,7 @@
 //  ✅ View increment: fire-and-forget, never blocks render
 //  ✅ Null-safe on every field & Zero console messages
 // ─────────────────────────────────────────────────────────────────────────────
-
+import SchemaBuilder from '@/components/SchemaBuilder';
 import type { Metadata }       from "next";
 import { notFound }            from "next/navigation";
 import Image                   from "next/image";
