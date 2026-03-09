@@ -1,12 +1,13 @@
-import type { Metadata, Viewport }  from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Sora, Plus_Jakarta_Sans } from "next/font/google";
-import { AuthProvider }      from "@/components/AuthProvider";
-import Navbar                 from "@/components/Navbar";
-import Footer                 from "@/components/Footer";
-import GlobalErrorBoundary    from "@/components/GlobalErrorBoundary";
-import Script                 from "next/script";
+import { AuthProvider } from "@/components/AuthProvider";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import GlobalErrorBoundary from "@/components/GlobalErrorBoundary";
+import Script from "next/script";
 
+// ── 1. FONT CONFIGURATION ──────────────────────────────────────────────────
 const sora = Sora({
   subsets:  ["latin"],
   variable: "--font-sora",
@@ -21,23 +22,24 @@ const jakarta = Plus_Jakarta_Sans({
   display:  "swap",
 });
 
+// ── 2. VIEWPORT & PWA THEMING ──────────────────────────────────────────────
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0d2137",
+  themeColor: "#0A4D92", // 🎯 Updated to Citiviser Brand Blue
 };
 
+// ── 3. GLOBAL METADATA (SEO, GEO, Apple PWA, Twitter Cards) ────────────────
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app"),
   title: {
     default:  "Citiviser — Book Verified Venues & Stays Across India",
     template: "%s | Citiviser",
   },
   description: "India's AI-governed marketplace for verified banquet halls, farmhouses, resorts, and event venues across Tier 2 & 3 cities.",
-  keywords:    ["venue booking india", "banquet hall", "farmhouse booking", "event venue", "wedding venue", "citiviser"],
-  authors:     [{ name: "Citiviser" }],
-  metadataBase: new URL("https://citiviser.vercel.app"),
+  keywords:    ["venue booking india", "banquet hall", "farmhouse booking", "event venue", "wedding venue", "citiviser", "zero-fee booking"],
+  authors:     [{ name: "Abhijeet Jain", url: "https://www.linkedin.com/in/citiviser" }, { name: "Citiviser" }],
   
-  // 🔒 CANONICAL TAG: Forces Google to only index the non-www version
   alternates: {
     canonical: "/",
   },
@@ -49,29 +51,95 @@ export const metadata: Metadata = {
     siteName:    "Citiviser",
     title:       "Citiviser — Book Verified Venues & Stays Across India",
     description: "AI-verified event venues and stays across India.",
+    images: [
+      {
+        url: "/logo.png",
+        width: 800,
+        height: 800,
+        alt: "Citiviser Official Logo",
+      }
+    ],
   },
-  twitter: { card: "summary_large_image" },
+  
+  twitter: { 
+    card: "summary_large_image",
+    site: "@AbhijeetJain108",
+    creator: "@AbhijeetJain108",
+    images: ["/logo.png"],
+  },
+
+  appleWebApp: {
+    capable: true,
+    title: "Citiviser",
+    statusBarStyle: "black-translucent",
+  },
+
   robots:  { index: true, follow: true },
   
-  // ✅ GOOGLE SITE VERIFICATION 
   verification: {
     google: "TsT8Fpg_7TA86hgVgjGhhGNZ5nKajkG3deOupsS0XeE",
   },
 };
 
-// 🏛️ GLOBAL ORGANIZATION SCHEMA
+// ── 4. E-E-A-T ENTITY GRAPH SCHEMA (JSON-LD) ───────────────────────────────
 const globalSchema = {
   "@context": "https://schema.org",
-  "@type": "Organization",
-  "name": "Citiviser",
-  "url": "https://citiviser.vercel.app",
-  // "logo": "https://citiviser.vercel.app/your-logo.png", 
-  "description": "India's AI-governed marketplace for verified banquet halls, farmhouses, resorts, and event venues across Tier 2 & 3 cities.",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://citiviser.vercel.app/#website",
+      "url": "https://citiviser.vercel.app",
+      "name": "Citiviser",
+      "publisher": { "@id": "https://citiviser.vercel.app/#organization" }
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://citiviser.vercel.app/#organization",
+      "name": "Citiviser",
+      "url": "https://citiviser.vercel.app",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://citiviser.vercel.app/logo.png",
+        "width": 512,
+        "height": 512
+      },
+      "foundingLocation": {
+        "@type": "Place",
+        "name": "New Delhi, NCR, India"
+      },
+      "founder": { "@id": "https://citiviser.vercel.app/#founder" },
+      "sameAs": [
+        "https://www.instagram.com/abhijeett_jain",
+        "https://www.linkedin.com/in/citiviser",
+        "https://x.com/AbhijeetJain108"
+      ],
+      "description": "India's AI-governed marketplace for verified banquet halls, farmhouses, resorts, and event venues across Tier 2 & 3 cities."
+    },
+    {
+      "@type": "Person",
+      "@id": "https://citiviser.vercel.app/#founder",
+      "name": "Abhijeet Jain",
+      "jobTitle": "Founder & CEO",
+      "url": "https://www.linkedin.com/in/citiviser",
+      "sameAs": [
+        "https://www.instagram.com/abhijeett_jain",
+        "https://x.com/AbhijeetJain108"
+      ]
+    }
+  ]
 };
 
+// ── 5. MAIN ROOT LAYOUT ────────────────────────────────────────────────────
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-IN">
+      <head>
+        {/* 🤖 THE GLOBAL SCHEMA INJECTION */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(globalSchema) }}
+        />
+      </head>
       <body className={`min-h-screen flex flex-col ${sora.variable} ${jakarta.variable}`}>
         
         {/* 📈 MICROSOFT CLARITY TRACKING CODE */}
@@ -84,12 +152,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             })(window, document, "clarity", "script", "vske42ooox");
           `}
         </Script>
-
-        {/* 🤖 THE GLOBAL SCHEMA: Injects into every page on the site */}
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(globalSchema) }}
-        />
 
         <GlobalErrorBoundary>
           <AuthProvider>
