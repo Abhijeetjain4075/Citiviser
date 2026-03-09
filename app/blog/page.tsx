@@ -3,6 +3,16 @@ import { adminDb }         from "@/lib/firebaseAdmin";
 import BlogCard            from "@/components/BlogCard";
 import type { Blog }       from "@/types";
 import WriteBlogClient     from "@/components/WriteBlogClient";
+import SchemaBuilder from '@/components/SchemaBuilder';
+
+export default function BlogDirectory() {
+  return (
+    <div>
+      <SchemaBuilder type="blog_directory" />
+      {/* Blog list UI */}
+    </div>
+  );
+}
 
 export const dynamic = "force-dynamic";
 
