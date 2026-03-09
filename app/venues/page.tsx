@@ -9,15 +9,6 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import SchemaBuilder from '@/components/SchemaBuilder';
 
-export default function VenuesDirectory() {
-  return (
-    <div className="min-h-screen">
-      <SchemaBuilder type="venues_directory" />
-      {/* Your grid of venues goes here */}
-    </div>
-  );
-}
-
 export const dynamic = "force-dynamic";
 
 interface Filters {
@@ -33,9 +24,8 @@ interface Filters {
 const DEFAULT_FILTERS: Filters = {
   q: "", city: "", category: "", minCap: 0, maxBudget: 500000, aiVerified: false, sort: "relevance",
 };
-// ── FilterPanel extracted to top-level component ─────────────────────────────
-// Must be outside VenuesContent — otherwise React creates a new component type
-// on every parent render, causing full remounts and text inputs losing focus.
+
+// ── 1. Filter Panel Component ─────────────────────────────────────────────
 interface FilterPanelProps {
   filters:    Filters;
   setF:       (k: keyof Filters, v: unknown) => void;
@@ -97,6 +87,7 @@ function FilterPanel({ filters, setF, clearAll, activeCount }: FilterPanelProps)
   );
 }
 
+// ── 2. Core Directory Logic Component ─────────────────────────────────────
 function VenuesContent() {
   const sp       = useSearchParams();
   const [all,    setAll]    = useState<Venue[]>([]);
@@ -161,48 +152,56 @@ function VenuesContent() {
   const paged      = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const totalPages = Math.ceil(filtered.length / PER_PAGE);
 
-
   return (
     <div className="min-h-screen">
-      <div className="bg-gradient-to-r from-navy to-blue py-10">
-        <div className="container">
-          <h1 className="font-display font-black text-3xl text-white mb-2">Browse Venues</h1>
-          <p className="text-slate-300 text-sm">
-            {loading ? "Loading…" : `${filtered.length} verified venue${filtered.length !== 1 ? "s" : ""} found`}
+      {/* 🚀 THE SCHEMA BUILDER: Connected to the live component tree */}
+      <SchemaBuilder type="venues_directory" />
+
+      {/* ── HEADER & SEARCH ──────────────────────────────────────────── */}
+      <div className="bg-gradient-to-r from-[#0A4D92] to-blue-600 py-10">
+        <div className="container max-w-7xl mx-auto px-4">
+          <h1 className="font-display font-black text-3xl md:text-5xl text-white mb-2">Browse Verified Venues</h1>
+          <p className="text-blue-100 text-sm md:text-base mb-6">
+            {loading ? "Loading India's top venues…" : `${filtered.length} verified venue${filtered.length !== 1 ? "s" : ""} found for your perfect event`}
           </p>
-          <div className="relative mt-5 max-w-lg">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <div className="relative max-w-2xl">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
             <input value={filters.q} onChange={e => setF("q", e.target.value)}
-              placeholder="Search city, venue name, type…"
-              className="w-full pl-11 pr-4 py-3 bg-white rounded-xl text-sm font-medium text-slate-900 outline-none shadow-lg placeholder:text-slate-400" />
+              placeholder="Search by city, farmhouse, banquet name…"
+              className="w-full pl-12 pr-4 py-4 bg-white rounded-2xl text-sm md:text-base font-medium text-slate-900 outline-none shadow-xl border border-white/20 placeholder:text-slate-400 focus:ring-4 focus:ring-blue-400/30 transition-all" />
           </div>
         </div>
       </div>
 
-      <div className="container py-8">
-        <div className="flex gap-7">
-          <aside className="hidden lg:block w-64 flex-shrink-0 sticky top-24 self-start">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5">
-              <div className="flex items-center justify-between mb-5">
-                <h2 className="font-bold text-sm text-slate-900">Filters</h2>
-                {activeCount > 0 && <span className="bg-blue text-white text-xs font-black px-2 py-0.5 rounded-full">{activeCount}</span>}
+      {/* ── MAIN CONTENT GRID ──────────────────────────────────────── */}
+      <div className="container max-w-7xl mx-auto px-4 py-8">
+        <div className="flex gap-7 relative">
+          
+          {/* DESKTOP SIDEBAR */}
+          <aside className="hidden lg:block w-[280px] flex-shrink-0 sticky top-24 self-start">
+            <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+              <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
+                <h2 className="font-bold text-lg text-slate-900">Filters</h2>
+                {activeCount > 0 && <span className="bg-[#0A4D92] text-white text-xs font-black px-2.5 py-1 rounded-full shadow-sm">{activeCount}</span>}
               </div>
               <FilterPanel filters={filters} setF={setF} clearAll={clearAll} activeCount={activeCount} />
             </div>
           </aside>
 
+          {/* VENUES AREA */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
               <button onClick={() => setDrawerOpen(true)}
-                className="lg:hidden flex items-center gap-2 px-4 py-2 bg-white border-2 border-slate-200 rounded-xl text-sm font-bold text-slate-700">
+                className="lg:hidden flex items-center gap-2 px-5 py-2.5 bg-white border border-slate-200 shadow-sm rounded-xl text-sm font-bold text-slate-700 active:scale-95 transition-transform">
                 <SlidersHorizontal className="w-4 h-4" />
-                Filters {activeCount > 0 && <span className="bg-blue text-white text-xs font-black px-1.5 py-0.5 rounded-full">{activeCount}</span>}
+                Filters {activeCount > 0 && <span className="bg-[#0A4D92] text-white text-xs font-black px-1.5 py-0.5 rounded-full">{activeCount}</span>}
               </button>
-              <div className="flex items-center gap-2 ml-auto">
-                <span className="text-xs text-slate-500 font-semibold">{filtered.length} venues</span>
+              
+              <div className="flex items-center gap-3 ml-auto">
+                <span className="text-sm text-slate-500 font-semibold hidden sm:block">{filtered.length} Results</span>
                 <select value={filters.sort} onChange={e => setF("sort", e.target.value)}
-                  className="border-2 border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-blue bg-white">
-                  <option value="relevance">Most Relevant</option>
+                  className="border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-[#0A4D92] focus:ring-2 focus:ring-blue-100 bg-white cursor-pointer shadow-sm transition-all">
+                  <option value="relevance">Sort: Most Relevant</option>
                   <option value="price-asc">Price: Low → High</option>
                   <option value="price-desc">Price: High → Low</option>
                   <option value="capacity">Capacity: Large → Small</option>
@@ -212,14 +211,14 @@ function VenuesContent() {
             </div>
 
             {loading && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                 {[...Array(6)].map((_, i) => (
-                  <div key={i} className="rounded-2xl overflow-hidden border border-slate-200 bg-white">
-                    <div className="skeleton h-48" />
-                    <div className="p-4 space-y-2">
-                      <div className="skeleton h-4 w-3/4" />
-                      <div className="skeleton h-3 w-1/2" />
-                      <div className="skeleton h-8 mt-3" />
+                  <div key={i} className="rounded-3xl overflow-hidden border border-slate-100 bg-white shadow-sm animate-pulse">
+                    <div className="bg-slate-200 h-56" />
+                    <div className="p-5 space-y-3">
+                      <div className="bg-slate-200 rounded-lg h-5 w-3/4" />
+                      <div className="bg-slate-200 rounded-lg h-4 w-1/2" />
+                      <div className="bg-slate-200 rounded-lg h-10 w-full mt-4" />
                     </div>
                   </div>
                 ))}
@@ -227,55 +226,58 @@ function VenuesContent() {
             )}
 
             {!loading && paged.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 animate-fade-in">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 animate-fade-in">
                 {paged.map((v, i) => <VenueCard key={v.id} venue={v} priority={i < 3} />)}
               </div>
             )}
 
             {!loading && filtered.length === 0 && (
-              <div className="text-center py-20">
-                <p className="text-5xl mb-4">🔍</p>
-                <h3 className="font-bold text-slate-700 text-lg mb-2">No venues match your filters</h3>
-                <p className="text-slate-500 text-sm mb-6">Try adjusting or clearing your filters.</p>
-                <button onClick={clearAll} className="px-6 py-3 bg-blue text-white font-bold rounded-xl hover:-translate-y-0.5 transition-all">
-                  Clear Filters
+              <div className="text-center py-24 bg-white rounded-3xl border border-slate-100 shadow-sm">
+                <p className="text-6xl mb-6">🔍</p>
+                <h3 className="font-bold text-slate-900 text-xl mb-3">No venues match your filters</h3>
+                <p className="text-slate-500 text-base mb-8 max-w-sm mx-auto">Try adjusting your budget, selecting a different city, or clearing your filters to see more results.</p>
+                <button onClick={clearAll} className="px-8 py-3.5 bg-[#0A4D92] text-white font-bold rounded-xl shadow-lg hover:-translate-y-1 hover:shadow-blue-500/30 transition-all active:scale-95">
+                  Clear All Filters
                 </button>
               </div>
             )}
 
             {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 mt-10 flex-wrap">
+              <div className="flex items-center justify-center gap-2 mt-12 flex-wrap pb-10">
                 <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
-                  className="px-4 py-2 rounded-xl border-2 border-slate-200 text-sm font-bold disabled:opacity-40 hover:border-blue hover:text-blue transition-all">‹ Prev</button>
+                  className="px-5 py-2.5 rounded-xl border-2 border-slate-200 text-sm font-bold disabled:opacity-40 hover:border-[#0A4D92] hover:text-[#0A4D92] transition-all">‹ Prev</button>
                 {[...Array(totalPages)].map((_, i) => (
                   <button key={i} onClick={() => setPage(i + 1)}
-                    className={`w-10 h-10 rounded-xl border-2 text-sm font-bold transition-all ${page === i + 1 ? "bg-blue border-blue text-white" : "border-slate-200 hover:border-blue hover:text-blue"}`}>
+                    className={`w-11 h-11 rounded-xl border-2 text-sm font-bold transition-all ${page === i + 1 ? "bg-[#0A4D92] border-[#0A4D92] text-white shadow-md" : "border-slate-200 hover:border-[#0A4D92] hover:text-[#0A4D92]"}`}>
                     {i + 1}
                   </button>
                 ))}
                 <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
-                  className="px-4 py-2 rounded-xl border-2 border-slate-200 text-sm font-bold disabled:opacity-40 hover:border-blue hover:text-blue transition-all">Next ›</button>
+                  className="px-5 py-2.5 rounded-xl border-2 border-slate-200 text-sm font-bold disabled:opacity-40 hover:border-[#0A4D92] hover:text-[#0A4D92] transition-all">Next ›</button>
               </div>
             )}
           </div>
         </div>
       </div>
 
+      {/* ── MOBILE DRAWER ──────────────────────────────────────────── */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setDrawerOpen(false)} />
-          <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-3xl p-6 max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="font-bold text-lg">Filters</h3>
-              <button onClick={() => setDrawerOpen(false)} className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">
-                <X className="w-4 h-4" />
+          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" onClick={() => setDrawerOpen(false)} />
+          <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-3xl p-6 max-h-[85vh] overflow-y-auto animate-slide-up shadow-2xl">
+            <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
+              <h3 className="font-bold text-xl text-slate-900">Filters</h3>
+              <button onClick={() => setDrawerOpen(false)} className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center hover:bg-slate-200 transition-colors">
+                <X className="w-5 h-5 text-slate-600" />
               </button>
             </div>
             <FilterPanel filters={filters} setF={setF} clearAll={clearAll} activeCount={activeCount} />
-            <button onClick={() => setDrawerOpen(false)}
-              className="w-full mt-5 py-3 bg-gradient-to-r from-blue to-blue-light text-white font-bold rounded-xl">
-              Show {filtered.length} Results
-            </button>
+            <div className="sticky bottom-0 bg-white pt-4 pb-2 mt-6 border-t border-slate-100">
+              <button onClick={() => setDrawerOpen(false)}
+                className="w-full py-4 bg-[#0A4D92] text-white font-bold rounded-2xl shadow-lg active:scale-95 transition-transform text-lg">
+                Show {filtered.length} Venues
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -283,24 +285,26 @@ function VenuesContent() {
   );
 }
 
+// ── 3. Final Default Export ───────────────────────────────────────────────
 export default function VenuesPage() {
   return (
     <Suspense fallback={
       <div className="min-h-screen">
-        <div className="bg-gradient-to-r from-navy to-blue py-10">
-          <div className="container">
-            <div className="skeleton h-8 w-48 mb-4" />
-            <div className="skeleton h-4 w-32" />
+        <div className="bg-gradient-to-r from-slate-200 to-slate-100 py-16 animate-pulse">
+          <div className="container max-w-7xl mx-auto px-4">
+            <div className="bg-slate-300 rounded-lg h-10 w-64 mb-4" />
+            <div className="bg-slate-300 rounded-lg h-5 w-48 mb-8" />
+            <div className="bg-white/50 rounded-2xl h-14 max-w-2xl" />
           </div>
         </div>
-        <div className="container py-8">
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+        <div className="container max-w-7xl mx-auto px-4 py-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {[...Array(6)].map((_, i) => (
-              <div key={i} className="rounded-2xl overflow-hidden border border-slate-200 bg-white">
-                <div className="skeleton h-48" />
-                <div className="p-4 space-y-2">
-                  <div className="skeleton h-4 w-3/4" />
-                  <div className="skeleton h-3 w-1/2" />
+              <div key={i} className="rounded-3xl overflow-hidden border border-slate-100 bg-white shadow-sm animate-pulse">
+                <div className="bg-slate-200 h-56" />
+                <div className="p-5 space-y-3">
+                  <div className="bg-slate-200 rounded-lg h-5 w-3/4" />
+                  <div className="bg-slate-200 rounded-lg h-4 w-1/2" />
                 </div>
               </div>
             ))}
@@ -311,4 +315,5 @@ export default function VenuesPage() {
       <VenuesContent />
     </Suspense>
   );
-}
+                  }
+
