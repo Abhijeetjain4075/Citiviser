@@ -25,7 +25,9 @@
     "zod": "^3.24.3",
     "@hookform/resolvers": "^3.10.0",
     "sharp": "^0.34.1",
-    "@opentelemetry/api": "latest"
+    "@opentelemetry/api": "latest",
+    "react-markdown": "^9.0.1",
+    "remark-gfm": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
