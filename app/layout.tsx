@@ -16,7 +16,7 @@ import Script                         from "next/script";
 const sora = Sora({
   subsets:  ["latin"],
   variable: "--font-sora",
-  weight:   ["400", "600", "700", "800", "900"],
+  weight:   ["400", "600", "700", "800"],
   display:  "swap",
 });
 
