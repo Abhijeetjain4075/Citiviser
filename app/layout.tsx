@@ -1,6 +1,9 @@
 import type { Metadata, Viewport }    from "next";
+import Script                         from "next/script";
 import "./globals.css";
 import { Sora, Plus_Jakarta_Sans }    from "next/font/google";
+
+// ── Providers & Global Components ──────────────────────────────────────────────
 import { AuthProvider }               from "@/components/AuthProvider";
 import Navbar                         from "@/components/Navbar";
 import Footer                         from "@/components/Footer";
@@ -8,15 +11,18 @@ import GlobalErrorBoundary            from "@/components/GlobalErrorBoundary";
 import { RealtimeToastProvider }      from "@/components/RealtimeToast";
 import ConnectionBanner               from "@/components/ConnectionBanner";
 import ErrorMonitorInit               from "@/components/ErrorMonitorInit";
-import Script                         from "next/script";
+import AIAssistant                    from "@/components/AIAssistant";
+
+// ── Premium Performance & Tracking Tools ───────────────────────────────────────
+import { Analytics }                  from "@vercel/analytics/react";
+import { SpeedInsights }              from "@vercel/speed-insights/next";
+import NextTopLoader                  from "nextjs-toploader";
 
 // ── 1. FONT CONFIGURATION ──────────────────────────────────────────────────
-// Both fonts are loaded via next/font — NOT via @import in globals.css.
-// CSS variables are applied to <body> below.
 const sora = Sora({
   subsets:  ["latin"],
   variable: "--font-sora",
-  weight:   ["400", "600", "700", "800"],
+  weight:   ["400", "600", "700", "800", "900"],
   display:  "swap",
 });
 
@@ -29,14 +35,17 @@ const jakarta = Plus_Jakarta_Sans({
 
 // ── 2. VIEWPORT & PWA THEMING ──────────────────────────────────────────────
 export const viewport: Viewport = {
-  width:      "device-width",
+  width: "device-width",
   initialScale: 1,
-  themeColor: "#0A4D92", // 🎯 Updated to Citiviser Brand Blue
+  maximumScale: 1, // Prevents auto-zoom on mobile forms
+  themeColor: "#0A4D92", // 🎯 Citiviser Brand Blue
+  colorScheme: "light",
 };
 
 // ── 3. GLOBAL METADATA (SEO, GEO, Apple PWA, Twitter Cards) ────────────────
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app"),
+  applicationName: "Citiviser",
   title: {
     default:  "Citiviser — Book Verified Venues & Stays Across India",
     template: "%s | Citiviser",
@@ -44,6 +53,8 @@ export const metadata: Metadata = {
   description: "India's AI-governed marketplace for verified banquet halls, farmhouses, resorts, and event venues across Tier 2 & 3 cities.",
   keywords:    ["venue booking india", "banquet hall", "farmhouse booking", "event venue", "wedding venue", "citiviser", "zero-fee booking"],
   authors:     [{ name: "Abhijeet Jain", url: "https://www.linkedin.com/in/citiviser" }, { name: "Citiviser" }],
+  creator:     "Abhijeet Jain",
+  publisher:   "Citiviser",
   
   alternates: {
     canonical: "/",
@@ -59,8 +70,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: "/logo.png",
-        width: 800,
-        height: 800,
+        width: 1200, // Optimized for high-res social sharing
+        height: 630,
         alt: "Citiviser Official Logo",
       }
     ],
@@ -79,7 +90,7 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
   },
 
-  robots:  { index: true, follow: true },
+  robots:  { index: true, follow: true, googleBot: { index: true, follow: true } },
   
   verification: {
     google: "TsT8Fpg_7TA86hgVgjGhhGNZ5nKajkG3deOupsS0XeE",
@@ -139,14 +150,27 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en-IN">
       <head>
-        {/* 🤖 THE GLOBAL SCHEMA INJECTION */}
-        <script
+        {/* NEW: DNS Prefetching for Firebase & Clarity to boost load times */}
+        <link rel="preconnect" href="https://www.clarity.ms" />
+        <link rel="preconnect" href="https://firebasestorage.googleapis.com" />
+        <link rel="preconnect" href="https://identitytoolkit.googleapis.com" />
+      </head>
+      
+      {/* STRICT CITIVISER BRANDING: 
+        bg-white (pure background) 
+        text-[#0d2137] (Citiviser Navy for crisp readability) 
+        antialiased (smooth font rendering) 
+      */}
+      <body className={`min-h-screen flex flex-col bg-white text-[#0d2137] font-sans antialiased ${sora.variable} ${jakarta.variable}`}>
+        
+        {/* 🤖 GLOBAL SCHEMA INJECTION (Upgraded to Next.js native Script tag) */}
+        <Script
+          id="global-schema"
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(globalSchema) }}
+          strategy="beforeInteractive"
         />
-      </head>
-      <body className={`min-h-screen flex flex-col ${sora.variable} ${jakarta.variable}`}>
-        
+
         {/* 📈 MICROSOFT CLARITY TRACKING CODE */}
         <Script id="microsoft-clarity" strategy="afterInteractive">
           {`
@@ -158,33 +182,43 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           `}
         </Script>
 
-        {/*
-          Provider hierarchy:
-            GlobalErrorBoundary  — catches React render errors
-              AuthProvider       — Firebase auth context
-                RealtimeToastProvider — toast queue + real-time notification watcher
-                  ConnectionBanner    — offline/reconnecting top banner (client)
-                  ErrorMonitorInit    — installs window.onerror handlers
-                  Navbar
-                  <main>
-                  Footer
-        */}
         <GlobalErrorBoundary>
           <AuthProvider>
             <RealtimeToastProvider>
-              {/* Offline banner — fixed to top, z-300 */}
-              <ConnectionBanner />
+              
+              {/* 🚀 NextTopLoader - STRICTLY Citiviser Orange */}
+              <NextTopLoader 
+                color="#F26B21" 
+                initialPosition={0.08} 
+                crawlSpeed={200} 
+                height={3} 
+                crawl={true} 
+                showSpinner={false} 
+                easing="ease" 
+                speed={200} 
+                shadow="0 0 10px #F26B21,0 0 5px #F26B21" 
+                zIndex={1600} // Ensures it stays above all your modals
+              />
 
-              {/* Error monitor — side-effect only, renders nothing */}
+              {/* Background Monitors */}
+              <ConnectionBanner />
               <ErrorMonitorInit />
 
+              {/* Core App Structure */}
               <Navbar />
-              <main className="flex-1">{children}</main>
+              <main className="flex-1 w-full">{children}</main>
               <Footer />
+
+              {/* AI & Tracking Layer */}
+              <AIAssistant />
+              <Analytics />
+              <SpeedInsights />
+
             </RealtimeToastProvider>
           </AuthProvider>
         </GlobalErrorBoundary>
       </body>
     </html>
   );
-}
+        }
+      
