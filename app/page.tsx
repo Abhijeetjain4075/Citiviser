@@ -1,3 +1,5 @@
+// app/page.tsx — Citiviser Homepage
+// ─────────────────────────────────────────────────────────────────────────────
 import type { Metadata }  from "next";
 import Link               from "next/link";
 import { adminDb }        from "@/lib/firebaseAdmin";
@@ -5,9 +7,10 @@ import VenueCard          from "@/components/VenueCard";
 import BlogCard           from "@/components/BlogCard";
 import HeroSection        from "@/components/HeroSection";
 import PersonalizedFeed   from "@/components/PersonalizedFeed";
+import RecentlyViewedBar  from "@/components/RecentlyViewedBar";
+import SchemaBuilder      from "@/components/SchemaBuilder";
 import type { Venue, Blog } from "@/types";
 import { ShieldCheck, Zap, Star, ArrowRight, Building2 } from "lucide-react";
-import SchemaBuilder      from '@/components/SchemaBuilder';
 
 // ── 1. PAGE CONFIG & METADATA ─────────────────────────────────────────────
 export const dynamic = "force-dynamic"; // Ensures the homepage always fetches fresh data
@@ -49,37 +52,37 @@ async function getStats() {
   } catch { return { venues: 0, bookings: 0 }; }
 }
 
-// ── 3. CONSTANTS ──────────────────────────────────────────────────────────
-const TRUST_FEATURES = [
-  {
-    icon:  <ShieldCheck className="w-6 h-6" />,
-    color: "text-[#0A4D92]", // Citiviser Brand Blue
-    bg:    "bg-blue-50",
-    title: "AI-Verified Listings",
-    desc:  "Every venue passes a 3-layer AI check — content, images, and compliance. Only genuine properties go live.",
-  },
-  {
-    icon:  <Zap className="w-6 h-6" />,
-    color: "text-[#F26B21]", // Citiviser Brand Orange
-    bg:    "bg-orange-50",
-    title: "Transparent Pricing",
-    desc:  "20% advance on booking. 80% on the event day. Zero platform fees — all shown upfront, no surprises.",
-  },
-  {
-    icon:  <Star className="w-6 h-6" />,
-    color: "text-amber-500",
-    bg:    "bg-amber-50",
-    title: "Real Reviews Only",
-    desc:  "Reviews are linked to confirmed bookings via UTR. Every rating is from someone who actually attended.",
-  },
-];
-
-// ── 4. MAIN PAGE COMPONENT ────────────────────────────────────────────────
+// ── 3. MAIN PAGE COMPONENT ────────────────────────────────────────────────
 export default async function HomePage() {
   // Fetch all data in parallel for maximum speed
   const [venues, blogs, stats] = await Promise.all([
     getFeaturedVenues(), getLatestBlogs(), getStats(),
   ]);
+
+  // FIX: Kept inside the component to prevent Next.js 15 Server Component errors with module-level JSX
+  const TRUST_FEATURES = [
+    {
+      icon:  <ShieldCheck className="w-6 h-6" />,
+      color: "text-[#0A4D92]", // Citiviser Brand Blue
+      bg:    "bg-blue-50",
+      title: "AI-Verified Listings",
+      desc:  "Every venue passes a 3-layer AI check — content, images, and compliance. Only genuine properties go live.",
+    },
+    {
+      icon:  <Zap className="w-6 h-6" />,
+      color: "text-[#F26B21]", // Citiviser Brand Orange
+      bg:    "bg-orange-50",
+      title: "Transparent Pricing",
+      desc:  "20% advance on booking. 80% on the event day. Zero platform fees — all shown upfront, no surprises.",
+    },
+    {
+      icon:  <Star className="w-6 h-6" />,
+      color: "text-amber-500",
+      bg:    "bg-amber-50",
+      title: "Real Reviews Only",
+      desc:  "Reviews are linked to confirmed bookings via UTR. Every rating is from someone who actually attended.",
+    },
+  ];
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -94,8 +97,8 @@ export default async function HomePage() {
         <div className="container max-w-7xl mx-auto px-4 py-8">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
             {[
-              { label: "Verified Venues",  value: stats.venues   || "—", icon: "🏢" },
-              { label: "Happy Bookings",   value: stats.bookings || "—", icon: "🎉" },
+              { label: "Verified Venues",  value: stats.venues ?? "—", icon: "🏢" },
+              { label: "Happy Bookings",   value: stats.bookings ?? "—", icon: "🎉" },
               { label: "Listing Fee",      value: "0%",                  icon: "✨" },
               { label: "Quality Standard", value: "AI",                  icon: "🤖" },
             ].map(s => (
@@ -109,8 +112,11 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ── PERSONALISED FEED ────────────────────────────────────────── */}
-      <PersonalizedFeed />
+      {/* ── PERSONALISED FEED & RECENTLY VIEWED ──────────────────────── */}
+      <div className="bg-slate-50">
+        <RecentlyViewedBar />
+        <PersonalizedFeed />
+      </div>
 
       {/* ── FEATURED VENUES ──────────────────────────────────────────── */}
       <section className="container max-w-7xl mx-auto px-4 py-20">
@@ -231,4 +237,5 @@ export default async function HomePage() {
       </section>
     </main>
   );
-}
+        }
+            
