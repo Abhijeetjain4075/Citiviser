@@ -10,7 +10,7 @@ import { revalidatePath }  from "next/cache";
 import { adminDb }         from "@/lib/firebaseAdmin";
 import { requireAdmin }    from "@/lib/auth";
 import { formatDate }      from "@/lib/utils";
-import type { ErrorCategory } from "@/types";
+import type { ErrorCategory } from "@/lib/errorMonitor";
 import { ArrowLeft, Bug, Trash2 } from "lucide-react";
 import Link from "next/link";
 
