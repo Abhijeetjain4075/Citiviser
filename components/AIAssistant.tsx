@@ -8,6 +8,7 @@
 //   ✅ Voice Input (Web Speech API optimized for Indian English/Hinglish)
 //   ✅ Smart Negotiation UI support
 //   ✅ Safe Tailwind Hex Colors (Prevents build errors)
+//   ✅ FIXED: TypeScript RefObject Error for Textarea
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState, useRef, useEffect, useCallback } from "react";
@@ -147,7 +148,10 @@ export default function AIAssistant() {
   }]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  
+  // 🔥 FIXED: This must be HTMLTextAreaElement, not HTMLInputElement!
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
@@ -263,7 +267,6 @@ export default function AIAssistant() {
             }
 
             if (type === "message") {
-              // 🚨 FIXED: Now accumulates text properly instead of overwriting!
               updateLastMessage(m => ({
                 ...m,
                 text: m.text + (data.text || ""), 
@@ -359,5 +362,5 @@ export default function AIAssistant() {
       )}
     </>
   );
-                                         }
-                
+    }
+              
