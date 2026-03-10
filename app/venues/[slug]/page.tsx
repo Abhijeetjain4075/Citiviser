@@ -1,3 +1,4 @@
+// app/venues/[slug]/page.tsx
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -7,6 +8,7 @@ import type { Venue, Review } from "@/types";
 import { formatINR, formatDate, AMENITY_ICONS } from "@/lib/utils";
 import { MapPin, Users, Star, Shield, Calendar } from "lucide-react";
 import SchemaBuilder from '@/components/SchemaBuilder';
+import RecentlyViewedTracker from "@/components/RecentlyViewedTracker";
 
 // ── 1. CONFIG & TYPES ─────────────────────────────────────────────────────
 export const dynamic = "force-dynamic";
@@ -84,6 +86,9 @@ export default async function VenueDetailPage({ params }: Props) {
       
       {/* 🤖 AEO/GEO Schema Injection */}
       <SchemaBuilder type="venue_single" data={schemaData} />
+
+      {/* 👁️ INVISIBLE TRACKER: Logs this venue to the homepage recently viewed bar */}
+      <RecentlyViewedTracker venue={venue} />
 
       {/* ── HERO IMAGES ────────────────────────────────────────────────── */}
       <div className="relative bg-slate-900 h-72 md:h-[420px] overflow-hidden">
@@ -290,4 +295,5 @@ export default async function VenueDetailPage({ params }: Props) {
       </div>
     </main>
   );
-                               }
+                  }
+                  
