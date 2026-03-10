@@ -22,7 +22,7 @@ import NextTopLoader                  from "nextjs-toploader";
 const sora = Sora({
   subsets:  ["latin"],
   variable: "--font-sora",
-  weight:   ["400", "600", "700", "800", "900"],
+  weight:   ["400", "600", "700", "800"],
   display:  "swap",
 });
 
