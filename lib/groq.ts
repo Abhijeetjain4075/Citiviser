@@ -186,7 +186,13 @@ Respond ONLY with JSON: {"approved": true, "reason": "one sentence"}`;
 // 2. FUNCTION CALLING — AI Chat Assistant Tools
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export type ToolName = "search_venues" | "get_venue_details" | "check_availability" | "get_price_estimate" | "get_booking_help";
+export type ToolName =
+  | "search_venues"
+  | "get_venue_details"
+  | "check_availability"
+  | "get_price_estimate"
+  | "get_booking_help"
+  | "negotiate_price";
 
 export const ASSISTANT_TOOLS: Groq.Chat.Completions.ChatCompletionTool[] = [
   {
