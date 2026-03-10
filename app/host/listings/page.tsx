@@ -156,13 +156,15 @@ export default function HostListingsPage() {
       const venueRef = doc(db, "venues", venueId);
       await updateDoc(venueRef, { images: arrayRemove(imgUrl), updatedAt: new Date().toISOString() });
 
-      setEditing(prev => {
+            setEditing(prev => {
         if (!prev) return prev;
         const remaining = prev.images.filter(i => i !== imgUrl);
         if (prev.coverImage === imgUrl) {
           const newCover = remaining.length > 0 ? remaining[0] : null;
+          
+          // We pass null to Firebase, but an empty string "" to local state to satisfy TypeScript
           updateDoc(venueRef, { coverImage: newCover }).catch(console.error);
-          return { ...prev, images: remaining, coverImage: newCover || undefined };
+          return { ...prev, images: remaining, coverImage: newCover || "" };
         }
         return { ...prev, images: remaining };
       });
