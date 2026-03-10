@@ -235,3 +235,4 @@ export interface UserPreferences {
   phone: string;
   updatedAt: string;
 }
+export type ConnectionState = "online" | "offline" | "reconnecting";
