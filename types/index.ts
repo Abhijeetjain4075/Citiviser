@@ -212,3 +212,26 @@ export interface UserPreferences {
   phone:                string;
   updatedAt:            string;
 }
+// Add these to your types.ts or types/index.ts file
+
+export interface RecentVenue {
+  id: string;
+  slug: string;
+  propertyName: string;
+  coverImage: string;
+  category: string;
+  city: string;
+  price: number;
+  viewedAt?: number;
+}
+
+export interface UserPreferences {
+  preferredCity: string;
+  preferredCategories: string[];
+  minPrice: number;
+  maxPrice: number;
+  emailNotifs: boolean;
+  smsNotifs: boolean;
+  phone: string;
+  updatedAt: string;
+}
