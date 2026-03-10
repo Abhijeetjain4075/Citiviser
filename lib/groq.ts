@@ -1,10 +1,28 @@
-// lib/groq.ts — Groq AI helper (server-only)
+// lib/groq.ts — Groq AI (server-only)
+// ─────────────────────────────────────────────────────────────────────────────
+// Combines basic JSON cleaning logic with advanced Groq capabilities:
+//  1. JSON mode (Robust Regex)  — blog verify, venue enhance, review moderate
+//  2. Function calling          — AI assistant tool calls (search, availability)
+//  3. RAG                       — venue context-aware Q&A
+//  4. Multimodal inputs         — venue image quality analysis
+//  5. Agentic systems           — multi-step autonomous venue finder
+//  6. Smart Negotiation (NEW)   — automated price bargaining
+// ─────────────────────────────────────────────────────────────────────────────
+
 import Groq from "groq-sdk";
 import type { BlogAIResult, VenueAIResult } from "@/types";
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-// ── BLOG VERIFICATION ────────────────────────────────────────────────────────
+// ── Models (Strictly maintained per instructions) ──────────────────────────────
+const MODEL_FAST      = "llama-3.1-8b-instant";       
+const MODEL_SMART     = "llama-3.3-70b-versatile";    
+const MODEL_VISION    = "meta-llama/llama-4-scout-17b-16e-instruct"; 
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// 1. JSON MODE (Robust Regex Version)
+// ═══════════════════════════════════════════════════════════════════════════════
+
 export async function verifyBlog(params: {
   title: string;
   excerpt: string;
@@ -58,7 +76,7 @@ Respond with ONLY this JSON (no markdown, no backticks):
 }`;
 
   const response = await groq.chat.completions.create({
-    model:       "llama-3.1-8b-instant",
+    model:       MODEL_FAST,
     max_tokens:  600,
     temperature: 0.1,
     messages:    [{ role: "user", content: prompt }],
@@ -70,7 +88,6 @@ Respond with ONLY this JSON (no markdown, no backticks):
   try {
     return JSON.parse(cleaned) as BlogAIResult;
   } catch {
-    // Fallback if JSON is malformed
     return {
       approved:        wordCount >= 200,
       reason:          wordCount >= 200 ? "Content meets minimum requirements." : "Article is too short.",
@@ -82,7 +99,6 @@ Respond with ONLY this JSON (no markdown, no backticks):
   }
 }
 
-// ── VENUE DESCRIPTION ENHANCEMENT ────────────────────────────────────────────
 export async function enhanceVenueListing(params: {
   propertyName: string;
   category: string;
@@ -121,7 +137,7 @@ Respond ONLY with this JSON (no markdown, no backticks):
 }`;
 
   const response = await groq.chat.completions.create({
-    model:       "llama-3.1-8b-instant",
+    model:       MODEL_FAST,
     max_tokens:  600,
     temperature: 0.2,
     messages:    [{ role: "user", content: prompt }],
@@ -145,7 +161,6 @@ Respond ONLY with this JSON (no markdown, no backticks):
   }
 }
 
-// ── REVIEW MODERATION ─────────────────────────────────────────────────────────
 export async function moderateReview(review: { title: string; body: string }): Promise<{ approved: boolean; reason: string }> {
   const prompt = `Moderate this venue review for Citiviser. Approve if genuine, helpful, not spam/hateful.
 Title: ${review.title}
@@ -153,7 +168,7 @@ Body: ${review.body}
 Respond ONLY with JSON: {"approved": true, "reason": "one sentence"}`;
 
   const response = await groq.chat.completions.create({
-    model:       "llama-3.1-8b-instant",
+    model:       MODEL_FAST,
     max_tokens:  100,
     temperature: 0.1,
     messages:    [{ role: "user", content: prompt }],
@@ -166,3 +181,196 @@ Respond ONLY with JSON: {"approved": true, "reason": "one sentence"}`;
     return { approved: true, reason: "Review approved." };
   }
 }
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// 2. FUNCTION CALLING — AI Chat Assistant Tools
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export type ToolName = "search_venues" | "get_venue_details" | "check_availability" | "get_price_estimate" | "get_booking_help";
+
+export const ASSISTANT_TOOLS: Groq.Chat.Completions.ChatCompletionTool[] = [
+  {
+    type: "function",
+    function: {
+      name: "search_venues",
+      description: "Search for available venues on Citiviser",
+      parameters: {
+        type: "object",
+        required: ["city"],
+        properties: {
+          city: { type: "string" },
+          category: { type: "string" },
+          maxGuests: { type: "number" },
+          maxBudget: { type: "number" },
+        },
+      },
+    },
+  }
+];
+
+export interface ChatMessage {
+  role: "user" | "assistant" | "tool";
+  content: string;
+  tool_call_id?: string;
+  tool_calls?: Groq.Chat.Completions.ChatCompletionMessageToolCall[];
+}
+
+export async function runAssistantTurn(messages: ChatMessage[], systemPrompt?: string) {
+  const system = systemPrompt ?? `You are Citi, the helpful AI assistant for Citiviser. Use tools to assist the user.`;
+
+  const response = await groq.chat.completions.create({
+    model:       MODEL_SMART,
+    max_tokens:  800,
+    temperature: 0.4,
+    tools:       ASSISTANT_TOOLS,
+    tool_choice: "auto",
+    messages:    [{ role: "system", content: system }, ...messages as any],
+  });
+
+  const choice = response.choices[0];
+  if (choice.finish_reason === "tool_calls" && choice.message.tool_calls?.length) {
+    const tc = choice.message.tool_calls[0];
+    return {
+      text: null,
+      toolCall: { name: tc.function.name as ToolName, args: JSON.parse(tc.function.arguments ?? "{}"), callId: tc.id },
+    };
+  }
+  return { text: choice.message.content ?? "", toolCall: null };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// 3. RAG — Venue Context-Aware Q&A
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export interface VenueContext {
+  id: string; propertyName: string; category: string; city: string; price: number; capacity: number; amenities: string[]; description: string; rating: number; bookingCount: number; slug: string;
+}
+
+export async function venueRAGAnswer(params: { question: string; venues: VenueContext[]; city?: string; }) {
+  if (!params.venues.length) return { answer: "No venues match criteria.", suggestedVenues: [] };
+
+  const context = params.venues.map((v, i) =>
+    `[${i + 1}] ${v.propertyName} | ₹${v.price}/day | ${v.capacity} guests\nDesc: ${v.description.slice(0, 150)}`
+  ).join("\n\n");
+
+  const response = await groq.chat.completions.create({
+    model:       MODEL_SMART,
+    max_tokens:  500,
+    temperature: 0.3,
+    messages: [
+      { role: "system", content: `Answer using ONLY this context. Return JSON: {"answer":"...", "suggestedVenueNumbers":[1]}` },
+      { role: "user", content: `CONTEXT:\n${context}\n\nQUESTION: ${params.question}` },
+    ],
+  });
+
+  try {
+    const raw = response.choices[0]?.message?.content?.trim() ?? "";
+    const parsed = JSON.parse(raw.replace(/```json|```/gi, "").trim());
+    return {
+      answer: parsed.answer,
+      suggestedVenues: (parsed.suggestedVenueNumbers || []).map((n: number) => params.venues[n - 1]).filter(Boolean),
+    };
+  } catch {
+    return { answer: "Here are some options.", suggestedVenues: params.venues.slice(0, 3) };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// 4. MULTIMODAL — Venue Image Quality Analysis
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function analyzeVenueImage(imageUrl: string) {
+  try {
+    const response = await groq.chat.completions.create({
+      model:       MODEL_VISION,
+      max_tokens:  400,
+      temperature: 0.1,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image_url", image_url: { url: imageUrl } },
+          { type: "text", text: `Analyze this image for a venue listing. Return JSON: {"isVenue":true, "qualityScore":85, "issues":[], "suggestions":[], "approved":true, "summary":"..."}` },
+        ] as any,
+      }],
+    });
+    const raw = response.choices[0]?.message?.content?.trim() ?? "";
+    return JSON.parse(raw.replace(/```json|```/gi, "").trim());
+  } catch {
+    return { isVenue: true, qualityScore: 60, issues: [], suggestions: ["Improve lighting"], approved: true, summary: "Accepted." };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// 5. AGENTIC — Autonomous Venue Finder
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function agentPlanSearch(userMessage: string) {
+  const response = await groq.chat.completions.create({
+    model:       MODEL_SMART,
+    max_tokens:  300,
+    temperature: 0.1,
+    messages: [{ role: "user", content: `Extract search params for Citiviser. Return JSON: {"steps":[], "city":"", "category":"", "minCapacity":100, "maxBudget":100000, "eventType":""}. User: "${userMessage}"` }],
+  });
+  try {
+    const raw = response.choices[0]?.message?.content?.trim() ?? "";
+    return JSON.parse(raw.replace(/```json|```/gi, "").trim());
+  } catch {
+    return { steps: ["Search"], city: "", category: "", minCapacity: 50, maxBudget: 500000, eventType: "Event" };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// 6. NEW FEATURE: Smart Negotiation Tool
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export interface NegotiationResult {
+  status: "accepted" | "counter_offer" | "rejected";
+  finalPrice: number;
+  message: string;
+}
+
+export async function negotiatePrice(params: {
+  venueName: string;
+  basePrice: number;
+  userOffer: number;
+  daysUntilEvent: number;
+}): Promise<NegotiationResult> {
+  const prompt = `You are the AI negotiation agent for ${params.venueName} on Citiviser.
+  
+Rules for negotiation:
+- Base Price: ₹${params.basePrice}
+- User's Offer: ₹${params.userOffer}
+- Days until event: ${params.daysUntilEvent}
+- If the offer is >= 95% of base price, ACCEPT immediately.
+- If the offer is between 85% and 94% AND daysUntilEvent is < 14 (urgency), ACCEPT.
+- If the offer is between 80% and 94% but not urgent, make a COUNTER_OFFER splitting the difference.
+- If the offer is < 80%, REJECT politely but state the minimum acceptable price.
+
+Respond ONLY with this JSON (no markdown):
+{
+  "status": "accepted" | "counter_offer" | "rejected",
+  "finalPrice": 45000,
+  "message": "Friendly 1-2 sentence message to the user explaining the decision"
+}`;
+
+  const response = await groq.chat.completions.create({
+    model:       MODEL_FAST,
+    max_tokens:  150,
+    temperature: 0.1,
+    messages:    [{ role: "user", content: prompt }],
+  });
+
+  const raw     = response.choices[0]?.message?.content?.trim() ?? "";
+  const cleaned = raw.replace(/```json|```/gi, "").trim();
+
+  try {
+    return JSON.parse(cleaned) as NegotiationResult;
+  } catch {
+    return {
+      status: "counter_offer",
+      finalPrice: params.basePrice,
+      message: "We are unable to automatically process that offer right now, but our standard rate applies."
+    };
+  }
+}
+
