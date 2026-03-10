@@ -211,6 +211,31 @@ export const ASSISTANT_TOOLS: Groq.Chat.Completions.ChatCompletionTool[] = [
         },
       },
     },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_booking_help",
+      description: "Explain the Citiviser booking process",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "negotiate_price",
+      description: "Negotiate a discount or better price for a venue on behalf of the user",
+      parameters: {
+        type: "object",
+        required: ["venueName", "basePrice", "userOffer", "daysUntilEvent"],
+        properties: {
+          venueName: { type: "string", description: "Name of the venue" },
+          basePrice: { type: "number", description: "The original price of the venue in INR" },
+          userOffer: { type: "number", description: "The amount the user wants to pay in INR" },
+          daysUntilEvent: { type: "number", description: "Estimated days until the event" }
+        },
+      },
+    },
   }
 ];
 
@@ -285,7 +310,17 @@ export async function venueRAGAnswer(params: { question: string; venues: VenueCo
 // 4. MULTIMODAL — Venue Image Quality Analysis
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export async function analyzeVenueImage(imageUrl: string) {
+export interface ImageAnalysisResult {
+  isVenue: boolean;
+  qualityScore: number;
+  issues: string[];
+  suggestions: string[];
+  approved: boolean;
+  summary: string;
+  [key: string]: any; // Allows flexibility for the UI component
+}
+
+export async function analyzeVenueImage(imageUrl: string): Promise<ImageAnalysisResult> {
   try {
     const response = await groq.chat.completions.create({
       model:       MODEL_VISION,
@@ -379,6 +414,7 @@ Respond ONLY with this JSON (no markdown):
     };
   }
 }
+
 export interface AgentPlan {
   steps: string[];
   city: string;
@@ -476,5 +512,4 @@ export async function agentRankVenues(
       nextStep: "View and book your preferred venue",
     };
   }
-      }
-                                               
+}
