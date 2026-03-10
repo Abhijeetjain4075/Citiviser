@@ -373,4 +373,102 @@ Respond ONLY with this JSON (no markdown):
     };
   }
 }
+export interface AgentPlan {
+  steps: string[];
+  city: string;
+  category: string;
+  minCapacity: number;
+  maxBudget: number;
+  eventType: string;
+}
 
+export interface AgentRecommendation {
+  venueId: string;
+  name: string;
+  slug: string;
+  reasoning: string;
+  rank: number;
+  priceNote: string;
+}
+
+export interface AgentResult {
+  plan: AgentPlan;
+  recommendations: AgentRecommendation[];
+  summary: string;
+  nextStep: string;
+}
+
+export async function agentRankVenues(
+  venues: VenueContext[],
+  plan: AgentPlan,
+): Promise<AgentResult> {
+  if (!venues.length) {
+    return {
+      plan,
+      recommendations: [],
+      summary: "No venues found matching your criteria. Try adjusting your city or budget.",
+      nextStep: "Browse all venues →",
+    };
+  }
+
+  const venueList = venues.map((v, i) =>
+    `[${i}] id:${v.id} slug:${v.slug} | ${v.propertyName} | ${v.category} ${v.city} | ₹${v.price}/day | ${v.capacity} guests | Rating:${v.rating} | Bookings:${v.bookingCount}`
+  ).join("\n");
+
+  const response = await groq.chat.completions.create({
+    model: "llama-3.3-70b-versatile",
+    max_tokens: 600,
+    temperature: 0.2,
+    messages: [
+      {
+        role: "system",
+        content: `You are an autonomous venue recommendation agent for Citiviser. Rank venues to best match the user's requirements. Rank by: capacity fit > price fit > rating > booking count. Explain your reasoning briefly. Respond ONLY with JSON.`
+      },
+      {
+        role: "user",
+        content: `Event: ${plan.eventType} for ${plan.minCapacity}+ guests\nBudget: ₹${plan.maxBudget}/day max\nCity: ${plan.city || "any"}\nType: ${plan.category || "any"}\n\nAvailable venues:\n${venueList}\n\nPick top 3, return ONLY JSON:\n{\n  "recommendations": [\n    {\n      "venueIndex": 0,\n      "reasoning": "Best fit because...",\n      "priceNote": "Within budget at ₹X/day"\n    }\n  ],\n  "summary": "2-sentence summary of recommendations",\n  "nextStep": "Book the top pick before the date fills up"\n}`
+      }
+    ]
+  });
+
+  try {
+    const raw = response.choices[0]?.message?.content?.trim() ?? "";
+    const parsed = JSON.parse(raw.replace(/```json|```/gi, "").trim());
+
+    const recs: AgentRecommendation[] = (parsed.recommendations ?? [])
+      .filter((r: any) => r.venueIndex >= 0 && r.venueIndex < venues.length)
+      .map((r: any, rank: number) => {
+        const v = venues[r.venueIndex];
+        return {
+          venueId: v.id,
+          name: v.propertyName,
+          slug: v.slug,
+          reasoning: r.reasoning,
+          rank: rank + 1,
+          priceNote: r.priceNote,
+        };
+      });
+
+    return {
+      plan,
+      recommendations: recs,
+      summary: parsed.summary ?? "",
+      nextStep: parsed.nextStep ?? "View and book your preferred venue",
+    };
+  } catch {
+    return {
+      plan,
+      recommendations: venues.slice(0, 3).map((v, i) => ({
+        venueId: v.id,
+        name: v.propertyName,
+        slug: v.slug,
+        reasoning: `Verified ${v.category} with ${v.capacity} guest capacity.`,
+        rank: i + 1,
+        priceNote: `₹${v.price}/day`,
+      })),
+      summary: `Found ${venues.length} venues matching your criteria.`,
+      nextStep: "View and book your preferred venue",
+    };
+  }
+      }
+                                               
