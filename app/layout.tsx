@@ -1,17 +1,22 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata, Viewport }    from "next";
 import "./globals.css";
-import { Sora, Plus_Jakarta_Sans } from "next/font/google";
-import { AuthProvider } from "@/components/AuthProvider";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
-import GlobalErrorBoundary from "@/components/GlobalErrorBoundary";
-import Script from "next/script";
+import { Sora, Plus_Jakarta_Sans }    from "next/font/google";
+import { AuthProvider }               from "@/components/AuthProvider";
+import Navbar                         from "@/components/Navbar";
+import Footer                         from "@/components/Footer";
+import GlobalErrorBoundary            from "@/components/GlobalErrorBoundary";
+import { RealtimeToastProvider }      from "@/components/RealtimeToast";
+import ConnectionBanner               from "@/components/ConnectionBanner";
+import ErrorMonitorInit               from "@/components/ErrorMonitorInit";
+import Script                         from "next/script";
 
 // ── 1. FONT CONFIGURATION ──────────────────────────────────────────────────
+// Both fonts are loaded via next/font — NOT via @import in globals.css.
+// CSS variables are applied to <body> below.
 const sora = Sora({
   subsets:  ["latin"],
   variable: "--font-sora",
-  weight:   ["400", "600", "700", "800"],
+  weight:   ["400", "600", "700", "800", "900"],
   display:  "swap",
 });
 
@@ -24,7 +29,7 @@ const jakarta = Plus_Jakarta_Sans({
 
 // ── 2. VIEWPORT & PWA THEMING ──────────────────────────────────────────────
 export const viewport: Viewport = {
-  width: "device-width",
+  width:      "device-width",
   initialScale: 1,
   themeColor: "#0A4D92", // 🎯 Updated to Citiviser Brand Blue
 };
@@ -153,11 +158,30 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           `}
         </Script>
 
+        {/*
+          Provider hierarchy:
+            GlobalErrorBoundary  — catches React render errors
+              AuthProvider       — Firebase auth context
+                RealtimeToastProvider — toast queue + real-time notification watcher
+                  ConnectionBanner    — offline/reconnecting top banner (client)
+                  ErrorMonitorInit    — installs window.onerror handlers
+                  Navbar
+                  <main>
+                  Footer
+        */}
         <GlobalErrorBoundary>
           <AuthProvider>
-            <Navbar />
-            <main className="flex-1">{children}</main>
-            <Footer />
+            <RealtimeToastProvider>
+              {/* Offline banner — fixed to top, z-300 */}
+              <ConnectionBanner />
+
+              {/* Error monitor — side-effect only, renders nothing */}
+              <ErrorMonitorInit />
+
+              <Navbar />
+              <main className="flex-1">{children}</main>
+              <Footer />
+            </RealtimeToastProvider>
           </AuthProvider>
         </GlobalErrorBoundary>
       </body>
