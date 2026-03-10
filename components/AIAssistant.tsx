@@ -14,7 +14,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   Sparkles, X, Send, ChevronDown, MapPin, 
-  Loader2, ExternalLink, Mic, MicOff, Handshake
+  Loader2, ExternalLink, Mic, MicOff, Handshake, Bot 
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import type { AgentResult, NegotiationResult } from "@/lib/groq";
