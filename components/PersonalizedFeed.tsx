@@ -1,25 +1,27 @@
 "use client";
 // components/PersonalizedFeed.tsx
-// Reads user preferences (city, categories, price range) via useUserPreferences,
-// queries Firestore client-side, and renders a "For You" section on the homepage.
-// Shows a setup prompt if the user has no preferences yet.
+// ─────────────────────────────────────────────────────────────────────────────
+// Real-time "For You" feed on the homepage.
+// Uses onSnapshot (not getDocs) so the feed updates live when venues change.
+// Reads city/category/price preferences from useUserPreferences (Firestore).
+// ─────────────────────────────────────────────────────────────────────────────
 
-import { useEffect, useState }        from "react";
-import Link                           from "next/link";
+import { useEffect, useState, useRef }  from "react";
+import Link                             from "next/link";
 import { collection, query, where,
-         getDocs, orderBy, limit }    from "firebase/firestore";
-import { db }                         from "@/lib/firebase";
-import { useAuth }                    from "@/components/AuthProvider";
-import { useUserPreferences }         from "@/hooks/useUserPreferences";
-import VenueCard                      from "@/components/VenueCard";
-import type { Venue }                 from "@/types";
-import { SlidersHorizontal, MapPin }  from "lucide-react";
+         onSnapshot, orderBy, limit }   from "firebase/firestore";
+import { db }                           from "@/lib/firebase";
+import { useAuth }                      from "@/components/AuthProvider";
+import { useUserPreferences }           from "@/hooks/useUserPreferences";
+import VenueCard                        from "@/components/VenueCard";
+import type { Venue }                   from "@/types";
+import { SlidersHorizontal, MapPin, RefreshCw } from "lucide-react";
 
 // ── Skeleton loader ────────────────────────────────────────────────────────────
 function FeedSkeleton() {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-      {[...Array(3)].map((_, i) => (
+      {[0, 1, 2].map((i) => (
         <div key={i} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           <div className="skeleton h-48" />
           <div className="p-4 space-y-2">
@@ -36,10 +38,10 @@ function FeedSkeleton() {
   );
 }
 
-// ── Setup prompt ──────────────────────────────────────────────────────────────
+// ── Setup prompt shown when user has no preferences yet ───────────────────────
 function SetupPrompt() {
   return (
-    <div className="bg-gradient-to-br from-blue-soft to-white border-2 border-blue/20 rounded-2xl p-6 text-center">
+    <div className="bg-gradient-to-br from-blue-soft to-white border-2 border-blue/20 rounded-2xl p-8 text-center">
       <SlidersHorizontal className="w-10 h-10 text-blue/40 mx-auto mb-3" />
       <h3 className="font-bold text-slate-800 mb-1">Personalise your feed</h3>
       <p className="text-sm text-slate-500 mb-4 max-w-xs mx-auto">
@@ -57,53 +59,81 @@ function SetupPrompt() {
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function PersonalizedFeed() {
-  const { user }                        = useAuth();
-  const { prefs, loading: prefsLoading } = useUserPreferences();
-  const [venues,  setVenues]            = useState<Venue[]>([]);
-  const [loading, setLoading]           = useState(true);
+  const { user }                          = useAuth();
+  const { prefs, loading: prefsLoading }  = useUserPreferences();
+  const [venues,  setVenues]              = useState<Venue[]>([]);
+  const [loading, setLoading]             = useState(true);
+  const unsubRef                          = useRef<(() => void) | null>(null);
 
   const hasPrefs = !!(prefs.preferredCity || prefs.preferredCategories.length > 0);
 
+  // Build a real-time listener whenever preferences change
   useEffect(() => {
-    if (!user || prefsLoading) return;
-    if (!hasPrefs) { setLoading(false); return; }
+    // Unsubscribe from previous listener before creating a new one
+    if (unsubRef.current) { unsubRef.current(); unsubRef.current = null; }
 
-    async function fetchPersonalised() {
-      setLoading(true);
-      try {
-        // Build query: active venues filtered by preferred city if set
-        const constraints = [
+    if (!user || prefsLoading) { setLoading(false); return; }
+    if (!hasPrefs)             { setLoading(false); return; }
+
+    setLoading(true);
+
+    // Firestore query: base filter is status=active.
+    // If a city is set, filter by city (needs composite index: status+city+bookingCount).
+    // Category is filtered client-side to avoid needing a 3-field composite index.
+    const q = prefs.preferredCity
+      ? query(
+          collection(db, "venues"),
+          where("status", "==", "active"),
+          where("city",   "==", prefs.preferredCity),
+          orderBy("bookingCount", "desc"),
+          limit(18), // fetch extra so client-side filter leaves ≥6
+        )
+      : query(
+          collection(db, "venues"),
           where("status", "==", "active"),
           orderBy("bookingCount", "desc"),
-          limit(6),
-        ];
-        if (prefs.preferredCity) {
-          constraints.unshift(where("city", "==", prefs.preferredCity));
-        }
+          limit(18),
+        );
 
-        const snap = await getDocs(query(collection(db, "venues"), ...constraints));
+    unsubRef.current = onSnapshot(
+      q,
+      (snap) => {
         let results = snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue));
 
-        // Client-side filter: categories and price range
+        // Client-side filters (don't need extra Firestore indexes)
         if (prefs.preferredCategories.length > 0) {
           results = results.filter(v => prefs.preferredCategories.includes(v.category));
         }
         if (prefs.minPrice > 0) {
           results = results.filter(v => v.price >= prefs.minPrice);
         }
-        if (prefs.maxPrice < 500000) {
+        if (prefs.maxPrice < 500_000) {
           results = results.filter(v => v.price <= prefs.maxPrice);
         }
 
-        setVenues(results);
-      } catch { /* silent — feed is non-critical */ }
-      finally { setLoading(false); }
-    }
+        setVenues(results.slice(0, 6)); // show at most 6 cards
+        setLoading(false);
+      },
+      () => setLoading(false),
+    );
 
-    fetchPersonalised();
-  }, [user, prefs, prefsLoading, hasPrefs]);
+    return () => {
+      if (unsubRef.current) { unsubRef.current(); unsubRef.current = null; }
+    };
+  // Serialize prefs to primitives to avoid unnecessary re-subscriptions
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    user?.uid,
+    prefsLoading,
+    hasPrefs,
+    prefs.preferredCity,
+    // JSON-serialize the array so the dep comparison works correctly
+    JSON.stringify(prefs.preferredCategories),
+    prefs.minPrice,
+    prefs.maxPrice,
+  ]);
 
-  // Only show this section when logged in
+  // Only show this section when the user is logged in
   if (!user || prefsLoading) return null;
 
   const subtitle = [
@@ -117,6 +147,11 @@ export default function PersonalizedFeed() {
         <div>
           <h2 className="font-display font-black text-2xl text-slate-900">
             For You
+            {/* Live indicator — pulses when listener is active */}
+            <span
+              className="inline-block ml-2 w-2 h-2 rounded-full bg-green-400 animate-pulse align-middle"
+              title="Live updates"
+            />
           </h2>
           {subtitle && (
             <p className="text-sm text-slate-500 mt-1 flex items-center gap-1">
@@ -140,8 +175,12 @@ export default function PersonalizedFeed() {
         <div className="text-center py-12 bg-white rounded-2xl border border-slate-200">
           <p className="text-3xl mb-3">🔍</p>
           <h3 className="font-bold text-slate-700 mb-2">No venues match your preferences yet</h3>
-          <p className="text-slate-500 text-sm mb-4">More listings are added daily. Try widening your city or category filters.</p>
-          <Link href="/preferences" className="text-blue font-bold text-sm hover:underline">Update preferences →</Link>
+          <p className="text-slate-500 text-sm mb-4">
+            More listings are added daily. Try widening your city or category filters.
+          </p>
+          <Link href="/preferences" className="text-blue font-bold text-sm hover:underline">
+            Update preferences →
+          </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
