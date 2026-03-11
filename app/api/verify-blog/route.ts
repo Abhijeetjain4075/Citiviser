@@ -1,24 +1,40 @@
-// app/api/log-error/route.ts — Receives client-side error reports
-// The GlobalErrorBoundary and lib/errorMonitor.ts post here.
-// Logs are stored in Firestore errorLogs collection (server-admin-only access).
+// app/api/verify-blog/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { logError }                  from "@/lib/notifications";
+import { verifyBlog }                from "@/lib/groq";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // Allow Groq enough time to read the whole blog
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    await logError({
-      message:   String(body.message ?? "Unknown error").slice(0, 500),
-      stack:     String(body.stack   ?? "").slice(0, 2000),
-      url:       String(body.url     ?? req.headers.get("referer") ?? "").slice(0, 300),
-      uid:       String(body.uid     ?? "").slice(0, 50),
-      createdAt: new Date().toISOString(),
+    const body = await req.json().catch(() => ({}));
+    const { title, excerpt, body: blogBody, category } = body;
+
+    // 1. Strict Input Validation
+    if (!title?.trim() || !blogBody?.trim() || !category?.trim()) {
+      return NextResponse.json(
+        { error: "Title, body, and category are required to verify a blog." },
+        { status: 400 }
+      );
+    }
+
+    // 2. Send to Groq AI for Content Moderation & Scoring
+    const aiResult = await verifyBlog({
+      title: title.trim(),
+      excerpt: excerpt?.trim() || "",
+      body: blogBody.trim(),
+      category: category.trim(),
     });
-    return NextResponse.json({ ok: true });
-  } catch {
-    // Never error on the error logger — return 200 always
-    return NextResponse.json({ ok: true });
+
+    // 3. Return the JSON AI Analysis
+    return NextResponse.json(aiResult);
+
+  } catch (error: any) {
+    console.error("[Verify Blog API Error]:", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to verify blog content with AI." },
+      { status: 500 }
+    );
   }
 }
+
