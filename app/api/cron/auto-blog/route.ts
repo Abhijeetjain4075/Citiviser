@@ -180,7 +180,7 @@ export async function GET(request: Request) {
     const encodedPrompt = encodeURIComponent(`${safePrompt} highly detailed professional photography`);
     
     // Seed ensures the image is locked in and doesn't change on refresh
-    const dynamicCoverImage = `https://image.pollinations.ai/prompt/${encodedPrompt}?nologo=true&width=1200&height=630&seed=${Math.floor(Math.random() * 10000)}`;
+    const dynamicCoverImage = `https://gen.pollinations.ai/prompt/${encodedPrompt}?nologo=true&width=1200&height=630&seed=${Math.floor(Math.random() * 10000)}`;
 
     // ── 7. FINAL ENRICHMENT & FIREBASE PUBLISH ────────────────────────────
     const cleanSlug = blogData.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
