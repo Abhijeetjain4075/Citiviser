@@ -1,104 +1,105 @@
-import type { Metadata, Viewport }    from "next";
-import Script                         from "next/script";
+import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./globals.css";
-import { Sora, Plus_Jakarta_Sans }    from "next/font/google";
+import { Sora, Plus_Jakarta_Sans } from "next/font/google";
 
 // ── Providers & Global Components ──────────────────────────────────────────────
-import { AuthProvider }               from "@/components/AuthProvider";
-import Navbar                         from "@/components/Navbar";
-import Footer                         from "@/components/Footer";
-import GlobalErrorBoundary            from "@/components/GlobalErrorBoundary";
-import { RealtimeToastProvider }      from "@/components/RealtimeToast";
-import ConnectionBanner               from "@/components/ConnectionBanner";
-import ErrorMonitorInit               from "@/components/ErrorMonitorInit";
-import AIAssistant                    from "@/components/AIAssistant";
+import { AuthProvider } from "@/components/AuthProvider";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import GlobalErrorBoundary from "@/components/GlobalErrorBoundary";
+import { RealtimeToastProvider } from "@/components/RealtimeToast";
+import ConnectionBanner from "@/components/ConnectionBanner";
+import ErrorMonitorInit from "@/components/ErrorMonitorInit";
+import AIAssistant from "@/components/AIAssistant";
 
 // ── Premium Performance & Tracking Tools ───────────────────────────────────────
-import { Analytics }                  from "@vercel/analytics/react";
-import { SpeedInsights }              from "@vercel/speed-insights/next";
-import NextTopLoader                  from "nextjs-toploader";
-import Script from 'next/script'
+import { Analytics } from "@vercel/analytics/react";
+import { SpeedInsights } from "@vercel/speed-insights/next";
+import NextTopLoader from "nextjs-toploader";
 
-// ── 1. FONT CONFIGURATION ──────────────────────────────────────────────────
+// ── 1. FONT CONFIGURATION (Premium Typography) ───────────────────────────────
 const sora = Sora({
-  subsets:  ["latin"],
+  subsets: ["latin"],
   variable: "--font-sora",
-  weight:   ["400", "600", "700", "800"],
-  display:  "swap",
+  weight: ["400", "600", "700", "800"],
+  display: "swap",
 });
 
 const jakarta = Plus_Jakarta_Sans({
-  subsets:  ["latin"],
+  subsets: ["latin"],
   variable: "--font-jakarta",
-  weight:   ["400", "500", "600", "700", "800"],
-  display:  "swap",
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
-// ── 2. VIEWPORT & PWA THEMING ──────────────────────────────────────────────
+// ── 2. VIEWPORT & PWA THEMING (Mobile Optimization) ──────────────────────────
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1, // Prevents auto-zoom on mobile forms
-  themeColor: "#0A4D92", // 🎯 Citiviser Brand Blue
+  maximumScale: 1,
+  themeColor: "#0A4D92",
   colorScheme: "light",
 };
 
-// ── 3. GLOBAL METADATA (SEO, GEO, Apple PWA, Twitter Cards) ────────────────
+// ── 3. GLOBAL METADATA (SEO, AEO, GEO, EEAT) ────────────────────────────────
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app"),
   applicationName: "Citiviser",
+  manifest: "/manifest.webmanifest",
   title: {
-    default:  "Citiviser — Book Verified Venues & Stays Across India",
+    default: "Citiviser — Book Verified Venues & Stays Across India",
     template: "%s | Citiviser",
   },
-  description: "India's AI-governed marketplace for verified banquet halls, farmhouses, resorts, and event venues across Tier 2 & 3 cities.",
-  keywords:    ["venue booking india", "banquet hall", "farmhouse booking", "event venue", "wedding venue", "citiviser", "zero-fee booking"],
-  authors:     [{ name: "Abhijeet Jain", url: "https://www.linkedin.com/in/citiviser" }, { name: "Citiviser" }],
-  creator:     "Abhijeet Jain",
-  publisher:   "Citiviser",
+  description: "India's first AI-governed marketplace for verified banquet halls, farmhouses, and resorts. 0% Commission, 20% Advance, 100% Verified.",
+  keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "Citiviser AI", "verified stays"],
+  authors: [{ name: "Abhijeet Jain", url: "https://www.linkedin.com/in/citiviser" }],
+  creator: "Abhijeet Jain",
+  publisher: "Citiviser",
   
-  alternates: {
-    canonical: "/",
+  // AEO & SEO Alternates
+  alternates: { canonical: "/" },
+
+  // OpenGraph (Social AEO)
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    url: "https://citiviser.vercel.app",
+    siteName: "Citiviser",
+    title: "Citiviser — AI-Verified Event Venues & Stays",
+    description: "Book venues with confidence. AI-verified listings across India.",
+    images: [{ url: "/logo.png", width: 1200, height: 630, alt: "Citiviser Branding" }],
   },
 
-  openGraph: {
-    type:        "website",
-    locale:      "en_IN",
-    url:         "https://citiviser.vercel.app",
-    siteName:    "Citiviser",
-    title:       "Citiviser — Book Verified Venues & Stays Across India",
-    description: "AI-verified event venues and stays across India.",
-    images: [
-      {
-        url: "/logo.png",
-        width: 1200, // Optimized for high-res social sharing
-        height: 630,
-        alt: "Citiviser Official Logo",
-      }
-    ],
-  },
-  
-  twitter: { 
+  // Twitter (X) Cards
+  twitter: {
     card: "summary_large_image",
     site: "@AbhijeetJain108",
     creator: "@AbhijeetJain108",
     images: ["/logo.png"],
   },
 
+  // Apple & PWA Capability
   appleWebApp: {
     capable: true,
     title: "Citiviser",
     statusBarStyle: "black-translucent",
   },
 
-  robots:  { index: true, follow: true, googleBot: { index: true, follow: true } },
-  
-  verification: {
-    google: "TsT8Fpg_7TA86hgVgjGhhGNZ5nKajkG3deOupsS0XeE",
+  // Google Bot & Verification
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
+  verification: { google: "TsT8Fpg_7TA86hgVgjGhhGNZ5nKajkG3deOupsS0XeE" },
+
+  // GEO & Local SEO
+  other: {
+    "geo.region": "IN-DL",
+    "geo.placename": "New Delhi",
+    "geo.position": "28.6139;77.2090",
+    "ICBM": "28.6139, 77.2090",
   },
 };
 
-// ── 4. E-E-A-T ENTITY GRAPH SCHEMA (JSON-LD) ───────────────────────────────
+// ── 4. E-E-A-T ENTITY GRAPH SCHEMA (JSON-LD for Search Engines) ──────────────
 const globalSchema = {
   "@context": "https://schema.org",
   "@graph": [
@@ -114,58 +115,33 @@ const globalSchema = {
       "@id": "https://citiviser.vercel.app/#organization",
       "name": "Citiviser",
       "url": "https://citiviser.vercel.app",
-      "logo": {
-        "@type": "ImageObject",
-        "url": "https://citiviser.vercel.app/logo.png",
-        "width": 512,
-        "height": 512
+      "logo": "https://citiviser.vercel.app/logo.png",
+      "contactPoint": {
+        "@type": "ContactPoint",
+        "email": "citiviser@gmail.com",
+        "contactType": "customer support"
       },
-      "foundingLocation": {
-        "@type": "Place",
-        "name": "New Delhi, NCR, India"
-      },
-      "founder": { "@id": "https://citiviser.vercel.app/#founder" },
       "sameAs": [
         "https://www.instagram.com/abhijeett_jain",
         "https://www.linkedin.com/in/citiviser",
         "https://x.com/AbhijeetJain108"
-      ],
-      "description": "India's AI-governed marketplace for verified banquet halls, farmhouses, resorts, and event venues across Tier 2 & 3 cities."
+      ]
     },
     {
       "@type": "Person",
       "@id": "https://citiviser.vercel.app/#founder",
       "name": "Abhijeet Jain",
-      "jobTitle": "Founder & CEO",
-      "url": "https://www.linkedin.com/in/citiviser",
-      "sameAs": [
-        "https://www.instagram.com/abhijeett_jain",
-        "https://x.com/AbhijeetJain108"
-      ]
+      "jobTitle": "Founder",
+      "sameAs": ["https://x.com/AbhijeetJain108"]
     }
   ]
 };
 
 // ── 5. MAIN ROOT LAYOUT ────────────────────────────────────────────────────
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  
-  // 🔥 FIX: Move the script to a variable to prevent "Unterminated regexp" errors
-  const pwaRegistrationScript = `
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function() {
-        navigator.worker.register('/sw.js').then(function(reg) {
-          console.log('Citiviser PWA Active');
-        }).catch(function(err) {
-          console.log('PWA Registration failed:', err);
-        });
-      });
-    }
-  `;
-
   return (
     <html lang="en-IN">
       <head>
-        {/* DNS Prefetching for performance */}
         <link rel="preconnect" href="https://www.clarity.ms" />
         <link rel="preconnect" href="https://firebasestorage.googleapis.com" />
         <link rel="preconnect" href="https://identitytoolkit.googleapis.com" />
@@ -173,20 +149,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       
       <body className={`min-h-screen flex flex-col bg-white text-[#0d2137] font-sans antialiased ${sora.variable} ${jakarta.variable}`}>
         
-        {/* Wrap your children if you have providers, otherwise just render */}
-        {children}
-
-        {/* SAFE INJECTION: Using the variable above ensures the compiler 
-          treats the content as a string, not executable code during build.
-        */}
-        <script
-          dangerouslySetInnerHTML={{ __html: pwaRegistrationScript }}
-        />
-      </body>
-    </html>
-  );
-}   
-        {/* 🤖 GLOBAL SCHEMA INJECTION (Upgraded to Next.js native Script tag) */}
+        {/* 🤖 AEO & SEO: JSON-LD SCHEMA */}
         <Script
           id="global-schema"
           type="application/ld+json"
@@ -194,7 +157,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           strategy="beforeInteractive"
         />
 
-        {/* 📈 MICROSOFT CLARITY TRACKING CODE */}
+        {/* 📈 MICROSOFT CLARITY: BEHAVIORAL TRACKING */}
         <Script id="microsoft-clarity" strategy="afterInteractive">
           {`
             (function(c,l,a,r,i,t,y){
@@ -205,34 +168,40 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           `}
         </Script>
 
+        {/* 🚀 PWA SERVICE WORKER (Mobile App Trigger) */}
+        <Script id="pwa-register" strategy="afterInteractive">
+          {`
+            if ('serviceWorker' in navigator) {
+              window.addEventListener('load', function() {
+                navigator.serviceWorker.register('/sw.js').then(function(reg) {
+                  console.log('Citiviser PWA Registered');
+                }).catch(function(err) {
+                  console.log('PWA Registration Error:', err);
+                });
+              });
+            }
+          `}
+        </Script>
+
+        {/* ── APP PROVIDERS & STRUCTURE ── */}
         <GlobalErrorBoundary>
           <AuthProvider>
             <RealtimeToastProvider>
               
-              {/* 🚀 NextTopLoader - STRICTLY Citiviser Orange */}
               <NextTopLoader 
                 color="#F26B21" 
-                initialPosition={0.08} 
-                crawlSpeed={200} 
-                height={3} 
-                crawl={true} 
                 showSpinner={false} 
-                easing="ease" 
-                speed={200} 
-                shadow="0 0 10px #F26B21,0 0 5px #F26B21" 
-                zIndex={1600} // Ensures it stays above all your modals
+                shadow="0 0 10px #F26B21"
               />
 
-              {/* Background Monitors */}
               <ConnectionBanner />
               <ErrorMonitorInit />
 
-              {/* Core App Structure */}
               <Navbar />
               <main className="flex-1 w-full">{children}</main>
               <Footer />
 
-              {/* AI & Tracking Layer */}
+              {/* ── FLOATING LAYERS ── */}
               <AIAssistant />
               <Analytics />
               <SpeedInsights />
@@ -243,9 +212,5 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </body>
     </html>
   );
-        }
-export const metadata = {
-  manifest: '/manifest.webmanifest', // or '/manifest.json' depending on your config
-  // ... other metadata
 }
 
