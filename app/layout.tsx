@@ -163,6 +163,29 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       */}
       <body className={`min-h-screen flex flex-col bg-white text-[#0d2137] font-sans antialiased ${sora.variable} ${jakarta.variable}`}>
         
+        {children}
+
+        {/* --- PWA Service Worker Registration --- */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function() {
+                  navigator.serviceWorker.register('/sw.js').then(function(registration) {
+                    console.log('ServiceWorker registration successful');
+                  }, function(err) {
+                    console.log('ServiceWorker registration failed: ', err);
+                  });
+                });
+              }
+            `,
+          }}
+        />
+      </body>
+    </html>
+  );
+}
+       
         {/* 🤖 GLOBAL SCHEMA INJECTION (Upgraded to Next.js native Script tag) */}
         <Script
           id="global-schema"
