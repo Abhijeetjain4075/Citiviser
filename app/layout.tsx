@@ -17,6 +17,7 @@ import AIAssistant                    from "@/components/AIAssistant";
 import { Analytics }                  from "@vercel/analytics/react";
 import { SpeedInsights }              from "@vercel/speed-insights/next";
 import NextTopLoader                  from "nextjs-toploader";
+import Script from 'next/script'
 
 // ── 1. FONT CONFIGURATION ──────────────────────────────────────────────────
 const sora = Sora({
