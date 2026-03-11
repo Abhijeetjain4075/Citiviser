@@ -20,13 +20,21 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ['travel', 'lifestyle', 'events', 'business', 'productivity'], 
 
     // ── 3. ICONS (Must be perfect for WebAPK) ─────────────────────────────────
-    icons: [
+        icons: [
       {
         src: '/android-chrome-192x192.png',
         sizes: '192x192',
         type: 'image/png',
         purpose: 'any',
       },
+      // 👇 This is the new one PWABuilder is asking for
+      {
+        src: '/android-chrome-512x512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'any', 
+      },
+      // 👇 This is the one you already had
       {
         src: '/android-chrome-512x512.png',
         sizes: '512x512',
@@ -34,6 +42,7 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: 'maskable', 
       },
     ],
+
 
     // ── 4. QUICK SHORTCUTS ────────────────────────────────────────────────────
     shortcuts: [
