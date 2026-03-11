@@ -15,7 +15,7 @@ const nextConfig = {
     ];
   },
 
-  // 3. IMAGE HOSTING PERMISSIONS (Firebase & Cloudinary)
+  // 3. IMAGE HOSTING PERMISSIONS (Firebase, Cloudinary & AI Generators)
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "firebasestorage.googleapis.com" },
@@ -27,6 +27,8 @@ const nextConfig = {
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "https", hostname: "www.gstatic.com" },
+      // 🔥 FIXED: Added Pollinations AI so your blog cover photos actually load!
+      { protocol: "https", hostname: "image.pollinations.ai" },
     ],
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 60, // Caches images longer for better performance
@@ -57,3 +59,4 @@ const nextConfig = {
 };
 
 export default nextConfig;
+
