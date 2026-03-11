@@ -268,17 +268,7 @@ export default async function BlogDetailPage({ params }: Props) {
             <div className="flex items-center gap-1.5 text-xs text-slate-500 font-semibold"><Eye className="w-3.5 h-3.5" />{viewCount.toLocaleString("en-IN")} views</div>
             {blog.aiApproved && <span className="flex items-center gap-1.5 bg-green-50 text-green-700 text-xs font-bold px-3 py-1.5 rounded-full border border-green-200 ml-auto"><ShieldCheck className="w-3.5 h-3.5" /> AI Verified</span>}
           </div>
-                    {hasAI && (
-            <div className="mb-8 p-5 bg-white rounded-2xl border border-slate-200 shadow-sm">
-              <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-                <div className="flex items-center gap-2"><span className="w-7 h-7 rounded-lg bg-citiviser-light text-citiviser-blue flex items-center justify-center text-[0.6rem] font-black">AI</span><span className="font-bold text-sm text-slate-700">Content Quality Score</span></div>
-                <span className="font-black text-2xl text-citiviser-blue">{blog.aiFeedback.overall}<span className="text-sm text-slate-400 font-semibold">/100</span></span>
-              </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full mb-4 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-citiviser-blue to-blue-400" style={{ width: `${blog.aiFeedback.overall}%` }} /></div>
-              <div className="grid grid-cols-5 gap-2">{(["seo", "aeo", "geo", "eeat", "readability"] as const).map(k => blog.aiFeedback[k] !== undefined ? <ScorePill key={k} label={k.toUpperCase()} value={blog.aiFeedback[k]} /> : null)}</div>
-            </div>
-          )}
-
+                  
           {blog.excerpt && <p className="article-excerpt text-slate-500 text-lg leading-relaxed border-l-4 border-citiviser-orange/40 pl-5 py-1 mb-8 italic" itemProp="description">{blog.excerpt}</p>}
           <TableOfContents toc={toc} />
           
