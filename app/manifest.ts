@@ -19,7 +19,7 @@ export default function manifest(): MetadataRoute.Manifest {
     dir: 'ltr',
     categories: ['travel', 'lifestyle', 'events', 'business', 'productivity'], 
 
-    // ── 3. ICONS ──────────────────────────────────────────────────────────────
+    // ── 3. ICONS (Must be perfect for WebAPK) ─────────────────────────────────
     icons: [
       {
         src: '/android-chrome-192x192.png',
@@ -49,7 +49,8 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
 
-    // ── 5. SCREENSHOTS (Fixed Carousel & Real App Validation) ──────────────────
+    // ── 5. SCREENSHOTS (Universal Carousel Fix) ────────────────────────────────
+    // NOTE: Ensure your .jpg files are EXACTLY 1080x1920 or 1080x2160
     screenshots: [
       {
         src: '/screenshots/home-preview.jpg',
