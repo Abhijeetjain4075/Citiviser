@@ -1,4 +1,4 @@
-import { MetadataRoute } from 'next'
+import { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'Citiviser',
     description: 'India’s premier AI-governed marketplace. Talk to Citi AI to find verified event venues and book securely via UPI.',
     
-    // ── 2. APP BEHAVIOR (The "Native" Fix) ───────────────────────────────────
+    // ── 2. APP BEHAVIOR (Forcing Real App Mode) ───────────────────────────────
     start_url: '/',
     scope: '/',
     display: 'standalone', 
@@ -19,7 +19,7 @@ export default function manifest(): MetadataRoute.Manifest {
     dir: 'ltr',
     categories: ['travel', 'lifestyle', 'events', 'business', 'productivity'], 
 
-    // ── 3. ICONS (Fixed for WebAPK) ──────────────────────────────────────────
+    // ── 3. ICONS ──────────────────────────────────────────────────────────────
     icons: [
       {
         src: '/android-chrome-192x192.png',
@@ -35,12 +35,11 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
 
-    // ── 4. QUICK SHORTCUTS ──────────────────────────────────────────────────
+    // ── 4. QUICK SHORTCUTS ────────────────────────────────────────────────────
     shortcuts: [
       {
         name: 'Ask Citi AI',
         short_name: 'Citi AI',
-        description: 'Chat with our smart event expert',
         url: '/', 
       },
       {
@@ -48,14 +47,9 @@ export default function manifest(): MetadataRoute.Manifest {
         short_name: 'Venues',
         url: '/venues',
       },
-      {
-        name: 'Read Blog',
-        short_name: 'Blog',
-        url: '/blog',
-      }
     ],
 
-        // ── 5. INSTALLATION SCREENSHOTS (Full 4-Photo Carousel Fix) ──────────────
+    // ── 5. SCREENSHOTS (Fixed Carousel & Real App Validation) ──────────────────
     screenshots: [
       {
         src: '/screenshots/home-preview.jpg',
@@ -63,8 +57,7 @@ export default function manifest(): MetadataRoute.Manifest {
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
-        label: 'India’s Most Trusted Venue Platform',
-        platform: 'android'
+        label: 'India’s Most Trusted Venue Platform'
       },
       {
         src: '/screenshots/citi-ai-preview.jpg',
@@ -72,8 +65,7 @@ export default function manifest(): MetadataRoute.Manifest {
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
-        label: 'Chat with Citi AI Assistant',
-        platform: 'android'
+        label: 'Chat with Citi AI Assistant'
       },
       {
         src: '/screenshots/venue-preview.jpg',
@@ -81,8 +73,7 @@ export default function manifest(): MetadataRoute.Manifest {
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
-        label: 'Verified Listings & Transparent Pricing',
-        platform: 'android'
+        label: 'Verified Listings & Transparent Pricing'
       },
       {
         src: '/screenshots/blog-preview.jpg',
@@ -90,7 +81,9 @@ export default function manifest(): MetadataRoute.Manifest {
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
-        label: 'Expert Event Planning Guides',
-        platform: 'android'
+        label: 'Expert Event Planning Guides'
       }
-    ],
+    ]
+  };
+}
+
