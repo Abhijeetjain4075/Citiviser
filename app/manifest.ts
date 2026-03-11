@@ -55,41 +55,42 @@ export default function manifest(): MetadataRoute.Manifest {
       }
     ],
 
-    // ── 5. SCREENSHOTS (Fixed for 4-Photo Carousel) ──────────────────────────
-    // Note: I changed sizes to 1080x2160 to match standard Android screen shots
+        // ── 5. INSTALLATION SCREENSHOTS (Full 4-Photo Carousel Fix) ──────────────
     screenshots: [
       {
         src: '/screenshots/home-preview.jpg',
-        sizes: '1080x2160',
+        sizes: '1080x1920',
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
-        label: 'India’s Most Trusted Venue Platform'
+        label: 'India’s Most Trusted Venue Platform',
+        platform: 'android'
       },
       {
         src: '/screenshots/citi-ai-preview.jpg',
-        sizes: '1080x2160',
+        sizes: '1080x1920',
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
-        label: 'Chat with Citi AI Assistant'
+        label: 'Chat with Citi AI Assistant',
+        platform: 'android'
       },
       {
         src: '/screenshots/venue-preview.jpg',
-        sizes: '1080x2160',
+        sizes: '1080x1920',
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
-        label: 'Verified Listings & Transparent Pricing'
+        label: 'Verified Listings & Transparent Pricing',
+        platform: 'android'
       },
       {
         src: '/screenshots/blog-preview.jpg',
-        sizes: '1080x2160',
+        sizes: '1080x1920',
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
-        label: 'Expert Event Planning Guides'
+        label: 'Expert Event Planning Guides',
+        platform: 'android'
       }
     ],
-  }
-}
