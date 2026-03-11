@@ -6,13 +6,12 @@ export default function manifest(): MetadataRoute.Manifest {
     id: 'com.citiviser.app',
     name: 'Citiviser: AI-Verified Venues & Stays',
     short_name: 'Citiviser',
-    description: 'India’s premier AI-governed marketplace. Talk to Citi AI to find verified event venues, negotiate prices, and book securely via UPI.',
+    description: 'India’s premier AI-governed marketplace. Talk to Citi AI to find verified event venues and book securely via UPI.',
     
-    // ── 2. APP BEHAVIOR (Forcing the "Real App" Look) ──────────────────────────
+    // ── 2. APP BEHAVIOR (The "Native" Fix) ───────────────────────────────────
     start_url: '/',
     scope: '/',
     display: 'standalone', 
-    // Removed display_override because sometimes it causes Android to fallback to a browser tab
     orientation: 'portrait', 
     background_color: '#FFFFFF',
     theme_color: '#0A4D92', 
@@ -20,20 +19,8 @@ export default function manifest(): MetadataRoute.Manifest {
     dir: 'ltr',
     categories: ['travel', 'lifestyle', 'events', 'business', 'productivity'], 
 
-    // ── 3. ICONS (WebAPK Compatible) ──────────────────────────────────────────
+    // ── 3. ICONS (Fixed for WebAPK) ──────────────────────────────────────────
     icons: [
-      {
-        src: '/favicon-16x16.png',
-        sizes: '16x16',
-        type: 'image/png',
-        purpose: 'any',
-      },
-      {
-        src: '/favicon-32x32.png',
-        sizes: '32x32',
-        type: 'image/png',
-        purpose: 'any',
-      },
       {
         src: '/android-chrome-192x192.png',
         sizes: '192x192',
@@ -44,17 +31,11 @@ export default function manifest(): MetadataRoute.Manifest {
         src: '/android-chrome-512x512.png',
         sizes: '512x512',
         type: 'image/png',
-        purpose: 'any',
-      },
-      {
-        src: '/android-chrome-512x512.png',
-        sizes: '512x512',
-        type: 'image/png',
-        purpose: 'maskable', // 🎯 Required for Android to show a beautiful icon
+        purpose: 'maskable', 
       },
     ],
 
-    // ── 4. QUICK SHORTCUTS (Long-press power) ─────────────────────────────────
+    // ── 4. QUICK SHORTCUTS ──────────────────────────────────────────────────
     shortcuts: [
       {
         name: 'Ask Citi AI',
@@ -65,31 +46,29 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         name: 'Browse Venues',
         short_name: 'Venues',
-        description: 'Find AI-verified banquets and stays',
         url: '/venues',
       },
       {
-        name: 'Event Guides & Blogs',
+        name: 'Read Blog',
         short_name: 'Blog',
-        description: 'Read the latest AI-verified event tips',
         url: '/blog',
       }
     ],
 
-    // ── 5. INSTALLATION SCREENSHOTS (Fixed for Android Carousel) ──────────────
-    // Added 'form_factor' and 'label' to ensure all 4 show up in the prompt
+    // ── 5. SCREENSHOTS (Fixed for 4-Photo Carousel) ──────────────────────────
+    // Note: I changed sizes to 1080x2160 to match standard Android screen shots
     screenshots: [
       {
         src: '/screenshots/home-preview.jpg',
-        sizes: '1080x1920',
+        sizes: '1080x2160',
         type: 'image/jpeg',
-        // @ts-ignore - Next.js types might not have form_factor yet, but browsers use it
+        // @ts-ignore
         form_factor: 'narrow',
         label: 'India’s Most Trusted Venue Platform'
       },
       {
         src: '/screenshots/citi-ai-preview.jpg',
-        sizes: '1080x1920',
+        sizes: '1080x2160',
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
@@ -97,7 +76,7 @@ export default function manifest(): MetadataRoute.Manifest {
       },
       {
         src: '/screenshots/venue-preview.jpg',
-        sizes: '1080x1920',
+        sizes: '1080x2160',
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
@@ -105,7 +84,7 @@ export default function manifest(): MetadataRoute.Manifest {
       },
       {
         src: '/screenshots/blog-preview.jpg',
-        sizes: '1080x1920',
+        sizes: '1080x2160',
         type: 'image/jpeg',
         // @ts-ignore
         form_factor: 'narrow',
@@ -114,4 +93,3 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
   }
 }
-
