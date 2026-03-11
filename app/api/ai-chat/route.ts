@@ -1,4 +1,4 @@
-// app/api/ai-chat/route.ts — Streaming AI assistant with function calling + RAG
+ //app/api/ai-chat/route.ts — Streaming AI assistant with function calling + RAG
 import { NextRequest } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import {
