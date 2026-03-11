@@ -32,10 +32,11 @@
     }
   ],
   "screenshots": [
-    { "src": "/home-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "India’s Most Trusted Venue Platform" },
-    { "src": "/citi-ai-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Chat with Citi AI Assistant" },
-    { "src": "/venue-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Verified Listings & Transparent Pricing" },
-    { "src": "/blog-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Expert Event Planning Guides" }
+    { "src": "/screenshots/home-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "India’s Most Trusted Venue Platform" },
+    { "src": "/screenshots/citi-ai-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Chat with Citi AI Assistant" },
+    { "src": "/screenshots/venue-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Verified Listings & Transparent Pricing" },
+    { "src": "/screenshots/blog-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Expert Event Planning Guides" },
+    { "src": "/screenshots/desktop-preview.jpg", "sizes": "1920x1080", "type": "image/jpeg", "form_factor": "wide", "label": "Book effortlessly on Desktop" }
   ]
 }
 
