@@ -28,7 +28,7 @@ const nextConfig = {
       { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "https", hostname: "www.gstatic.com" },
       // 🔥 FIXED: Added Pollinations AI so your blog cover photos actually load!
-      { protocol: "https", hostname: "image.pollinations.ai" },
+      { protocol: "https", hostname: "gen.pollinations.ai" },
     ],
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 60, // Caches images longer for better performance
