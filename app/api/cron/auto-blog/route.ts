@@ -173,14 +173,16 @@ export async function GET(request: Request) {
 
     if (!blogData) throw new Error("Blog data is null after all attempts.");
 
-    // ── 6. DYNAMIC PHOTOGRAPHY ENGINE (Foolproof) ─────────────────────────
-    // Clean the prompt to remove any weird characters that might break the URL
-    // Slices it to the first 6 words to ensure the URL isn't too long
-    const safePrompt = blogData.imagePrompt.replace(/[^a-zA-Z0-9 ]/g, '').trim().split(' ').slice(0, 6).join(' ');
+    // ── 6. DYNAMIC PHOTOGRAPHY ENGINE (New Pollinations API) ──────────────
+    // Clean the prompt to remove weird characters and keep it concise
+    const safePrompt = blogData.imagePrompt.replace(/[^a-zA-Z0-9 ]/g, '').trim().split(' ').slice(0, 8).join(' ');
     const encodedPrompt = encodeURIComponent(`${safePrompt} highly detailed professional photography`);
     
-    // Seed ensures the image is locked in and doesn't change on refresh
-    const dynamicCoverImage = `https://gen.pollinations.ai/prompt/${encodedPrompt}?nologo=true&width=1200&height=630&seed=${Math.floor(Math.random() * 10000)}`;
+    // Safely grabbing the API key (using your provided key as a direct fallback)
+    const pollApiKey = process.env.POLLINATIONS_API_KEY || "sk_BuJuiE4qNZ9tvSXK4mk8BsbkGeB6ow4w";
+    
+    // Using the NEW gen.pollinations.ai endpoint with your secret key attached!
+    const dynamicCoverImage = `https://gen.pollinations.ai/image/${encodedPrompt}?width=1200&height=630&model=flux&seed=${Math.floor(Math.random() * 10000)}&key=${pollApiKey}`;
 
     // ── 7. FINAL ENRICHMENT & FIREBASE PUBLISH ────────────────────────────
     const cleanSlug = blogData.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
