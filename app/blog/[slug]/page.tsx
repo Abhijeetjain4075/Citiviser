@@ -232,7 +232,7 @@ export default async function BlogDetailPage({ params }: Props) {
       <article className="min-h-screen bg-white animate-in fade-in slide-in-from-bottom-8 duration-700" itemScope itemType="https://schema.org/BlogPosting">
         {blog.coverImage && (
           <div className="relative h-64 md:h-[440px] bg-slate-900 overflow-hidden">
-            <Image src={blog.coverImage} alt={blog.title} fill priority className="object-cover opacity-75" sizes="100vw" itemProp="image" />
+            <Image src={blog.coverImage} alt={blog.title} fill priority className="object-cover opacity-75" sizes="100vw" itemProp="image" unoptimized />
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
             <div className="absolute bottom-0 inset-x-0 p-6 md:p-10">
               <div className="container max-w-3xl">
