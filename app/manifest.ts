@@ -6,7 +6,6 @@ export default function manifest(): MetadataRoute.Manifest {
     id: 'com.citiviser.app',
     name: 'Citiviser: AI-Verified Venues & Stays',
     short_name: 'Citiviser',
-    // 🔥 UPDATED: Highlighted Citi AI in the official app description
     description: 'India’s premier AI-governed marketplace. Talk to Citi AI to find verified event venues, negotiate prices, and book securely via UPI.',
     
     // ── 2. APP BEHAVIOR & UI ──────────────────────────────────────────────────
@@ -19,25 +18,37 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: '#0A4D92', // Citiviser Blue
     lang: 'en-IN', 
     dir: 'ltr',
-    // 🔥 UPDATED: Added 'productivity' because Citi AI acts as a personal assistant
     categories: ['travel', 'lifestyle', 'events', 'business', 'news', 'productivity'], 
 
-    // ── 3. ICONS (For Android, iOS, and Windows) ──────────────────────────────
+    // ── 3. ICONS (Matching your newly uploaded files perfectly!) ──────────────
     icons: [
       {
-        src: '/icon-192x192.png',
+        src: '/favicon-16x16.png',
+        sizes: '16x16',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: '/favicon-32x32.png',
+        sizes: '32x32',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: '/android-chrome-192x192.png',
         sizes: '192x192',
         type: 'image/png',
         purpose: 'any',
       },
       {
-        src: '/icon-512x512.png',
+        src: '/android-chrome-512x512.png',
         sizes: '512x512',
         type: 'image/png',
         purpose: 'any',
       },
       {
-        src: '/icon-maskable-512x512.png',
+        // Using the 512 image for Android's maskable icon requirement
+        src: '/android-chrome-512x512.png',
         sizes: '512x512',
         type: 'image/png',
         purpose: 'maskable',
@@ -46,12 +57,11 @@ export default function manifest(): MetadataRoute.Manifest {
 
     // ── 4. QUICK SHORTCUTS (Long-press the app icon) ──────────────────────────
     shortcuts: [
-      // 🔥 NEW: Instant access shortcut directly to Citi AI!
       {
         name: 'Ask Citi AI',
         short_name: 'Citi AI',
         description: 'Chat with our smart event expert',
-        url: '/', // Points to home where your AI Assistant lives
+        url: '/', 
       },
       {
         name: 'Browse Venues',
@@ -81,7 +91,6 @@ export default function manifest(): MetadataRoute.Manifest {
 
     // ── 5. INSTALLATION SCREENSHOTS (App preview carousel) ────────────────────
     screenshots: [
-      // 🔥 NEW: Show off your AI interface in the app installation prompt!
       {
         src: '/screenshots/citi-ai-preview.jpg',
         sizes: '1080x1920',
