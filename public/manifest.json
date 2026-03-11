@@ -1,0 +1,41 @@
+{
+  "id": "com.citiviser.app",
+  "name": "Citiviser: AI-Verified Venues & Stays",
+  "short_name": "Citiviser",
+  "description": "India’s premier AI-governed marketplace. Talk to Citi AI to find verified event venues and book securely via UPI.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0A4D92",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "categories": ["travel", "lifestyle", "events", "business"],
+  "iarc_rating_id": "e",
+  "prefer_related_applications": false,
+  "related_applications": [],
+  "launch_handler": { "client_mode": ["navigate-existing", "auto"] },
+  "icons": [
+    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ask Citi AI",
+      "short_name": "Citi AI",
+      "description": "Chat with our smart event expert",
+      "url": "/",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "screenshots": [
+    { "src": "/home-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "India’s Most Trusted Venue Platform" },
+    { "src": "/citi-ai-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Chat with Citi AI Assistant" },
+    { "src": "/venue-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Verified Listings & Transparent Pricing" },
+    { "src": "/blog-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Expert Event Planning Guides" }
+  ]
+}
+
