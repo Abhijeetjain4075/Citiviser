@@ -1,18 +1,10 @@
 // app/api/ai-chat/route.ts — Streaming AI assistant with function calling + RAG
-// ─────────────────────────────────────────────────────────────────────────────
-// Upgraded Features:
-//   ✅ RAG Safety: Zero-crash database extraction with strict fallbacks.
-//   ✅ Fuzzy Search: Allows 15% budget buffer for negotiation opportunities.
-//   ✅ Negotiation Wired: Emits "negotiation_result" to trigger UI cards.
-//   ✅ Dynamic UPI: Uses Env Vars instead of hardcoded strings.
-// ─────────────────────────────────────────────────────────────────────────────
-
 import { NextRequest } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import {
   runAssistantTurn,
   venueRAGAnswer,
-  negotiatePrice // NEW: Import our negotiation tool
+  negotiatePrice
 } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
@@ -21,13 +13,20 @@ import type { Venue } from "@/types";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// Extend tool name locally in case the types in groq.ts haven't updated yet
+// Extend tool name locally to include our custom tools
 type ExtendedToolName = ToolName | "negotiate_price";
 
+// 🔥 SECURITY HELPER: Strips PII (Personally Identifiable Information)
+function sanitizeHostData(host: any) {
+  return {
+    name: host.displayName || host.firstName || "Verified Host",
+    joined: host.createdAt ? "Recently" : "Legacy Partner",
+    // Strictly ignoring email, phone, passwords, and banking info
+  };
+}
 // ── Tool executor ─────────────────────────────────────────────────────────────
 async function executeTool(name: ExtendedToolName, args: Record<string, unknown>): Promise<string> {
   switch (name) {
-
     case "search_venues": {
       try {
         const city      = (args.city      as string) || "";
@@ -35,7 +34,7 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const maxGuests = Number(args.maxGuests) || 0;
         const baseBudget = Number(args.maxBudget) || 999_999_999;
         
-        // 🔥 FUZZY SEARCH: Add a 15% buffer to maxBudget to allow for negotiations
+        // FUZZY SEARCH: Add a 15% buffer to maxBudget to allow for negotiations
         const maxBudget = baseBudget < 999_999_999 ? baseBudget * 1.15 : baseBudget;
 
         let ref = adminDb.collection("venues").where("status", "==", "active");
@@ -63,7 +62,7 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
             url:      `/venues/${v.slug}`,
           })),
         });
-      } catch { return JSON.stringify({ error: "Search failed." }); }
+      } catch { return JSON.stringify({ error: "Search failed due to database timeout." }); }
     }
 
     case "get_venue_details": {
@@ -79,7 +78,6 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
           capacity:    v.capacity,
           amenities:   v.amenities,
           description: v.aiDescription || v.description,
-          rating:      v.rating,
           url:         `/venues/${v.slug}`,
         });
       } catch { return JSON.stringify({ error: "Could not fetch venue details." }); }
@@ -95,11 +93,9 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         return JSON.stringify({
           available: snap.empty,
           date:      args.date,
-          message:   snap.empty
-            ? `The venue is available on ${args.date}.`
-            : `This venue is already booked on ${args.date}. Please choose another date.`,
+          message:   snap.empty ? `Available on ${args.date}.` : `Already booked on ${args.date}.`,
         });
-      } catch { return JSON.stringify({ error: "Could not check availability." }); }
+      } catch { return JSON.stringify({ error: "Availability check failed." }); }
     }
 
     case "get_price_estimate": {
@@ -109,30 +105,23 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         totalAmount:   price,
         advanceAmount: amounts.advanceAmount,
         balanceAmount: amounts.balanceAmount,
-        platformFee:   amounts.platformFee,
-        message:       `Pay ₹${amounts.advanceAmount.toLocaleString("en-IN")} advance now via UPI, then ₹${amounts.balanceAmount.toLocaleString("en-IN")} on event day.`,
+        message:       `Pay ₹${amounts.advanceAmount.toLocaleString("en-IN")} advance via UPI. Balance of ₹${amounts.balanceAmount.toLocaleString("en-IN")} due on event day.`,
       });
     }
 
     case "get_booking_help": {
-      // Pulls UPI from environment or uses default
-      const upiId = process.env.NEXT_PUBLIC_UPI_ID || "7df1580691744002bdad@okaxis";
+      const upiId = process.env.NEXT_PUBLIC_UPI_ID || "citiviser@okaxis";
       return JSON.stringify({
         steps: [
-          "1️⃣  Find your venue → click Book Now",
-          "2️⃣  Fill event details (date, guests, event type)",
-          "3️⃣  Review & confirm → your slot is locked for 30 minutes",
-          `4️⃣  Pay 20% advance via UPI to: ${upiId}`,
-          "5️⃣  Enter the 12-digit UTR from your UPI app",
-          "6️⃣  Owner verifies → admin confirms → email & SMS sent",
-          "7️⃣  Pay remaining 80% directly on event day",
-        ],
-        upiId:   upiId,
-        support: "citiviser@gmail.com",
+          "1️⃣ Find venue & click Book Now",
+          "2️⃣ Fill event details",
+          `3️⃣ Pay 20% advance via UPI to: ${upiId}`,
+          "4️⃣ Enter 12-digit UTR",
+          "5️⃣ Get confirmation & pay 80% on event day"
+        ]
       });
     }
     
-    // 🔥 NEW: Negotiation Tool Execution
     case "negotiate_price": {
       try {
         const result = await negotiatePrice({
@@ -142,17 +131,13 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
           daysUntilEvent: Number(args.daysUntilEvent) || 30
         });
         return JSON.stringify(result);
-      } catch {
-        return JSON.stringify({ error: "Could not process negotiation." });
-      }
+      } catch { return JSON.stringify({ error: "Negotiation engine busy." }); }
     }
 
-    default:
-      return JSON.stringify({ error: "Unknown tool." });
+    default: return JSON.stringify({ error: "Unknown tool." });
   }
 }
-
-// ── POST handler ──────────────────────────────────────────────────────────────
+// ── POST handler & Context Builder ────────────────────────────────────────────
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json() as { messages: ChatMessage[] };
@@ -160,7 +145,44 @@ export async function POST(req: NextRequest) {
       return new Response(JSON.stringify({ error: "No messages provided" }), { status: 400 });
     }
 
-    const encoder = new TextEncoder();
+    // 🔥 OMNISCIENT SECURE CONTEXT INJECTION
+    // Fetch top blogs and hosts to give the AI global awareness
+    const [blogsSnap, usersSnap] = await Promise.all([
+      adminDb.collection("blogs").limit(6).get(),
+      adminDb.collection("users").where("role", "==", "host").limit(10).get()
+    ]);
+
+    const safeBlogs = blogsSnap.docs.map(d => {
+      const b = d.data();
+      return `- "${b.title}" | Category: ${b.category} | Read: /blog/${b.slug}`;
+    }).join("\n");
+
+    const safeHosts = usersSnap.docs.map(d => {
+      const u = sanitizeHostData(d.data());
+      return `- ${u.name} (${u.joined})`;
+    }).join("\n");
+
+    const systemPrompt: ChatMessage = {
+      role: "system",
+      content: `You are Citi AI, the highly intelligent, official event expert for Citiviser.
+      
+      CRITICAL SECURITY & PLATFORM RULES:
+      1. NEVER invent contact details (phone numbers, emails) for venues or hosts. Refuse requests for personal data.
+      2. CANCELLATION POLICY: 20% advance is strictly non-refundable to protect our verified hosts.
+      3. VERIFICATION: Every venue on Citiviser undergoes a 3-step AI & manual check to ensure zero fake listings.
+      4. Format answers beautifully with bullet points, short paragraphs, and emojis.
+      
+      --- LIVE PLATFORM KNOWLEDGE BASE ---
+      LATEST CITIVISER GUIDES & BLOGS:
+      ${safeBlogs || "No recent blogs."}
+
+      VERIFIED PLATFORM HOSTS (Sample):
+      ${safeHosts || "No hosts public right now."}
+      `
+    };
+
+    const mutableMessages: ChatMessage[] = [systemPrompt, ...body.messages];
+        const encoder = new TextEncoder();
     const stream  = new ReadableStream({
       async start(controller) {
         const sse = (event: string, data: unknown) => {
@@ -168,26 +190,20 @@ export async function POST(req: NextRequest) {
         };
 
         try {
-          const mutableMessages: ChatMessage[] = [...body.messages];
-
-          // ── Turn 1: Model decides what to do ───────────────────────────────
-          sse("status", { text: "Thinking…" });
+          sse("status", { text: "Analyzing request…" });
           const turn1 = await runAssistantTurn(mutableMessages);
 
           if (turn1.toolCall) {
             const { name, args, callId } = turn1.toolCall;
-
             sse("tool_start", { name, label: toolLabel(name as ExtendedToolName) });
 
-            // ── Execute tool ───────────────────────────────────────────────
+            // Execute the tool
             const rawResult = await executeTool(name as ExtendedToolName, args);
             const parsed    = JSON.parse(rawResult) as Record<string, unknown>;
 
-            // If venue search → also run RAG for natural-language context
+            // If Venue Search: Inject RAG Context
             if (name === "search_venues" && (parsed.venues as any[])?.length) {
               const venueList = parsed.venues as any[];
-
-              // 🔥 RAG FIX: 100% crash-proof context building
               const venueContexts: VenueContext[] = await Promise.all(
                 venueList.map(async v => {
                   const snap = await adminDb.collection("venues").doc(v.id).get().catch(() => null);
@@ -213,14 +229,14 @@ export async function POST(req: NextRequest) {
               sse("rag_result", { answer: rag.answer, suggestedVenues: rag.suggestedVenues });
             }
             
-            // 🔥 NEW: Trigger the Frontend Negotiation Card
+            // If Negotiation: Trigger UI Card
             if (name === "negotiate_price") {
               sse("negotiation_result", { result: parsed });
             }
 
             sse("tool_end", { name, result: parsed });
 
-            // ── Turn 2: Feed tool result back → get final response ──────────
+            // Feed tool result back to AI
             mutableMessages.push({
               role:       "assistant",
               content:    "",
@@ -242,7 +258,7 @@ export async function POST(req: NextRequest) {
 
           sse("done", {});
         } catch (err) {
-          sse("error", { message: err instanceof Error ? err.message : "AI error occurred" });
+          sse("error", { message: err instanceof Error ? err.message : "AI processing error." });
         } finally {
           controller.close();
         }
@@ -265,12 +281,12 @@ export async function POST(req: NextRequest) {
 
 function toolLabel(name: ExtendedToolName): string {
   const map: Record<ExtendedToolName, string> = {
-    search_venues:      "Searching venues…",
-    get_venue_details:  "Fetching details…",
-    check_availability: "Checking availability…",
-    get_price_estimate: "Calculating price…",
-    get_booking_help:   "Loading booking guide…",
-    negotiate_price:    "Bargaining with host…"
+    search_venues:      "Searching verified venues…",
+    get_venue_details:  "Fetching venue details…",
+    check_availability: "Checking live availability…",
+    get_price_estimate: "Calculating secure UPI payment…",
+    get_booking_help:   "Loading booking policies…",
+    negotiate_price:    "Bargaining securely with host…"
   };
   return map[name] ?? "Processing…";
 }
