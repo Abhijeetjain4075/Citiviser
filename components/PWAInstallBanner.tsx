@@ -1,0 +1,99 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Download, X, Smartphone, Zap } from 'lucide-react';
+
+export default function PWAInstallBanner() {
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    // 1. Listen for the 'beforeinstallprompt' event (Chrome/Android specific)
+    window.addEventListener('beforeinstallprompt', (e) => {
+      // Prevent the mini-infobar from appearing on mobile
+      e.preventDefault();
+      // Stash the event so it can be triggered later.
+      setDeferredPrompt(e);
+      // Show our custom banner
+      setIsVisible(true);
+      console.log('✅ PWA Install logic initialized on Android');
+    });
+
+    // 2. Hide banner if the app is already installed
+    window.addEventListener('appinstalled', () => {
+      setIsVisible(false);
+      setDeferredPrompt(null);
+      console.log('🎉 Citiviser App was installed successfully!');
+    });
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (!deferredPrompt) return;
+
+    // Show the native Android install prompt
+    deferredPrompt.prompt();
+
+    // Wait for the user to respond to the prompt
+    const { outcome } = await deferredPrompt.userChoice;
+    
+    if (outcome === 'accepted') {
+      console.log('User accepted the Citiviser install');
+      setIsVisible(false);
+    } else {
+      console.log('User dismissed the Citiviser install');
+    }
+    
+    setDeferredPrompt(null);
+  };
+
+  if (!isVisible) return null;
+
+  return (
+    <div className="fixed top-0 left-0 right-0 z-[2000] animate-in slide-in-from-top duration-500">
+      <div className="bg-[#0A4D92] text-white shadow-2xl border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+          
+          {/* Left Side: Branding & Info */}
+          <div className="flex items-center gap-3">
+            <div className="bg-white/10 p-2 rounded-xl">
+              <Smartphone className="w-5 h-5 text-blue-200" />
+            </div>
+            <div>
+              <h3 className="text-sm font-black leading-tight flex items-center gap-1.5">
+                Citiviser Mobile App
+                <span className="bg-[#F26B21] text-[8px] px-1.5 py-0.5 rounded-full uppercase tracking-tighter">New</span>
+              </h3>
+              <p className="text-[10px] text-blue-100 font-medium flex items-center gap-1">
+                <Zap className="w-2.5 h-2.5 fill-current" /> Fast • Offline • Secure
+              </p>
+            </div>
+          </div>
+
+          {/* Right Side: Action Buttons */}
+          <div className="flex items-center gap-2">
+            <button 
+              onClick={handleInstallClick}
+              className="bg-[#F26B21] hover:bg-[#d95a16] text-white text-[11px] font-black px-5 py-2 rounded-full shadow-lg transition-transform active:scale-95 flex items-center gap-2"
+            >
+              <Download className="w-3.5 h-3.5" />
+              INSTALL
+            </button>
+            
+            <button 
+              onClick={() => setIsVisible(false)}
+              className="p-1.5 hover:bg-white/10 rounded-full transition-colors opacity-60"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+        </div>
+      </div>
+      
+      {/* Visual Spacer to prevent layout jump if necessary */}
+      <div className="h-px w-full bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+    </div>
+  );
+}
+
