@@ -58,8 +58,8 @@ async function getBlogs(category?: string): Promise<Blog[]> {
       } as Blog;
     });
     
-    // Sort newest to oldest using the safely serialized dates
-    blogs.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+        // Sort newest to oldest using the safely serialized dates
+    blogs.sort((a, b) => new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime());
 
     if (!category || category === "All") return blogs;
     return blogs.filter(b => b.category === category);
