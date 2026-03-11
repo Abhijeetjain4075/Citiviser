@@ -240,7 +240,7 @@ export const ASSISTANT_TOOLS: Groq.Chat.Completions.ChatCompletionTool[] = [
 ];
 
 export interface ChatMessage {
-  role: "user" | "assistant" | "tool";
+  role: "system" | "user" | "assistant" | "tool";
   content: string;
   tool_call_id?: string;
   tool_calls?: Groq.Chat.Completions.ChatCompletionMessageToolCall[];
