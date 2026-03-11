@@ -323,17 +323,33 @@ export default async function BlogDetailPage({ params }: Props) {
           <PrevNextNav prev={prev} next={next} />
           <RelatedPosts posts={related} />
 
-          <div className="relative mt-12 bg-gradient-to-br from-citiviser-navy via-[#0c2d4e] to-[#0a3460] rounded-2xl p-8 text-center overflow-hidden">
-            <div className="absolute inset-0 opacity-[0.04] pointer-events-none" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.5) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.5) 1px,transparent 1px)", backgroundSize: "28px 28px" }} />
-            <div className="relative">
-              <p className="text-xs font-black text-citiviser-orange uppercase tracking-widest mb-2">Find Your Venue</p>
-              <h3 className="font-heading font-black text-xl md:text-2xl text-white mb-2">AI-verified venues across India</h3>
-              <p className="text-slate-400 text-sm mb-6 max-w-xs mx-auto">Every listing triple-checked. Book with 20% advance via UPI.</p>
-              <Link href="/venues" className="inline-flex items-center gap-2 px-7 py-3 bg-gradient-to-r from-citiviser-orange to-orange-400 text-white font-bold rounded-xl shadow-lg hover:-translate-y-0.5 transition-all text-sm">Browse Verified Venues →</Link>
+                    <div className="relative mt-16 bg-slate-900 rounded-3xl p-8 md:p-12 text-center overflow-hidden shadow-2xl mb-8 border border-slate-800">
+            {/* Subtle background dot pattern */}
+            <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: "radial-gradient(circle at center, rgba(255,255,255,0.15) 2px, transparent 2px)", backgroundSize: "24px 24px" }} />
+            
+            <div className="relative z-10">
+              <p className="text-xs font-black text-blue-400 uppercase tracking-widest mb-3">
+                Ready to plan your event?
+              </p>
+              <h3 className="font-heading font-black text-2xl md:text-4xl text-white mb-4">
+                Find AI-Verified Venues
+              </h3>
+              <p className="text-slate-400 text-sm md:text-base mb-8 max-w-lg mx-auto leading-relaxed">
+                Every listing is triple-checked for authenticity. Book securely with a 20% advance via UPI. Zero hidden platform fees.
+              </p>
+              
+              <Link 
+                href="/venues" 
+                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-blue text-white font-black uppercase tracking-wider rounded-xl shadow-lg shadow-blue/20 hover:bg-navy hover:-translate-y-1 transition-all duration-300 text-sm"
+              >
+                Browse Verified Venues →
+              </Link>
             </div>
+                              </div>
           </div>
-        </div>
       </article>
     </>
   );
-}
+      }
+      
+          </>
