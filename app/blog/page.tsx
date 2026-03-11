@@ -81,8 +81,8 @@ export default async function BlogPage({ searchParams }: Props) {
       
       <SchemaBuilder type="blog_directory" />
 
-      {/* ── HEADER ────────────────────────────────── */}
-      <div className="bg-gradient-to-br from-citiviser-navy via-citiviser-blue to-blue-800 py-20">
+            {/* ── HEADER ────────────────────────────────── */}
+      <div className="bg-gradient-to-br from-navy via-blue to-blue-800 py-20">
         <div className="container max-w-7xl mx-auto px-4 text-center">
           <h1 className="font-heading font-black text-4xl md:text-5xl lg:text-6xl text-white mb-6 tracking-tight drop-shadow-sm">
             Citiviser Blog
@@ -107,8 +107,8 @@ export default async function BlogPage({ searchParams }: Props) {
                 href={href}
                 className={`px-6 py-2.5 rounded-2xl text-sm font-black transition-all duration-300 ${
                   active 
-                    ? "bg-citiviser-blue text-white shadow-lg shadow-blue-900/20 scale-105" 
-                    : "bg-white border border-slate-200 text-slate-500 hover:border-citiviser-blue hover:text-citiviser-blue hover:shadow-md"
+                    ? "bg-blue text-white shadow-lg shadow-blue-900/20 scale-105" 
+                    : "bg-white border border-slate-200 text-slate-500 hover:border-blue hover:text-blue hover:shadow-md"
                 }`}
               >
                 {cat}
