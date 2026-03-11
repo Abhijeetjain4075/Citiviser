@@ -221,4 +221,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     </html>
   );
         }
-      
+export const metadata = {
+  manifest: '/manifest.webmanifest', // or '/manifest.json' depending on your config
+  // ... other metadata
+}
+
