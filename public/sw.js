@@ -1,28 +1,26 @@
 /* eslint-disable no-restricted-globals */
+const CACHE_NAME = 'citiviser-cache-v2';
 
-// Citiviser PWA: Service Worker
-const CACHE_NAME = 'citiviser-cache-v1';
-
-// 1. Install Event: Occurs when the browser first discovers the SW
-self.addEventListener("install", (event) => {
-  console.log("Citiviser SW: Installed");
+self.addEventListener('install', (event) => {
+  console.log('Service Worker: Installed');
   self.skipWaiting();
 });
 
-// 2. Activate Event: Occurs once the SW takes control of the page
-self.addEventListener("activate", (event) => {
-  console.log("Citiviser SW: Activated");
-  event.waitUntil(self.clients.claim()); // Takes control of all open tabs immediately
+self.addEventListener('activate', (event) => {
+  console.log('Service Worker: Activated');
+  event.waitUntil(self.clients.claim());
 });
 
-// 3. Fetch Event: Required for the "Install" prompt to appear
-self.addEventListener("fetch", (event) => {
-  // Logic: Network-first approach. 
-  // We try to get the latest data from the internet.
+// Chrome strictly requires a fetch event to build a WebAPK
+self.addEventListener('fetch', (event) => {
+  // Pass through all requests to the network
   event.respondWith(
     fetch(event.request).catch(() => {
-      // If the internet is down, this is where we would serve a "You're Offline" page
-      return caches.match(event.request);
+      // If offline, return a simple offline response so the app doesn't crash
+      return new Response(
+        '<html><body style="background:#0A4D92;color:white;font-family:sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;text-align:center;"><div><h1>Citiviser is Offline</h1><p>Please check your internet connection.</p></div></body></html>',
+        { headers: { 'Content-Type': 'text/html' } }
+      );
     })
   );
 });
