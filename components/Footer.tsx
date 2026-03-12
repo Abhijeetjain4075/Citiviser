@@ -2,71 +2,90 @@ import Link from "next/link";
 
 export default function Footer() {
   return (
-    <footer className="bg-navy text-white mt-20">
-      <div className="container py-16">
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-8 mb-12">
+    <footer className="bg-[#0b1120] text-white mt-20 pb-24 md:pb-8 border-t border-white/5">
+      <div className="max-w-7xl mx-auto px-6 py-12 md:py-16">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-x-8 gap-y-12 mb-12">
 
-          {/* Brand */}
+          {/* Brand & Identity */}
           <div className="col-span-2 xl:col-span-2">
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue to-blue-light flex items-center justify-center">
-                <span className="text-white font-black text-xs font-display">CV</span>
-              </div>
-              <span className="font-display font-black text-lg">CITIVISER</span>
+            <div className="flex items-center gap-3 mb-6">
+              <img 
+                src="/android-chrome-192x192.png" 
+                alt="Citiviser Logo" 
+                className="w-10 h-10 rounded-xl shadow-lg border border-white/10 object-cover"
+              />
+              <span className="font-display font-black text-xl tracking-wide text-white">CITIVISER</span>
             </div>
-            <p className="text-sm text-slate-400 leading-relaxed max-w-xs">
-              India&apos;s AI-governed marketplace for verified event venues and stays across Tier 2 &amp; 3 cities.
+            <p className="text-sm text-slate-400 leading-relaxed max-w-sm mb-6">
+              Discover India's finest, fully-verified event spaces and premium stays. We make finding and reserving the perfect venue seamless and secure.
             </p>
-            <p className="text-xs text-slate-400 mt-3">
-              📧 <a href="mailto:citiviser@gmail.com" className="hover:text-white transition-colors">citiviser@gmail.com</a>
-            </p>
+            <a href="mailto:citiviser@gmail.com" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-[#F26B21] transition-colors">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+              citiviser@gmail.com
+            </a>
           </div>
 
           {/* Explore */}
-          <div>
-            <h4 className="font-bold text-sm text-white mb-4 uppercase tracking-widest">Explore</h4>
-            <ul className="space-y-2.5">
-              {[["Browse Venues","/venues"],["Blog","/blog"]].map(([l,h])=>(
-                <li key={h}><Link href={h} className="text-sm text-slate-400 hover:text-white transition-colors">{l}</Link></li>
+          <div className="col-span-1">
+            <h4 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Explore</h4>
+            <ul className="space-y-3">
+              {[["Event Spaces", "/venues"], ["Premium Stays", "/stays"], ["Event Blog", "/blog"]].map(([label, href]) => (
+                <li key={href}>
+                  <Link href={href} className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">
+                    {label}
+                  </Link>
+                </li>
               ))}
             </ul>
           </div>
 
           {/* Hosts */}
-          <div>
-            <h4 className="font-bold text-sm text-white mb-4 uppercase tracking-widest">Hosts</h4>
-            <ul className="space-y-2.5">
-              {[["List Property","/host"],["Host Dashboard","/host/listings"],["Track Bookings","/host/bookings"]].map(([l,h])=>(
-                <li key={h}><Link href={h} className="text-sm text-slate-400 hover:text-white transition-colors">{l}</Link></li>
+          <div className="col-span-1">
+            <h4 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Hosts</h4>
+            <ul className="space-y-3">
+              {[["List Your Space", "/host"], ["Host Dashboard", "/host/listings"], ["Track Bookings", "/host/bookings"]].map(([label, href]) => (
+                <li key={href}>
+                  <Link href={href} className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">
+                    {label}
+                  </Link>
+                </li>
               ))}
             </ul>
           </div>
 
           {/* Support */}
-          <div>
-            <h4 className="font-bold text-sm text-white mb-4 uppercase tracking-widest">Support</h4>
-            <ul className="space-y-2.5">
-              <li><a href="mailto:citiviser@gmail.com" className="text-sm text-slate-400 hover:text-white transition-colors">Contact Us</a></li>
-              <li><a href="mailto:citiviserhelp@gmail.com" className="text-sm text-slate-400 hover:text-white transition-colors">Help &amp; Support</a></li>
+          <div className="col-span-1">
+            <h4 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Support</h4>
+            <ul className="space-y-3">
+              <li><a href="mailto:citiviserhelp@gmail.com" className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">Contact Us</a></li>
+              <li><Link href="/help" className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">Help Center</Link></li>
+              <li><Link href="/trust" className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">Trust & Safety</Link></li>
             </ul>
           </div>
 
           {/* Legal */}
-          <div>
-            <h4 className="font-bold text-sm text-white mb-4 uppercase tracking-widest">Legal</h4>
-            <ul className="space-y-2.5">
-              {[["Terms of Service","/terms"],["Privacy Policy","/privacy"],["Cancellation Policy","/terms#cancellation"]].map(([l,h])=>(
-                <li key={h}><Link href={h} className="text-sm text-slate-400 hover:text-white transition-colors">{l}</Link></li>
+          <div className="col-span-1">
+            <h4 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Legal</h4>
+            <ul className="space-y-3">
+              {[["Terms of Service", "/terms"], ["Privacy Policy", "/privacy"], ["Cancellation", "/terms#cancellation"]].map(([label, href]) => (
+                <li key={href}>
+                  <Link href={href} className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">
+                    {label}
+                  </Link>
+                </li>
               ))}
             </ul>
           </div>
         </div>
 
-        <div className="border-t border-white/10 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-xs text-slate-500">© {new Date().getFullYear()} Citiviser. All rights reserved.</p>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-            <span className="text-xs text-slate-400 font-semibold">AI-Governed Platform · Live</span>
+        {/* Bottom Bar */}
+        <div className="border-t border-white/10 pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
+          <p className="text-xs text-slate-500">© {new Date().getFullYear()} Citiviser. Exceptional spaces, verified.</p>
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10">
+            <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.5)]" />
+            <span className="text-[10px] text-slate-300 font-semibold uppercase tracking-wider">Platform Live</span>
           </div>
         </div>
       </div>
