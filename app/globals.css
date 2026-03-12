@@ -10,16 +10,38 @@
 }
 
 @layer base {
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; }
+  * { 
+    box-sizing: border-box; 
+    margin: 0; 
+    padding: 0; 
+    /* 1. Kills the ugly blue flash when tapping buttons on Android */
+    -webkit-tap-highlight-color: transparent; 
+  }
+  
+  html { 
+    scroll-behavior: smooth; 
+    /* 2. ABSOLUTE LOCK on pull-to-refresh */
+    overscroll-behavior-y: none; 
+    /* 3. Stops phones from artificially zooming in on text */
+    -webkit-text-size-adjust: 100%;
+  }
+  
   body {
-    overscroll-behavior-y: none;
+    /* 4. Backup lock for pull-to-refresh and iOS bouncing */
+    overscroll-behavior: none; 
     font-family: var(--font-jakarta);
     background: #f8fafc;
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  /* 5. Stops images from showing a "Save Image" popup if a user long-presses them */
+  img {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
   ::selection { background: #0b4a7d; color: white; }
   ::-webkit-scrollbar { width: 5px; height: 5px; }
   ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
@@ -35,6 +57,12 @@
   }
   .text-balance { text-wrap: balance; }
   .font-display { font-family: var(--font-sora); }
+  
+  /* 6. Use this class (className="no-select") on navbars or menus so users can't accidentally highlight the text */
+  .no-select {
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 
 @keyframes float {
@@ -52,3 +80,4 @@
 .animate-float     { animation: float 5s ease-in-out infinite; }
 .animate-slide-up  { animation: slide-up 0.7s ease both; }
 .animate-glow      { animation: glow-pulse 3s ease-in-out infinite; }
+
