@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.citiviser.app",
+        "sha256_cert_fingerprints": ["25:90:BB:A8:DF:3C:9E:FC:32:61:C1:1A:F3:13:26:CC:0F:21:51:88:92:93:07:96:B7:AE:C9:5D:17:30:13:46"]
+      }
+    }]
