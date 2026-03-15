@@ -85,7 +85,7 @@ function VenueCarousel({ title, venues, viewAllLink, priorityLoad = false }: { t
       </div>
       <div className="flex overflow-x-auto gap-4 px-4 sm:px-6 pb-4 snap-x snap-mandatory no-scrollbar" role="list">
         {venues.map((venue, index) => (
-          <div key={venue.id} role="listitem" className="min-w-[85vw] sm:min-w-[300px] snap-center group block flex-shrink-0" itemscope itemtype="https://schema.org/Accommodation">
+          <div key={venue.id} role="listitem" className="min-w-[85vw] sm:min-w-[300px] snap-center group block flex-shrink-0" itemScope itemType="https://schema.org/Accommodation">
             <Link 
               href={`/venues/${venue.slug || venue.id}`} 
               prefetch={true}
@@ -103,7 +103,7 @@ function VenueCarousel({ title, venues, viewAllLink, priorityLoad = false }: { t
                   // @ts-ignore
                   fetchPriority={priorityLoad && index < 0 ? "high" : "auto"}
                   className="object-cover group-hover:scale-105 transition-transform duration-700 ease-out" 
-                  itemprop="image"
+                  itemProp="image"
                 />
                 
                 <div className="absolute top-3 left-3 bg-white/95 backdrop-blur-md px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 shadow-md border border-gray-100">
@@ -118,9 +118,9 @@ function VenueCarousel({ title, venues, viewAllLink, priorityLoad = false }: { t
               
               <div className="flex justify-between items-start">
                 <div className="pr-2">
-                  <h3 className="font-bold text-gray-900 text-[15px] line-clamp-1 group-hover:text-[#0A4D92] transition-colors" itemprop="name">{venue.propertyName}</h3>
-                  <p className="text-gray-500 text-[13px] mt-0.5 line-clamp-1" itemprop="address" itemscope itemtype="https://schema.org/PostalAddress">
-                    <span itemprop="addressLocality">{venue.city}</span>, <span itemprop="addressRegion">{venue.state}</span>
+                  <h3 className="font-bold text-gray-900 text-[15px] line-clamp-1 group-hover:text-[#0A4D92] transition-colors" itemProp="name">{venue.propertyName}</h3>
+                  <p className="text-gray-500 text-[13px] mt-0.5 line-clamp-1" itemProp="address" itemScope itemType="https://schema.org/PostalAddress">
+                    <span itemProp="addressLocality">{venue.city}</span>, <span itemProp="addressRegion">{venue.state}</span>
                   </p>
                 </div>
                 <div className="flex items-center gap-1 bg-gray-50 px-1.5 py-0.5 rounded-md border border-gray-200 shadow-sm">
@@ -129,8 +129,8 @@ function VenueCarousel({ title, venues, viewAllLink, priorityLoad = false }: { t
                 </div>
               </div>
               <p className="mt-1 text-[14px]">
-                <span className="font-bold text-gray-900" itemprop="priceCurrency" content="INR">₹</span>
-                <span className="font-bold text-gray-900" itemprop="price">{venue.price?.toLocaleString('en-IN') || "Price on request"}</span> 
+                <span className="font-bold text-gray-900" itemProp="priceCurrency" content="INR">₹</span>
+                <span className="font-bold text-gray-900" itemProp="price">{venue.price?.toLocaleString('en-IN') || "Price on request"}</span> 
                 {venue.price && <span className="text-gray-500 text-[13px]"> / {venue.priceUnit || "event"}</span>}
               </p>
             </Link>
