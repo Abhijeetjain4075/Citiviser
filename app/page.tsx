@@ -158,11 +158,12 @@ function VenueCarousel({ title, venues }: { title: string, venues: Venue[] }) {
       <div className="flex overflow-x-auto gap-4 px-4 sm:px-6 pb-4 snap-x snap-mandatory no-scrollbar" role="list">
         {venues.map((venue) => (
           <div key={venue.id} role="listitem" className="min-w-[85vw] sm:min-w-[320px] snap-center group block flex-shrink-0">
-            <Link href={`/venues/${venue.id}`} className="block cursor-pointer" aria-label={`View details for ${venue.title} in ${venue.city}`}>
+            <Link href={`/venues/${venue.id}`} className="block cursor-pointer" aria-label={`View details for ${venue.propertyName} in ${venue.city}`}>
               <article className="relative aspect-square w-full rounded-2xl overflow-hidden bg-gray-200 mb-3">
                 <Image 
-                  src={venue.imageUrl || "https://images.unsplash.com/photo-1510798831971-661eb04b3739?w=800&q=80"}
-                  alt={`AI Verified ${venue.category} in ${venue.city}: ${venue.title}`} 
+                  // 🔴 FIXED: Using venue.coverImage instead of venue.imageUrl
+                  src={venue.coverImage || "https://images.unsplash.com/photo-1510798831971-661eb04b3739?w=800&q=80"}
+                  alt={`AI Verified ${venue.category} in ${venue.city}: ${venue.propertyName}`} 
                   fill
                   sizes="(max-width: 640px) 85vw, 320px"
                   className="object-cover group-hover:scale-105 transition-transform duration-500" 
@@ -174,14 +175,16 @@ function VenueCarousel({ title, venues }: { title: string, venues: Venue[] }) {
               </article>
               <div className="flex justify-between items-start">
                 <div className="pr-2">
-                  <h3 className="font-semibold text-gray-900 text-[15px] line-clamp-1">{venue.title}</h3>
+                  {/* 🔴 FIXED: Using venue.propertyName instead of venue.title */}
+                  <h3 className="font-semibold text-gray-900 text-[15px] line-clamp-1">{venue.propertyName}</h3>
                   <p className="text-gray-500 text-[14px] mt-0.5 line-clamp-1">{venue.city}, {venue.state}</p>
                 </div>
                 <span className="text-[14px] font-semibold text-gray-900 flex-shrink-0" aria-label={`Rating: ${venue.rating || "New"}`}>
                   ★ {venue.rating || "New"}
                 </span>
               </div>
-              <p className="mt-1.5 text-[15px]"><span className="font-semibold text-gray-900">₹{venue.price}</span> <span className="text-gray-900">per {venue.priceType || "event"}</span></p>
+              {/* 🔴 FIXED: Using venue.priceUnit instead of venue.priceType */}
+              <p className="mt-1.5 text-[15px]"><span className="font-semibold text-gray-900">₹{venue.price}</span> <span className="text-gray-900">per {venue.priceUnit || "event"}</span></p>
             </Link>
           </div>
         ))}
