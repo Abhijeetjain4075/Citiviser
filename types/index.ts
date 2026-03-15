@@ -1,59 +1,146 @@
-// types/index.ts — Citiviser platform-wide TypeScript definitions
+// types/index.ts — Citiviser Platform-Wide God-Level TypeScript Definitions
 
-export type VenueCategory =
-  | "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room"
-  | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
-
+// ── GLOBAL ENUMS & STATUSES ──────────────────────────────────────────────────
+export type VenueCategory = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
 export type VenueStatus   = "pending" | "active" | "rejected" | "inactive";
 export type ListingType   = "Venue" | "Stay";
-export type BookingStatus =
-  | "slot_locked" | "pending_utr" | "utr_submitted"
-  | "confirmed" | "completed" | "cancelled" | "refunded";
+export type BookingStatus = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
 export type BlogStatus    = "draft" | "pending_review" | "published" | "rejected";
-export type BlogCategory  =
-  | "Venue Guide" | "Wedding Tips" | "Corporate Events"
-  | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
+export type BlogCategory  = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
 export type HostStatus    = "active" | "pending" | "suspended";
 export type UserRole      = "customer" | "host" | "admin";
+export type ConnectionState = "online" | "offline" | "reconnecting";
+export type CancellationPolicy = "Flexible" | "Moderate" | "Strict" | "Non-Refundable";
+export type VenueRuleStatus = "Allowed" | "Not Allowed" | "With Permission" | "Paid Extra";
 
-// ── VENUE ────────────────────────────────────────────────────────────────────
+// ── VENUE (The Ultimate Engine for SEO, AEO & Operations) ────────────────────
 export interface Venue {
   id:             string;
-  slug:           string;
+  slug:           string;           // e.g., "royal-heritage-villa-jaipur"
   propertyName:   string;
   description:    string;
-  aiDescription:  string;
+  aiDescription:  string;           // AI-generated summary optimized for search intent
   category:       VenueCategory;
   listingType:    ListingType;
-  location:       string;
+  
+  // 📍 Geo & Local SEO Data
+  location:       string;           // Full address string
   city:           string;
   state:          string;
   pincode:        string;
-  price:          number;
-  priceUnit:      "day" | "night";
-  capacity:       number;
-  amenities:      string[];
+  geoCoordinates?: {                // CRITICAL for Google Maps & LocalBusiness Schema
+    latitude: number;
+    longitude: number;
+  };
+  landmark?:      string;           // Useful for Indian context directions
+
+  // 💰 Transparent Pricing Engine
+  price:          number;           // Base display price
+  priceUnit:      "day" | "night" | "event" | "hour";
+  pricingBreakdown?: {              // Detailed financial transparency
+    basePrice: number;
+    securityDeposit: number;
+    cleaningFee?: number;
+    platformFee?: number;
+    gstPercentage?: number;
+  };
+  cancellationPolicy: CancellationPolicy;
+
+  // 🏡 Property Details & VEO (Voice Engine) Keywords
+  minGuestCapacity: number;
+  maxGuestCapacity: number;
+  bedroomCount?:    number;
+  bathroomCount?:   number;
+  parkingCapacity?: number;
+  propertySize?:    string;         // e.g., "5 Acres" or "10,000 sqft"
+  
+  amenities:      string[];         // e.g., ["Pool", "WiFi", "AC"]
+  accessibilityFeatures?: string[]; // e.g., ["Wheelchair Ramp", "Elevator"]
+  
+  // 🚦 Strict Venue Rules (The Dealbreakers)
+  alcoholPolicy:  VenueRuleStatus;
+  djMusicPolicy:  VenueRuleStatus;
+  petPolicy:      VenueRuleStatus;
+  cateringPolicy: "In-house Only" | "Outside Allowed" | "Both";
+  decorPolicy:    "In-house Only" | "Outside Allowed" | "Both";
+  houseRules?:    string[];         // e.g., "No loud music after 10 PM"
+
+  // 📸 Media & Virtual Reality
   images:         string[];
   coverImage:     string;
+  videoTourUrl?:  string;           // YouTube/Vimeo link
+  virtualTour3DUrl?: string;        // Matterport/3D view link
+
+  // 👤 Host/Owner E-E-A-T Data
   ownerUid:       string;
   ownerEmail:     string;
   ownerName:      string;
   ownerPhone:     string;
+
+  // 🛡️ Governance & Trust
   status:         VenueStatus;
   aiVerified:     boolean;
   aiScore:        number;
   rating:         number;
   reviewCount:    number;
   bookingCount:   number;
-  seoTitle:       string;
-  seoDescription: string;
-  seoKeywords:    string[];
+  verifiedByAdminId?: string;       // Which employee verified this?
+
+  // 🤖 Dynamic Schema & SEO Data
+  seoTitle:       string;           
+  seoDescription: string;           
+  seoKeywords:    string[];         
+  faqs?: {                          // Powers the FAQPage Schema
+    question: string;
+    answer: string;
+  }[];
+
   createdAt:      string;
   updatedAt:      string;
   approvedAt?:    string;
+  
+  [key: string]:  any; // Safety fallback
 }
 
-// ── BOOKING ──────────────────────────────────────────────────────────────────
+// ── HOST (Maximized for E-E-A-T & Trust) ─────────────────────────────────────
+export interface Host {
+  uid:           string;
+  email:         string;
+  displayName:   string;
+  phone:         string;
+  altPhone?:     string;
+  businessName?: string;
+  city:          string;
+  state:         string;
+  languagesSpoken?: string[];       // e.g., ["English", "Hindi", "Marwari"] - Great for VEO
+  
+  // 🛡️ KYC & Trust Signals (E-E-A-T)
+  isKycVerified: boolean;
+  kycType?:      "Aadhaar" | "PAN" | "GST" | "Company Incorporation";
+  kycDocumentUrl?: string;          // Internal only
+  hostBadge?:    "New" | "SuperHost" | "Premium Partner";
+  responseRate?: number;            // e.g., 98 (%)
+  responseTime?: string;            // e.g., "within an hour"
+  
+  // 💸 Payments & Tax
+  upiId?:        string;
+  bankAccountDetails?: {
+    accountName: string;
+    accountNumber: string;
+    ifscCode: string;
+  };
+  gstNumber?:    string;            
+  taxComplianceStatus?: "Verified" | "Pending";
+
+  status:        HostStatus;
+  venueCount:    number;
+  totalBookings: number;
+  totalEarnings: number;
+  rating:        number;
+  joinedAt:      string;
+}
+
+// ── BOOKING (Maximized for UPI & Corporate Audits) ───────────────────────────
 export interface Booking {
   id:              string;
   venueId:         string;
@@ -61,23 +148,39 @@ export interface Booking {
   venueName:       string;
   venueCity:       string;
   venueImage:      string;
+  
   ownerUid:        string;
   ownerEmail:      string;
+  
   guestUid:        string;
   guestName:       string;
   guestEmail:      string;
   guestPhone:      string;
+  guestIdDocumentUrl?: string;      // Internal KYC for the guest
+  
   eventDate:       string;
+  checkoutDate?:   string;          // For multi-day stays
   timeSlot:        string;
   guestCount:      number;
-  eventType:       string;
+  eventType:       string;          // e.g., "Wedding", "Corporate Retreat"
   specialRequests?: string;
+  eventPermits?:   string[];        // e.g., URLs for liquor licenses uploaded by guest
+  
+  // 💰 Financials
   totalAmount:     number;
   advanceAmount:   number;
   balanceAmount:   number;
   platformFee:     number;
-  utr:             string;
+  gstAmount?:      number;
+  securityDepositAmount?: number;
+  invoiceUrl?:     string;          // Auto-generated PDF link
+  
+  // 🏦 UPI & Verification
+  utr:             string;          // Transaction ID
   utrVerified:     boolean;
+  payerVpa?:       string;          
+  payeeVpa?:       string;          
+  
   status:          BookingStatus;
   cancellationReason?: string;
   refundAmount?:   number;
@@ -87,22 +190,26 @@ export interface Booking {
   confirmedAt?:    string;
 }
 
-// ── BLOG ─────────────────────────────────────────────────────────────────────
+// ── BLOG (Maximized for Content SEO & Readability) ───────────────────────────
 export interface Blog {
   id:           string;
   slug:         string;
   title:        string;
   seoTitle:     string;
   excerpt:      string;
-  body:         string;
+  body:         string;           
   coverImage:   string;
   category:     BlogCategory;
   tags:         string[];
+  
   authorUid:    string;
   authorName:   string;
   authorEmail:  string;
   authorPhoto?: string;
+  authorBio?:   string;           
+  
   status:       BlogStatus;
+  
   aiApproved:   boolean;
   aiScore:      number;
   aiReason:     string;
@@ -110,14 +217,17 @@ export interface Blog {
     seo: number; aeo: number; geo: number;
     eeat: number; readability: number; overall: number;
   };
+  
   views:        number;
-  readTime:     number;
+  readTime:     number;           
+  canonicalUrl?: string;          
+  
   publishedAt?: string;
   createdAt:    string;
   updatedAt:    string;
 }
 
-// ── REVIEW ───────────────────────────────────────────────────────────────────
+// ── REVIEW (Granular Airbnb-Style Breakdown) ─────────────────────────────────
 export interface Review {
   id:            string;
   venueId:       string;
@@ -125,32 +235,24 @@ export interface Review {
   reviewerUid:   string;
   reviewerName:  string;
   reviewerPhoto?: string;
-  rating:        number;
+  
+  // Granular Ratings
+  rating:              number;      // Overall Average
+  cleanlinessRating?:  number;
+  accuracyRating?:     number;
+  communicationRating?: number;
+  locationRating?:     number;
+  valueRating?:        number;
+
   title:         string;
   body:          string;
-  aiVerified:    boolean;
+  images?:       string[];        
+  hostResponse?: string;          
+  aiVerified:    boolean;         
   createdAt:     string;
 }
 
-// ── HOST ─────────────────────────────────────────────────────────────────────
-export interface Host {
-  uid:           string;
-  email:         string;
-  displayName:   string;
-  phone:         string;
-  businessName?: string;
-  city:          string;
-  state:         string;
-  upiId?:        string;
-  status:        HostStatus;
-  venueCount:    number;
-  totalBookings: number;
-  totalEarnings: number;
-  rating:        number;
-  joinedAt:      string;
-}
-
-// ── AI RESPONSES ─────────────────────────────────────────────────────────────
+// ── AI RESPONSES & ACTIONS ───────────────────────────────────────────────────
 export interface BlogAIResult {
   approved:       boolean;
   reason:         string;
@@ -173,22 +275,14 @@ export interface VenueAIResult {
   score:          number;
 }
 
-// ── SERVER ACTION RESULTS ─────────────────────────────────────────────────────
 export interface ActionResult<T = void> {
   success: boolean;
   data?:   T;
   error?:  string;
 }
 
-// ── IN-APP NOTIFICATIONS ──────────────────────────────────────────────────────
-export type NotificationType =
-  | "booking_created"
-  | "booking_confirmed"
-  | "booking_cancelled"
-  | "utr_submitted"
-  | "venue_approved"
-  | "venue_rejected"
-  | "general";
+// ── NOTIFICATIONS & PREFERENCES ──────────────────────────────────────────────
+export type NotificationType = "booking_created" | "booking_confirmed" | "booking_cancelled" | "utr_submitted" | "venue_approved" | "venue_rejected" | "kyc_approved" | "general";
 
 export interface Notification {
   id:        string;
@@ -201,38 +295,26 @@ export interface Notification {
   createdAt: string;
 }
 
-// ── USER PREFERENCES ──────────────────────────────────────────────────────────
-export interface UserPreferences {
-  preferredCity:        string;
-  preferredCategories:  string[];
-  minPrice:             number;
-  maxPrice:             number;
-  emailNotifs:          boolean;
-  smsNotifs:            boolean;
-  phone:                string;
-  updatedAt:            string;
-}
-// Add these to your types.ts or types/index.ts file
-
 export interface RecentVenue {
-  id: string;
-  slug: string;
+  id:           string;
+  slug:         string;
   propertyName: string;
-  coverImage: string;
-  category: string;
-  city: string;
-  price: number;
-  viewedAt?: number;
+  coverImage:   string;
+  category:     string;
+  city:         string;
+  price:        number;
+  viewedAt?:    number;
 }
 
 export interface UserPreferences {
-  preferredCity: string;
+  preferredCity:       string;
   preferredCategories: string[];
-  minPrice: number;
-  maxPrice: number;
-  emailNotifs: boolean;
-  smsNotifs: boolean;
-  phone: string;
-  updatedAt: string;
-}
-export type ConnectionState = "online" | "offline" | "reconnecting";
+  minPrice:            number;
+  maxPrice:            number;
+  emailNotifs:         boolean;
+  smsNotifs:           boolean;
+  whatsappNotifs?:     boolean;     // Added for Indian market standard
+  phone:               string;
+  updatedAt:           string;
+  }
+  
