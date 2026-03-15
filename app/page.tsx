@@ -143,7 +143,7 @@ function VenueCarousel({ title, venues, viewAllLink, priorityLoad = false }: { t
 
 // ── 5. THE ULTIMATE "PERSONALIZED" HOMEPAGE ──────────────────────────────────
 export default async function HomePage() {
-  const headersList = headers();
+  const headersList = await headers();
   const userCity = headersList.get('x-vercel-ip-city') || "India"; 
   
   const hour = new Date().getHours();
