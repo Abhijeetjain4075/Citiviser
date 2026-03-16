@@ -2,76 +2,117 @@ import axios from "axios";
 import * as cheerio from "cheerio";
 import https from "https";
 
+// 🦸‍♂️ SUPERPOWER 1: The Invisibility Cloak (Rotating Fake Browsers)
+const USER_AGENTS = [
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1",
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36"
+];
+
 export async function extractContactsDynamically(url: string | null, existingPhone: string) {
   let email = "";
-  let phone = existingPhone; // Keep the OSM phone if we already have it
+  let phone = existingPhone;
 
-  // 1. Validate the URL before wasting time
-  if (!url || url.includes("google.com/search") || url.includes("facebook.com") || url.trim() === "") {
+  if (!url || url.includes("google.com") || url.includes("facebook.com") || url.trim() === "") {
     return { email, phone };
   }
 
-  // 2. Normalize the URL (add http if missing)
   const targetUrl = url.startsWith("http") ? url : `http://${url}`;
-
-  // 3. The "Ignore Expired SSL" Hack (Crucial for Indian small business sites)
-  const httpsAgent = new https.Agent({ rejectUnauthorized: false });
+  const httpsAgent = new https.Agent({ rejectUnauthorized: false }); // Bypass expired SSLs
+  const randomUA = USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)]; // Pick a fake identity
 
   try {
-    // 🎭 Mask the bot as a standard Windows Chrome Browser
+    // 🚀 PHASE 1: Strike the Homepage
     const { data } = await axios.get(targetUrl, {
-      timeout: 6000, // ⏱️ Fail-fast after 6 seconds
+      timeout: 6000,
       httpsAgent,
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
-      }
+      headers: { "User-Agent": randomUA, "Accept": "text/html" }
     });
 
     const $ = cheerio.load(data);
 
-    // --- EMAIL EXTRACTION LOGIC ---
-    
-    // Attempt A: Look for official hidden 'mailto:' links
-    $('a[href^="mailto:"]').each((_, el) => {
-      const href = $(el).attr('href');
-      if (href && !email) {
-        email = href.replace('mailto:', '').split('?')[0].trim();
+    // 🧠 The "Brain" Function: We define the scraping logic once so we can reuse it
+    const scrapePageLogic = (html: string, pageDom: cheerio.CheerioAPI) => {
+      // Find Email via Mailto
+      if (!email) {
+        pageDom('a[href^="mailto:"]').each((_, el) => {
+          const href = pageDom(el).attr('href');
+          if (href) email = href.replace('mailto:', '').split('?')[0].trim();
+        });
       }
-    });
-
-    // Attempt B: Brute-force read the entire website text using Regex
-    if (!email) {
-      const bodyText = $('body').text();
-      // Strict regex that ignores image files like .png, .jpg, .webp
-      const emailMatch = bodyText.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.(?!png|jpg|jpeg|gif|webp)[a-zA-Z0-9_-]+)/i);
-      if (emailMatch) {
-        email = emailMatch[1].trim();
+      // Find Email via Regex (Text Scan)
+      if (!email) {
+        const emailMatch = html.match(/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.(?!png|jpg|jpeg|gif|webp)[a-zA-Z0-9_-]+)/i);
+        if (emailMatch) email = emailMatch[1].trim();
       }
-    }
 
-    // --- PHONE EXTRACTION LOGIC ---
-    
-    // Only search for a phone number if OpenStreetMap didn't give us one
-    if (!phone) {
-      // Look for official hidden 'tel:' links
-      $('a[href^="tel:"]').each((_, el) => {
+      // 🦸‍♂️ SUPERPOWER 3: The WhatsApp & Phone Sniper
+      if (!phone || phone === "No Phone Found") {
+        // Look for standard tel: links
+        pageDom('a[href^="tel:"]').each((_, el) => {
+          const href = pageDom(el).attr('href');
+          if (href && !phone) phone = href.replace('tel:', '').trim();
+        });
+        
+        // Hunt for direct WhatsApp API links!
+        pageDom('a[href*="wa.me/"], a[href*="api.whatsapp.com/send"]').each((_, el) => {
+          const href = pageDom(el).attr('href');
+          if (href) {
+            const waMatch = href.match(/\d{10,12}/); // Grab the 10-12 digit number inside the link
+            if (waMatch) phone = waMatch[0];
+          }
+        });
+      }
+    };
+
+    // Run the brain on the Homepage
+    scrapePageLogic(data, $);
+
+    // 🦸‍♂️ SUPERPOWER 2: The Deep-Web Crawler
+    // If the homepage failed to give us an email, hunt for the "Contact Us" page!
+    if (!email || !phone) {
+      let contactPageUrl = "";
+      
+      $('a').each((_, el) => {
         const href = $(el).attr('href');
-        if (href && !phone) {
-          phone = href.replace('tel:', '').trim();
+        const text = $(el).text().toLowerCase();
+        
+        // Did we find a link that says "Contact" or "About"?
+        if (href && (text.includes("contact") || href.includes("contact") || text.includes("about"))) {
+          if (href.startsWith("http")) {
+            contactPageUrl = href;
+          } else {
+            // It's a relative link (like /contact-us), so we rebuild the full URL
+            contactPageUrl = new URL(href, targetUrl).toString();
+          }
         }
       });
+
+      // If we found a Contact page, launch a second strike!
+      if (contactPageUrl) {
+        try {
+          const contactData = await axios.get(contactPageUrl, {
+            timeout: 5000,
+            httpsAgent,
+            headers: { "User-Agent": randomUA }
+          });
+          // Run the brain on the Contact Page
+          scrapePageLogic(contactData.data, cheerio.load(contactData.data));
+        } catch (subError) {
+          // If the sub-page crashes, ignore it and move on quietly
+        }
+      }
     }
 
-    // Return the perfectly cleaned data
+    // Return the absolute best data we could find
     return { 
       email: email.toLowerCase() || "", 
       phone: phone || "" 
     };
 
   } catch (error: any) {
-    // If the website is dead, just return what we already have and move on quietly
-    console.log(`⚠️ [CRAWLER] Could not reach ${targetUrl} (${error.message})`);
+    // If the whole website is dead, just return the OSM data
     return { email, phone };
   }
 }
