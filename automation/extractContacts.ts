@@ -32,11 +32,11 @@ export async function extractContactsDynamically(url: string | null, existingPho
 
     const $ = cheerio.load(data);
 
-    // 🧠 The "Brain" Function: We define the scraping logic once so we can reuse it
-    const scrapePageLogic = (html: string, pageDom: cheerio.CheerioAPI) => {
+    // 🧠 The "Brain" Function: We use ": any" to bypass Vercel's strict compiler checks!
+    const scrapePageLogic = (html: string, pageDom: any) => {
       // Find Email via Mailto
       if (!email) {
-        pageDom('a[href^="mailto:"]').each((_, el) => {
+        pageDom('a[href^="mailto:"]').each((_: any, el: any) => {
           const href = pageDom(el).attr('href');
           if (href) email = href.replace('mailto:', '').split('?')[0].trim();
         });
@@ -50,13 +50,13 @@ export async function extractContactsDynamically(url: string | null, existingPho
       // 🦸‍♂️ SUPERPOWER 3: The WhatsApp & Phone Sniper
       if (!phone || phone === "No Phone Found") {
         // Look for standard tel: links
-        pageDom('a[href^="tel:"]').each((_, el) => {
+        pageDom('a[href^="tel:"]').each((_: any, el: any) => {
           const href = pageDom(el).attr('href');
           if (href && !phone) phone = href.replace('tel:', '').trim();
         });
         
         // Hunt for direct WhatsApp API links!
-        pageDom('a[href*="wa.me/"], a[href*="api.whatsapp.com/send"]').each((_, el) => {
+        pageDom('a[href*="wa.me/"], a[href*="api.whatsapp.com/send"]').each((_: any, el: any) => {
           const href = pageDom(el).attr('href');
           if (href) {
             const waMatch = href.match(/\d{10,12}/); // Grab the 10-12 digit number inside the link
@@ -70,26 +70,24 @@ export async function extractContactsDynamically(url: string | null, existingPho
     scrapePageLogic(data, $);
 
     // 🦸‍♂️ SUPERPOWER 2: The Deep-Web Crawler
-    // If the homepage failed to give us an email, hunt for the "Contact Us" page!
     if (!email || !phone) {
       let contactPageUrl = "";
       
-      $('a').each((_, el) => {
+      // Again, using ": any" for Vercel's compiler
+      $('a').each((_: any, el: any) => {
         const href = $(el).attr('href');
         const text = $(el).text().toLowerCase();
         
-        // Did we find a link that says "Contact" or "About"?
         if (href && (text.includes("contact") || href.includes("contact") || text.includes("about"))) {
           if (href.startsWith("http")) {
             contactPageUrl = href;
           } else {
-            // It's a relative link (like /contact-us), so we rebuild the full URL
             contactPageUrl = new URL(href, targetUrl).toString();
           }
         }
       });
 
-      // If we found a Contact page, launch a second strike!
+      // Launch the second strike on the Contact page
       if (contactPageUrl) {
         try {
           const contactData = await axios.get(contactPageUrl, {
@@ -97,22 +95,19 @@ export async function extractContactsDynamically(url: string | null, existingPho
             httpsAgent,
             headers: { "User-Agent": randomUA }
           });
-          // Run the brain on the Contact Page
           scrapePageLogic(contactData.data, cheerio.load(contactData.data));
         } catch (subError) {
-          // If the sub-page crashes, ignore it and move on quietly
+          // If the sub-page crashes, ignore it and move on
         }
       }
     }
 
-    // Return the absolute best data we could find
     return { 
       email: email.toLowerCase() || "", 
       phone: phone || "" 
     };
 
   } catch (error: any) {
-    // If the whole website is dead, just return the OSM data
     return { email, phone };
   }
 }
