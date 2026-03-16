@@ -5,7 +5,7 @@ export async function discoverVenuesDynamically(city: string, venueType: string)
   
   try {
     const { data } = await axios.get(
-      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&addressdetails=1&extratags=1&limit=15`,
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&addressdetails=1&extratags=1&limit=50`,
       {
         headers: {
           // Nominatim strictly requires a unique User-Agent or they block you
