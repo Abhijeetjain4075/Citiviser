@@ -1,32 +1,19 @@
 import axios from "axios";
-import * as cheerio from "cheerio";
 
-export async function extractEmailDynamically(websiteUrl: string): Promise<string | null> {
-  if (!websiteUrl) return null;
+export async function extractEmailDynamically(url: string | null) {
+  // If there is no website, or it's a fake google link, skip it
+  if (!url || url.includes("google.com/search") || url === "") return null;
 
   try {
-    // 1. Fetch the live HTML of the venue's website
-    const { data } = await axios.get(websiteUrl, { timeout: 10000 });
-    const $ = cheerio.load(data);
-    const html = $("body").text();
-
-    // 2. Advanced Regex to find valid emails
-    const emailRegex = /([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/gi;
-    const foundEmails = html.match(emailRegex);
-
-    if (!foundEmails) return null;
-
-    // 3. Filter out fake emails (like wix@sentry.io or placeholder images)
-    const validEmails = foundEmails.filter(email => 
-      !email.includes("sentry") && 
-      !email.includes("example") &&
-      !email.endsWith(".png")
-    );
-
-    // Return the first valid email found
-    return validEmails.length > 0 ? validEmails[0].toLowerCase() : null;
+    // Visit the website (with a 5-second limit so Vercel doesn't crash)
+    const { data } = await axios.get(url, { timeout: 5000 });
+    
+    // Look for anything that looks like an email address
+    const emailMatch = data.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    
+    return emailMatch ? emailMatch[0] : null;
   } catch (error) {
-    return null; // Silently fail and move to the next venue if the site is down
+    console.log(`Could not extract email from ${url}`);
+    return null;
   }
 }
-
