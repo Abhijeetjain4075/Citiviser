@@ -17,3 +17,4 @@ export async function extractEmailDynamically(url: string | null) {
     return null;
   }
 }
+
