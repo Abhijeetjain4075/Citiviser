@@ -1,7 +1,7 @@
 import axios from "axios";
 
 // Your secret Google Apps Script URL
-const GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzE0Lhibour2mTXKgUEIfc6YZs5BHLbw7mvNXGsmMKoZt0M5ZWb3_AwnGbeX1c-P65d/exec"; 
+const GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbw0asBD0PqT6kR5-uNdPpZpBUQJ96Y7BjI9fpO6KF8AaVeM7Q0PWaWdUW-w20JGVb-S/exec"; 
 
 export async function saveLeadToSheet(venueData: any) {
   try {
