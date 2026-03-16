@@ -3,121 +3,113 @@ import { discoverVenuesDynamically } from "@/automation/discoverVenues";
 import { extractContactsDynamically } from "@/automation/extractContacts";
 import { saveLeadToSheet } from "@/automation/saveToSheets";
 
-// 🛑 1,000,000% LOGIC: Force Vercel to NEVER cache.
+// 🛑 SUPERPOWER 1: TIME DILATION. Unlocks Vercel's maximum 60-second execution time!
+export const maxDuration = 60; 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    // 🔒 1. ULTIMATE SECURITY SHIELD
     const authHeader = request.headers.get('authorization');
     if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
       console.warn("🚨 [SECURITY] Unauthorized access blocked.");
       return new NextResponse('Unauthorized', { status: 401 });
     }
 
-    // 🗺️ 2. THE INDIA OMNI-MATRIX (States & Cities)
+    // 🗺️ THE INDIA OMNI-MATRIX
     const INDIA_MATRIX: Record<string, string[]> = {
-      "Andhra Pradesh": ["Visakhapatnam", "Vijayawada", "Guntur", "Nellore", "Tirupati", "Kurnool", "Rajahmundry"],
-      "Arunachal Pradesh": ["Itanagar", "Tawang", "Pasighat", "Ziro"],
-      "Assam": ["Guwahati", "Dibrugarh", "Silchar", "Jorhat", "Tezpur"],
-      "Bihar": ["Patna", "Gaya", "Bhagalpur", "Muzaffarpur", "Purnia", "Darbhanga"],
-      "Chhattisgarh": ["Raipur", "Bhilai", "Bilaspur", "Korba", "Durg"],
-      "Goa": ["Panaji", "Margao", "Vasco da Gama", "Mapusa", "Ponda"],
-      "Gujarat": ["Ahmedabad", "Surat", "Vadodara", "Rajkot", "Bhavnagar", "Jamnagar", "Junagadh", "Gandhinagar"],
-      "Haryana": ["Gurugram", "Faridabad", "Panipat", "Ambala", "Rohtak", "Hisar", "Karnal"],
-      "Himachal Pradesh": ["Shimla", "Manali", "Dharamshala", "Solan", "Mandi"],
-      "Jharkhand": ["Ranchi", "Jamshedpur", "Dhanbad", "Bokaro", "Deoghar"],
-      "Karnataka": ["Bangalore", "Mysore", "Mangalore", "Hubli", "Belagavi", "Udupi", "Shimoga"],
-      "Kerala": ["Thiruvananthapuram", "Kochi", "Kozhikode", "Thrissur", "Kollam", "Kannur", "Alappuzha"],
-      "Madhya Pradesh": ["Indore", "Bhopal", "Jabalpur", "Gwalior", "Ujjain", "Sagar", "Rewa"],
-      "Maharashtra": ["Mumbai", "Pune", "Nagpur", "Nashik", "Aurangabad", "Thane", "Navi Mumbai", "Kolhapur", "Solapur"],
-      "Odisha": ["Bhubaneswar", "Cuttack", "Rourkela", "Berhampur", "Puri", "Sambalpur"],
-      "Punjab": ["Ludhiana", "Amritsar", "Jalandhar", "Patiala", "Bathinda", "Mohali", "Pathankot"],
-      "Rajasthan": ["Jaipur", "Jodhpur", "Udaipur", "Kota", "Ajmer", "Bikaner", "Bhilwara", "Alwar"],
-      "Tamil Nadu": ["Chennai", "Coimbatore", "Madurai", "Tiruchirappalli", "Salem", "Tirunelveli", "Vellore", "Erode"],
-      "Telangana": ["Hyderabad", "Warangal", "Nizamabad", "Karimnagar", "Khammam"],
-      "Uttar Pradesh": ["Lucknow", "Kanpur", "Ghaziabad", "Agra", "Varanasi", "Meerut", "Allahabad", "Noida", "Bareilly", "Aligarh"],
-      "Uttarakhand": ["Dehradun", "Haridwar", "Roorkee", "Rishikesh", "Haldwani", "Nainital"],
-      "West Bengal": ["Kolkata", "Asansol", "Siliguri", "Durgapur", "Darjeeling", "Howrah", "Kharagpur"],
-      "Union Territories": ["New Delhi", "Chandigarh", "Puducherry", "Srinagar", "Jammu", "Leh", "Port Blair", "Daman"]
+      "Andhra Pradesh": ["Visakhapatnam", "Vijayawada", "Guntur", "Nellore", "Tirupati", "Kurnool"],
+      "Assam": ["Guwahati", "Dibrugarh", "Silchar", "Jorhat"],
+      "Bihar": ["Patna", "Gaya", "Bhagalpur", "Muzaffarpur"],
+      "Chhattisgarh": ["Raipur", "Bhilai", "Bilaspur"],
+      "Goa": ["Panaji", "Margao", "Vasco da Gama", "Mapusa"],
+      "Gujarat": ["Ahmedabad", "Surat", "Vadodara", "Rajkot", "Bhavnagar", "Jamnagar", "Gandhinagar"],
+      "Haryana": ["Gurugram", "Faridabad", "Panipat", "Ambala", "Rohtak"],
+      "Jharkhand": ["Ranchi", "Jamshedpur", "Dhanbad", "Bokaro"],
+      "Karnataka": ["Bangalore", "Mysore", "Mangalore", "Hubli", "Belagavi"],
+      "Kerala": ["Thiruvananthapuram", "Kochi", "Kozhikode", "Thrissur", "Kollam"],
+      "Madhya Pradesh": ["Indore", "Bhopal", "Jabalpur", "Gwalior", "Ujjain"],
+      "Maharashtra": ["Mumbai", "Pune", "Nagpur", "Nashik", "Aurangabad", "Thane", "Navi Mumbai"],
+      "Odisha": ["Bhubaneswar", "Cuttack", "Rourkela", "Puri"],
+      "Punjab": ["Ludhiana", "Amritsar", "Jalandhar", "Patiala", "Mohali"],
+      "Rajasthan": ["Jaipur", "Jodhpur", "Udaipur", "Kota", "Ajmer", "Bikaner"],
+      "Tamil Nadu": ["Chennai", "Coimbatore", "Madurai", "Tiruchirappalli", "Salem"],
+      "Telangana": ["Hyderabad", "Warangal", "Nizamabad"],
+      "Uttar Pradesh": ["Lucknow", "Kanpur", "Ghaziabad", "Agra", "Varanasi", "Meerut", "Noida"],
+      "Uttarakhand": ["Dehradun", "Haridwar", "Rishikesh", "Nainital"],
+      "West Bengal": ["Kolkata", "Asansol", "Siliguri", "Darjeeling"],
+      "Union Territories": ["New Delhi", "Chandigarh", "Puducherry", "Srinagar", "Jammu"]
     };
     
-    // 🏨 3. THE EXPANDED HOSPITALITY DICTIONARY
     const venueTypes = [
       "Banquet Hall", "Hotel", "Resort", "Marriage Palace", "Event Venue", 
       "Convention Center", "Guest House", "Lodge", "Farmhouse", "Party Hall", 
-      "Heritage Hotel", "Luxury Resort", "Wedding Venue", "Conference Center", 
-      "Boutique Hotel", "Motel", "Dharamshala", "Function Hall", "Club House", "Villa"
+      "Heritage Hotel", "Luxury Resort", "Wedding Venue", "Conference Center"
     ];
 
-    // 🎡 4. THE TWO-STEP PRECISION SPIN
     const states = Object.keys(INDIA_MATRIX);
     const randomState = states[Math.floor(Math.random() * states.length)];
     const citiesInState = INDIA_MATRIX[randomState];
     const randomCity = citiesInState[Math.floor(Math.random() * citiesInState.length)];
     const randomVenueType = venueTypes[Math.floor(Math.random() * venueTypes.length)];
 
-    // We combine City and State so the map radar never gets confused!
     const preciseLocation = `${randomCity}, ${randomState}`;
 
-    console.log(`🚀 [ENGINE START] Hunting for ${randomVenueType}s in ${preciseLocation}...`);
+    console.log(`🚀 [GOD MODE START] Hunting for ${randomVenueType}s in ${preciseLocation}...`);
 
-    // 📡 5. RADAR PING
+    // 📡 RADAR PING
     const venues = await discoverVenuesDynamically(preciseLocation, randomVenueType);
-    const targetVenues = venues.slice(0, 15);
+    
+    // 📈 SUPERPOWER 3: Max Yield! We take up to 50 venues now instead of 15!
+    const targetVenues = venues.slice(0, 50); 
     
     if (targetVenues.length === 0) {
-      return NextResponse.json({ 
-        status: "Completed - No Venues Found on Radar", 
-        locationScanned: preciseLocation, 
-        typeScanned: randomVenueType,
-        venuesFound: 0 
-      });
+      return NextResponse.json({ status: "No Venues Found", locationScanned: preciseLocation, venuesFound: 0 });
     }
 
     let savedCount = 0;
 
-    // ⚡ 6. PARALLEL QUANTUM PROCESSING
-    const processingPromises = targetVenues.map(async (venue) => {
-      try {
-        const contacts = await extractContactsDynamically(venue.website, venue.phone);
+    // 🦾 SUPERPOWER 2: RAM CHUNKING (Batches of 5 to protect server memory)
+    const BATCH_SIZE = 5;
+    for (let i = 0; i < targetVenues.length; i += BATCH_SIZE) {
+      const batch = targetVenues.slice(i, i + BATCH_SIZE);
+      
+      const batchPromises = batch.map(async (venue: any) => {
+        try {
+          const contacts = await extractContactsDynamically(venue.website, venue.phone);
 
-        const finalEmail = contacts.email ? contacts.email : (venue.website ? "Check Website Manually" : "No Email Found");
-        const finalPhone = contacts.phone ? contacts.phone : (venue.phone ? venue.phone : "No Phone Found");
-        const finalWebsite = venue.website ? venue.website : "No Website";
+          const finalEmail = contacts.email ? contacts.email : (venue.website ? "Check Website Manually" : "No Email Found");
+          const finalPhone = contacts.phone ? contacts.phone : (venue.phone ? venue.phone : "No Phone Found");
+          const finalWebsite = venue.website ? venue.website : "No Website";
 
-        const wasSaved = await saveLeadToSheet({
-          name: venue.name,
-          city: preciseLocation, // Saves exactly as "City, State" in your sheet!
-          address: venue.address,
-          email: finalEmail,
-          phone: finalPhone,
-          website: finalWebsite
-        });
+          const wasSaved = await saveLeadToSheet({
+            name: venue.name,
+            city: preciseLocation, 
+            address: venue.address,
+            email: finalEmail,
+            phone: finalPhone,
+            website: finalWebsite
+          });
 
-        if (wasSaved) savedCount++;
-      } catch (venueError: any) {
-        console.error(`⚠️ Failed to process ${venue.name}:`, venueError.message);
-      }
-    });
+          if (wasSaved) savedCount++;
+        } catch (error: any) {
+          console.error(`⚠️ Skip ${venue.name}`);
+        }
+      });
 
-    await Promise.allSettled(processingPromises);
+      // Wait for the squad of 5 to finish before sending the next squad!
+      await Promise.allSettled(batchPromises);
+    }
 
-    // 🏁 7. MISSION ACCOMPLISHED
     return NextResponse.json({ 
-      status: "Omni-Matrix Pipeline Executed", 
+      status: "God-Mode Pipeline Executed", 
       locationScanned: preciseLocation, 
       typeScanned: randomVenueType,
       venuesProcessed: targetVenues.length, 
       leadsSaved: savedCount 
     });
 
-  } catch (masterError: any) {
-    console.error("💥 [CRITICAL ENGINE FAILURE]", masterError.message);
-    return NextResponse.json({ 
-      error: "Pipeline Crashed", 
-      details: masterError.message 
-    }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ error: "Pipeline Crashed", details: error.message }, { status: 500 });
   }
-                            }
-      
+}
+  
