@@ -24,3 +24,4 @@ export async function discoverVenuesDynamically(city: string, venueType: string)
   }
 }
 
+
