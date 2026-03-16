@@ -9,4 +9,12 @@
       "schedule": "0 14 * * *"
     }
   ]
+{
+  "crons": [
+    {
+      "path": "/api/cron/runPipeline",
+      "schedule": "0 2 * * *"
+    }
+  ]
 }
+
