@@ -4,61 +4,52 @@ import { extractEmailDynamically } from "@/automation/extractContacts";
 import { saveLeadToSheet } from "@/automation/saveToSheets";
 
 export async function GET(request: Request) {
-  // Security lock
+  // Security Lock
   const authHeader = request.headers.get('authorization');
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return new Response('Unauthorized', { status: 401 });
   }
 
-  // 🌍 Wheel 1: The City Roulette
+  // 🌍 The All-India Roulette
   const indianCities = [
     "Delhi", "Mumbai", "Bangalore", "Hyderabad", "Chennai", 
     "Kolkata", "Pune", "Ahmedabad", "Jaipur", "Surat", 
-    "Lucknow", "Kanpur", "Nagpur", "Indore", "Thane", 
-    "Bhopal", "Visakhapatnam", "Patna", "Vadodara", "Agra",
-    "Udaipur", "Goa", "Kochi", "Chandigarh", "Mysore"
+    "Lucknow", "Goa", "Chandigarh", "Kochi", "Udaipur"
   ];
   
-  // 🏨 Wheel 2: The Venue Type Roulette
-  const venueTypes = [
-    "Banquet Hall", "Hotel", "Resort", "Event Venue", 
-    "Convention Center", "Guest House", "Party Hall", 
-    "Marriage Palace", "Farmhouse", "Lodge", "Hostel"
-  ];
+  const venueTypes = ["Banquet Hall", "Hotel", "Resort", "Marriage Palace", "Event Venue"];
   
-  // Spin the wheels!
   const randomCity = indianCities[Math.floor(Math.random() * indianCities.length)];
   const randomVenueType = venueTypes[Math.floor(Math.random() * venueTypes.length)];
 
   let savedCount = 0;
 
-  // 1. DISCOVER (Free OpenStreetMap Radar)
+  // 1. DISCOVER
   const venues = await discoverVenuesDynamically(randomCity, randomVenueType);
-  
-  // Process up to 15 venues per run
   const targetVenues = venues.slice(0, 15); 
 
   for (const venue of targetVenues) {
-    // 2. EXTRACT (Still using mock URL since OSM rarely provides websites)
-    const mockWebsiteUrl = `https://www.google.com/search?q=${encodeURIComponent(venue.name + " " + randomCity)}`; 
-    const email = await extractEmailDynamically(mockWebsiteUrl);
+    // 2. EXTRACT (Only runs if a website was found)
+    const email = await extractEmailDynamically(venue.website);
 
-    // 3. STORE IN GOOGLE SHEETS
+    // 3. STORE
     const wasSaved = await saveLeadToSheet({
       name: venue.name,
-      city: randomCity, 
+      city: randomCity,
       address: venue.address,
-      email: email || "Manual check needed"
+      email: email || (venue.website ? "Check Website" : ""),
+      phone: venue.phone,
+      website: venue.website
     });
 
     if (wasSaved) savedCount++;
   }
 
   return NextResponse.json({ 
-    status: "Lead Pipeline Executed", 
+    status: "V2 Pipeline Executed Successfully", 
     cityScanned: randomCity, 
     venueTypeScanned: randomVenueType,
     venuesFound: venues.length, 
-    leadsSavedToSheets: savedCount 
+    leadsSaved: savedCount 
   });
 }
