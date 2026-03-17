@@ -57,10 +57,8 @@ export async function GET(request: Request) {
       }
     });
 
-    // 🧹 Remove duplicates (in case two radars found the same hotel)
+    // 🧹 Remove duplicates
     const uniqueVenues = Array.from(new Map(allVenues.map(item => [item.name, item])).values());
-
-    // 📈 MAX YIELD: Slice to 50 so Vercel doesn't crash before the 60 seconds is up
     const targetVenues = uniqueVenues.slice(0, 50); 
     
     if (targetVenues.length === 0) {
@@ -80,11 +78,16 @@ export async function GET(request: Request) {
           const contacts = await extractContactsDynamically(venue.website, venue.phone);
 
           const finalEmail = contacts.email ? contacts.email : "No Email Found";
-          const finalPhone = contacts.phone ? contacts.phone : (venue.phone ? venue.phone : "No Phone Found");
+          let finalPhone = contacts.phone ? contacts.phone : (venue.phone ? venue.phone : "No Phone Found");
           
           // 🛑 ACTIONABLE LEAD FILTER: Trash it if there's no contact info
           if (finalEmail === "No Email Found" && finalPhone === "No Phone Found") {
              return; 
+          }
+
+          // 🛡️ THE #ERROR! SHIELD: Prepend an apostrophe so Google Sheets treats it as text, not math!
+          if (finalPhone !== "No Phone Found") {
+            finalPhone = "'" + finalPhone; 
           }
 
           let finalWebsite = venue.website;
@@ -99,7 +102,7 @@ export async function GET(request: Request) {
             city: venue.city, 
             address: venue.address,
             email: finalEmail,
-            phone: finalPhone,
+            phone: finalPhone, // Sent securely with the apostrophe!
             website: finalWebsite
           });
 
@@ -123,5 +126,4 @@ export async function GET(request: Request) {
   } catch (error: any) {
     return NextResponse.json({ error: "Pipeline Crashed", details: error.message }, { status: 500 });
   }
-}
-
+              }
