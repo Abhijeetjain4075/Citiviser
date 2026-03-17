@@ -15,51 +15,50 @@ export async function GET(request: Request) {
       return new NextResponse('Unauthorized', { status: 401 });
     }
 
-    // 🗺️ THE INDIA OMNI-MATRIX
-    const INDIA_MATRIX: Record<string, string[]> = {
-      "Andhra Pradesh": ["Visakhapatnam", "Vijayawada", "Guntur", "Nellore", "Tirupati", "Kurnool"],
-      "Assam": ["Guwahati", "Dibrugarh", "Silchar", "Jorhat"],
-      "Bihar": ["Patna", "Gaya", "Bhagalpur", "Muzaffarpur"],
-      "Chhattisgarh": ["Raipur", "Bhilai", "Bilaspur"],
-      "Goa": ["Panaji", "Margao", "Vasco da Gama", "Mapusa"],
-      "Gujarat": ["Ahmedabad", "Surat", "Vadodara", "Rajkot", "Bhavnagar", "Jamnagar", "Gandhinagar"],
-      "Haryana": ["Gurugram", "Faridabad", "Panipat", "Ambala", "Rohtak"],
-      "Jharkhand": ["Ranchi", "Jamshedpur", "Dhanbad", "Bokaro"],
-      "Karnataka": ["Bangalore", "Mysore", "Mangalore", "Hubli", "Belagavi"],
-      "Kerala": ["Thiruvananthapuram", "Kochi", "Kozhikode", "Thrissur", "Kollam"],
-      "Madhya Pradesh": ["Indore", "Bhopal", "Jabalpur", "Gwalior", "Ujjain"],
-      "Maharashtra": ["Mumbai", "Pune", "Nagpur", "Nashik", "Aurangabad", "Thane", "Navi Mumbai"],
-      "Odisha": ["Bhubaneswar", "Cuttack", "Rourkela", "Puri"],
-      "Punjab": ["Ludhiana", "Amritsar", "Jalandhar", "Patiala", "Mohali"],
-      "Rajasthan": ["Jaipur", "Jodhpur", "Udaipur", "Kota", "Ajmer", "Bikaner"],
-      "Tamil Nadu": ["Chennai", "Coimbatore", "Madurai", "Tiruchirappalli", "Salem"],
-      "Telangana": ["Hyderabad", "Warangal", "Nizamabad"],
-      "Uttar Pradesh": ["Lucknow", "Kanpur", "Ghaziabad", "Agra", "Varanasi", "Meerut", "Noida"],
-      "Uttarakhand": ["Dehradun", "Haridwar", "Rishikesh", "Nainital"],
-      "West Bengal": ["Kolkata", "Asansol", "Siliguri", "Darjeeling"],
-      "Union Territories": ["New Delhi", "Chandigarh", "Puducherry", "Srinagar", "Jammu"]
-    };
+    // 🗺️ THE OMNI-DELHI MATRIX: Every corner, district, and hub in Delhi
+    const DELHI_NEIGHBORHOODS = [
+      // The Stay Hubs
+      "Aerocity", "Mahipalpur", "Paharganj", "Karol Bagh", "Connaught Place",
+      // South Delhi
+      "Chhatarpur", "Hauz Khas", "Saket", "Vasant Kunj", "Mehrauli", "Greater Kailash", 
+      "Lajpat Nagar", "South Extension", "Okhla", "Kalkaji", "Malviya Nagar", "Safdarjung", "Green Park",
+      // West Delhi
+      "Janakpuri", "Rajouri Garden", "Punjabi Bagh", "Paschim Vihar", "Dwarka", 
+      "Uttam Nagar", "Patel Nagar", "Kirti Nagar", "Hari Nagar",
+      // North Delhi
+      "Rohini", "Pitampura", "Shalimar Bagh", "Model Town", "Civil Lines", 
+      "Kamla Nagar", "Mukherjee Nagar", "Ashok Vihar",
+      // East Delhi
+      "Laxmi Nagar", "Mayur Vihar", "Preet Vihar", "Shahdara", "Anand Vihar", "Patparganj",
+      // Central & Old Delhi
+      "Chandni Chowk", "Daryaganj", "Rajendra Place", "Chanakyapuri", "Lodhi Colony"
+    ];
     
+    // 🏨 THE ABSOLUTE CITIVISER DICTIONARY: Every Stay & Event Space
     const venueTypes = [
-      "Banquet Hall", "Hotel", "Resort", "Marriage Palace", "Event Venue", 
-      "Convention Center", "Guest House", "Lodge", "Farmhouse", "Party Hall", 
-      "Heritage Hotel", "Luxury Resort", "Wedding Venue", "Conference Center"
+      // 🛏️ Traditional & Luxury Stays
+      "Hotel", "Resort", "Motel", "Inn", "Lodge", "Guest House", "Boutique Hotel", "Heritage Hotel", "Transit Hotel",
+      // 🏠 Rentals & Alternative Stays
+      "Service Apartment", "Serviced Apartment", "Rental Room", "Homestay", "Villa", "Bed and Breakfast", "B&B", "Vacation Rental", "Hostel", "Backpacker Hostel", "PG", "Paying Guest", "Cabin", "Dharamshala", "Ashram",
+      // 🎉 Massive Event Venues
+      "Banquet Hall", "Marriage Palace", "Event Venue", "Convention Center", "Conference Center", "Exhibition Center", "Auditorium",
+      // 🎪 Outdoor & Niche Event Spaces
+      "Farmhouse", "Party Hall", "Wedding Venue", "Club House", "Community Hall", "Seminar Hall", "Open Air Venue", "Party Lawn", "Marriage Lawn", "Tent House"
     ];
 
-    const states = Object.keys(INDIA_MATRIX);
-    const randomState = states[Math.floor(Math.random() * states.length)];
-    const citiesInState = INDIA_MATRIX[randomState];
-    const randomCity = citiesInState[Math.floor(Math.random() * citiesInState.length)];
+    // 🎡 Spin the Delhi Roulette Wheel
+    const randomNeighborhood = DELHI_NEIGHBORHOODS[Math.floor(Math.random() * DELHI_NEIGHBORHOODS.length)];
     const randomVenueType = venueTypes[Math.floor(Math.random() * venueTypes.length)];
 
-    const preciseLocation = `${randomCity}, ${randomState}`;
+    // Lock the radar strictly to Delhi
+    const preciseLocation = `${randomNeighborhood}, Delhi`;
 
-    console.log(`🚀 [GOD MODE START] Hunting for ${randomVenueType}s in ${preciseLocation}...`);
+    console.log(`🚀 [DELHI HYPER-SCAN START] Hunting for ${randomVenueType}s in ${preciseLocation}...`);
 
     // 📡 RADAR PING
     const venues = await discoverVenuesDynamically(preciseLocation, randomVenueType);
     
-    // 📈 SUPERPOWER 3: Max Yield! We take up to 50 venues now instead of 15!
+    // 📈 SUPERPOWER 3: Max Yield (50 venues per minute)
     const targetVenues = venues.slice(0, 50); 
     
     if (targetVenues.length === 0) {
@@ -78,7 +77,6 @@ export async function GET(request: Request) {
           // 🛡️ Self-Healing: If the venue is corrupted, skip it instantly
           if (!venue || !venue.name) return;
 
-          // Now the extraction happens cleanly inside the loop
           const contacts = await extractContactsDynamically(venue.website, venue.phone);
 
           // 🧼 Normalize the data securely
@@ -88,7 +86,6 @@ export async function GET(request: Request) {
           // 🔍 SMART FALLBACK: Generate the Google Link
           let finalWebsite = venue.website;
           if (!finalWebsite || finalWebsite === "No Website" || finalWebsite.trim() === "") {
-             // 🛡️ Self-Healing: Ensure the name is safe for a URL link
              const safeName = venue.name.substring(0, 60); 
              const searchQuery = encodeURIComponent(`${safeName} ${preciseLocation} contact number`);
              finalWebsite = `https://www.google.com/search?q=${searchQuery}`;
@@ -115,7 +112,7 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({ 
-      status: "God-Mode Pipeline Executed", 
+      status: "Delhi-Only Pipeline Executed", 
       locationScanned: preciseLocation, 
       typeScanned: randomVenueType,
       venuesProcessed: targetVenues.length, 
