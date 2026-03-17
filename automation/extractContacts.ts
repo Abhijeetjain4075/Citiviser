@@ -11,7 +11,7 @@ export async function extractContactsDynamically(url: string | null, existingPho
   let email = "";
   let phone = existingPhone;
 
-  // Immediately reject dead URLs
+  // 🔓 NO BLOCKS: We only reject it if it's completely empty!
   if (!url || url.trim() === "") {
     return { email, phone };
   }
@@ -94,4 +94,4 @@ export async function extractContactsDynamically(url: string | null, existingPho
     return { email, phone };
   }
 }
-  
+
