@@ -1,77 +1,89 @@
 import axios from "axios";
+import * as cheerio from "cheerio";
 
-// 🦸‍♂️ SUPERPOWER 1: The Anti-Ban Matrix (Rotating Identities)
-// OpenStreetMap monitors traffic. We rotate to prevent getting blocked!
-const RADAR_AGENTS = [
-  "Citiviser-Enterprise-Data-Engine/5.0 (contact@citiviser.com)",
-  "Citiviser-Geospatial-Bot/5.1 (hello@citiviser.com)",
-  "Citiviser-Omni-Scanner/5.2 (admin@citiviser.com)"
+// 🦸‍♂️ SUPERPOWER 1: Ghost Identities
+const USER_AGENTS = [
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36"
 ];
 
-export async function discoverVenuesDynamically(city: string, venueType: string) {
-  const query = `${venueType} in ${city}, India`;
-  const targetUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&addressdetails=1&extratags=1&limit=50`;
+export async function discoverVenuesDynamically(preciseLocation: string, venueType: string) {
+  // 🧠 The Ghost Query: We ask the search engine specifically for the official site!
+  const query = `${venueType} in ${preciseLocation} official website contact`;
+  
+  // We use the HTML-only version of DuckDuckGo. No JavaScript, no tracking, super fast to scrape.
+  const targetUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+  
+  const randomUA = USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
 
-  let data = null;
-  const maxRetries = 3;
-
-  // 🦸‍♂️ SUPERPOWER 2: The "Never-Fail" Backoff Loop
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      // Pick a random identity for this ping
-      const randomAgent = RADAR_AGENTS[Math.floor(Math.random() * RADAR_AGENTS.length)];
-      
-      const response = await axios.get(targetUrl, {
-        headers: {
-          "User-Agent": randomAgent,
-          "Accept-Language": "en-US,en;q=0.9"
-        },
-        timeout: 8000 // 8-second strict timeout
-      });
-
-      data = response.data;
-      break; // 💥 SUCCESS! Smash out of the retry loop!
-
-    } catch (error: any) {
-      console.warn(`⚠️ [RADAR RETRY ${attempt}/${maxRetries}] Map server hesitated on ${city}...`);
-      
-      if (attempt === maxRetries) {
-        console.error(`🚨 [RADAR CRASH] Failed to scan ${city} after ${maxRetries} attempts:`, error.message);
-        return []; // Fail gracefully so the Master Engine doesn't crash
-      }
-      
-      // Wait 1.5 seconds before hitting the map again to let the server breathe
-      await new Promise(resolve => setTimeout(resolve, 1500));
-    }
-  }
-
-  // If we still got no data after 3 tries, return empty
-  if (!data) return [];
-
-  // 🧹 Filter and map the raw data into our exact 6-column format
-  return data
-    // Use ": any" to completely bypass Vercel's strict TypeScript compiler
-    .filter((place: any) => place.name) 
-    .map((place: any) => {
-      const tags = place.extratags || {};
-
-      // 🧠 1000000% Logic: Deep Tag Hunting
-      const rawPhone = tags.phone || tags["contact:phone"] || tags["contact:mobile"] || tags.mobile || "";
-      let rawWebsite = tags.website || tags["contact:website"] || tags.url || "";
-
-      // 🦸‍♂️ SUPERPOWER 3: Self-Healing URLs
-      // If the map gives us "www.hotel.com", we must repair it to "https://www.hotel.com" 
-      // otherwise our Web Crawler will crash when it tries to visit it!
-      if (rawWebsite && !rawWebsite.startsWith("http")) {
-        rawWebsite = `https://${rawWebsite}`;
-      }
-
-      return {
-        name: place.name.trim(),
-        city: city,
-        address: place.display_name.trim(),
-        phone: rawPhone.trim() || "",
-        website: rawWebsite.trim() || ""
-      };
+  try {
+    const { data } = await axios.get(targetUrl, {
+      headers: {
+        "User-Agent": randomUA,
+        "Accept-Language": "en-US,en;q=0.9"
+      },
+      timeout: 10000 // 10-second wait time
     });
+
+    const $ = cheerio.load(data);
+    const venues: any[] = [];
+
+    // 🛑 THE JUNK ASSASSIN LIST
+    const junkDomains = [
+      "justdial", "makemytrip", "oyorooms", "agoda", "booking", "tripadvisor", 
+      "facebook", "instagram", "sulekha", "indiamart", "magicbricks", "99acres", 
+      "housing", "wikipedia", "fabhotels", "treebo", "lbb", "wedmegood", 
+      "weddingwire", "sloshout", "venuelook", "easemytrip", "goibibo"
+    ];
+
+    // 🕵️‍♂️ Loop through the search engine results
+    $('.result').each((_: any, el: any) => {
+      const titleElement = $(el).find('.result__title a');
+      const snippetElement = $(el).find('.result__snippet');
+      
+      let rawUrl = titleElement.attr('href') || "";
+      let title = titleElement.text().trim();
+      const snippet = snippetElement.text().trim();
+
+      // Clean up the venue name (Remove SEO spam like "Hotel XYZ - Best Price in Delhi")
+      title = title.split('-')[0].split('|')[0].trim();
+
+      // Decode DuckDuckGo's hidden redirect URLs to get the real website link
+      let finalUrl = rawUrl;
+      if (rawUrl.includes('uddg=')) {
+        try {
+          const urlParams = new URLSearchParams(rawUrl.split('?')[1]);
+          finalUrl = decodeURIComponent(urlParams.get('uddg') || rawUrl);
+        } catch(e) {}
+      }
+
+      // 🔪 Did the search engine give us a JustDial or OYO link?
+      const isJunk = junkDomains.some(domain => finalUrl.toLowerCase().includes(domain));
+
+      // If it has a real name, and it's NOT a junk directory site...
+      if (title && !isJunk && title.length > 3) {
+         
+         // 🇮🇳 SNIPER: Scan the search snippet text for an Indian Phone Number!
+         let phone = "";
+         const indianPhoneMatch = snippet.match(/(?:(?:\+|0{0,2})91[\-\s]?)?[6789]\d{9}/);
+         if (indianPhoneMatch) phone = indianPhoneMatch[0].trim();
+
+         venues.push({
+           name: title,
+           city: preciseLocation,
+           address: preciseLocation, 
+           phone: phone, // We might already have the phone before the web crawler even starts!
+           website: finalUrl
+         });
+      }
+    });
+
+    return venues;
+
+  } catch (error: any) {
+    console.warn(`⚠️ [GHOST RADAR] Search Engine hesitated:`, error.message);
+    return []; // Return empty array so we don't crash
+  }
 }
+
