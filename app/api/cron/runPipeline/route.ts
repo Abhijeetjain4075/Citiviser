@@ -111,5 +111,23 @@ export async function GET(request: Request) {
   } catch (error: any) {
     return NextResponse.json({ error: "Pipeline Crashed", details: error.message }, { status: 500 });
   }
-}
-  
+}     
+        // 🧼 Step B: Normalize the data and inject the Smart Fallback
+        const finalEmail = contacts.email ? contacts.email : "No Email Found";
+        const finalPhone = contacts.phone ? contacts.phone : (venue.phone ? venue.phone : "No Phone Found");
+        
+        // 🔍 SMART FALLBACK: If no website exists, create a direct Google Search link!
+        let finalWebsite = venue.website;
+        if (!finalWebsite || finalWebsite === "No Website") {
+           const searchQuery = encodeURIComponent(`${venue.name} ${preciseLocation} contact number`);
+           finalWebsite = `https://www.google.com/search?q=${searchQuery}`;
+        }
+
+        const wasSaved = await saveLeadToSheet({
+          name: venue.name,
+          city: preciseLocation, 
+          address: venue.address,
+          email: finalEmail,
+          phone: finalPhone,
+          website: finalWebsite
+        });
