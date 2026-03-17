@@ -13,6 +13,7 @@ export async function GET(request: Request) {
       return new NextResponse('Unauthorized', { status: 401 });
     }
 
+    // 🗺️ THE OMNI-DELHI MATRIX
     const DELHI_NEIGHBORHOODS = [
       "Aerocity", "Mahipalpur", "Paharganj", "Karol Bagh", "Connaught Place",
       "Chhatarpur", "Hauz Khas", "Saket", "Vasant Kunj", "Mehrauli", "Greater Kailash", 
@@ -46,16 +47,8 @@ export async function GET(request: Request) {
     }
 
     let savedCount = 0;
-
-    // 🛑 THE JUNK URL ASSASSIN: List of aggregator/social sites that ruin the scraper
-    const junkDomains = [
-      "facebook.com", "instagram.com", "justdial.com", "makemytrip.com", "booking.com", 
-      "agoda.com", "oyorooms.com", "tripadvisor.com", "goibibo.com", "twitter.com", 
-      "linkedin.com", "youtube.com", "sulekha.com", "indiamart.com", "magicbricks.com", 
-      "99acres.com", "housing.com", "wikipedia.org", "fabhotels.com", "treebo.com"
-    ];
-
     const BATCH_SIZE = 5;
+
     for (let i = 0; i < targetVenues.length; i += BATCH_SIZE) {
       const batch = targetVenues.slice(i, i + BATCH_SIZE);
       
@@ -63,25 +56,21 @@ export async function GET(request: Request) {
         try {
           if (!venue || !venue.name) return;
 
-          // 🔪 ASSASSIN LOGIC: Check if the website is a fake/junk link
-          let safeWebsite = venue.website || "";
-          const isJunk = junkDomains.some(domain => safeWebsite.toLowerCase().includes(domain));
-          
-          if (isJunk) {
-            safeWebsite = ""; // Nuke the fake website instantly
-          }
-
-          // Only send the scraper if the website survived the assassin
-          const contacts = await extractContactsDynamically(safeWebsite, venue.phone);
+          const contacts = await extractContactsDynamically(venue.website, venue.phone);
 
           const finalEmail = contacts.email ? contacts.email : "No Email Found";
           const finalPhone = contacts.phone ? contacts.phone : (venue.phone ? venue.phone : "No Phone Found");
           
-          // 🔍 SMART FALLBACK: Generate the Google Link if it had no website OR a junk website
-          let finalWebsite = safeWebsite;
+          // 🛑 THE ACTIONABLE LEAD FILTER
+          // If BOTH email and phone are missing, skip this venue completely!
+          if (finalEmail === "No Email Found" && finalPhone === "No Phone Found") {
+             console.log(`🗑️ TRASHED: ${venue.name} (No Contact Info)`);
+             return; // This line instantly stops the process for this specific venue
+          }
+
+          let finalWebsite = venue.website;
           if (!finalWebsite || finalWebsite.trim() === "") {
              const safeName = venue.name.substring(0, 60); 
-             // Highly targeted search query to find their exact contact info
              const searchQuery = encodeURIComponent(`${safeName} ${preciseLocation} official contact number`);
              finalWebsite = `https://www.google.com/search?q=${searchQuery}`;
           }
@@ -115,5 +104,4 @@ export async function GET(request: Request) {
   } catch (error: any) {
     return NextResponse.json({ error: "Pipeline Crashed", details: error.message }, { status: 500 });
   }
-                                                  }
-      
+        }
