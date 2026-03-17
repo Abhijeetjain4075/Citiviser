@@ -13,7 +13,6 @@ export async function GET(request: Request) {
       return new NextResponse('Unauthorized', { status: 401 });
     }
 
-    // 🗺️ THE OMNI-DELHI MATRIX
     const DELHI_NEIGHBORHOODS = [
       "Aerocity", "Mahipalpur", "Paharganj", "Karol Bagh", "Connaught Place",
       "Chhatarpur", "Hauz Khas", "Saket", "Vasant Kunj", "Mehrauli", "Greater Kailash", 
@@ -27,23 +26,45 @@ export async function GET(request: Request) {
     ];
     
     const venueTypes = [
-      "Hotel", "Resort", "Motel", "Inn", "Lodge", "Guest House", "Boutique Hotel", "Heritage Hotel", "Transit Hotel",
-      "Service Apartment", "Serviced Apartment", "Rental Room", "Homestay", "Villa", "Bed and Breakfast", "B&B", "Vacation Rental", "Hostel", "Backpacker Hostel", "PG", "Paying Guest", "Cabin", "Dharamshala", "Ashram",
-      "Banquet Hall", "Marriage Palace", "Event Venue", "Convention Center", "Conference Center", "Exhibition Center", "Auditorium",
-      "Farmhouse", "Party Hall", "Wedding Venue", "Club House", "Community Hall", "Seminar Hall", "Open Air Venue", "Party Lawn", "Marriage Lawn", "Tent House"
+      "Hotel", "Resort", "Motel", "Lodge", "Guest House", "Boutique Hotel", "Heritage Hotel",
+      "Service Apartment", "Rental Room", "Homestay", "Villa", "Hostel", "PG", "Paying Guest", "Dharamshala",
+      "Banquet Hall", "Marriage Palace", "Event Venue", "Convention Center", "Conference Center", "Auditorium",
+      "Farmhouse", "Party Hall", "Wedding Venue", "Club House", "Party Lawn", "Marriage Lawn", "Tent House"
     ];
 
-    const randomNeighborhood = DELHI_NEIGHBORHOODS[Math.floor(Math.random() * DELHI_NEIGHBORHOODS.length)];
-    const randomVenueType = venueTypes[Math.floor(Math.random() * venueTypes.length)];
-    const preciseLocation = `${randomNeighborhood}, Delhi`;
+    // 🌪️ CLUSTER BOMB LOGIC: Pick 3 random neighborhoods and 3 random venue types
+    const shuffledNeighborhoods = [...DELHI_NEIGHBORHOODS].sort(() => 0.5 - Math.random()).slice(0, 3);
+    const shuffledVenueTypes = [...venueTypes].sort(() => 0.5 - Math.random()).slice(0, 3);
 
-    console.log(`🚀 [DELHI HYPER-SCAN] Hunting for ${randomVenueType}s in ${preciseLocation}...`);
+    console.log(`🚀 [CLUSTER BOMB ARMED] Targets: ${shuffledNeighborhoods.join(", ")}`);
+    console.log(`🎯 [PAYLOADS] ${shuffledVenueTypes.join(", ")}`);
 
-    const venues = await discoverVenuesDynamically(preciseLocation, randomVenueType);
-    const targetVenues = venues.slice(0, 50); 
+    // 📡 Fire all 9 radars simultaneously!
+    const radarPromises: any[] = [];
+    for (const neighborhood of shuffledNeighborhoods) {
+      for (const vType of shuffledVenueTypes) {
+        radarPromises.push(discoverVenuesDynamically(`${neighborhood}, Delhi`, vType));
+      }
+    }
+
+    const radarResults = await Promise.allSettled(radarPromises);
+    let allVenues: any[] = [];
+
+    // Gather all surviving data from the 9 radar strikes
+    radarResults.forEach((result) => {
+      if (result.status === 'fulfilled' && result.value.length > 0) {
+        allVenues = allVenues.concat(result.value);
+      }
+    });
+
+    // 🧹 Remove duplicates (in case two radars found the same hotel)
+    const uniqueVenues = Array.from(new Map(allVenues.map(item => [item.name, item])).values());
+
+    // 📈 MAX YIELD: Slice to 50 so Vercel doesn't crash before the 60 seconds is up
+    const targetVenues = uniqueVenues.slice(0, 50); 
     
     if (targetVenues.length === 0) {
-      return NextResponse.json({ status: "No Venues Found", locationScanned: preciseLocation, venuesFound: 0 });
+      return NextResponse.json({ status: "No Venues Found", neighborhoods: shuffledNeighborhoods });
     }
 
     let savedCount = 0;
@@ -61,23 +82,21 @@ export async function GET(request: Request) {
           const finalEmail = contacts.email ? contacts.email : "No Email Found";
           const finalPhone = contacts.phone ? contacts.phone : (venue.phone ? venue.phone : "No Phone Found");
           
-          // 🛑 THE ACTIONABLE LEAD FILTER
-          // If BOTH email and phone are missing, skip this venue completely!
+          // 🛑 ACTIONABLE LEAD FILTER: Trash it if there's no contact info
           if (finalEmail === "No Email Found" && finalPhone === "No Phone Found") {
-             console.log(`🗑️ TRASHED: ${venue.name} (No Contact Info)`);
-             return; // This line instantly stops the process for this specific venue
+             return; 
           }
 
           let finalWebsite = venue.website;
           if (!finalWebsite || finalWebsite.trim() === "") {
              const safeName = venue.name.substring(0, 60); 
-             const searchQuery = encodeURIComponent(`${safeName} ${preciseLocation} official contact number`);
+             const searchQuery = encodeURIComponent(`${safeName} ${venue.city} official contact number`);
              finalWebsite = `https://www.google.com/search?q=${searchQuery}`;
           }
 
           const wasSaved = await saveLeadToSheet({
             name: venue.name,
-            city: preciseLocation, 
+            city: venue.city, 
             address: venue.address,
             email: finalEmail,
             phone: finalPhone,
@@ -94,9 +113,9 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({ 
-      status: "Delhi-Only Pipeline Executed", 
-      locationScanned: preciseLocation, 
-      typeScanned: randomVenueType,
+      status: "Cluster Bomb Pipeline Executed", 
+      neighborhoodsScanned: shuffledNeighborhoods, 
+      typesScanned: shuffledVenueTypes,
       venuesProcessed: targetVenues.length, 
       leadsSaved: savedCount 
     });
@@ -104,4 +123,5 @@ export async function GET(request: Request) {
   } catch (error: any) {
     return NextResponse.json({ error: "Pipeline Crashed", details: error.message }, { status: 500 });
   }
-        }
+}
+
