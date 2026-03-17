@@ -75,12 +75,26 @@ export async function GET(request: Request) {
       
       const batchPromises = batch.map(async (venue: any) => {
         try {
+          // 🛡️ Self-Healing: If the venue is corrupted, skip it instantly
+          if (!venue || !venue.name) return;
+
+          // Now the extraction happens cleanly inside the loop
           const contacts = await extractContactsDynamically(venue.website, venue.phone);
 
-          const finalEmail = contacts.email ? contacts.email : (venue.website ? "Check Website Manually" : "No Email Found");
+          // 🧼 Normalize the data securely
+          const finalEmail = contacts.email ? contacts.email : "No Email Found";
           const finalPhone = contacts.phone ? contacts.phone : (venue.phone ? venue.phone : "No Phone Found");
-          const finalWebsite = venue.website ? venue.website : "No Website";
+          
+          // 🔍 SMART FALLBACK: Generate the Google Link
+          let finalWebsite = venue.website;
+          if (!finalWebsite || finalWebsite === "No Website" || finalWebsite.trim() === "") {
+             // 🛡️ Self-Healing: Ensure the name is safe for a URL link
+             const safeName = venue.name.substring(0, 60); 
+             const searchQuery = encodeURIComponent(`${safeName} ${preciseLocation} contact number`);
+             finalWebsite = `https://www.google.com/search?q=${searchQuery}`;
+          }
 
+          // 📦 Secure Dispatch to Google Sheets
           const wasSaved = await saveLeadToSheet({
             name: venue.name,
             city: preciseLocation, 
@@ -92,11 +106,11 @@ export async function GET(request: Request) {
 
           if (wasSaved) savedCount++;
         } catch (error: any) {
-          console.error(`⚠️ Skip ${venue.name}`);
+          console.error(`⚠️ Skip ${venue?.name || "Unknown Venue"}`);
         }
       });
 
-      // Wait for the squad of 5 to finish before sending the next squad!
+      // Wait for the squad of 5 to finish before sending the next squad
       await Promise.allSettled(batchPromises);
     }
 
@@ -111,23 +125,4 @@ export async function GET(request: Request) {
   } catch (error: any) {
     return NextResponse.json({ error: "Pipeline Crashed", details: error.message }, { status: 500 });
   }
-}     
-        // 🧼 Step B: Normalize the data and inject the Smart Fallback
-        const finalEmail = contacts.email ? contacts.email : "No Email Found";
-        const finalPhone = contacts.phone ? contacts.phone : (venue.phone ? venue.phone : "No Phone Found");
-        
-        // 🔍 SMART FALLBACK: If no website exists, create a direct Google Search link!
-        let finalWebsite = venue.website;
-        if (!finalWebsite || finalWebsite === "No Website") {
-           const searchQuery = encodeURIComponent(`${venue.name} ${preciseLocation} contact number`);
-           finalWebsite = `https://www.google.com/search?q=${searchQuery}`;
-        }
-
-        const wasSaved = await saveLeadToSheet({
-          name: venue.name,
-          city: preciseLocation, 
-          address: venue.address,
-          email: finalEmail,
-          phone: finalPhone,
-          website: finalWebsite
-        });
+}
