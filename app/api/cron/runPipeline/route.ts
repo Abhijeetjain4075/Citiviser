@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       "Rohini", "Pitampura", "Shalimar Bagh", "Model Town", "Civil Lines", 
       "Kamla Nagar", "Mukherjee Nagar", "Ashok Vihar",
       "Laxmi Nagar", "Mayur Vihar", "Preet Vihar", "Shahdara", "Anand Vihar", "Patparganj",
-      "Chandni Chowk", "Daryaganj", "Rajendra Place", "Chanakyapuri", "Lodhi Colony"
+      "Chandni Chowk", "Daryaganj", "Rajendra Place", "Chanakyapuri", "Lodhi Colony", "Ghitorni"
     ];
     
     const venueTypes = [
