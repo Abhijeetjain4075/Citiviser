@@ -16,7 +16,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import type { Venue, Blog } from "@/types";
 
 // UI Components
-import BottomNav from "@/components/BottomNav";
+import Navbar from "@/components/Navbar";
 import PWAInstallBanner from "@/components/PWAInstallBanner";
 import RecentlyViewedBar from "@/components/RecentlyViewedBar";
 import PersonalizedFeed from "@/components/PersonalizedFeed";
