@@ -19,7 +19,7 @@ import PWAInstallBanner                   from "@/components/PWAInstallBanner";
 import BlogCard                           from "@/components/BlogCard";
 
 // ⚠️ NOTE: You will need to rename your AirbnbVenueCardWrapper component to CitiviserPremiumCard
-import { CitiviserPremiumCard }           from "@/components/CitiviserPremiumCard"; 
+import VenueCard from "@/components/VenueCard"; 
 import type { Venue, Blog }               from "@/types";
 
 export const revalidate = 60; // ISR: Ultra-fast TTFB
