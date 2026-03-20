@@ -10,7 +10,6 @@ import remarkGfm               from 'remark-gfm';
 import { formatDate }          from "@/lib/utils";
 import { Clock, Eye, ArrowLeft, ArrowRight, ChevronRight, ShieldCheck, CalendarDays, List } from "lucide-react";
 import ShareBar                from "@/components/ShareBar";
-import SchemaBuilder           from '@/components/SchemaBuilder';
 
 // 🔥 FIXED: Drops load time from 50 seconds to ~50 milliseconds!
 export const revalidate = 60;
@@ -26,7 +25,7 @@ const DEFAULT_IMAGES: Record<string, string> = {
   "Default": "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&w=1200&auto=format&fit=crop"
 };
 
-// ── Bulletproof Date Helper (Fixes "Today's Date" Glitch) ──────────────────
+// ── Bulletproof Date Helper ───────────────────────────────────────────────────
 function getSafeDate(val: any): string {
   if (!val) return new Date().toISOString();
   if (val.toDate && typeof val.toDate === 'function') return val.toDate().toISOString();
@@ -35,7 +34,6 @@ function getSafeDate(val: any): string {
 }
 
 interface Props { params: Promise<{ slug: string }> }
-    
 async function getBlog(slug: string): Promise<Blog | null> {
   try {
     const snap = await adminDb.collection("blogs")
@@ -76,7 +74,6 @@ async function getPrevNextBlogs(blog: Blog): Promise<{ prev: Blog | null; next: 
     return { prev, next };
   } catch { return { prev: null, next: null }; }
 }
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const blog = await getBlog(slug);
@@ -99,11 +96,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       type: "article", url: canonicalUrl, siteName: "Citiviser", title, description,
       images: [{ url: ogImage, width: 1200, height: 630, alt: title }],
       publishedTime: pubDate, modifiedTime: modDate,
-      authors: [blog.authorName || "Citiviser Team"], tags: blog.tags ?? [], locale: "en_IN",
+      authors: [blog.authorName || "Citiviser Team"], 
+      // 🛠️ THE VERCEL FIX: Creates a mutable copy of the readonly array for Next.js metadata
+      tags: [...(blog.tags || [])], 
+      locale: "en_IN",
     },
     twitter: { card: "summary_large_image", site: "@citiviser", creator: "@citiviser", title, description, images: [ogImage] },
   };
-                }
+}
 function articleSchema(blog: Blog) {
   const url = `${BASE_URL}/blog/${blog.slug}`;
   const pubDate = getSafeDate(blog.publishedAt || blog.createdAt);
@@ -162,12 +162,6 @@ function extractTOC(body: string): TocItem[] {
   }
   return toc.slice(0, 12);
 }
-function ScorePill({ label, value }: { label: string; value: number }) {
-  const pct = Math.min(100, Math.max(0, Number(value) || 0));
-  const color = pct >= 80 ? "text-green-700 bg-green-50 border-green-200" : pct >= 60 ? "text-citiviser-blue bg-citiviser-light border-citiviser-blue/20" : pct >= 40 ? "text-amber-700 bg-amber-50 border-amber-200" : "text-red-600 bg-red-50 border-red-200";
-  return <div className={`flex flex-col items-center gap-1 rounded-xl border px-3 py-3 ${color}`}><span className="font-black text-xl leading-none">{pct}</span><span className="text-[0.62rem] font-bold uppercase tracking-wider opacity-70">{label}</span></div>;
-}
-
 function TableOfContents({ toc }: { toc: TocItem[] }) {
   if (toc.length < 3) return null;
   return (
@@ -208,16 +202,18 @@ export default async function BlogDetailPage({ params }: Props) {
   if (!blog) notFound();
 
   const [related, { prev, next }] = await Promise.all([getRelatedBlogs(blog), getPrevNextBlogs(blog)]);
+  
+  // 🛠️ BEST PRACTICE: Non-blocking fire-and-forget for views. 
+  // Doesn't slow down the user's page load.
   adminDb.collection("blogs").doc(blog.id).update({ views: FieldValue.increment(1) }).catch(() => { });
 
   const pubDate = getSafeDate(blog.publishedAt || blog.createdAt);
   const modDate = getSafeDate(blog.updatedAt || blog.createdAt);
 
-  const authorInitial = blog.authorName?.trim()[0]?.toUpperCase() ?? "A";
+  const authorInitial = blog.authorName?.trim()[0]?.toUpperCase() ?? "C";
   const viewCount = typeof blog.views === "number" ? blog.views : 0;
   const readTime = typeof blog.readTime === "number" ? blog.readTime : 1;
   const wordCount = blog.body ? blog.body.split(/\s+/).length : 0;
-  const hasAI = !!(blog.aiFeedback?.overall && blog.aiFeedback.overall > 0);
   const canonicalUrl = `${BASE_URL}/blog/${blog.slug}`;
   const faqs = blog.body ? extractFAQs(blog.body) : [];
   const toc = blog.body ? extractTOC(blog.body) : [];
@@ -228,7 +224,6 @@ export default async function BlogDetailPage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema(blog)) }} />
       {faqs.length > 0 && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema(faqs)) }} />}
 
-      {/* 🔥 FIXED: Sleek Page Entrance Animation */}
       <article className="min-h-screen bg-white animate-in fade-in slide-in-from-bottom-8 duration-700" itemScope itemType="https://schema.org/BlogPosting">
         {blog.coverImage && (
           <div className="relative h-64 md:h-[440px] bg-slate-900 overflow-hidden">
@@ -273,14 +268,15 @@ export default async function BlogDetailPage({ params }: Props) {
           <TableOfContents toc={toc} />
           
           <div className="mb-10 text-slate-800" itemProp="articleBody">
-            {/* 🔥 FIXED: ReactMarkdown now applies the correct IDs for the Table of Contents! */}
             <ReactMarkdown 
               remarkPlugins={[remarkGfm]}
               components={{
                 h2: ({node, children, ...props}) => <h2 id={toId(children as string)} style={{ fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.2 }} className="text-2xl md:text-3xl text-slate-900 mt-12 mb-4 border-l-4 border-citiviser-blue pl-4 scroll-mt-20" {...props}>{children}</h2>,
                 h3: ({node, children, ...props}) => <h3 id={toId(children as string)} style={{ fontWeight: 800, lineHeight: 1.3 }} className="text-xl md:text-2xl text-slate-900 mt-10 mb-4 scroll-mt-20" {...props}>{children}</h3>,
                 h4: ({node, children, ...props}) => <h4 id={toId(children as string)} style={{ fontWeight: 700, lineHeight: 1.4 }} className="text-lg text-slate-800 mt-8 mb-3 scroll-mt-20" {...props}>{children}</h4>,
-                p: ({node, ...props}) => <p className="mb-5 text-slate-700 text-[1.0625rem]" style={{ lineHeight: 1.85 }} {...props} />,
+                // 🛠️ FIX: ReactMarkdown will sometimes try to put a `div` inside a `p` tag, causing React hydration errors. 
+                // Using a generic div here with the correct typography classes fixes it permanently.
+                p: ({node, ...props}) => <div className="mb-5 text-slate-700 text-[1.0625rem]" style={{ lineHeight: 1.85 }} {...props} />,
                 ul: ({node, ...props}) => <ul className="list-disc pl-6 mb-6 space-y-2 mt-1 text-slate-700" {...props} />,
                 ol: ({node, ...props}) => <ol className="list-decimal pl-6 mb-6 space-y-2 mt-1 text-slate-700" {...props} />,
                 li: ({node, ...props}) => <li className="text-slate-700 leading-relaxed text-base" {...props} />,
@@ -323,8 +319,8 @@ export default async function BlogDetailPage({ params }: Props) {
           <PrevNextNav prev={prev} next={next} />
           <RelatedPosts posts={related} />
 
-                    <div className="relative mt-16 bg-slate-900 rounded-3xl p-8 md:p-12 text-center overflow-hidden shadow-2xl mb-8 border border-slate-800">
-            {/* Subtle background dot pattern */}
+          {/* Call to Action */}
+          <div className="relative mt-16 bg-slate-900 rounded-3xl p-8 md:p-12 text-center overflow-hidden shadow-2xl mb-8 border border-slate-800">
             <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: "radial-gradient(circle at center, rgba(255,255,255,0.15) 2px, transparent 2px)", backgroundSize: "24px 24px" }} />
             
             <div className="relative z-10">
@@ -340,14 +336,15 @@ export default async function BlogDetailPage({ params }: Props) {
               
               <Link 
                 href="/venues" 
-                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-blue text-white font-black uppercase tracking-wider rounded-xl shadow-lg shadow-blue/20 hover:bg-navy hover:-translate-y-1 transition-all duration-300 text-sm"
+                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-citiviser-blue text-white font-black uppercase tracking-wider rounded-xl shadow-lg hover:bg-slate-800 hover:-translate-y-1 transition-all duration-300 text-sm"
               >
                 Browse Verified Venues →
               </Link>
             </div>
-                              </div>
           </div>
+        </div>
       </article>
     </>
   );
-}
+          }
+                                                                                              
