@@ -1,14 +1,14 @@
 // types/index.ts — Citiviser Platform-Wide God-Level TypeScript Definitions
 
 // ── GLOBAL ENUMS & STATUSES ──────────────────────────────────────────────────
-export type VenueCategory = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
-export type VenueStatus   = "pending" | "active" | "rejected" | "inactive";
-export type ListingType   = "Venue" | "Stay";
-export type BookingStatus = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
-export type BlogStatus    = "draft" | "pending_review" | "pending" | "published" | "rejected";
-export type BlogCategory  = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
-export type HostStatus    = "active" | "pending" | "suspended";
-export type UserRole      = "customer" | "host" | "admin";
+export type VenueCategory   = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
+export type VenueStatus     = "pending" | "active" | "rejected" | "inactive";
+export type ListingType     = "Venue" | "Stay";
+export type BookingStatus   = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
+export type BlogStatus      = "draft" | "pending_review" | "pending" | "published" | "rejected";
+export type BlogCategory    = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
+export type HostStatus      = "active" | "pending" | "suspended";
+export type UserRole        = "customer" | "host" | "admin";
 export type ConnectionState = "online" | "offline" | "reconnecting";
 export type CancellationPolicy = "Flexible" | "Moderate" | "Strict" | "Non-Refundable";
 export type VenueRuleStatus = "Allowed" | "Not Allowed" | "With Permission" | "Paid Extra";
@@ -29,36 +29,36 @@ export interface Venue {
   state:          string;
   pincode:        string;
   geoCoordinates?: {                
-    latitude: number;
+    latitude:  number;
     longitude: number;
   };
   landmark?:      string;           
 
-  // 💰 Transparent Pricing Engine
+  // 💰 Transparent Pricing Engine (Amounts should be stored in smallest currency unit, e.g., paise/cents)
   price:          number;           
   priceUnit:      "day" | "night" | "event" | "hour";
   pricingBreakdown?: {              
-    basePrice: number;
+    basePrice:       number;
     securityDeposit: number;
-    cleaningFee?: number;
-    platformFee?: number;
-    gstPercentage?: number;
+    cleaningFee?:    number;
+    platformFee?:    number;
+    gstPercentage?:  number; // e.g., 18 for 18%
   };
   cancellationPolicy?: CancellationPolicy;
 
   // 🏡 Property Details & Capacity 
-  // 🛠️ FIX: Added `capacity` back to satisfy venue.ts while keeping min/max for future scale.
-  capacity?:        number;         // Legacy single capacity 
-  minGuestCapacity?: number;        // Advanced range tracking
-  maxGuestCapacity?: number;        // Advanced range tracking
+  /** @deprecated Use minGuestCapacity and maxGuestCapacity instead. */
+  capacity?:        number;         
+  minGuestCapacity: number;         // 🛠️ Required for accurate filtering
+  maxGuestCapacity: number;         // 🛠️ Required for accurate filtering
   
   bedroomCount?:    number;
   bathroomCount?:   number;
   parkingCapacity?: number;
   propertySize?:    string;         
   
-  amenities:      string[];         
-  accessibilityFeatures?: string[]; 
+  amenities:             readonly string[]; 
+  accessibilityFeatures?: readonly string[]; 
   
   // 🚦 Strict Venue Rules
   alcoholPolicy?:  VenueRuleStatus;
@@ -66,12 +66,12 @@ export interface Venue {
   petPolicy?:      VenueRuleStatus;
   cateringPolicy?: "In-house Only" | "Outside Allowed" | "Both";
   decorPolicy?:    "In-house Only" | "Outside Allowed" | "Both";
-  houseRules?:    string[];         
+  houseRules?:     readonly string[];         
 
   // 📸 Media
-  images:         string[];
-  coverImage:     string;
-  videoTourUrl?:  string;           
+  images:           readonly string[];
+  coverImage:       string;
+  videoTourUrl?:    string;           
   virtualTour3DUrl?: string;        
 
   // 👤 Host/Owner E-E-A-T Data
@@ -81,113 +81,116 @@ export interface Venue {
   ownerPhone?:    string;
 
   // 🛡️ Governance & Trust
-  status:         VenueStatus;
-  aiVerified?:    boolean;
-  aiScore?:       number;
-  rating?:        number;
-  reviewCount?:   number;
-  bookingCount?:  number;
+  status:             VenueStatus;
+  aiVerified?:        boolean;
+  aiScore?:           number;
+  rating?:            number; // 0.0 to 5.0
+  reviewCount?:       number;
+  bookingCount?:      number;
   verifiedByAdminId?: string;       
 
   // 🤖 Dynamic Schema & SEO Data
   seoTitle?:       string;           
   seoDescription?: string;           
-  seoKeywords?:    string[];         
-  faqs?: {                          
+  seoKeywords?:    readonly string[];         
+  faqs?: readonly {                          
     question: string;
-    answer: string;
+    answer:   string;
   }[];
 
+  // ⏱️ Timestamps (Stored as ISO 8601 Strings)
   createdAt?:     string;
   updatedAt?:     string;
   approvedAt?:    string;
   
-  // 🛠️ Safety fallback for any random frontend fields
   metadata?: Record<string, unknown>;
 }
 
 // ── HOST (Maximized for E-E-A-T & Trust) ─────────────────────────────────────
 export interface Host {
-  uid:           string;
-  email:         string;
-  displayName:   string;
-  phone:         string;
-  altPhone?:     string;
-  businessName?: string;
-  city?:         string;
-  state?:        string;
-  languagesSpoken?: string[];       
+  uid:             string;
+  email:           string;
+  displayName:     string;
+  phone:           string;
+  altPhone?:       string;
+  businessName?:   string;
+  city?:           string;
+  state?:          string;
+  languagesSpoken?: readonly string[];       
   
-  isKycVerified?: boolean;
-  kycType?:      "Aadhaar" | "PAN" | "GST" | "Company Incorporation";
+  isKycVerified?:  boolean;
+  kycType?:        "Aadhaar" | "PAN" | "GST" | "Company Incorporation";
   kycDocumentUrl?: string;          
-  hostBadge?:    "New" | "SuperHost" | "Premium Partner";
-  responseRate?: number;            
-  responseTime?: string;            
+  hostBadge?:      "New" | "SuperHost" | "Premium Partner";
+  responseRate?:   number; // 0 to 100           
+  responseTime?:   string; // e.g., "within an hour"           
   
-  upiId?:        string;
+  upiId?:              string;
   bankAccountDetails?: {
-    accountName: string;
+    accountName:   string;
     accountNumber: string;
-    ifscCode: string;
+    ifscCode:      string;
   };
-  gstNumber?:    string;            
+  gstNumber?:           string;            
   taxComplianceStatus?: "Verified" | "Pending";
 
-  status:        HostStatus;
-  venueCount?:   number;
+  status:         HostStatus;
+  venueCount?:    number;
   totalBookings?: number;
   totalEarnings?: number;
-  rating?:       number;
-  joinedAt?:     string;
+  rating?:        number;
+  joinedAt?:      string; // ISO 8601 String
 }
 
 // ── BOOKING (Maximized for UPI & Corporate Audits) ───────────────────────────
 export interface Booking {
-  id:              string;
-  venueId:         string;
-  venueSlug:       string;
-  venueName:       string;
-  venueCity:       string;
-  venueImage:      string;
+  id:                 string;
+  venueId:            string;
+  venueSlug:          string;
+  venueName:          string;
+  venueCity:          string;
+  venueImage:         string;
   
-  ownerUid:        string;
-  ownerEmail:      string;
+  ownerUid:           string;
+  ownerEmail:         string;
   
-  guestUid:        string;
-  guestName:       string;
-  guestEmail:      string;
-  guestPhone:      string;
+  guestUid:           string;
+  guestName:          string;
+  guestEmail:         string;
+  guestPhone:         string;
   guestIdDocumentUrl?: string;      
   
-  eventDate:       string;
-  checkoutDate?:   string;          
-  timeSlot:        string;
-  guestCount:      number;
-  eventType:       string;          
-  specialRequests?: string;
-  eventPermits?:   string[];        
+  eventDate:          string; // YYYY-MM-DD
+  checkoutDate?:      string; // YYYY-MM-DD          
+  timeSlot:           string; // e.g., "18:00 - 23:00"
+  guestCount:         number;
+  eventType:          string;          
+  specialRequests?:   string;
+  eventPermits?:      readonly string[];        
   
-  totalAmount:     number;
-  advanceAmount:   number;
-  balanceAmount:   number;
-  platformFee:     number;
-  gstAmount?:      number;
+  // 💰 Financials (Stored in smallest currency unit)
+  totalAmount:           number;
+  advanceAmount:         number;
+  balanceAmount:         number;
+  platformFee:           number;
+  gstAmount?:            number;
   securityDepositAmount?: number;
-  invoiceUrl?:     string;          
+  invoiceUrl?:           string;          
   
   utr:             string;          
   utrVerified:     boolean;
   payerVpa?:       string;          
   payeeVpa?:       string;          
   
-  status:          BookingStatus;
+  status:              BookingStatus;
   cancellationReason?: string;
-  refundAmount?:   number;
-  cancelledAt?:    string;
-  createdAt:       string;
-  updatedAt:       string;
-  confirmedAt?:    string;
+  refundAmount?:       number;
+  
+  // ⏱️ Timestamps
+  cancelledAt?:    string; // ISO 8601
+  confirmedAt?:    string; // ISO 8601
+  createdAt:       string; // ISO 8601
+  updatedAt:       string; // ISO 8601
 }
 
 // ── BLOG (Maximized for Content SEO & Readability) ───────────────────────────
@@ -200,7 +203,7 @@ export interface Blog {
   body:         string;           
   coverImage:   string;
   category:     BlogCategory;
-  tags:         string[];
+  tags:         readonly string[];
   
   authorUid:    string;
   authorName:   string;
@@ -214,17 +217,21 @@ export interface Blog {
   aiScore:      number;
   aiReason:     string;
   aiFeedback?: {
-    seo: number; aeo: number; geo: number;
-    eeat: number; readability: number; overall: number;
+    seo:         number; 
+    aeo:         number; 
+    geo:         number;
+    eeat:        number; 
+    readability: number; 
+    overall:     number;
   };
   
   views:        number;
   readTime:     number;           
   canonicalUrl?: string;          
   
-  publishedAt?: string;
-  createdAt:    string;
-  updatedAt:    string;
+  publishedAt?: string; // ISO 8601
+  createdAt:    string; // ISO 8601
+  updatedAt:    string; // ISO 8601
 }
 
 // ── REVIEW (Granular Airbnb-Style Breakdown) ─────────────────────────────────
@@ -236,31 +243,35 @@ export interface Review {
   reviewerName:  string;
   reviewerPhoto?: string;
   
-  rating:              number;      
-  cleanlinessRating?:  number;
-  accuracyRating?:     number;
+  rating:               number;      
+  cleanlinessRating?:   number;
+  accuracyRating?:      number;
   communicationRating?: number;
-  locationRating?:     number;
-  valueRating?:        number;
+  locationRating?:      number;
+  valueRating?:         number;
 
   title:         string;
   body:          string;
-  images?:       string[];        
+  images?:       readonly string[];        
   hostResponse?: string;          
   aiVerified?:   boolean;         
-  createdAt:     string;
+  createdAt:     string; // ISO 8601
 }
 
 // ── AI RESPONSES & ACTIONS ───────────────────────────────────────────────────
 export interface BlogAIResult {
-  approved:       boolean;
-  reason:         string;
+  approved:        boolean;
+  reason:          string;
   improvedExcerpt: string;
-  seoTitle:       string;
-  seoKeywords:    string[];
+  seoTitle:        string;
+  seoKeywords:     readonly string[];
   scores?: {
-    seo: number; aeo: number; geo: number;
-    eeat: number; readability: number; overall: number;
+    seo:         number; 
+    aeo:         number; 
+    geo:         number;
+    eeat:        number; 
+    readability: number; 
+    overall:     number;
   };
 }
 
@@ -270,7 +281,7 @@ export interface VenueAIResult {
   aiDescription:  string;
   seoTitle:       string;
   seoDescription: string;
-  seoKeywords:    string[];
+  seoKeywords:    readonly string[];
   score:          number;
 }
 
@@ -291,7 +302,7 @@ export interface Notification {
   body:      string;
   link?:     string;
   read:      boolean;
-  createdAt: string;
+  createdAt: string; // ISO 8601
 }
 
 export interface RecentVenue {
@@ -302,18 +313,17 @@ export interface RecentVenue {
   category:     string;
   city:         string;
   price:        number;
-  viewedAt?:    number;
+  viewedAt?:    number; // Unix timestamp
 }
 
 export interface UserPreferences {
   preferredCity:       string;
-  preferredCategories: string[];
+  preferredCategories: readonly string[];
   minPrice:            number;
   maxPrice:            number;
   emailNotifs:         boolean;
   smsNotifs:           boolean;
   whatsappNotifs?:     boolean;     
   phone:               string;
-  updatedAt:           string;
+  updatedAt:           string; // ISO 8601
 }
-
