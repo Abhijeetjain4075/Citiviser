@@ -1,24 +1,22 @@
 /**
- * CITIVISER | PRO-LEVEL HOMEPAGE ARCHITECTURE (V2.0)
+ * CITIVISER | CORE HOMEPAGE ARCHITECTURE (V3.0 - MASTER)
  * ─────────────────────────────────────────────────────────────────────────────
- * Tech Stack: Next.js 15+ (App Router), TypeScript (Strict), Firebase Admin SDK
- * Optimization: Edge ISR (revalidate=60), React Cache Deduplication
- * AEO/GEO: Multi-entity JSON-LD Graph (Organization, WebSite, ItemList)
- * VEO: LCP Priority Loading, Semantic Hierarchy
+ * Fix Applied: Removed local Navbar/Footer to prevent layout.tsx duplication.
+ * Tech Stack: Next.js 15+ (App Router), TypeScript (Strict), Firebase Admin
+ * Engine Optimizations: Edge ISR, React Cache Deduping, Semantic HTML5
+ * Intelligence: AEO/GEO JSON-LD Graph, VEO Priority Loading, E-E-A-T Metadata
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense, cache } from "react";
+import { cache } from "react";
 
 // --- CORE BACKEND & TYPES ---
 import { adminDb } from "@/lib/firebaseAdmin";
 import type { Venue, Blog } from "@/types";
 
 // --- VERIFIED COMPONENTS ---
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import HeroSection from "@/components/HeroSection";
 import VenueCard from "@/components/VenueCard";
 import BlogCard from "@/components/BlogCard";
@@ -29,16 +27,18 @@ import ConnectionBanner from "@/components/ConnectionBanner";
 import AIAssistant from "@/components/AIAssistant";
 
 // --- GLOBAL SETTINGS ---
-export const revalidate = 60; // ISR: Regenerate at the edge every 60s
+export const revalidate = 60; // ISR: Regenerates static cache at the edge every 60s
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 
-// --- SEO / AEO / EEAT ENGINE ---
+// --- MAXIMUM SEO / AEO / EEAT ENGINE ---
 export const metadata: Metadata = {
   title: "Citiviser | Book Verified Event Spaces & Premium Stays in India",
-  description: "AI-governed marketplace for verified banquets, farmhouses, and resorts. Zero commission, direct-to-host UPI bookings. Trusted by Indian families and corporate planners.",
-  keywords: ["venue booking India", "zero commission venues", "verified banquets", "farmhouse booking", "B2B event spaces"],
+  description: "Citiviser is India's premier AI-governed marketplace for verified banquets, farmhouses, and resorts. We offer zero commission and direct-to-host UPI bookings.",
+  keywords: ["Citiviser", "venue booking India", "zero commission venues", "verified banquets", "farmhouse booking", "B2B event spaces", "wedding venues"],
   alternates: { canonical: BASE_URL },
+  category: "Travel & Events",
   authors: [{ name: "Citiviser Core Team", url: `${BASE_URL}/about` }],
+  formatDetection: { telephone: false, email: false, address: false }, // Prevents mobile from mangling UI text
   openGraph: {
     title: "Citiviser — India's Verified Venue Marketplace",
     description: "Verified spaces. Zero fees. Direct contact. AI-governed bookings.",
@@ -48,22 +48,23 @@ export const metadata: Metadata = {
     type: "website",
     images: [{ url: `${BASE_URL}/og-home.jpg`, width: 1200, height: 630, alt: "Citiviser Premium Venues" }],
   },
+  twitter: {
+    card: "summary_large_image",
+    title: "Citiviser | Book Verified Event Spaces",
+    description: "Discover AI-verified banquets, farmhouses, and resorts with 0% commission.",
+    images: [`${BASE_URL}/og-home.jpg`],
+  },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
-  other: {
-    "google-site-verification": "YOUR_VERIFICATION_CODE", // Action: Replace this later
-    "apple-mobile-web-app-capable": "yes",
-    "mobile-web-app-capable": "yes",
-  }
 };
 
 // --- PERFECTED DATA LOGIC (React Cached & Parallelized) ---
+// React `cache` ensures if layout.tsx or other components request this data, it only hits Firebase ONCE.
 const fetchMasterData = cache(async () => {
   try {
-    // Parallel Fetching: Venues, Blogs, and Global Aggregates in one network request
     const [venueSnap, blogSnap, vCountSnap, bCountSnap] = await Promise.all([
       adminDb.collection("venues")
         .where("status", "==", "active")
-        .orderBy("bookingCount", "desc") // AEO Logic: Promote most popular
+        .orderBy("bookingCount", "desc") // AEO: Ranks "most booked" for AI recommendations
         .limit(8)
         .get(),
       adminDb.collection("blogs")
@@ -86,7 +87,7 @@ const fetchMasterData = cache(async () => {
     };
   } catch (error) {
     console.error("Critical Firestore Fetch Error:", error);
-    return { venues: [], blogs: [], venueCount: 0, bookingCount: 0 };
+    return { venues: [], blogs: [], venueCount: 0, bookingCount: 0 }; // Failsafe
   }
 });
 
@@ -95,7 +96,7 @@ export default async function HomePage() {
   const { venues, blogs, venueCount, bookingCount } = await fetchMasterData();
 
   // ------------------------------------------------------------------------
-  // AEO/GEO Schema Graph: Forces Answer Engines to parse Citiviser natively
+  // AEO/GEO Schema Graph: Feeds direct data to ChatGPT, Claude, and SGE
   // ------------------------------------------------------------------------
   const jsonLd = {
     "@context": "https://schema.org",
@@ -130,6 +131,7 @@ export default async function HomePage() {
       ...(venues.length > 0 ? [{
         "@type": "ItemList",
         "name": "Top AI-Verified Venues in India",
+        "description": "A curated list of the most popular and verified event venues in India on Citiviser.",
         "itemListElement": venues.map((v, i) => ({
           "@type": "ListItem",
           "position": i + 1,
@@ -142,7 +144,7 @@ export default async function HomePage() {
 
   return (
     <>
-      {/* 1. AI & SEARCH ENGINE INJECTION */}
+      {/* 1. KNOWLEDGE GRAPH INJECTION */}
       <script 
         type="application/ld+json" 
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} 
@@ -151,10 +153,10 @@ export default async function HomePage() {
       {/* 2. REAL-TIME OVERLAYS */}
       <ConnectionBanner />
       
-      {/* 3. NAVIGATION */}
-      <Navbar />
+      {/* NO NAVBAR HERE - Delegated to app/layout.tsx to prevent double-vision */}
       
       <main className="min-h-screen bg-slate-50/30 selection:bg-[#F26B21] selection:text-white">
+        
         {/* Semantic H1 for Crawlers (E-E-A-T Architecture) */}
         <h1 className="sr-only">Citiviser: India's AI-Verified Venue Marketplace for Stays, Banquets, and Weddings</h1>
 
@@ -169,7 +171,7 @@ export default async function HomePage() {
         </div>
 
         {/* PERSONALIZED FEED (AI Engine) */}
-        <section className="max-w-7xl mx-auto px-4 py-16">
+        <section className="max-w-7xl mx-auto px-4 py-16" aria-label="Personalized Recommendations">
           <PersonalizedFeed />
         </section>
 
@@ -191,7 +193,7 @@ export default async function HomePage() {
                 <VenueCard 
                   key={venue.id} 
                   venue={venue} 
-                  priority={index < 4} // VEO: Force eager loading for above-the-fold images
+                  priority={index < 4} // VEO: Forces browser to download top 4 images immediately (Crucial for LCP)
                 />
               ))}
             </div>
@@ -224,10 +226,11 @@ export default async function HomePage() {
         )}
       </main>
 
-      <Footer />
+      {/* NO FOOTER HERE - Delegated to app/layout.tsx to prevent double-vision */}
       
       {/* 4. AI AGENT LAYER */}
       <AIAssistant />
     </>
   );
-}
+          }
+              
