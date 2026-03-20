@@ -29,8 +29,6 @@ export async function POST(req: NextRequest) {
     const plan = await agentPlanSearch(query);
 
     // ── Step 2: Smart Firestore Fetching (Crash-Proof) ────────────────────
-    // Notice: We removed .orderBy() because mixing it with dynamic .where() 
-    // requires manual composite indexes in Firebase. We sort in memory instead.
     let ref = adminDb.collection("venues").where("status", "==", "active");
     if (plan.city)     ref = ref.where("city",     "==", plan.city);
     if (plan.category) ref = ref.where("category", "==", plan.category);
@@ -46,40 +44,42 @@ export async function POST(req: NextRequest) {
         .where("city", "==", plan.city);
       snap = await ref.limit(30).get();
       
-      // Update plan so the ranking agent knows we broadened the search
       plan.category = ""; 
     }
 
     let venues = snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue));
 
-    // Fix for Firebase Index limits: Sort in JavaScript!
+    // Sort in memory to avoid Firebase Index limits
     venues.sort((a, b) => (Number(b.bookingCount) || 0) - (Number(a.bookingCount) || 0));
 
     // ── Step 3: Client-side logic & Fuzzy Budget ──────────────────────────
     if (plan.minCapacity > 0) {
-      venues = venues.filter(v => (Number(v.capacity) || 0) >= plan.minCapacity);
+      // 🛠️ FIX: Use maxGuestCapacity (with legacy fallback) to ensure the venue fits the user's minimum needs.
+      venues = venues.filter(v => (Number(v.maxGuestCapacity || v.capacity || 0)) >= plan.minCapacity);
     }
     
     if (plan.maxBudget > 0 && plan.maxBudget < 999_999_999) {
-      // 🔥 FUZZY BUDGET: Allow venues up to 15% over budget so the AI can 
-      // recommend them as "negotiable" using your new Negotiation Tool!
       const fuzzyBudget = plan.maxBudget * 1.15;
       venues = venues.filter(v => (Number(v.price) || 0) <= fuzzyBudget);
     }
 
     // ── Step 4: Strict Mapping to VenueContext (100% Crash-Proof) ─────────
     const venueContexts: VenueContext[] = venues.slice(0, 15).map(v => ({
-      id:           v.id,
-      propertyName: String(v.propertyName || "Unnamed Venue"),
-      category:     String(v.category || "Venue Space"),
-      city:         String(v.city || "India"),
-      price:        Number(v.price || 0),
-      capacity:     Number(v.capacity || 0),
-      amenities:    Array.isArray(v.amenities) ? v.amenities : [],
-      description:  String(v.aiDescription || v.description || "A verified venue on Citiviser."),
-      rating:       Number(v.rating || 0),
-      bookingCount: Number(v.bookingCount || 0),
-      slug:         String(v.slug || v.id),
+      id:               v.id,
+      propertyName:     String(v.propertyName || "Unnamed Venue"),
+      category:         String(v.category || "Venue Space"),
+      city:             String(v.city || "India"),
+      price:            Number(v.price || 0),
+      
+      // 🛠️ FIX: Perfectly maps to the new God-Level VenueContext in groq.ts
+      minGuestCapacity: Number(v.minGuestCapacity || v.capacity || 1),
+      maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity || 100),
+      
+      amenities:        Array.isArray(v.amenities) ? v.amenities : [],
+      description:      String(v.aiDescription || v.description || "A verified venue on Citiviser."),
+      rating:           Number(v.rating || 0),
+      bookingCount:     Number(v.bookingCount || 0),
+      slug:             String(v.slug || v.id),
     }));
 
     // ── Step 5: Agent ranks and recommends autonomously ───────────────────
@@ -92,5 +92,4 @@ export async function POST(req: NextRequest) {
     const message = err instanceof Error ? err.message : "Agent search encountered a critical failure.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
-    }
-
+}
