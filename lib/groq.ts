@@ -193,6 +193,9 @@ Respond ONLY with this exact JSON structure: {"approved": true, "reason": "Clear
 
 export type ToolName =
   | "search_venues"
+  | "get_venue_details"
+  | "check_availability"
+  | "get_price_estimate"
   | "get_booking_help"
   | "negotiate_price";
 
