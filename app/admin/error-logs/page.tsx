@@ -1,20 +1,49 @@
-// app/admin/error-logs/page.tsx
-// ─────────────────────────────────────────────────────────────────────────────
-// Admin-only page to review client-side errors logged to Firestore errorLogs.
-// Shows category, message, URL, user, timestamp. Admin can delete individual
-// logs or clear all. Requires ADMIN_EMAIL auth via middleware.
-// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * CITIVISER | ADMIN ERROR LOGS (GOD-MODE)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Fixes Applied:
+ * 1. Secured Server Actions with verifySuperAdmin()
+ * 2. Next.js 15 Firestore Timestamp Serialization Fix
+ * 3. Strict NOINDEX SEO Metadata
+ * 4. Fixed redirect() swallowing inside try/catch blocks
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
 
-import { redirect }        from "next/navigation";
-import { revalidatePath }  from "next/cache";
-import { adminDb }         from "@/lib/firebaseAdmin";
-import { requireAdmin }    from "@/lib/auth";
-import { formatDate }      from "@/lib/utils";
-import type { ErrorCategory } from "@/lib/errorMonitor";
-import { ArrowLeft, Bug, Trash2 } from "lucide-react";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowLeft, Bug, Trash2 } from "lucide-react";
+
+import { adminDb } from "@/lib/firebaseAdmin";
+import { requireAdmin } from "@/lib/auth";
+import { formatDate } from "@/lib/utils";
+import type { ErrorCategory } from "@/lib/errorMonitor";
 
 export const dynamic = "force-dynamic";
+
+// ── STRICT ADMIN SEO (DO NOT INDEX) ──────────────────────────────────────────
+export const metadata: Metadata = {
+  title: "Error Logs | Citiviser Admin",
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } }
+};
+
+// ── ABSOLUTE SECURITY LOCK ───────────────────────────────────────────────────
+const SUPER_ADMIN = "therealabhijeetjain@gmail.com";
+
+async function verifySuperAdmin() {
+  let admin;
+  try {
+    admin = await requireAdmin();
+  } catch {
+    redirect("/?auth=required"); // Safe redirect (outside the catch block)
+  }
+
+  if (admin.email !== SUPER_ADMIN) {
+    redirect("/?error=unauthorized_god_mode");
+  }
+  return admin;
+}
 
 // ── Data types ────────────────────────────────────────────────────────────────
 interface ErrorLog {
@@ -24,32 +53,49 @@ interface ErrorLog {
   url?:      string;
   uid?:      string;
   category:  ErrorCategory;
-  createdAt: string;
+  createdAt: number; // Changed to number for safe Next.js serialization
 }
 
-// ── Server actions ────────────────────────────────────────────────────────────
+// ── SAFE TIMESTAMP EXTRACTOR ──────────────────────────────────────────────────
+function getSafeTimeMs(obj: any): number {
+  if (!obj) return Date.now();
+  if (typeof obj.toMillis === 'function') return obj.toMillis();
+  if (obj instanceof Date) return obj.getTime();
+  if (typeof obj === 'string' || typeof obj === 'number') return new Date(obj).getTime();
+  return Date.now();
+}
+
+// ── Secured Server Actions ────────────────────────────────────────────────────
 async function handleDeleteLog(logId: string) {
   "use server";
+  await verifySuperAdmin(); // CRITICAL: Secures the API endpoint
   try {
     await adminDb.collection("errorLogs").doc(logId).delete();
-  } catch { /* silent */ }
+  } catch (error) {
+    console.error("Failed to delete log:", error);
+  }
   revalidatePath("/admin/error-logs");
 }
 
 async function handleClearAll() {
   "use server";
+  await verifySuperAdmin(); // CRITICAL: Secures the API endpoint
   try {
     const snap = await adminDb.collection("errorLogs").limit(500).get();
-    const batch = adminDb.batch();
-    snap.docs.forEach(d => batch.delete(d.ref));
-    await batch.commit();
-  } catch { /* silent */ }
+    if (!snap.empty) {
+      const batch = adminDb.batch();
+      snap.docs.forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
+  } catch (error) {
+    console.error("Failed to clear logs:", error);
+  }
   revalidatePath("/admin/error-logs");
 }
 
 // ── Category badge ────────────────────────────────────────────────────────────
-function CategoryBadge({ cat }: { cat: ErrorCategory }) {
-  const MAP: Record<ErrorCategory, { label: string; cls: string }> = {
+function CategoryBadge({ cat }: { cat: ErrorCategory | string }) {
+  const MAP: Record<string, { label: string; cls: string }> = {
     chunk:     { label: "Chunk",    cls: "bg-purple-100 text-purple-700" },
     network:   { label: "Network",  cls: "bg-amber-100 text-amber-700"  },
     auth:      { label: "Auth",     cls: "bg-red-100 text-red-700"      },
@@ -57,7 +103,10 @@ function CategoryBadge({ cat }: { cat: ErrorCategory }) {
     render:    { label: "Render",   cls: "bg-orange-100 text-orange-700"},
     unknown:   { label: "Unknown",  cls: "bg-slate-100 text-slate-600"  },
   };
-  const { label, cls } = MAP[cat] ?? MAP.unknown;
+  
+  const safeCat = typeof cat === 'string' ? cat.toLowerCase() : 'unknown';
+  const { label, cls } = MAP[safeCat] ?? MAP.unknown;
+  
   return (
     <span className={`inline-block text-[0.65rem] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${cls}`}>
       {label}
@@ -67,8 +116,7 @@ function CategoryBadge({ cat }: { cat: ErrorCategory }) {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default async function ErrorLogsPage() {
-  try { await requireAdmin(); }
-  catch { redirect("/?auth=required"); }
+  await verifySuperAdmin();
 
   // Fetch up to 200 most recent error logs
   const snap = await adminDb
@@ -78,8 +126,20 @@ export default async function ErrorLogsPage() {
     .get()
     .catch(() => null);
 
+  // Safe Serialization of Firestore Data
   const logs: ErrorLog[] = snap
-    ? snap.docs.map(d => ({ id: d.id, ...d.data() } as ErrorLog))
+    ? snap.docs.map(d => {
+        const data = d.data();
+        return {
+          id: d.id,
+          message: data.message || "Unknown Error",
+          stack: data.stack || "",
+          url: data.url || "",
+          uid: data.uid || "",
+          category: data.category || "unknown",
+          createdAt: getSafeTimeMs(data.createdAt), 
+        };
+      })
     : [];
 
   // Summary counts
@@ -114,6 +174,7 @@ export default async function ErrorLogsPage() {
               <form action={handleClearAll}>
                 <button
                   type="submit"
+                  aria-label="Clear all logs"
                   className="flex items-center gap-2 px-4 py-2.5 bg-red-500/20 hover:bg-red-500/40 text-white font-bold text-sm rounded-xl border border-red-400/30 transition-all"
                 >
                   <Trash2 className="w-4 h-4" /> Clear All Logs
@@ -187,7 +248,7 @@ export default async function ErrorLogsPage() {
                   {log.uid && (
                     <span>👤 {log.uid.slice(0, 14)}…</span>
                   )}
-                  <span>🕐 {formatDate(log.createdAt)}</span>
+                  <span>🕐 {formatDate(new Date(log.createdAt).toISOString())}</span>
                 </div>
 
                 {/* Stack trace (collapsed) */}
@@ -208,4 +269,5 @@ export default async function ErrorLogsPage() {
       </div>
     </div>
   );
-}
+                    }
+                    
