@@ -6,13 +6,12 @@
 //  3. RAG                       — venue context-aware Q&A
 //  4. Multimodal inputs         — venue image quality analysis
 //  5. Agentic systems           — multi-step autonomous venue finder
-//  6. Smart Negotiation (NEW)   — automated price bargaining
+//  6. Smart Negotiation         — automated price bargaining
 // ─────────────────────────────────────────────────────────────────────────────
 
 import Groq from "groq-sdk";
 import type { BlogAIResult, VenueAIResult } from "@/types";
 
-// 🛠️ BEST PRACTICE: Fail fast if API key is missing to prevent silent runtime errors
 if (!process.env.GROQ_API_KEY) {
   throw new Error("CRITICAL: GROQ_API_KEY is not defined in environment variables.");
 }
@@ -22,7 +21,7 @@ const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 // ── Models ───────────────────────────────────────────────────────────────────
 const MODEL_FAST      = "llama-3.1-8b-instant";       
 const MODEL_SMART     = "llama-3.3-70b-versatile";    
-const MODEL_VISION    = "llama-3.2-11b-vision-preview"; // 🛠️ FIX: Updated to an actual working Groq vision model
+const MODEL_VISION    = "llama-3.2-11b-vision-preview"; 
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // 1. JSON MODE (Robust Regex Version)
@@ -42,7 +41,6 @@ export async function verifyBlog(params: {
 
   const wordCount = cleanBody.split(/\s+/).filter(Boolean).length;
 
-  // 🛠️ AEO/GEO/EEAT BOOST: Forced the AI to explicitly focus on Answer Engine formats and local Indian context.
   const prompt = `You are the elite AI content auditor for Citiviser, India's premium marketplace for event venues and stays.
 Evaluate this blog submission and respond ONLY with valid, minified JSON.
 
@@ -61,7 +59,7 @@ Words: ${wordCount}
 Excerpt: ${params.excerpt}
 Body: ${cleanBody}
 
-Respond with ONLY this JSON structure:
+Respond with ONLY this exact JSON structure:
 {
   "approved": true,
   "reason": "Clear, one-sentence justification.",
@@ -82,8 +80,8 @@ Respond with ONLY this JSON structure:
     const response = await groq.chat.completions.create({
       model:       MODEL_FAST,
       max_tokens:  600,
-      temperature: 0.1, // Low temp for highly deterministic JSON
-      response_format: { type: "json_object" }, // 🛠️ FIX: Force Groq to return guaranteed JSON
+      temperature: 0.1,
+      response_format: { type: "json_object" },
       messages:    [{ role: "user", content: prompt }],
     });
 
@@ -107,20 +105,21 @@ export async function enhanceVenueListing(params: {
   category: string;
   location: string;
   city: string;
-  capacity: number; 
+  // 🛠️ FIX: Fully aligned with types.ts
+  minGuestCapacity: number; 
+  maxGuestCapacity: number;
   price: number;
   amenities: string[];
   description: string;
 }): Promise<VenueAIResult> {
   
-  // 🛠️ SEO/AEO/GEO BOOST: Prompt engineered to maximize Answer Engine Snippets and Voice Search (VEO).
   const prompt = `You are Citiviser's elite Venue Optimization AI. Enhance this listing for Voice Search (VEO), Answer Engines (AEO), and Local SEO (GEO).
 
 Venue Details:
 Name: ${params.propertyName}
 Category: ${params.category}
 Location: ${params.location}, ${params.city}
-Capacity: Up to ${params.capacity} guests
+Capacity Range: From ${params.minGuestCapacity} up to ${params.maxGuestCapacity} guests
 Price: ₹${params.price}/day
 Amenities: ${params.amenities.join(", ")}
 Owner's Raw Description: ${params.description}
@@ -128,15 +127,15 @@ Owner's Raw Description: ${params.description}
 Tasks:
 1. Verify legitimacy.
 2. Write a 150-word sales-driven description optimized for rich snippets. Use sensory language.
-3. Generate long-tail, geo-targeted SEO keywords (e.g., "best banquet hall in ${params.city} for 500 guests").
+3. Generate long-tail, geo-targeted SEO keywords (e.g., "best banquet hall in ${params.city} for ${params.maxGuestCapacity} guests").
 
-Respond ONLY with this JSON structure:
+Respond ONLY with this exact JSON structure:
 {
   "approved": true,
   "reason": "Verified and enhanced.",
   "aiDescription": "150-word enhanced description tailored for Voice Search and Conversational AI.",
   "seoTitle": "High-conversion title under 60 chars",
-  "seoDescription": "Meta description under 160 chars highlighting capacity, price, and city",
+  "seoDescription": "Meta description under 160 chars highlighting the capacity (up to ${params.maxGuestCapacity}), price, and city",
   "seoKeywords": ["keyword1", "keyword2", "keyword3"],
   "score": 90
 }`;
@@ -146,7 +145,7 @@ Respond ONLY with this JSON structure:
       model:       MODEL_FAST,
       max_tokens:  600,
       temperature: 0.2,
-      response_format: { type: "json_object" }, // 🛠️ FIX: Native JSON Mode
+      response_format: { type: "json_object" }, 
       messages:    [{ role: "user", content: prompt }],
     });
 
@@ -159,7 +158,7 @@ Respond ONLY with this JSON structure:
       reason:         "Fallback: AI enhancement unavailable.",
       aiDescription:  params.description,
       seoTitle:       `${params.propertyName} — Premium ${params.category} in ${params.city}`,
-      seoDescription: `Book ${params.propertyName}, a verified ${params.category} in ${params.city}. Capacity: ${params.capacity} guests. Starting at ₹${params.price}/day.`,
+      seoDescription: `Book ${params.propertyName}, a verified ${params.category} in ${params.city}. Capacity: up to ${params.maxGuestCapacity} guests. Starting at ₹${params.price}/day.`,
       seoKeywords:    [params.category, params.city, "venue booking", "Citiviser India"],
       score:          50,
     };
@@ -170,7 +169,7 @@ export async function moderateReview(review: { title: string; body: string }): P
   const prompt = `Moderate this venue review for Citiviser. Approve if genuine, helpful, and free of hate speech or severe profanity.
 Title: ${review.title}
 Body: ${review.body}
-Respond ONLY with JSON: {"approved": true, "reason": "Clear justification"}`;
+Respond ONLY with this exact JSON structure: {"approved": true, "reason": "Clear justification"}`;
 
   try {
     const response = await groq.chat.completions.create({
@@ -282,14 +281,26 @@ export async function runAssistantTurn(messages: ChatMessage[], systemPrompt?: s
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export interface VenueContext {
-  id: string; propertyName: string; category: string; city: string; price: number; capacity: number; amenities: string[]; description: string; rating: number; bookingCount: number; slug: string;
+  id: string; 
+  propertyName: string; 
+  category: string; 
+  city: string; 
+  price: number; 
+  // 🛠️ FIX: Updated VenueContext to use God-Level min/max capacity
+  minGuestCapacity: number; 
+  maxGuestCapacity: number; 
+  amenities: string[]; 
+  description: string; 
+  rating: number; 
+  bookingCount: number; 
+  slug: string;
 }
 
 export async function venueRAGAnswer(params: { question: string; venues: VenueContext[]; city?: string; }) {
   if (!params.venues.length) return { answer: "I couldn't find any venues matching those exact criteria.", suggestedVenues: [] };
 
   const context = params.venues.map((v, i) =>
-    `[${i + 1}] ${v.propertyName} (${v.category} in ${v.city}) | ₹${v.price}/day | Capacity: ${v.capacity} | Amenities: ${v.amenities.join(", ")}`
+    `[${i + 1}] ${v.propertyName} (${v.category} in ${v.city}) | ₹${v.price}/day | Capacity: ${v.minGuestCapacity}-${v.maxGuestCapacity} | Amenities: ${v.amenities.join(", ")}`
   ).join("\n\n");
 
   try {
@@ -336,7 +347,6 @@ export async function analyzeVenueImage(imageUrl: string): Promise<ImageAnalysis
       model:       MODEL_VISION,
       max_tokens:  400,
       temperature: 0.1,
-      // Note: Vision models sometimes don't support JSON mode natively yet, so we use strict prompting
       messages: [{
         role: "user",
         content: [
@@ -346,8 +356,10 @@ export async function analyzeVenueImage(imageUrl: string): Promise<ImageAnalysis
       }],
     });
     
+    // 🛠️ FIX: Robust regex fallback since Vision models don't perfectly support response_format: json_object yet
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw.replace(/```json|```/gi, "").trim()) as ImageAnalysisResult;
+    const cleaned = raw.replace(/```json|```/gi, "").trim();
+    return JSON.parse(cleaned) as ImageAnalysisResult;
   } catch (error) {
     console.error("Vision AI Error:", error);
     return { isVenue: true, qualityScore: 70, issues: [], suggestions: ["Ensure high resolution"], approved: true, summary: "Auto-approved via fallback." };
@@ -419,8 +431,9 @@ export async function agentRankVenues(
     };
   }
 
+  // 🛠️ FIX: Updated to match the God-Level VenueContext interface
   const venueList = venues.map((v, i) =>
-    `[${i}] id:${v.id} slug:${v.slug} | ${v.propertyName} | ${v.category} in ${v.city} | ₹${v.price}/day | Cap: ${v.capacity} | Rating: ${v.rating}`
+    `[${i}] id:${v.id} slug:${v.slug} | ${v.propertyName} | ${v.category} in ${v.city} | ₹${v.price}/day | Cap: ${v.maxGuestCapacity} | Rating: ${v.rating}`
   ).join("\n");
 
   try {
@@ -466,7 +479,6 @@ export async function agentRankVenues(
     };
   } catch (error) {
     console.error("agentRankVenues Error:", error);
-    // Safe fallback
     return {
       plan,
       recommendations: venues.slice(0, 3).map((v, i) => ({
@@ -530,5 +542,4 @@ Return JSON: {"status": "accepted|counter_offer|rejected", "finalPrice": 45000, 
       message: "I cannot auto-approve that discount right now, but you can book at our standard rate."
     };
   }
-      }
-
+  }
