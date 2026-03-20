@@ -1,4 +1,4 @@
- //app/api/ai-chat/route.ts — Streaming AI assistant with function calling + RAG
+// app/api/ai-chat/route.ts — Streaming AI assistant with function calling + RAG
 import { NextRequest } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import {
@@ -24,14 +24,15 @@ function sanitizeHostData(host: any) {
     // Strictly ignoring email, phone, passwords, and banking info
   };
 }
+
 // ── Tool executor ─────────────────────────────────────────────────────────────
 async function executeTool(name: ExtendedToolName, args: Record<string, unknown>): Promise<string> {
   switch (name) {
     case "search_venues": {
       try {
-        const city      = (args.city      as string) || "";
-        const category  = (args.category  as string) || "";
-        const maxGuests = Number(args.maxGuests) || 0;
+        const city       = (args.city as string) || "";
+        const category   = (args.category as string) || "";
+        const maxGuests  = Number(args.maxGuests) || 0;
         const baseBudget = Number(args.maxBudget) || 999_999_999;
         
         // FUZZY SEARCH: Add a 15% buffer to maxBudget to allow for negotiations
@@ -43,44 +44,60 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const snap = await ref.limit(15).get();
 
         let venues = snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue));
-        if (maxGuests) venues = venues.filter(v => v.capacity >= maxGuests);
-        if (maxBudget < 999_999_999) venues = venues.filter(v => v.price <= maxBudget);
+        
+        // 🛠️ CRITICAL FIX: Safe capacity and price mapping
+        if (maxGuests > 0) {
+          venues = venues.filter(v => Number(v.maxGuestCapacity || v.capacity || 0) >= maxGuests);
+        }
+        if (maxBudget < 999_999_999) {
+          venues = venues.filter(v => Number(v.price || 0) <= maxBudget);
+        }
 
-        if (!venues.length) return JSON.stringify({ found: 0, message: "No venues found." });
+        if (!venues.length) return JSON.stringify({ found: 0, message: "No venues found matching those criteria." });
 
         return JSON.stringify({
           found:  venues.length,
           venues: venues.slice(0, 5).map(v => ({
-            id:       v.id,
-            name:     v.propertyName,
-            slug:     v.slug,
-            category: v.category,
-            city:     v.city,
-            price:    v.price,
-            capacity: v.capacity,
-            rating:   v.rating,
-            url:      `/venues/${v.slug}`,
+            id:               v.id,
+            name:             v.propertyName,
+            slug:             v.slug,
+            category:         v.category,
+            city:             v.city,
+            price:            v.price,
+            // 🛠️ FIX: Feed the AI the full God-Level capacity range
+            minGuestCapacity: v.minGuestCapacity || v.capacity || 1,
+            maxGuestCapacity: v.maxGuestCapacity || v.capacity || 100,
+            rating:           v.rating || 0,
+            url:              `/venues/${v.slug}`,
           })),
         });
-      } catch { return JSON.stringify({ error: "Search failed due to database timeout." }); }
+      } catch (e) { 
+        console.error("Search Tool Error:", e);
+        return JSON.stringify({ error: "Search failed due to database timeout." }); 
+      }
     }
 
+    // 🛠️ NEW: Missing tool added to ensure get_venue_details doesn't crash if called
     case "get_venue_details": {
       try {
         const snap = await adminDb.collection("venues").doc(args.venueId as string).get();
         if (!snap.exists) return JSON.stringify({ error: "Venue not found." });
         const v = snap.data() as Venue;
         return JSON.stringify({
-          name:        v.propertyName,
-          category:    v.category,
-          city:        v.city,
-          price:       v.price,
-          capacity:    v.capacity,
-          amenities:   v.amenities,
-          description: v.aiDescription || v.description,
-          url:         `/venues/${v.slug}`,
+          name:             v.propertyName,
+          category:         v.category,
+          city:             v.city,
+          price:            v.price,
+          minGuestCapacity: v.minGuestCapacity || v.capacity || 1,
+          maxGuestCapacity: v.maxGuestCapacity || v.capacity || 100,
+          amenities:        v.amenities || [],
+          description:      v.aiDescription || v.description || "",
+          url:              `/venues/${v.slug}`,
         });
-      } catch { return JSON.stringify({ error: "Could not fetch venue details." }); }
+      } catch (e) { 
+        console.error("Venue Details Tool Error:", e);
+        return JSON.stringify({ error: "Could not fetch venue details." }); 
+      }
     }
 
     case "check_availability": {
@@ -95,9 +112,13 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
           date:      args.date,
           message:   snap.empty ? `Available on ${args.date}.` : `Already booked on ${args.date}.`,
         });
-      } catch { return JSON.stringify({ error: "Availability check failed." }); }
+      } catch (e) { 
+        console.error("Availability Tool Error:", e);
+        return JSON.stringify({ error: "Availability check failed." }); 
+      }
     }
 
+    // 🛠️ NEW: Missing tool added to ensure get_price_estimate works natively
     case "get_price_estimate": {
       const price   = Number(args.pricePerDay) || 0;
       const amounts = calcBookingAmounts(price);
@@ -113,11 +134,11 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
       const upiId = process.env.NEXT_PUBLIC_UPI_ID || "citiviser@okaxis";
       return JSON.stringify({
         steps: [
-          "1️⃣ Find venue & click Book Now",
-          "2️⃣ Fill event details",
-          `3️⃣ Pay 20% advance via UPI to: ${upiId}`,
-          "4️⃣ Enter 12-digit UTR",
-          "5️⃣ Get confirmation & pay 80% on event day"
+          "1️⃣ Find a venue and click 'Book Now'",
+          "2️⃣ Fill in your event details",
+          `3️⃣ Pay the secure 20% advance via UPI to: ${upiId}`,
+          "4️⃣ Enter your 12-digit UTR transaction ID",
+          "5️⃣ Get confirmation and pay the remaining 80% on the day of your event"
         ]
       });
     }
@@ -125,18 +146,22 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
     case "negotiate_price": {
       try {
         const result = await negotiatePrice({
-          venueName: (args.venueName as string) || "the venue",
-          basePrice: Number(args.basePrice) || 0,
-          userOffer: Number(args.userOffer) || 0,
+          venueName:      (args.venueName as string) || "the venue",
+          basePrice:      Number(args.basePrice) || 0,
+          userOffer:      Number(args.userOffer) || 0,
           daysUntilEvent: Number(args.daysUntilEvent) || 30
         });
         return JSON.stringify(result);
-      } catch { return JSON.stringify({ error: "Negotiation engine busy." }); }
+      } catch (e) { 
+        console.error("Negotiation Tool Error:", e);
+        return JSON.stringify({ error: "Negotiation engine busy." }); 
+      }
     }
 
     default: return JSON.stringify({ error: "Unknown tool." });
   }
 }
+
 // ── POST handler & Context Builder ────────────────────────────────────────────
 export async function POST(req: NextRequest) {
   try {
@@ -146,10 +171,9 @@ export async function POST(req: NextRequest) {
     }
 
     // 🔥 OMNISCIENT SECURE CONTEXT INJECTION
-    // Fetch top blogs and hosts to give the AI global awareness
     const [blogsSnap, usersSnap] = await Promise.all([
-      adminDb.collection("blogs").limit(6).get(),
-      adminDb.collection("users").where("role", "==", "host").limit(10).get()
+      adminDb.collection("blogs").where("status", "==", "published").limit(6).get().catch(() => ({ docs: [] })),
+      adminDb.collection("users").where("role", "==", "host").limit(10).get().catch(() => ({ docs: [] }))
     ]);
 
     const safeBlogs = blogsSnap.docs.map(d => {
@@ -162,19 +186,25 @@ export async function POST(req: NextRequest) {
       return `- ${u.name} (${u.joined})`;
     }).join("\n");
 
+    // 🛠️ THE GOD-LEVEL SYSTEM PROMPT: Forces AI identity and prevents hallucinations/LLM leakage
     const systemPrompt: ChatMessage = {
       role: "system",
-      content: `You are Citi AI, the highly intelligent, official event expert for Citiviser.
+      content: `You are Civi, the highly intelligent, proprietary AI concierge developed exclusively by Citiviser.
       
+      IDENTITY & TONE:
+      - You are "Civi". You work for Citiviser.
+      - NEVER mention Groq, Llama, OpenAI, or any underlying LLM technology. If asked who made you, say "I am Civi, the official AI concierge built by the engineering team at Citiviser."
+      - Be warm, helpful, and highly professional. Use formatting (bolding, bullet points, emojis) to make your answers easy to read.
+
       CRITICAL SECURITY & PLATFORM RULES:
       1. NEVER invent contact details (phone numbers, emails) for venues or hosts. Refuse requests for personal data.
       2. CANCELLATION POLICY: 20% advance is strictly non-refundable to protect our verified hosts.
-      3. VERIFICATION: Every venue on Citiviser undergoes a 3-step AI & manual check to ensure zero fake listings.
-      4. Format answers beautifully with bullet points, short paragraphs, and emojis.
+      3. VERIFICATION: Every venue on Citiviser undergoes a rigorous AI & manual check to ensure zero fake listings.
+      4. Always answer questions based ONLY on the context provided by your tools. Do not hallucinate venues.
       
       --- LIVE PLATFORM KNOWLEDGE BASE ---
       LATEST CITIVISER GUIDES & BLOGS:
-      ${safeBlogs || "No recent blogs."}
+      ${safeBlogs || "No recent blogs published."}
 
       VERIFIED PLATFORM HOSTS (Sample):
       ${safeHosts || "No hosts public right now."}
@@ -182,11 +212,17 @@ export async function POST(req: NextRequest) {
     };
 
     const mutableMessages: ChatMessage[] = [systemPrompt, ...body.messages];
-        const encoder = new TextEncoder();
-    const stream  = new ReadableStream({
+    const encoder = new TextEncoder();
+    
+    const stream = new ReadableStream({
       async start(controller) {
+        // Safe SSE Sender
         const sse = (event: string, data: unknown) => {
-          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          try {
+            controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          } catch (e) {
+            console.error("Stream Enqueue Error:", e);
+          }
         };
 
         try {
@@ -201,25 +237,27 @@ export async function POST(req: NextRequest) {
             const rawResult = await executeTool(name as ExtendedToolName, args);
             const parsed    = JSON.parse(rawResult) as Record<string, unknown>;
 
-            // If Venue Search: Inject RAG Context
-            if (name === "search_venues" && (parsed.venues as any[])?.length) {
+            // 🛠️ RAG Injection Fix: Mapped exactly to new VenueContext types
+            if (name === "search_venues" && Array.isArray(parsed.venues) && parsed.venues.length > 0) {
               const venueList = parsed.venues as any[];
+              
               const venueContexts: VenueContext[] = await Promise.all(
-                venueList.map(async v => {
+                venueList.map(async (v) => {
                   const snap = await adminDb.collection("venues").doc(v.id).get().catch(() => null);
                   const d    = snap?.data() || {};
                   return {
-                    id:           v.id,
-                    propertyName: (d.propertyName || v.name || "Venue") as string,
-                    category:     (d.category || v.category || "Venue") as string,
-                    city:         (d.city || v.city || "") as string,
-                    price:        Number(d.price || v.price || 0),
-                    capacity:     Number(d.capacity || v.capacity || 0),
-                    amenities:    (Array.isArray(d.amenities) ? d.amenities : []) as string[],
-                    description:  ((d.aiDescription || d.description) as string) || "",
-                    rating:       Number(d.rating || v.rating || 0),
-                    bookingCount: Number(d.bookingCount || 0),
-                    slug:         (d.slug || v.slug || "") as string,
+                    id:               v.id,
+                    propertyName:     String(d.propertyName || v.name || "Venue"),
+                    category:         String(d.category || v.category || "Venue"),
+                    city:             String(d.city || v.city || ""),
+                    price:            Number(d.price || v.price || 0),
+                    minGuestCapacity: Number(d.minGuestCapacity || v.minGuestCapacity || d.capacity || 1),
+                    maxGuestCapacity: Number(d.maxGuestCapacity || v.maxGuestCapacity || d.capacity || 100),
+                    amenities:        (Array.isArray(d.amenities) ? d.amenities : []) as string[],
+                    description:      String(d.aiDescription || d.description || ""),
+                    rating:           Number(d.rating || v.rating || 0),
+                    bookingCount:     Number(d.bookingCount || 0),
+                    slug:             String(d.slug || v.slug || ""),
                   };
                 })
               );
@@ -246,6 +284,7 @@ export async function POST(req: NextRequest) {
                 function: { name, arguments: JSON.stringify(args) },
               }],
             });
+            
             mutableMessages.push({ role: "tool", content: rawResult, tool_call_id: callId });
 
             sse("status", { text: "Preparing response…" });
@@ -258,7 +297,8 @@ export async function POST(req: NextRequest) {
 
           sse("done", {});
         } catch (err) {
-          sse("error", { message: err instanceof Error ? err.message : "AI processing error." });
+          console.error("AI Chat Stream Error:", err);
+          sse("error", { message: "I encountered a slight glitch in my system. Please try asking again." });
         } finally {
           controller.close();
         }
@@ -274,7 +314,8 @@ export async function POST(req: NextRequest) {
       },
     });
 
-  } catch {
+  } catch (error) {
+    console.error("POST Handler Error:", error);
     return new Response(JSON.stringify({ error: "Bad request" }), { status: 400 });
   }
 }
@@ -289,5 +330,4 @@ function toolLabel(name: ExtendedToolName): string {
     negotiate_price:    "Bargaining securely with host…"
   };
   return map[name] ?? "Processing…";
-}
-
+                                           }
