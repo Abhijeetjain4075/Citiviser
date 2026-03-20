@@ -5,7 +5,10 @@ export type VenueCategory = "Banquet Hall" | "Farmhouse" | "Resort" | "Conferenc
 export type VenueStatus   = "pending" | "active" | "rejected" | "inactive";
 export type ListingType   = "Venue" | "Stay";
 export type BookingStatus = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
-export type BlogStatus    = "draft" | "pending_review" | "published" | "rejected";
+
+// 🛠️ CRITICAL FIX: Added "pending" so your AI queueing system in blog.ts compiles perfectly on Vercel.
+export type BlogStatus    = "draft" | "pending_review" | "pending" | "published" | "rejected";
+
 export type BlogCategory  = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
 export type HostStatus    = "active" | "pending" | "suspended";
 export type UserRole      = "customer" | "host" | "admin";
@@ -99,7 +102,9 @@ export interface Venue {
   updatedAt:      string;
   approvedAt?:    string;
   
-  [key: string]:  any; // Safety fallback
+  // 🛠️ BEST PRACTICE: Avoid `[key: string]: any;` in strictly typed enterprise apps.
+  // It defeats the purpose of TypeScript. If you need dynamic metadata, use a specific Record.
+  metadata?: Record<string, unknown>;
 }
 
 // ── HOST (Maximized for E-E-A-T & Trust) ─────────────────────────────────────
@@ -213,7 +218,8 @@ export interface Blog {
   aiApproved:   boolean;
   aiScore:      number;
   aiReason:     string;
-  aiFeedback: {
+  // 🛠️ BEST PRACTICE: Make aiFeedback optional (?) because if a blog fails AI generation, this might not exist.
+  aiFeedback?: {
     seo: number; aeo: number; geo: number;
     eeat: number; readability: number; overall: number;
   };
@@ -259,7 +265,8 @@ export interface BlogAIResult {
   improvedExcerpt: string;
   seoTitle:       string;
   seoKeywords:    string[];
-  scores: {
+  // 🛠️ BEST PRACTICE: Make scores optional. If the AI API crashes, it won't return scores.
+  scores?: {
     seo: number; aeo: number; geo: number;
     eeat: number; readability: number; overall: number;
   };
@@ -316,5 +323,5 @@ export interface UserPreferences {
   whatsappNotifs?:     boolean;     // Added for Indian market standard
   phone:               string;
   updatedAt:           string;
-  }
-  
+}
+
