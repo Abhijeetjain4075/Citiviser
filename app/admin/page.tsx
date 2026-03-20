@@ -1,262 +1,349 @@
+/**
+ * CITIVISER | GOD-MODE COMMAND CENTER (V5.1 - STRICT MODE)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Architecture: 100% Server Actions. Zero Client-Side JS. Pure Edge Speed.
+ * Upgrades: Strict TypeScript Interfaces, A11y Aria-Labels, Failsafe DB Fetching.
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import type { Metadata } from "next";
+import { 
+  ShieldAlert, Settings2, Trash2, CheckCircle, 
+  XCircle, BrainCircuit, Activity, Database, PlusCircle, Scale
+} from "lucide-react";
+
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAdmin } from "@/lib/auth";
-import { approveVenue, rejectVenue } from "@/app/actions/venue";
-import { confirmBooking } from "@/app/actions/booking";
-import { deleteBlog } from "@/app/actions/blog";
-import { formatINR, formatDate } from "@/lib/utils";
+import { formatINR } from "@/lib/utils";
 import type { Venue, Booking, Blog } from "@/types";
 
 export const dynamic = "force-dynamic";
 
-// ── BULLETPROOF TIMESTAMP EXTRACTOR ──────────────────────────────────────────
-function getSafeTimeMs(obj: any): number {
-  const d = obj.createdAt || obj.publishedAt || obj.updatedAt;
-  if (!d) return 0;
-  if (typeof d.toMillis === 'function') return d.toMillis();
-  if (d instanceof Date) return d.getTime();
-  if (typeof d === 'string' || typeof d === 'number') return new Date(d).getTime();
-  return 0;
+// ── STRICT ADMIN SEO (DO NOT INDEX) ──────────────────────────────────────────
+export const metadata: Metadata = {
+  title: "God-Mode Dashboard | Citiviser",
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } }
+};
+
+// ── ABSOLUTE SECURITY LOCK ───────────────────────────────────────────────────
+const SUPER_ADMIN = "therealabhijeetjain@gmail.com";
+
+async function verifySuperAdmin() {
+  try {
+    const admin = await requireAdmin();
+    if (admin.email !== SUPER_ADMIN) {
+      redirect("/?error=unauthorized_god_mode");
+    }
+    return admin;
+  } catch {
+    redirect("/?auth=required");
+  }
 }
 
-function displayDate(val: any): string {
-  const ms = getSafeTimeMs({ createdAt: val });
-  if (ms === 0) return "—";
-  return formatDate(new Date(ms).toISOString());
+// ── STRICT TYPESCRIPT INTERFACES ─────────────────────────────────────────────
+interface AISettings {
+  systemPrompt: string;
+  strictnessLevel: number;
+  autoVerifyVenues: boolean;
 }
 
-async function getData() {
-  // Fetching WITHOUT orderBy so Firebase doesn't hide documents with missing fields
-  const [venuesSnap, bookingsSnap, blogsSnap] = await Promise.all([
-    adminDb.collection("venues").limit(100).get(),
-    adminDb.collection("bookings").limit(100).get(),
-    adminDb.collection("blogs").limit(100).get(),
-  ]);
-
-  // Sort in memory to bypass strict Firebase index requirements
-  const venues = venuesSnap.docs.map(d => ({ id: d.id, ...d.data() } as Venue)).sort((a, b) => getSafeTimeMs(b) - getSafeTimeMs(a));
-  const bookings = bookingsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Booking)).sort((a, b) => getSafeTimeMs(b) - getSafeTimeMs(a));
-  const blogs = blogsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Blog)).sort((a, b) => getSafeTimeMs(b) - getSafeTimeMs(a));
-  
-  return { venues, bookings, blogs };
+interface Guidelines {
+  terms: string;
+  privacy: string;
+  cancellation: string;
 }
 
-// Named server actions
-async function handleApproveVenue(venueId: string) {
+// ── MASTER DATA FETCH ────────────────────────────────────────────────────────
+async function getGodModeData() {
+  try {
+    const [venuesSnap, bookingsSnap, blogsSnap, aiSnap, guidelinesSnap] = await Promise.all([
+      adminDb.collection("venues").orderBy("createdAt", "desc").limit(500).get(),
+      adminDb.collection("bookings").orderBy("createdAt", "desc").limit(500).get(),
+      adminDb.collection("blogs").orderBy("createdAt", "desc").limit(200).get(),
+      adminDb.collection("system_settings").doc("ai_core").get(),
+      adminDb.collection("system_settings").doc("guidelines").get()
+    ]);
+
+    return {
+      venues: venuesSnap.docs.map(d => ({ id: d.id, ...d.data() } as Venue)),
+      bookings: bookingsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Booking)),
+      blogs: blogsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Blog)),
+      aiSettings: (aiSnap.exists ? aiSnap.data() : { autoVerifyVenues: false, systemPrompt: "", strictnessLevel: 8 }) as AISettings,
+      guidelines: (guidelinesSnap.exists ? guidelinesSnap.data() : { terms: "", privacy: "", cancellation: "" }) as Guidelines
+    };
+  } catch (error) {
+    console.error("Critical Admin Fetch Error:", error);
+    return { 
+      venues: [], bookings: [], blogs: [], 
+      aiSettings: { autoVerifyVenues: false, systemPrompt: "", strictnessLevel: 8 }, 
+      guidelines: { terms: "", privacy: "", cancellation: "" } 
+    };
+  }
+}
+// ── 🔴 OMNIPOTENT SERVER ACTIONS ─────────────────────────────────────────────
+
+async function updateGuidelines(formData: FormData) {
   "use server";
-  await approveVenue(venueId, process.env.ADMIN_EMAIL!);
+  await verifySuperAdmin();
+  await adminDb.collection("system_settings").doc("guidelines").set({
+    terms: formData.get("terms"),
+    privacy: formData.get("privacy"),
+    cancellation: formData.get("cancellation"),
+    updatedAt: Date.now()
+  }, { merge: true });
+  revalidatePath("/admin"); revalidatePath("/");
+}
+
+async function updateAIEngine(formData: FormData) {
+  "use server";
+  await verifySuperAdmin(); 
+  await adminDb.collection("system_settings").doc("ai_core").set({
+    systemPrompt: formData.get("systemPrompt"),
+    strictnessLevel: Number(formData.get("strictnessLevel")),
+    autoVerifyVenues: formData.get("autoVerifyVenues") === "on",
+    updatedAt: Date.now()
+  }, { merge: true });
   revalidatePath("/admin");
 }
 
-async function handleRejectVenue(venueId: string) {
+async function quickAddVenue(formData: FormData) {
   "use server";
-  await rejectVenue(venueId, process.env.ADMIN_EMAIL!);
+  await verifySuperAdmin(); 
+  const propertyName = formData.get("propertyName") as string;
+  const city = formData.get("city") as string;
+  const slug = `${propertyName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${city.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
+  await adminDb.collection("venues").add({
+    propertyName, slug, city,
+    category: formData.get("category") || "fitness",
+    price: Number(formData.get("price")) || 0,
+    ownerEmail: formData.get("ownerEmail"),
+    ownerPhone: formData.get("ownerPhone") || "",
+    status: "active", bookingCount: 0, aiScore: 99,
+    createdAt: Date.now(), updatedAt: Date.now(), images: []
+  });
+  revalidatePath("/admin"); revalidatePath("/"); 
+}
+
+async function quickEditVenuePrice(formData: FormData) {
+  "use server";
+  await verifySuperAdmin();
+  const venueId = formData.get("venueId") as string;
+  const newPrice = Number(formData.get("price"));
+  await adminDb.collection("venues").doc(venueId).update({ price: newPrice, updatedAt: Date.now() });
   revalidatePath("/admin");
 }
 
-async function handleConfirmBooking(bookingId: string) {
+async function setVenueStatus(venueId: string, status: "active" | "pending" | "rejected") {
   "use server";
-  await confirmBooking(bookingId, process.env.ADMIN_EMAIL!);
-  revalidatePath("/admin");
+  await verifySuperAdmin(); 
+  await adminDb.collection("venues").doc(venueId).update({ status, updatedAt: Date.now() });
+  revalidatePath("/admin"); revalidatePath("/");
 }
 
-async function handleDeleteBlog(blogId: string) {
+async function deleteVenue(venueId: string) {
   "use server";
-  await deleteBlog(blogId, process.env.ADMIN_EMAIL!);
-  revalidatePath("/admin");
+  await verifySuperAdmin(); 
+  await adminDb.collection("venues").doc(venueId).delete();
+  revalidatePath("/admin"); revalidatePath("/");
 }
 
-export default async function AdminPage() {
-  let admin;
-  try { admin = await requireAdmin(); }
-  catch { redirect("/?auth=required"); }
+async function publishBlog(formData: FormData) {
+  "use server";
+  await verifySuperAdmin();
+  const title = formData.get("title") as string;
+  await adminDb.collection("blogs").add({
+    title,
+    slug: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    category: formData.get("category"),
+    authorName: formData.get("authorName"),
+    content: formData.get("content"),
+    status: "published", createdAt: Date.now(), views: 0
+  });
+  revalidatePath("/admin"); revalidatePath("/blog");
+}
 
-  const { venues, bookings, blogs } = await getData();
+async function deleteBlog(blogId: string) {
+  "use server";
+  await verifySuperAdmin(); 
+  await adminDb.collection("blogs").doc(blogId).delete();
+  revalidatePath("/admin"); revalidatePath("/blog");
+}
 
-  const totalRevenue = bookings.filter(b => ["confirmed", "completed"].includes(b.status)).reduce((s, b) => s + (b.platformFee ?? 0), 0);
-  const pendingVenues = venues.filter(v => v.status === "pending");
-  const pendingBookings = bookings.filter(b => b.status === "utr_submitted");
-  const activeVenues = venues.filter(v => v.status === "active").length;
-  const publishedBlogs = blogs.filter(b => b.status === "published").length;
-  const cities = new Set(venues.map(v => v.city)).size;
-
-  const STATUS: Record<string, string> = {
-    active: "✅", pending: "⏳", rejected: "❌", inactive: "○",
-    confirmed: "✅", utr_submitted: "🔄", slot_locked: "⏳",
-    completed: "🎉", cancelled: "❌", published: "✅",
-  };
+async function deleteBooking(bookingId: string) {
+  "use server";
+  await verifySuperAdmin(); 
+  await adminDb.collection("bookings").doc(bookingId).delete();
+  revalidatePath("/admin");
+}
+  // ── DASHBOARD UI ─────────────────────────────────────────────────────────────
+export default async function GodModeAdminPage() {
+  const admin = await verifySuperAdmin();
+  const { venues, bookings, blogs, aiSettings, guidelines } = await getGodModeData();
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-navy to-blue py-8 sticky top-16 z-40 shadow-sm">
-        <div className="container flex items-center justify-between">
-          <div>
-            <h1 className="font-display font-black text-2xl text-white">⚙️ God-Mode Dashboard</h1>
-            <p className="text-slate-300 text-xs mt-0.5">Total Platform Control · {admin.email}</p>
-          </div>
-          <span className="flex items-center gap-1.5 text-xs font-bold text-white bg-white/10 px-3 py-1.5 rounded-full border border-white/20 shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" /> Platform Live
-          </span>
-        </div>
-      </div>
-
-      <div className="container py-8">
-        {/* Stats Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-10">
-          {[
-            { label: "Total Bookings", value: bookings.length, color: "text-blue" },
-            { label: "Revenue (10%)", value: formatINR(totalRevenue), color: "text-green-600", small: true },
-            { label: "Active Venues", value: activeVenues, color: "text-navy" },
-            { label: "Cities Covered", value: cities, color: "text-ember" },
-            { label: "Blog Posts", value: publishedBlogs, color: "text-purple-600" },
-            { label: "Action Required", value: pendingVenues.length + pendingBookings.length, color: "text-red-500" },
-          ].map(s => (
-            <div key={s.label} className="bg-white rounded-2xl border border-slate-200 p-4 text-center shadow-sm">
-              <div className={`font-display font-black text-2xl ${s.color} ${s.small ? "text-lg md:text-xl" : ""}`}>{s.value}</div>
-              <div className="text-xs font-bold text-slate-500 mt-0.5 uppercase tracking-wider">{s.label}</div>
+    <div className="min-h-screen bg-slate-950 text-slate-300 pb-24 selection:bg-[#F26B21] selection:text-white font-sans scroll-smooth">
+      <header className="bg-black/80 border-b border-white/10 sticky top-0 z-50 backdrop-blur-xl">
+        <div className="max-w-[90rem] mx-auto px-6 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-red-500/20 border border-red-500/50 flex items-center justify-center animate-pulse">
+              <ShieldAlert className="w-5 h-5 text-red-500" />
             </div>
-          ))}
+            <div>
+              <h1 className="text-xl font-black text-white tracking-tight">God-Mode Protocol Active</h1>
+              <p className="text-xs text-red-400 font-mono">Owner: {admin.email}</p>
+            </div>
+          </div>
+          <div className="hidden md:flex gap-6 text-[10px] font-black uppercase tracking-widest bg-white/5 px-4 py-2 rounded-full border border-white/10">
+            <a href="#ai" className="hover:text-[#F26B21] transition-colors">AI Core</a>
+            <a href="#policies" className="hover:text-[#F26B21] transition-colors">Policies</a>
+            <a href="#venues" className="hover:text-[#F26B21] transition-colors">Venues</a>
+            <a href="#blogs" className="hover:text-[#F26B21] transition-colors">Content</a>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-[90rem] mx-auto px-6 py-8 space-y-16">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-gradient-to-br from-slate-900 to-black border border-white/10 p-5 rounded-2xl shadow-2xl">
+            <Activity className="w-5 h-5 text-[#F26B21] mb-2" />
+            <div className="text-4xl font-black text-white">{venues.length}</div>
+            <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Active Venues</div>
+          </div>
+          <div className="bg-gradient-to-br from-slate-900 to-black border border-white/10 p-5 rounded-2xl shadow-2xl">
+            <Database className="w-5 h-5 text-blue mb-2" />
+            <div className="text-4xl font-black text-white">{bookings.length}</div>
+            <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total Bookings</div>
+          </div>
         </div>
 
-        {/* Pending Venues Action Center */}
-        <section className="mb-10">
-          <h2 className="font-bold text-lg text-slate-900 mb-4 flex items-center gap-2">
-            🚨 Pending Venues
-            {pendingVenues.length > 0 && <span className="bg-red-100 text-red-700 text-xs font-black px-2 py-0.5 rounded-full animate-pulse">{pendingVenues.length}</span>}
-          </h2>
-          {pendingVenues.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400 font-semibold shadow-sm">✅ All venues reviewed and cleared.</div>
-          ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-slate-50 border-b border-slate-200">
-                    <tr>{["Property","City","Category","Price","Owner","AI Rating","Actions"].map(h => <th key={h} className="text-left px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-widest">{h}</th>)}</tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {pendingVenues.map(v => (
-                      <tr key={v.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-bold text-sm text-slate-900">{v.propertyName}</td>
-                        <td className="px-4 py-3 text-sm text-slate-600 font-semibold">{v.city}</td>
-                        <td className="px-4 py-3"><span className="bg-blue-soft text-blue text-xs font-bold px-2 py-0.5 rounded-full">{v.category}</span></td>
-                        <td className="px-4 py-3 font-black text-green-700 text-sm">{formatINR(v.price)}</td>
-                        <td className="px-4 py-3 text-xs text-slate-500">{v.ownerEmail}</td>
-                        <td className="px-4 py-3 font-black text-blue">{v.aiScore ?? "—"}/100</td>
-                        <td className="px-4 py-3">
-                          <div className="flex gap-2">
-                            <form action={handleApproveVenue.bind(null, v.id)}>
-                              <button type="submit" className="px-3 py-1.5 bg-green-500 text-white text-xs font-bold rounded-lg hover:bg-green-600 transition-all shadow-sm">Approve</button>
-                            </form>
-                            <form action={handleRejectVenue.bind(null, v.id)}>
-                              <button type="submit" className="px-3 py-1.5 bg-red-500 text-white text-xs font-bold rounded-lg hover:bg-red-600 transition-all shadow-sm">Reject</button>
-                            </form>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <section id="ai" className="scroll-mt-32">
+            <div className="flex items-center gap-2 mb-4">
+              <BrainCircuit className="w-5 h-5 text-purple-400" />
+              <h2 className="text-xl font-black text-white uppercase tracking-wider">AI Engine</h2>
+            </div>
+            <div className="bg-slate-900 border border-white/10 rounded-2xl p-6 shadow-2xl h-full">
+              <form action={updateAIEngine} className="space-y-6">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">System Prompt</label>
+                  <textarea name="systemPrompt" defaultValue={aiSettings.systemPrompt} className="w-full h-32 bg-black border border-white/10 rounded-xl p-4 text-xs text-green-400 font-mono focus:border-purple-500 outline-none resize-none" />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Strictness (1-10)</label>
+                    <input type="number" name="strictnessLevel" defaultValue={aiSettings.strictnessLevel} min="1" max="10" className="w-full bg-black border border-white/10 rounded-xl p-3 text-white font-bold outline-none focus:border-purple-500 text-sm" />
+                  </div>
+                  <div className="flex items-center justify-between bg-black border border-white/10 p-3 rounded-xl">
+                    <div className="text-[10px] font-bold text-white uppercase tracking-widest">Auto-Verify</div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input type="checkbox" name="autoVerifyVenues" defaultChecked={aiSettings.autoVerifyVenues} className="sr-only peer" />
+                      <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-500"></div>
+                    </label>
+                  </div>
+                </div>
+                <button type="submit" aria-label="Save AI Protocols" className="w-full py-3 bg-purple-600 hover:bg-purple-500 text-white text-xs font-black uppercase tracking-widest rounded-xl transition-colors">Save AI State</button>
+              </form>
+            </div>
+          </section>
+
+          <section id="policies" className="scroll-mt-32">
+            <div className="flex items-center gap-2 mb-4">
+              <Scale className="w-5 h-5 text-blue" />
+              <h2 className="text-xl font-black text-white uppercase tracking-wider">Global Guidelines</h2>
+            </div>
+            <div className="bg-slate-900 border border-white/10 rounded-2xl p-6 shadow-2xl h-full">
+              <form action={updateGuidelines} className="space-y-4">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Terms & Conditions</label>
+                  <textarea name="terms" defaultValue={guidelines.terms} placeholder="Paste T&C here..." className="w-full h-20 bg-black border border-white/10 rounded-xl p-3 text-xs text-slate-300 focus:border-blue outline-none resize-none" />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Cancellation Policy</label>
+                  <textarea name="cancellation" defaultValue={guidelines.cancellation} placeholder="Paste Cancellation Policy here..." className="w-full h-20 bg-black border border-white/10 rounded-xl p-3 text-xs text-slate-300 focus:border-blue outline-none resize-none" />
+                </div>
+                <button type="submit" aria-label="Publish Policies" className="w-full py-3 bg-blue hover:bg-blue-600 text-white text-xs font-black uppercase tracking-widest rounded-xl transition-colors">Publish Policies</button>
+              </form>
+            </div>
+          </section>
+        </div>
+
+        <section id="venues" className="scroll-mt-32">
+          <h2 className="text-xl font-black text-white uppercase tracking-wider mb-4">🏢 Venues</h2>
+          <div className="bg-slate-900 border border-white/10 rounded-t-2xl p-6 border-b-0 overflow-x-auto">
+            <form action={quickAddVenue} className="flex flex-wrap gap-2 min-w-[700px]">
+              <input required type="text" name="propertyName" placeholder="Venue Name" className="flex-1 bg-black border border-white/10 rounded-lg p-3 text-white text-xs focus:border-[#F26B21] outline-none" />
+              <input required type="email" name="ownerEmail" placeholder="Owner Email" className="flex-1 bg-black border border-white/10 rounded-lg p-3 text-white text-xs focus:border-[#F26B21] outline-none" />
+              <input required type="text" name="city" placeholder="City" className="w-32 bg-black border border-white/10 rounded-lg p-3 text-white text-xs focus:border-[#F26B21] outline-none" />
+              <input required type="number" name="price" placeholder="Price ₹" className="w-28 bg-black border border-white/10 rounded-lg p-3 text-white text-xs focus:border-[#F26B21] outline-none" />
+              <button type="submit" aria-label="Add Venue" className="px-6 bg-[#F26B21] hover:bg-orange-600 text-white text-xs font-black uppercase tracking-widest rounded-lg flex items-center gap-2">
+                <PlusCircle className="w-4 h-4" /> Add
+              </button>
+            </form>
+          </div>
+          <div className="bg-slate-900 border border-white/10 rounded-b-2xl overflow-x-auto shadow-2xl">
+            <table className="w-full text-left text-xs min-w-[700px]">
+              <thead className="bg-black border-b border-white/10 font-black uppercase text-slate-500 tracking-widest">
+                <tr><th className="p-4">Venue</th><th className="p-4">Status</th><th className="p-4">Edit Price</th><th className="p-4 text-right">God Actions</th></tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {venues.map(v => (
+                  <tr key={v.id} className="hover:bg-white/5 transition-colors group">
+                    <td className="p-4 font-bold text-white">{v.propertyName} <br/><span className="text-[10px] text-slate-500 font-normal">{v.ownerEmail}</span></td>
+                    <td className="p-4"><span className={`px-2 py-1 rounded-[4px] font-black uppercase text-[9px] tracking-widest ${v.status === 'active' ? 'bg-green-500/20 text-green-400' : 'bg-amber-500/20 text-amber-400'}`}>{v.status}</span></td>
+                    <td className="p-4">
+                      <form action={quickEditVenuePrice} className="flex items-center gap-2">
+                        <input type="hidden" name="venueId" value={v.id} />
+                        <input type="number" name="price" defaultValue={v.price} className="w-20 bg-black border border-white/10 rounded p-1.5 text-white text-xs outline-none focus:border-blue" />
+                        <button type="submit" aria-label="Save Price" className="opacity-0 group-hover:opacity-100 p-1.5 bg-blue/20 text-blue rounded transition-all hover:bg-blue focus:opacity-100 hover:text-white" title="Save Price"><CheckCircle className="w-3.5 h-3.5" /></button>
+                      </form>
+                    </td>
+                    <td className="p-4 flex justify-end gap-2">
+                      {v.status !== 'active' && <form action={setVenueStatus.bind(null, v.id, "active")}><button aria-label="Approve" className="p-2 bg-green-500/20 text-green-400 rounded hover:bg-green-500/40"><CheckCircle className="w-4 h-4"/></button></form>}
+                      {v.status === 'active' && <form action={setVenueStatus.bind(null, v.id, "pending")}><button aria-label="Suspend" className="p-2 bg-amber-500/20 text-amber-400 rounded hover:bg-amber-500/40"><XCircle className="w-4 h-4"/></button></form>}
+                      <form action={deleteVenue.bind(null, v.id)}><button aria-label="Delete" className="p-2 bg-red-500/20 text-red-400 rounded hover:bg-red-500/40"><Trash2 className="w-4 h-4"/></button></form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="blogs" className="scroll-mt-32">
+          <h2 className="text-xl font-black text-white uppercase tracking-wider mb-4">📝 Content CMS</h2>
+          <details className="bg-slate-900 border border-white/10 rounded-2xl mb-6 shadow-2xl group">
+            <summary className="p-4 text-xs font-black text-white uppercase tracking-widest cursor-pointer list-none flex items-center gap-2 hover:bg-white/5 rounded-2xl transition-colors">
+              <PlusCircle className="w-4 h-4 text-[#F26B21] group-open:rotate-45 transition-transform" /> Write New Blog Post
+            </summary>
+            <form action={publishBlog} className="p-6 border-t border-white/10 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <input required type="text" name="title" placeholder="Blog Title" className="md:col-span-2 bg-black border border-white/10 rounded-lg p-3 text-white text-xs outline-none focus:border-[#F26B21]" />
+                <input required type="text" name="category" placeholder="Category" className="bg-black border border-white/10 rounded-lg p-3 text-white text-xs outline-none focus:border-[#F26B21]" />
+                <input required type="text" name="authorName" placeholder="Author Name" className="md:col-span-3 bg-black border border-white/10 rounded-lg p-3 text-white text-xs outline-none focus:border-[#F26B21]" />
+                <textarea required name="content" placeholder="Write blog content here..." className="md:col-span-3 h-40 bg-black border border-white/10 rounded-lg p-3 text-white text-xs outline-none focus:border-[#F26B21] resize-none" />
               </div>
-            </div>
-          )}
-        </section>
-
-        {/* Master Venue List (New) */}
-        <section className="mb-10">
-          <h2 className="font-bold text-lg text-slate-900 mb-4">🏢 All Venues ({venues.length})</h2>
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-slate-50 border-b border-slate-200">
-                  <tr>{["Property","City","Price","Owner","Status","Created"].map(h => <th key={h} className="text-left px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-widest">{h}</th>)}</tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {venues.map(v => (
-                    <tr key={v.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-bold text-sm text-slate-900 max-w-[200px] truncate">{v.propertyName}</td>
-                      <td className="px-4 py-3 text-sm text-slate-600">{v.city}</td>
-                      <td className="px-4 py-3 font-bold text-sm">{formatINR(v.price)}</td>
-                      <td className="px-4 py-3 text-xs text-slate-500">{v.ownerEmail}</td>
-                      <td className="px-4 py-3 text-xs font-bold">{STATUS[v.status] ?? ""} {v.status.toUpperCase()}</td>
-                      <td className="px-4 py-3 text-xs text-slate-400">{displayDate(v.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+              <button type="submit" aria-label="Publish Article" className="w-full py-3 bg-[#F26B21] hover:bg-orange-600 text-white text-xs font-black uppercase tracking-widest rounded-lg">Publish Article Live</button>
+            </form>
+          </details>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            {blogs.map(blog => (
+              <div key={blog.id} className="bg-slate-900 border border-white/10 p-5 rounded-2xl flex flex-col justify-between shadow-xl">
+                <div>
+                  <div className="text-[10px] font-bold text-[#F26B21] mb-2 uppercase tracking-widest">{blog.category}</div>
+                  <h3 className="font-bold text-white text-sm mb-1 line-clamp-2 leading-tight">{blog.title}</h3>
+                </div>
+                <form action={deleteBlog.bind(null, blog.id)} className="mt-4 pt-4 border-t border-white/5 flex justify-end">
+                  <button type="submit" aria-label="Delete Blog" className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-red-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /> Delete</button>
+                </form>
+              </div>
+            ))}
           </div>
         </section>
-
-        {/* Master Bookings Ledger */}
-        <section className="mb-10">
-          <h2 className="font-bold text-lg text-slate-900 mb-4 flex items-center gap-2">
-            📅 All Bookings ({bookings.length})
-            {pendingBookings.length > 0 && <span className="bg-blue-soft text-blue text-xs font-black px-2 py-0.5 rounded-full">{pendingBookings.length} pending UTR</span>}
-          </h2>
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-slate-50 border-b border-slate-200">
-                  <tr>{["Guest","Venue","Event Date","Total","Advance","UTR","Status","Action"].map(h => <th key={h} className="text-left px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-widest">{h}</th>)}</tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {bookings.map(b => (
-                    <tr key={b.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3"><div className="font-bold text-sm text-slate-900">{b.guestName}</div><div className="text-xs text-slate-400">{b.guestPhone}</div></td>
-                      <td className="px-4 py-3 text-sm max-w-[140px] truncate font-semibold text-slate-700">{b.venueName}</td>
-                      <td className="px-4 py-3 text-xs font-bold">{b.eventDate}</td>
-                      <td className="px-4 py-3 font-black text-sm">{formatINR(b.totalAmount)}</td>
-                      <td className="px-4 py-3 text-sm font-bold text-green-600">{formatINR(b.advanceAmount)}</td>
-                      <td className="px-4 py-3 font-mono text-xs font-bold text-slate-500">{b.utr || "—"}</td>
-                      <td className="px-4 py-3 text-xs font-bold">{STATUS[b.status] ?? ""} {b.status.toUpperCase()}</td>
-                      <td className="px-4 py-3">
-                        {b.status === "utr_submitted" ? (
-                          <form action={handleConfirmBooking.bind(null, b.id)}>
-                            <button type="submit" className="px-3 py-1.5 bg-green-500 text-white text-xs font-bold rounded-lg hover:bg-green-600 transition-all shadow-sm">Confirm</button>
-                          </form>
-                        ) : <span className="text-xs text-slate-300">—</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        {/* Master Content/Blog Hub */}
-        <section>
-          <h2 className="font-bold text-lg text-slate-900 mb-4">📝 Content Engine ({blogs.length} Posts)</h2>
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-slate-50 border-b border-slate-200">
-                  <tr>{["Title","Author","Category","Status","Views","Date","Action"].map(h => <th key={h} className="text-left px-4 py-3 text-xs font-black text-slate-500 uppercase tracking-widest">{h}</th>)}</tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {blogs.map(b => (
-                    <tr key={b.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-bold text-sm max-w-[250px] truncate text-slate-900">{b.title}</td>
-                      <td className="px-4 py-3 text-sm font-semibold text-slate-600">{b.authorName}</td>
-                      <td className="px-4 py-3"><span className="bg-blue-soft text-blue text-xs font-bold px-2 py-0.5 rounded-full">{b.category}</span></td>
-                      <td className="px-4 py-3 text-xs font-bold">{STATUS[b.status] ?? ""} {b.status.toUpperCase()}</td>
-                      <td className="px-4 py-3 text-sm font-black text-blue">{b.views || 0}</td>
-                      <td className="px-4 py-3 text-xs text-slate-400">{displayDate(b.publishedAt || b.createdAt)}</td>
-                      <td className="px-4 py-3">
-                        <form action={handleDeleteBlog.bind(null, b.id)}>
-                          <button type="submit" className="px-3 py-1.5 bg-red-50 text-red-600 border border-red-200 text-xs font-bold rounded-lg hover:bg-red-500 hover:text-white transition-all">Delete</button>
-                        </form>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-      </div>
+      </main>
     </div>
   );
-}
+                    }
+
