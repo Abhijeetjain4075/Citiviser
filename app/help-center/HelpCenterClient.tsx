@@ -7,36 +7,90 @@ import {
   MessageCircle, Mail, Smartphone, BadgeCheck
 } from "lucide-react";
 
-// ── UPDATED LOGIC: Accurate 10% Vendor Commission & 0% Guest Commission
+// ── THE ULTIMATE FAQ DATABASE ─────────────────────────────────────────────
 const FAQS = [
+  // PRICING & PAYMENTS
   {
     category: "Pricing & Payments",
-    question: "How does Citiviser's commission structure work?",
-    answer: "For our guests, booking through Citiviser is completely free—you pay 0% commission! For our venue partners and hosts, we charge a flat 10% commission on every successful booking. This allows us to maintain our platform, power our AI verification, and secure the UPI payment infrastructure."
+    question: "How does Citiviser's commission structure work for guests and hosts?",
+    answer: "Citiviser is built on absolute transparency. For guests booking a venue, our platform is 100% free—you pay 0% commission and zero hidden service fees. For our venue hosts and partners, we charge a flat 10% commission on every successful booking. This 10% allows us to maintain the platform, power our Civi AI verification, and secure the direct UPI payment infrastructure."
   },
   {
-    category: "Trust & Safety",
-    question: "What does AI-Verified mean for venues in New Delhi and Mumbai?",
-    answer: "Every property listed undergoes our 'Civi AI' verification. We cross-reference host IDs, location data, and visual imagery to guarantee the venue exists and matches the description perfectly."
+    category: "Pricing & Payments",
+    question: "How do direct UPI payments work?",
+    answer: "When you book a venue on Citiviser, your payment does not sit in our bank accounts. Instead, using our secure Direct UPI integration, your money goes directly to the verified venue host instantly. This eliminates middleman delays and ensures hosts get paid the second you confirm your booking."
   },
+  {
+    category: "Pricing & Payments",
+    question: "Are there any hidden taxes or cleaning fees?",
+    answer: "No. The price you see on the venue listing—or the final price you negotiate with the Civi AI Assistant—is the final amount you pay. We strictly mandate that hosts include all taxes and basic cleaning fees in their listed price to prevent checkout shock."
+  },
+
+  // SMART FEATURES (CIVI AI)
   {
     category: "Smart Features",
     question: "How do I negotiate a venue price using the Civi AI Assistant?",
-    answer: "Open the Civi AI chat on any venue page. Tell Civi your budget (e.g., 'I want this for ₹15,000'). Civi will instantly analyze the host's minimum threshold and generate a live counter-offer or approval."
+    answer: "Citiviser brings the power of negotiation to your fingertips. Simply open the Civi AI chat on any venue page and state your budget (e.g., 'Can I book this for ₹15,000?'). Civi will instantly analyze the host's pre-set minimum threshold, current demand, and availability to generate a live counter-offer or instantly approve your requested price."
   },
   {
-    category: "Policies",
+    category: "Smart Features",
+    question: "Why did Civi reject my negotiation offer?",
+    answer: "Hosts set an absolute minimum price threshold for their venues. If your offer falls below the host's break-even point or minimum required payout, Civi cannot accept it. However, Civi will almost always provide a counter-offer that reflects the absolute lowest price the host is willing to accept."
+  },
+
+  // TRUST & SAFETY
+  {
+    category: "Trust & Safety",
+    question: "What does 'AI-Verified' mean for venues in New Delhi and Mumbai?",
+    answer: "Fake listings are the biggest problem in real estate and venue booking. Every property on Citiviser undergoes rigorous 'Civi AI' verification. Our system cross-references host government IDs, geographical coordinates, and visual imagery to guarantee the venue physically exists and matches the photos perfectly."
+  },
+  {
+    category: "Trust & Safety",
+    question: "What happens if a venue doesn't match its listing photos?",
+    answer: "Because of our strict AI-Verification, this is exceptionally rare. However, if you arrive at a venue and it significantly deviates from its verified listing, our Trust & Safety team is available 24/7. We will immediately intervene, freeze the host's account, and assist in securing a refund or alternative arrangement."
+  },
+
+  // BOOKING & POLICIES
+  {
+    category: "Booking & Policies",
     question: "What is the cancellation and refund policy?",
-    answer: "Because payments are made securely via UPI, cancellation policies are set by the individual venues. You can view the exact 24-hour, 48-hour, or strict cancellation terms on the venue's page before paying."
+    answer: "Because payments are made instantly via UPI directly to the host, cancellation policies are governed by the individual venue's rules (Strict, Moderate, or Flexible). You must review the specific 24-hour or 48-hour cancellation terms clearly displayed on the venue's page before confirming your payment."
+  },
+  {
+    category: "Booking & Policies",
+    question: "Can I reschedule my event date after booking?",
+    answer: "Date modifications are subject to venue availability and the host's specific policies. You can request a date change directly through your booking dashboard. If the new date is available, the host can approve the modification without any additional Citiviser fees."
+  },
+  {
+    category: "Booking & Policies",
+    question: "Do I need to sign a physical contract with the venue?",
+    answer: "Your digital booking confirmation and the agreed-upon terms displayed on Citiviser serve as a binding agreement. However, some large farmhouses or premium banquet halls may require a standard liability waiver or ID copy upon check-in for local compliance."
+  },
+
+  // HOSTING ON CITIVISER
+  {
+    category: "Hosting",
+    question: "How do I list my property, and how much does it cost?",
+    answer: "Creating a listing on Citiviser is completely free. We only make money when you do. We deduct a flat 10% commission from your total booking value. Just click 'List Your Property', upload your details, and once our AI verifies your submission, your venue will be live."
+  },
+  {
+    category: "Hosting",
+    question: "As a host, when and how do I receive my payouts?",
+    answer: "Instantly! Unlike other platforms that hold your money for weeks, Citiviser's Direct UPI integration ensures that the moment a guest completes their payment, the funds (minus our 10% commission) are instantly routed to your linked bank account."
+  },
+  {
+    category: "Hosting",
+    question: "How do I set my minimum negotiation threshold?",
+    answer: "Inside your Host Dashboard, you can set a 'Listed Price' (what the public sees) and a 'Minimum Acceptable Price' (hidden from the public). The Civi AI Assistant uses this hidden threshold to automatically negotiate with guests and close bookings on your behalf 24/7."
   }
 ];
 
-// ── Added Search Keywords to Categories ──
+// ── Smart Categories ──
 const CATEGORIES = [
-  { title: "Booking Guide", icon: CalendarCheck, desc: "Step-by-step reservation process.", keyword: "book" },
-  { title: "UPI & Pricing", icon: CreditCard, desc: "Commission structure explained.", keyword: "commission" },
+  { title: "Booking Guide", icon: CalendarCheck, desc: "Step-by-step reservation process.", keyword: "reschedule" },
+  { title: "UPI & Commission", icon: CreditCard, desc: "10% vendor, 0% guest fees.", keyword: "commission" },
   { title: "AI Verification", icon: ShieldCheck, desc: "How we prevent fake listings.", keyword: "verify" },
-  { title: "Host Dashboard", icon: Home, desc: "List your property securely.", keyword: "host" },
+  { title: "Host Dashboard", icon: Home, desc: "Payouts and listing rules.", keyword: "host" },
 ];
 
 export default function HelpCenterClient() {
@@ -50,10 +104,8 @@ export default function HelpCenterClient() {
     faq.category.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // ── Smart Category Click Logic ──
   const handleCategoryClick = (keyword: string) => {
     setSearchQuery(keyword);
-    // Smooth scroll to the FAQ section
     faqRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -94,7 +146,6 @@ export default function HelpCenterClient() {
 
       <div className="max-w-6xl mx-auto px-4 -mt-16 relative z-20">
         
-        {/* ── Fixed: Interactive Category Buttons ── */}
         <nav className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-20" aria-label="Help Categories">
           {CATEGORIES.map((cat, idx) => (
             <button 
@@ -111,7 +162,6 @@ export default function HelpCenterClient() {
           ))}
         </nav>
 
-        {/* ── Ref Attached Here for Scrolling ── */}
         <section ref={faqRef} className="max-w-3xl mx-auto mb-20 scroll-mt-24">
           <div className="text-center mb-10">
             <h2 className="text-3xl md:text-4xl font-black text-slate-900 mb-4">Frequently Asked Questions</h2>
@@ -151,7 +201,6 @@ export default function HelpCenterClient() {
 
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
           
-          {/* ── Fixed: App Download Button ── */}
           <div className="bg-slate-900 rounded-3xl p-8 md:p-10 flex flex-col justify-between shadow-xl relative overflow-hidden group">
             <div className="absolute top-0 right-0 w-64 h-64 bg-[#F26B21] rounded-full blur-[100px] opacity-20 group-hover:opacity-40 transition-opacity"></div>
             <div className="relative z-10">
@@ -187,5 +236,5 @@ export default function HelpCenterClient() {
       </div>
     </div>
   );
-                    }
-            
+                                              }
+              
