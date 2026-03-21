@@ -91,3 +91,4 @@ export default class GlobalErrorBoundary extends Component<Props, State> {
     return this.props.children;
   }
 }
+
