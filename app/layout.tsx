@@ -12,13 +12,15 @@ import { RealtimeToastProvider } from "@/components/RealtimeToast";
 import ConnectionBanner from "@/components/ConnectionBanner";
 import ErrorMonitorInit from "@/components/ErrorMonitorInit";
 import AIAssistant from "@/components/AIAssistant";
+import OmniSEOEngine from "@/components/OmniSEOEngine"; // 🌟 The Dynamic Context Engine
 
 // ── Premium Performance & Tracking Tools ───────────────────────────────────────
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import NextTopLoader from "nextjs-toploader";
 
-// ── 1. FONT CONFIGURATION (Premium Typography) ───────────────────────────────
+// ── 1. GHO (Green Hosting) & VSO (Visual Search): Premium Typography ─────────
+// Using 'swap' ensures text remains visible during webfont load, reducing Cumulative Layout Shift (CLS).
 const sora = Sora({
   subsets: ["latin"],
   variable: "--font-sora",
@@ -33,23 +35,25 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-// ── 2. VIEWPORT & PWA THEMING (Mobile Optimization) ──────────────────────────
+// ── 2. MO (Mobile) & ASO (App Store): Viewport & PWA Theming ─────────────────
+// userScalable: false prevents double-tap zoom, forcing the web app to feel exactly like a native iOS/Android App.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
+  userScalable: false,
   themeColor: "#0A4D92",
   colorScheme: "light",
 };
 
-// ── 3. GLOBAL METADATA (SEO, AEO, GEO, EEAT) ────────────────────────────────
+// ── 3. TECHNICAL SEO, VEO, GEO & Local SEO: Global Metadata Matrix ───────────
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app"),
   applicationName: "Citiviser",
   manifest: "/manifest.json",
   title: {
     default: "Citiviser — Book Verified Venues & Stays Across India",
-    template: "%s | Citiviser",
+    template: "%s | Citiviser", // Programmatic SEO: Automatically appends to child pages
   },
   description: "India's first AI-governed marketplace for verified banquet halls, farmhouses, and resorts. 0% Commission, 20% Advance, 100% Verified.",
   keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "Citiviser AI", "verified stays"],
@@ -57,10 +61,16 @@ export const metadata: Metadata = {
   creator: "Abhijeet Jain",
   publisher: "Citiviser",
   
-  // AEO & SEO Alternates
+  // VEO (Voice Engine Optimization): Prevents Safari/Voice bots from turning random numbers into phone links
+  formatDetection: {
+    telephone: false,
+    email: false,
+    address: false,
+  },
+
   alternates: { canonical: "/" },
 
-  // OpenGraph (Social AEO)
+  // VSO (Visual Search Optimization): OpenGraph & Twitter Cards for iMessage, WhatsApp, LinkedIn
   openGraph: {
     type: "website",
     locale: "en_IN",
@@ -70,8 +80,6 @@ export const metadata: Metadata = {
     description: "Book venues with confidence. AI-verified listings across India.",
     images: [{ url: "/logo.png", width: 1200, height: 630, alt: "Citiviser Branding" }],
   },
-
-  // Twitter (X) Cards
   twitter: {
     card: "summary_large_image",
     site: "@AbhijeetJain108",
@@ -79,18 +87,28 @@ export const metadata: Metadata = {
     images: ["/logo.png"],
   },
 
-  // Apple & PWA Capability
+  // ASO (App Store Optimization): iOS specific capability mapping
   appleWebApp: {
     capable: true,
     title: "Citiviser",
     statusBarStyle: "black-translucent",
   },
 
-  // Google Bot & Verification
-  robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
+  // Technical SEO & Verification
+  robots: { 
+    index: true, 
+    follow: true, 
+    googleBot: { 
+      index: true, 
+      follow: true,
+      'max-video-preview': -1,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+    } 
+  },
   verification: { google: "TsT8Fpg_7TA86hgVgjGhhGNZ5nKajkG3deOupsS0XeE" },
 
-  // GEO & Local SEO
+  // GEO & Local SEO: Ties your digital entity to exact coordinates in New Delhi
   other: {
     "geo.region": "IN-DL",
     "geo.placename": "New Delhi",
@@ -99,7 +117,7 @@ export const metadata: Metadata = {
   },
 };
 
-// ── 4. E-E-A-T ENTITY GRAPH SCHEMA (JSON-LD for Search Engines) ──────────────
+// ── 4. E-E-A-T & SSO (Semantic Search Optimization): JSON-LD SCHEMA ──────────
 const globalSchema = {
   "@context": "https://schema.org",
   "@graph": [
@@ -108,7 +126,16 @@ const globalSchema = {
       "@id": "https://citiviser.vercel.app/#website",
       "url": "https://citiviser.vercel.app",
       "name": "Citiviser",
-      "publisher": { "@id": "https://citiviser.vercel.app/#organization" }
+      "publisher": { "@id": "https://citiviser.vercel.app/#organization" },
+      // SSO: Enables Google to place a Citiviser search bar directly on the Google Results Page!
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": {
+          "@type": "EntryPoint",
+          "urlTemplate": "https://citiviser.vercel.app/venues?search={search_term_string}"
+        },
+        "query-input": "required name=search_term_string"
+      }
     },
     {
       "@type": "Organization",
@@ -137,19 +164,23 @@ const globalSchema = {
   ]
 };
 
-// ── 5. MAIN ROOT LAYOUT ────────────────────────────────────────────────────
+// ── 5. MAIN ROOT LAYOUT (The Omni-Matrix) ──────────────────────────────────
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN">
+    // Local SEO & VEO: "en-IN" tells Voice Assistants to use Indian English pronunciation
+    // CRO: scroll-smooth ensures buttery navigation when clicking anchor links
+    <html lang="en-IN" className="scroll-smooth">
       <head>
-        <link rel="preconnect" href="https://www.clarity.ms" />
-        <link rel="preconnect" href="https://firebasestorage.googleapis.com" />
-        <link rel="preconnect" href="https://identitytoolkit.googleapis.com" />
+        {/* GHO (Green Hosting): Preconnecting to heavy external domains saves TTFB (Time To First Byte) */}
+        <link rel="preconnect" href="https://www.clarity.ms" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossOrigin="anonymous" />
       </head>
       
-      <body className={`min-h-screen flex flex-col bg-white text-[#0d2137] font-sans antialiased ${sora.variable} ${jakarta.variable}`}>
+      {/* CRO & VSO: Custom selection colors (selection:bg) make highlighting text feel premium */}
+      <body className={`min-h-screen flex flex-col bg-white text-[#0d2137] font-sans antialiased selection:bg-[#F26B21] selection:text-white ${sora.variable} ${jakarta.variable}`}>
         
-        {/* 🤖 AEO & SEO: JSON-LD SCHEMA */}
+        {/* 🤖 AEO & SEO: Static JSON-LD SCHEMA */}
         <Script
           id="global-schema"
           type="application/ld+json"
@@ -168,8 +199,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           `}
         </Script>
 
-        {/* 🚀 PWA SERVICE WORKER (Mobile App Trigger) */}
-        <Script id="pwa-register" strategy="afterInteractive">
+        {/* 🚀 ASO: PWA SERVICE WORKER */}
+        <Script id="pwa-register" strategy="lazyOnload">
           {`
             if ('serviceWorker' in navigator) {
               window.addEventListener('load', function() {
@@ -182,6 +213,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             }
           `}
         </Script>
+
+        {/* ── THE GOD-LEVEL DYNAMIC ENGINE ── */}
+        <OmniSEOEngine />
 
         {/* ── APP PROVIDERS & STRUCTURE ── */}
         <GlobalErrorBoundary>
@@ -212,5 +246,4 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </body>
     </html>
   );
-}
-
+      }
