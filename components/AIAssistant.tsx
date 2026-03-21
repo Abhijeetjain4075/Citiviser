@@ -147,20 +147,18 @@ export default function AIAssistant() {
   const [loading, setLoading] = useState(false);
   
   const pathname = usePathname();
-
   const [dragPos, setDragPos] = useState({ x: 0, y: 0 });
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0 });
   const hasDragged = useRef(false);
 
   const [messages, setMessages] = useState<Message[]>([INITIAL_MESSAGE]);
-
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<any>(null);
 
-  // 🛠️ FLAWLESS MEMORY: Load saved chat safely on mount
+  // 🛠️ FLAWLESS MEMORY: Load saved chat safely on mount (SSR safe)
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedChat = localStorage.getItem("civi_memory");
@@ -173,7 +171,7 @@ export default function AIAssistant() {
     }
   }, []);
 
-  // 🛠️ FLAWLESS MEMORY: Save sanitised chat (remove stuck loading states)
+  // 🛠️ FLAWLESS MEMORY: Save sanitised chat (SSR safe)
   useEffect(() => {
     if (typeof window !== "undefined" && messages.length > 1) {
       const sanitizedMessages = messages.map(m => ({ ...m, isStreaming: false, toolLabel: undefined }));
@@ -217,13 +215,12 @@ export default function AIAssistant() {
     
     let newX = e.clientX - dragStart.current.x;
     let newY = e.clientY - dragStart.current.y;
-
     const maxLeft = -window.innerWidth + 80;
     const maxUp = -window.innerHeight + 80;
     
-    if (newX > 10) newX = 10; 
+    if (newX > 10) newX = 10;
     if (newX < maxLeft) newX = maxLeft; 
-    if (newY > 10) newY = 10; 
+    if (newY > 10) newY = 10;
     if (newY < maxUp) newY = maxUp; 
 
     setDragPos({ x: newX, y: newY });
@@ -273,13 +270,30 @@ export default function AIAssistant() {
     setInput("");
     setLoading(true);
 
-    // 🛠️ ROBUST INDIAN VENUE REGEX
-    const isSearchRequest = /(find|search|recommend|look for|book|show).*(venue|banquet|farmhouse|resort|hotel|lawn|hall|tent|marriage)/i.test(text) || /(hotel|banquet|farmhouse|resort|venue|lawn)/i.test(text);
+    // 🛠️ THE FLAWLESS INTENT ROUTER
+    // 1. Is it a conversational question?
+    const isQuestion = /^(how|what|why|where|when|who|can|is|does|do|will)\b/i.test(text.trim()) || /how to/i.test(text);
+
+    // 2. Are they explicitly asking to discover NEW venues?
+    const isExplicitSearch = /(find|search|recommend|look for|show me).*(venue|banquet|farmhouse|resort|hotel|lawn|hall|tent|marriage)/i.test(text);
+
+    // 3. Are we on a venue details page?
+    const isOnVenuePage = pathname.includes('/venues/');
+
+    // 4. Make the Routing Decision
+    let isSearchRequest = false;
+    if (isQuestion) {
+      isSearchRequest = false; 
+    } else if (isOnVenuePage) {
+      isSearchRequest = isExplicitSearch;
+    } else {
+      isSearchRequest = isExplicitSearch || /(hotel|banquet|farmhouse|resort|venue|lawn)/i.test(text);
+    }
+
     const apiEndpoint = isSearchRequest ? "/api/agent-search" : "/api/ai-chat";
 
     try {
       abortRef.current = new AbortController();
-
       if (isSearchRequest) {
         updateLastMessage(m => ({ ...m, toolLabel: "Civi is searching venues…" }));
         const res = await fetch(apiEndpoint, {
@@ -294,16 +308,18 @@ export default function AIAssistant() {
       }
 
       // 🛠️ ENVIRONMENTAL CONTEXT INJECTION
-      const environmentalContext = `You are Civi, the elite AI venue assistant for Citiviser (India's premier 0% commission venue booking platform). 
-      IMPORTANT CONTEXT: The user is currently viewing this page path on the website: "${pathname}". If they say "this venue" or "here", they are referring to the venue on that page.
-      Be highly conversational, witty, helpful, and concise. Directly assist with negotiation, availability, and venue features. If they ask an unrelated question, gently guide them back to venue booking.`;
+      const environmentalContext = `You are Civi, the elite AI venue assistant for Citiviser (India's premier 0% commission venue booking platform).
+IMPORTANT CONTEXT: The user is currently viewing this page path on the website: "${pathname}".
+If they say "this venue" or "here", they are referring to the venue on that page.
+Be highly conversational, witty, helpful, and concise. Directly assist with negotiation, availability, and venue features.
+If they ask an unrelated question, gently guide them back to venue booking.`;
 
       const history = [
         { role: "system", content: environmentalContext },
         ...messages.filter(m => m.id !== "welcome").map(m => ({ role: m.role, content: m.text })),
         { role: "user", content: text.trim() }
       ];
-      
+
       const res = await fetch(apiEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -333,7 +349,6 @@ export default function AIAssistant() {
 
           try {
             const data = JSON.parse(raw);
-
             if (type === "tool_start") updateLastMessage(m => ({ ...m, toolLabel: data.label }));
             if (type === "tool_end") updateLastMessage(m => ({ ...m, toolLabel: undefined }));
             if (type === "rag_result") updateLastMessage(m => ({ ...m, venues: data.suggestedVenues ?? [] }));
@@ -342,7 +357,8 @@ export default function AIAssistant() {
               updateLastMessage(m => {
                 let newText = m.text + (data.text || "");
                 if (m.negotiationResult || m.agentResult || m.venues?.length) {
-                  newText = newText.replace(/I'm having trouble connecting to my database right now\. Please try again in a moment\./gi, "Here is the updated offer:");
+                  newText = newText.replace(/I'm having trouble connecting to my database right now\. Please try again in a moment\./gi, 
+"Here is the updated offer:");
                   newText = newText.replace(/Connection error\. Please try again\./gi, "");
                 }
                 return { ...m, text: newText, isStreaming: false };
@@ -441,3 +457,4 @@ export default function AIAssistant() {
     </>
   );
 }
+
