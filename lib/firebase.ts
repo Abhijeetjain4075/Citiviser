@@ -22,3 +22,4 @@ export const gProvider = new GoogleAuthProvider();
 gProvider.setCustomParameters({ prompt: "select_account" });
 
 export default app;
+
