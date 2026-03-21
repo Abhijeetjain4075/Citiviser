@@ -331,3 +331,4 @@ function toolLabel(name: ExtendedToolName): string {
   };
   return map[name] ?? "Processing…";
                                            }
+
