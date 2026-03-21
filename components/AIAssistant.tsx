@@ -1,16 +1,17 @@
 "use client";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   X, Send, ChevronDown, MapPin, 
-  Loader2, ExternalLink, Mic, MicOff, Handshake, Bot
+  Loader2, ExternalLink, Mic, MicOff, Handshake, Bot, Trash2
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import type { AgentResult, NegotiationResult } from "@/lib/groq";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface VenueCard { id: string; name: string; slug: string; }
-type MessageRole = "user" | "assistant";
+type MessageRole = "user" | "assistant" | "system";
 
 interface Message {
   id:                 string;
@@ -27,8 +28,14 @@ const SUGGESTIONS = [
   "Find a farmhouse in Jaipur for 200 guests",
   "What's the booking process?",
   "Best banquet halls under ₹50,000?",
-  "Can I negotiate the price of Grand Palace?",
+  "Can I negotiate the price of this venue?",
 ];
+
+const INITIAL_MESSAGE: Message = {
+  id: "welcome",
+  role: "assistant",
+  text: "Hey, I'm Civi. I'm plugged directly into Citiviser's database. I can find real-time availability, negotiate prices directly with hosts, and guide your booking. What can I do for you today?",
+};
 
 // ── UI Components ─────────────────────────────────────────────────────────────
 function Dots() {
@@ -61,7 +68,6 @@ function AgentCard({ result }: { result: AgentResult }) {
   );
 }
 
-// 🛠️ THE FIX: Added actionable "One-Click" buttons to stop the endless chat loop
 function NegotiationCard({ result, onQuickReply }: { result: NegotiationResult, onQuickReply: (text: string) => void }) {
   const isAccepted = result.status === "accepted";
   const isRejected = result.status === "rejected";
@@ -133,7 +139,6 @@ const Bubble = React.memo(({ msg, onQuickReply }: { msg: Message, onQuickReply: 
   );
 });
 Bubble.displayName = "Bubble";
-
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function AIAssistant() {
   const [open, setOpen] = useState(false);
@@ -141,28 +146,49 @@ export default function AIAssistant() {
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
   
+  const pathname = usePathname();
+
   const [dragPos, setDragPos] = useState({ x: 0, y: 0 });
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0 });
   const hasDragged = useRef(false);
 
-  const [messages, setMessages] = useState<Message[]>([{
-    id: "welcome",
-    role: "assistant",
-    text: "Hey, I'm Civi. I'm plugged directly into Citiviser's database and frontend. I don't just chat—I find real-time venue availability, negotiate prices directly with hosts, and guide your booking. What can I do for you today?",
-  }]);
+  const [messages, setMessages] = useState<Message[]>([INITIAL_MESSAGE]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<any>(null);
 
+  // 🛠️ FLAWLESS MEMORY: Load saved chat safely on mount
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const savedChat = localStorage.getItem("civi_memory");
+      if (savedChat) {
+        try {
+          const parsed = JSON.parse(savedChat);
+          if (Array.isArray(parsed) && parsed.length > 0) setMessages(parsed);
+        } catch (e) { console.error("Memory corrupted, resetting Civi."); }
+      }
+    }
+  }, []);
+
+  // 🛠️ FLAWLESS MEMORY: Save sanitised chat (remove stuck loading states)
+  useEffect(() => {
+    if (typeof window !== "undefined" && messages.length > 1) {
+      const sanitizedMessages = messages.map(m => ({ ...m, isStreaming: false, toolLabel: undefined }));
+      localStorage.setItem("civi_memory", JSON.stringify(sanitizedMessages.slice(-30)));
+    }
+  }, [messages]);
+
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
   useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 100); }, [open]);
-  
-  useEffect(() => {
-    return () => { if (abortRef.current) abortRef.current.abort(); };
-  }, []);
+  useEffect(() => { return () => { if (abortRef.current) abortRef.current.abort(); }; }, []);
+
+  const clearMemory = () => {
+    if (typeof window !== "undefined") localStorage.removeItem("civi_memory");
+    setMessages([INITIAL_MESSAGE]);
+  };
 
   const updateLastMessage = useCallback((updater: (msg: Message) => Message) => {
     setMessages(prev => {
@@ -178,7 +204,6 @@ export default function AIAssistant() {
     e.target.style.height = `${Math.min(e.target.scrollHeight, 100)}px`;
   };
 
-  // 🛠️ THE FIX: Magnetic Screen Boundaries for the Draggable Bot
   const onPointerDown = (e: React.PointerEvent) => {
     isDragging.current = true;
     hasDragged.current = false;
@@ -187,20 +212,19 @@ export default function AIAssistant() {
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!isDragging.current) return;
+    if (!isDragging.current || typeof window === "undefined") return;
     hasDragged.current = true;
     
     let newX = e.clientX - dragStart.current.x;
     let newY = e.clientY - dragStart.current.y;
 
-    // Boundary constraints so it doesn't get lost
     const maxLeft = -window.innerWidth + 80;
     const maxUp = -window.innerHeight + 80;
     
-    if (newX > 10) newX = 10; // Can't go too far right
-    if (newX < maxLeft) newX = maxLeft; // Can't go too far left
-    if (newY > 10) newY = 10; // Can't go too far down
-    if (newY < maxUp) newY = maxUp; // Can't go too far up
+    if (newX > 10) newX = 10; 
+    if (newX < maxLeft) newX = maxLeft; 
+    if (newY > 10) newY = 10; 
+    if (newY < maxUp) newY = maxUp; 
 
     setDragPos({ x: newX, y: newY });
   };
@@ -211,10 +235,7 @@ export default function AIAssistant() {
   };
 
   const handleIconClick = () => {
-    if (hasDragged.current) {
-      hasDragged.current = false;
-      return;
-    }
+    if (hasDragged.current) { hasDragged.current = false; return; }
     setOpen(v => !v);
   };
 
@@ -224,15 +245,13 @@ export default function AIAssistant() {
       setIsListening(false);
       return;
     }
-    
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) return alert("Voice search is not supported in this browser. Please try Chrome.");
+    if (!SpeechRecognition) return alert("Voice search is not supported in this browser.");
 
     const recognition = new SpeechRecognition();
     recognitionRef.current = recognition;
     recognition.lang = 'en-IN';
     recognition.interimResults = true;
-
     recognition.onstart = () => setIsListening(true);
     recognition.onresult = (event: any) => {
       const transcript = Array.from(event.results).map((result: any) => result[0].transcript).join('');
@@ -242,11 +261,9 @@ export default function AIAssistant() {
     recognition.onend = () => setIsListening(false);
     recognition.start();
   };
-
-  const handleSubmit = async (text: string) => {
+    const handleSubmit = async (text: string) => {
     if (!text.trim() || loading) return;
     if (isListening) recognitionRef.current?.stop();
-
     if (inputRef.current) inputRef.current.style.height = 'auto';
 
     const userMsg: Message = { id: `u-${Date.now()}`, role: "user", text: text.trim() };
@@ -256,7 +273,8 @@ export default function AIAssistant() {
     setInput("");
     setLoading(true);
 
-    const isSearchRequest = /(find|search|recommend|look for|book).*(venue|banquet|farmhouse|resort|hotel|lawn|hall)/i.test(text);
+    // 🛠️ ROBUST INDIAN VENUE REGEX
+    const isSearchRequest = /(find|search|recommend|look for|book|show).*(venue|banquet|farmhouse|resort|hotel|lawn|hall|tent|marriage)/i.test(text) || /(hotel|banquet|farmhouse|resort|venue|lawn)/i.test(text);
     const apiEndpoint = isSearchRequest ? "/api/agent-search" : "/api/ai-chat";
 
     try {
@@ -267,22 +285,29 @@ export default function AIAssistant() {
         const res = await fetch(apiEndpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: text }),
+          body: JSON.stringify({ query: text, pageContext: pathname }),
         });
         const result = await res.json() as AgentResult;
-        updateLastMessage(m => ({
-          ...m, text: result.summary, isStreaming: false, toolLabel: undefined, agentResult: result,
-        }));
+        updateLastMessage(m => ({ ...m, text: result.summary, isStreaming: false, toolLabel: undefined, agentResult: result }));
         setLoading(false);
         return;
       }
 
-      const history = [...messages.filter(m => m.id !== "welcome"), userMsg].map(m => ({ role: m.role, content: m.text }));
+      // 🛠️ ENVIRONMENTAL CONTEXT INJECTION
+      const environmentalContext = `You are Civi, the elite AI venue assistant for Citiviser (India's premier 0% commission venue booking platform). 
+      IMPORTANT CONTEXT: The user is currently viewing this page path on the website: "${pathname}". If they say "this venue" or "here", they are referring to the venue on that page.
+      Be highly conversational, witty, helpful, and concise. Directly assist with negotiation, availability, and venue features. If they ask an unrelated question, gently guide them back to venue booking.`;
+
+      const history = [
+        { role: "system", content: environmentalContext },
+        ...messages.filter(m => m.id !== "welcome").map(m => ({ role: m.role, content: m.text })),
+        { role: "user", content: text.trim() }
+      ];
       
       const res = await fetch(apiEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history }),
+        body: JSON.stringify({ messages: history, pageContext: pathname }),
         signal: abortRef.current.signal,
       });
 
@@ -316,14 +341,10 @@ export default function AIAssistant() {
             if (type === "message") {
               updateLastMessage(m => {
                 let newText = m.text + (data.text || "");
-                
-                // 🛠️ THE FIX: Smart Text Suppression!
-                // If a rich card exists, scrub out any backend connection error texts so they don't contradict the UI.
                 if (m.negotiationResult || m.agentResult || m.venues?.length) {
                   newText = newText.replace(/I'm having trouble connecting to my database right now\. Please try again in a moment\./gi, "Here is the updated offer:");
                   newText = newText.replace(/Connection error\. Please try again\./gi, "");
                 }
-
                 return { ...m, text: newText, isStreaming: false };
               });
             }
@@ -333,9 +354,8 @@ export default function AIAssistant() {
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
         updateLastMessage(m => {
-           // Safe error fallback
            if (m.negotiationResult || m.agentResult) return { ...m, isStreaming: false, toolLabel: undefined };
-           return { ...m, text: "Connection error. Please try again.", isStreaming: false, toolLabel: undefined };
+           return { ...m, text: "Oops, my connection to the Citiviser database just blinked! 🔌 Let me reconnect. Could you try sending that one more time?", isStreaming: false, toolLabel: undefined };
         });
       }
     } finally {
@@ -343,30 +363,15 @@ export default function AIAssistant() {
       abortRef.current = null;
     }
   };
-
-  return (
+    return (
     <>
       <style dangerouslySetInnerHTML={{__html: `
-        @keyframes custom-float {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-8px); }
-        }
+        @keyframes custom-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
         .float-like-a-bird { animation: custom-float 4s ease-in-out infinite; }
       `}} />
 
-      <div 
-        style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }}
-        className="fixed bottom-24 right-4 md:bottom-10 md:right-10 z-[150] touch-none"
-      >
-        <button
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onClick={handleIconClick}
-          className={`w-14 h-14 rounded-full shadow-[0_10px_30px_rgba(10,77,146,0.3)] flex items-center justify-center transition-colors border-2 border-white cursor-grab active:cursor-grabbing ${
-            open ? "bg-slate-800 rotate-180" : "bg-gradient-to-br from-[#0A4D92] to-[#F26B21] float-like-a-bird"
-          }`}
-        >
+      <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-none">
+        <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} className={`w-14 h-14 rounded-full shadow-[0_10px_30px_rgba(10,77,146,0.3)] flex items-center justify-center transition-colors border-2 border-white cursor-grab active:cursor-grabbing ${open ? "bg-slate-800 rotate-180" : "bg-gradient-to-br from-[#0A4D92] to-[#F26B21] float-like-a-bird"}`}>
           {open ? <ChevronDown className="w-5 h-5 text-white" /> : <Bot className="w-7 h-7 text-white" />}
           {!open && (
             <span className="absolute -top-1 -right-1 flex h-4 w-4">
@@ -378,7 +383,7 @@ export default function AIAssistant() {
       </div>
 
       {open && (
-        <div className="fixed bottom-24 right-4 md:bottom-28 md:right-10 z-[150] w-[min(380px,calc(100vw-2rem))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in slide-in-from-bottom-5">
+        <div className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] w-[min(380px,calc(100vw-2.5rem))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in slide-in-from-bottom-5">
           <div className="bg-gradient-to-r from-slate-900 to-[#0A4D92] p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-full bg-gradient-to-br from-white/20 to-white/5 flex items-center justify-center backdrop-blur-md border border-white/10 shadow-inner">
@@ -386,9 +391,16 @@ export default function AIAssistant() {
               </div>
               <h3 className="font-black text-lg tracking-wide text-white leading-none">Civi</h3>
             </div>
-            <button onClick={() => setOpen(false)} className="p-1.5 rounded-full hover:bg-white/20 transition-colors">
-              <X className="w-5 h-5 text-white" />
-            </button>
+            <div className="flex items-center gap-1">
+              {messages.length > 1 && (
+                <button onClick={clearMemory} title="Start new chat" className="p-1.5 rounded-full hover:bg-white/20 transition-colors">
+                  <Trash2 className="w-4 h-4 text-white/80 hover:text-white" />
+                </button>
+              )}
+              <button onClick={() => setOpen(false)} className="p-1.5 rounded-full hover:bg-white/20 transition-colors">
+                <X className="w-5 h-5 text-white" />
+              </button>
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50 min-h-[350px] max-h-[60vh]">
@@ -407,28 +419,20 @@ export default function AIAssistant() {
           )}
 
           <div className="bg-white p-3 flex items-end gap-2 border-t border-slate-200">
-            <button 
-              onClick={toggleListening}
-              className={`p-2.5 rounded-xl transition-colors ${isListening ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}
-              title="Voice Search"
-            >
+            <button onClick={toggleListening} className={`p-2.5 rounded-xl transition-colors ${isListening ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} title="Voice Search">
               {isListening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
             </button>
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={handleInput}
-              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSubmit(input); } }}
-              placeholder={isListening ? "Listening..." : "Ask Civi to find or negotiate..."}
-              disabled={loading}
-              rows={1}
-              className="flex-1 text-sm bg-slate-100 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-[#0A4D92]/30 placeholder:text-slate-400 disabled:opacity-50 resize-none overflow-hidden"
+            <textarea 
+              ref={inputRef} 
+              value={input} 
+              onChange={handleInput} 
+              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSubmit(input); } }} 
+              placeholder={isListening ? "Listening..." : (pathname.includes('/venues/') ? "Ask about this venue..." : "Ask Civi to find or negotiate...")} 
+              disabled={loading} 
+              rows={1} 
+              className="flex-1 text-sm bg-slate-100 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-[#0A4D92]/30 placeholder:text-slate-400 disabled:opacity-50 resize-none overflow-hidden" 
             />
-            <button
-              onClick={() => handleSubmit(input)}
-              disabled={!input.trim() || loading}
-              className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0A4D92] to-[#F26B21] flex items-center justify-center flex-shrink-0 disabled:opacity-40 hover:shadow-lg transition-all"
-            >
+            <button onClick={() => handleSubmit(input)} disabled={!input.trim() || loading} className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0A4D92] to-[#F26B21] flex items-center justify-center flex-shrink-0 disabled:opacity-40 hover:shadow-lg transition-all">
               {loading ? <Loader2 className="w-4 h-4 text-white animate-spin" /> : <Send className="w-4 h-4 text-white ml-0.5" />}
             </button>
           </div>
@@ -436,5 +440,4 @@ export default function AIAssistant() {
       )}
     </>
   );
-  }
-
+}
