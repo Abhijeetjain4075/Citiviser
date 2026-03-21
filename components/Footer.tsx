@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image"; // Upgraded for Next.js image optimization
 
 export default function Footer() {
   return (
@@ -9,9 +10,12 @@ export default function Footer() {
           {/* Brand & Identity */}
           <div className="col-span-2 xl:col-span-2">
             <div className="flex items-center gap-3 mb-6">
-              <img 
+              {/* Upgraded to Next.js Image component for better performance */}
+              <Image 
                 src="/android-chrome-192x192.png" 
                 alt="Citiviser Logo" 
+                width={40}
+                height={40}
                 className="w-10 h-10 rounded-xl shadow-lg border border-white/10 object-cover"
               />
               <span className="font-display font-black text-xl tracking-wide text-white">CITIVISER</span>
@@ -59,9 +63,10 @@ export default function Footer() {
           <div className="col-span-1">
             <h4 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Support</h4>
             <ul className="space-y-3">
-              <li><a href="mailto:citiviserhelp@gmail.com" className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">Contact Us</a></li>
-              <li><Link href="/help" className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">Help Center</Link></li>
-              <li><Link href="/trust" className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">Trust & Safety</Link></li>
+              {/* Fixed the links here! */}
+              <li><Link href="/contact" className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">Contact Us</Link></li>
+              <li><Link href="/help-center" className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">Help Center</Link></li>
+              <li><Link href="/trust-safety" className="text-sm text-slate-400 hover:text-[#F26B21] transition-colors">Trust & Safety</Link></li>
             </ul>
           </div>
 
