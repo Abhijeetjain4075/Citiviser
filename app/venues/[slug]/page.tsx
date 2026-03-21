@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { adminDb } from "@/lib/firebaseAdmin";
 import type { Venue, Review } from "@/types";
-import { formatINR, formatDate, AMENITY_ICONS } from "@/lib/utils";
+import { formatINR, AMENITY_ICONS } from "@/lib/utils";
 import { MapPin, Users, Star, ShieldCheck, Calendar, CheckCircle2 } from "lucide-react";
 import SchemaBuilder from '@/components/SchemaBuilder';
 import RecentlyViewedTracker from "@/components/RecentlyViewedTracker";
@@ -58,7 +58,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!venue) return { title: "Venue Not Found | Citiviser" };
   
   const title = venue.seoTitle || `${venue.propertyName} - Verified ${venue.category} in ${venue.city} | Citiviser`;
-  const description = venue.seoDescription || venue.aiDescription || `Book ${venue.propertyName} safely with 0% commission. Direct UPI payments. Capacity for ${venue.capacity} guests.`;
+  // 🛠️ FIX: Upgraded to use the new maxGuestCapacity
+  const description = venue.seoDescription || venue.aiDescription || `Book ${venue.propertyName} safely with 0% commission. Direct UPI payments. Capacity for up to ${venue.maxGuestCapacity || 100} guests.`;
 
   return {
     title,
@@ -79,10 +80,11 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   const venue = await getVenue(slug);
   
   if (!venue) notFound();
+  
+  // Note: We fetch reviews here so they are ready if you decide to build a review UI component later
   const reviews = await getReviews(venue.id);
 
   // ── 4. GOD-LEVEL AEO/GEO SCHEMA INJECTION ───────────────────────────────
-  // We use standard schema for the builder, but add the specific product offer schema
   const schemaData = {
     name: venue.propertyName,
     description: venue.aiDescription || venue.description,
@@ -107,17 +109,17 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       "priceValidUntil": new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0],
       "availability": "https://schema.org/InStock"
     },
-    ...(venue.rating > 0 && {
+    // 🛠️ THE FIX: Safe fallback for new venues with no rating
+    ...((venue.rating || 0) > 0 ? {
       "aggregateRating": {
         "@type": "AggregateRating",
-        "ratingValue": venue.rating,
+        "ratingValue": venue.rating || 0,
         "reviewCount": venue.bookingCount || 1
       }
-    })
+    } : {})
   };
 
   return (
-    // Microdata wrapper for local SLMs (Apple Intelligence/Siri)
     <main className="min-h-screen bg-gray-50/50 pb-24 lg:pb-0" itemScope itemType="https://schema.org/Accommodation">
       
       <SchemaBuilder type="venue_single" data={schemaData} />
@@ -134,8 +136,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             className="object-cover opacity-90"
             sizes="100vw" 
             priority 
-            loading="eager"
-            // @ts-ignore - Google Speed Hack
+            // @ts-expect-error - Google Speed Hack (fetchPriority is valid HTML but TS doesn't officially support it on Next/Image yet)
             fetchPriority="high"
             itemProp="image"
           />
@@ -143,7 +144,6 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           <div className="absolute inset-0 bg-gradient-to-br from-[#0A4D92] to-[#083d75]" />
         )}
         
-        {/* Deep gradient for text readability */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
         
         <div className="absolute bottom-0 left-0 right-0 p-5 md:p-10">
@@ -181,7 +181,8 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             {/* Quick Stats Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
-                { label: "Guests", value: `Up to ${venue.capacity}`, icon: <Users className="w-6 h-6 text-[#0A4D92]" /> },
+                // 🛠️ FIX: Upgraded to use maxGuestCapacity
+                { label: "Guests", value: `Up to ${venue.maxGuestCapacity || venue.capacity || "50+"}`, icon: <Users className="w-6 h-6 text-[#0A4D92]" /> },
                 { label: "Type", value: venue.listingType || "Entire Space", icon: <ShieldCheck className="w-6 h-6 text-[#0A4D92]" /> },
                 { label: "Reviews", value: `${venue.reviewCount || 0} Ratings`, icon: <Star className="w-6 h-6 text-[#0A4D92]" /> },
                 { label: "Location", value: venue.city, icon: <MapPin className="w-6 h-6 text-[#0A4D92]" /> },
@@ -196,7 +197,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
 
             <hr className="border-gray-100" />
 
-            {/* AI Description (AEO Target) */}
+            {/* AI Description */}
             <section aria-labelledby="about-heading">
               <h2 id="about-heading" className="text-2xl font-black text-gray-900 mb-4">About this space</h2>
               <div className="prose prose-gray max-w-none">
@@ -207,13 +208,15 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             </section>
 
             {/* Amenities Grid */}
-            {venue.amenities && venue.amenities.length > 0 && (
+            {/* 🛠️ FIX: Safely check if amenities array exists before mapping */}
+            {Array.isArray(venue.amenities) && venue.amenities.length > 0 && (
               <section aria-labelledby="amenities-heading">
                 <h2 id="amenities-heading" className="text-2xl font-black text-gray-900 mb-5">What this place offers</h2>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-y-4 gap-x-6">
                   {venue.amenities.map(a => (
                     <div key={a} className="flex items-center gap-3 text-gray-700 font-bold text-[15px]" itemProp="amenityFeature" itemScope itemType="https://schema.org/LocationFeatureSpecification">
-                      <span className="text-[20px] text-[#0A4D92]">{AMENITY_ICONS?.[a] ?? "✓"}</span> 
+                      {/* 🛠️ FIX: Added proper key casting for AMENITY_ICONS to prevent TS errors if an unknown amenity is saved */}
+                      <span className="text-[20px] text-[#0A4D92]">{AMENITY_ICONS?.[a as keyof typeof AMENITY_ICONS] ?? "✓"}</span> 
                       <span itemProp="name">{a}</span>
                     </div>
                   ))}
@@ -281,11 +284,12 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                   </div>
                   <span className="text-[13px] font-bold text-gray-500">per {venue.priceUnit || "event"}</span>
                 </div>
-                {venue.rating > 0 && (
+                {/* 🛠️ FIX: Safe check for rating before rendering the UI element */}
+                {(venue.rating || 0) > 0 && (
                   <div className="flex flex-col items-end">
                     <div className="flex items-center gap-1">
                       <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                      <span className="text-[15px] font-black text-gray-900">{venue.rating.toFixed(1)}</span>
+                      <span className="text-[15px] font-black text-gray-900">{venue.rating?.toFixed(1) || "5.0"}</span>
                     </div>
                     <span className="text-[11px] font-bold text-gray-400 underline">{venue.bookingCount || 0} bookings</span>
                   </div>
@@ -328,7 +332,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         </div>
       </div>
 
-      {/* ── 8. MOBILE HAPTIC BOOKING BAR (Visible only on mobile) ── */}
+      {/* ── 8. MOBILE HAPTIC BOOKING BAR ── */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-xl border-t border-gray-200 p-4 pb-safe z-50 shadow-[0_-10px_30px_rgba(0,0,0,0.05)]">
         <div className="flex items-center justify-between">
           <div className="flex flex-col">
@@ -351,5 +355,5 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       </div>
     </main>
   );
-      }
+              }
 
