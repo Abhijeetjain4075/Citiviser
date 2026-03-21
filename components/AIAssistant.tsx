@@ -1,21 +1,9 @@
 "use client";
-// components/AIAssistant.tsx — Floating Groq-powered AI chat widget
-// ─────────────────────────────────────────────────────────────────────────────
-// Upgraded Features:
-//   ✅ Streaming SSE responses (Fixed text accumulation)
-//   ✅ Function calling & Live Tool Indicators
-//   ✅ RAG & Agentic search routing (Fixed logic)
-//   ✅ Voice Input (Web Speech API optimized for Indian English/Hinglish)
-//   ✅ Smart Negotiation UI support
-//   ✅ Safe Tailwind Hex Colors (Prevents build errors)
-//   ✅ FIXED: TypeScript RefObject Error for Textarea
-// ─────────────────────────────────────────────────────────────────────────────
-
-import { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
-  Sparkles, X, Send, ChevronDown, MapPin, 
-  Loader2, ExternalLink, Mic, MicOff, Handshake, Bot 
+  X, Send, ChevronDown, MapPin, 
+  Loader2, ExternalLink, Mic, MicOff, Handshake, Bot, Sparkles 
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import type { AgentResult, NegotiationResult } from "@/lib/groq";
@@ -31,7 +19,7 @@ interface Message {
   toolLabel?:         string;       
   venues?:            VenueCard[];     
   agentResult?:       AgentResult;    
-  negotiationResult?: NegotiationResult; // NEW: Negotiation support
+  negotiationResult?: NegotiationResult;
   isStreaming?:       boolean;
 }
 
@@ -103,20 +91,21 @@ function VenueChips({ venues }: { venues: VenueCard[] }) {
   );
 }
 
-function Bubble({ msg }: { msg: Message }) {
+// 🛠️ THE FIX: Memoized Bubbles for Lag-Free Performance
+const Bubble = React.memo(({ msg }: { msg: Message }) => {
   const isUser = msg.role === "user";
 
   return (
     <div className={`flex gap-2 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
       {!isUser && (
-        <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#0A4D92] to-blue-500 flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm">
-          <Sparkles className="w-3 h-3 text-white" />
+        <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#0A4D92] to-[#F26B21] flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm">
+          <Bot className="w-3.5 h-3.5 text-white" />
         </div>
       )}
 
       <div className={`max-w-[85%] ${isUser ? "items-end" : "items-start"} flex flex-col`}>
         {msg.toolLabel && (
-          <div className="flex items-center gap-1.5 text-[0.65rem] font-bold text-[#0A4D92] mb-1.5 px-1 animate-pulse">
+          <div className="flex items-center gap-1.5 text-[0.65rem] font-bold text-[#F26B21] mb-1.5 px-1 animate-pulse">
             <Loader2 className="w-3 h-3 animate-spin" /> {msg.toolLabel}
           </div>
         )}
@@ -133,7 +122,8 @@ function Bubble({ msg }: { msg: Message }) {
       </div>
     </div>
   );
-}
+});
+Bubble.displayName = "Bubble";
 
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function AIAssistant() {
@@ -141,21 +131,32 @@ export default function AIAssistant() {
   const [input, setInput] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
+  
+  // 🛠️ THE FIX: Draggable Physics State
+  const [dragPos, setDragPos] = useState({ x: 0, y: 0 });
+  const isDragging = useRef(false);
+  const dragStart = useRef({ x: 0, y: 0 });
+  const hasDragged = useRef(false);
+
   const [messages, setMessages] = useState<Message[]>([{
     id: "welcome",
     role: "assistant",
-    text: "Hi! I'm Citi, your AI venue assistant 🏛️\n\nI can find venues, check availability, negotiate prices, and guide you through booking. What are you looking for?",
+    // 🛠️ THE FIX: My exact persona. Direct, capable, plugged in.
+    text: "Hey, I'm Civi. I'm plugged directly into Citiviser's database and frontend. I don't just chat—I find real-time venue availability, negotiate prices directly with hosts, and guide your booking. What can I do for you today?",
   }]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
-  
-  // 🔥 FIXED: This must be HTMLTextAreaElement, not HTMLInputElement!
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  
   const abortRef = useRef<AbortController | null>(null);
+  const recognitionRef = useRef<any>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
   useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 100); }, [open]);
+  
+  // 🛠️ THE FIX: Memory leak cleanup if user closes window while Civi is typing
+  useEffect(() => {
+    return () => { if (abortRef.current) abortRef.current.abort(); };
+  }, []);
 
   const updateLastMessage = useCallback((updater: (msg: Message) => Message) => {
     setMessages(prev => {
@@ -165,23 +166,59 @@ export default function AIAssistant() {
     });
   }, []);
 
-  // ── Voice Search ────────────────────────────────────────────────────────────
+  // ── Auto-Resizing Input ─────────────────────────────────────────────────────
+  const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInput(e.target.value);
+    e.target.style.height = 'auto';
+    e.target.style.height = `${Math.min(e.target.scrollHeight, 100)}px`;
+  };
+
+  // ── Drag & Drop Physics ─────────────────────────────────────────────────────
+  const onPointerDown = (e: React.PointerEvent) => {
+    isDragging.current = true;
+    hasDragged.current = false;
+    dragStart.current = { x: e.clientX - dragPos.x, y: e.clientY - dragPos.y };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!isDragging.current) return;
+    hasDragged.current = true;
+    setDragPos({ x: e.clientX - dragStart.current.x, y: e.clientY - dragStart.current.y });
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    isDragging.current = false;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+
+  const handleIconClick = () => {
+    if (hasDragged.current) {
+      hasDragged.current = false;
+      return;
+    }
+    setOpen(v => !v);
+  };
+
+  // ── Bulletproof Voice Search ────────────────────────────────────────────────
   const toggleListening = () => {
-    if (isListening) return; // Stop handled automatically by API
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
     
-    // Check for browser support
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) return alert("Voice search is not supported in this browser.");
+    if (!SpeechRecognition) return alert("Voice search is not supported in this browser. Please try Chrome.");
 
     const recognition = new SpeechRecognition();
-    recognition.lang = 'en-IN'; // Optimized for Indian English/Hinglish
+    recognitionRef.current = recognition;
+    recognition.lang = 'en-IN';
     recognition.interimResults = true;
 
     recognition.onstart = () => setIsListening(true);
     recognition.onresult = (event: any) => {
-      const transcript = Array.from(event.results)
-        .map((result: any) => result[0].transcript)
-        .join('');
+      const transcript = Array.from(event.results).map((result: any) => result[0].transcript).join('');
       setInput(transcript);
     };
     recognition.onerror = () => setIsListening(false);
@@ -192,7 +229,10 @@ export default function AIAssistant() {
   // ── Smart API Routing ───────────────────────────────────────────────────────
   const handleSubmit = async (text: string) => {
     if (!text.trim() || loading) return;
-    setIsListening(false); // Stop mic if running
+    if (isListening) recognitionRef.current?.stop();
+
+    // Reset textarea height
+    if (inputRef.current) inputRef.current.style.height = 'auto';
 
     const userMsg: Message = { id: `u-${Date.now()}`, role: "user", text: text.trim() };
     const assistantMsg: Message = { id: `a-${Date.now()}`, role: "assistant", text: "", isStreaming: true };
@@ -201,7 +241,6 @@ export default function AIAssistant() {
     setInput("");
     setLoading(true);
 
-    // Smarter Routing Logic: Only send to Agent if they explicitly want to "find/search" a venue
     const isSearchRequest = /(find|search|recommend|look for|book).*(venue|banquet|farmhouse|resort|hotel|lawn|hall)/i.test(text);
     const apiEndpoint = isSearchRequest ? "/api/agent-search" : "/api/ai-chat";
 
@@ -209,7 +248,7 @@ export default function AIAssistant() {
       abortRef.current = new AbortController();
 
       if (isSearchRequest) {
-        updateLastMessage(m => ({ ...m, toolLabel: "Agent searching venues…" }));
+        updateLastMessage(m => ({ ...m, toolLabel: "Civi is searching venues…" }));
         const res = await fetch(apiEndpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -223,7 +262,6 @@ export default function AIAssistant() {
         return;
       }
 
-      // Standard Chat / Streaming Response / RAG / Negotiation
       const history = [...messages.filter(m => m.id !== "welcome"), userMsg].map(m => ({ role: m.role, content: m.text }));
       
       const res = await fetch(apiEndpoint, {
@@ -258,20 +296,10 @@ export default function AIAssistant() {
 
             if (type === "tool_start") updateLastMessage(m => ({ ...m, toolLabel: data.label }));
             if (type === "tool_end") updateLastMessage(m => ({ ...m, toolLabel: undefined }));
-            
-            if (type === "rag_result") {
-              updateLastMessage(m => ({ ...m, venues: data.suggestedVenues ?? [] }));
-            }
-            if (type === "negotiation_result") {
-              updateLastMessage(m => ({ ...m, negotiationResult: data.result }));
-            }
-
+            if (type === "rag_result") updateLastMessage(m => ({ ...m, venues: data.suggestedVenues ?? [] }));
+            if (type === "negotiation_result") updateLastMessage(m => ({ ...m, negotiationResult: data.result }));
             if (type === "message") {
-              updateLastMessage(m => ({
-                ...m,
-                text: m.text + (data.text || ""), 
-                isStreaming: false,
-              }));
+              updateLastMessage(m => ({ ...m, text: m.text + (data.text || ""), isStreaming: false }));
             }
           } catch { /* Ignore malformed SSE */ }
         }
@@ -288,35 +316,55 @@ export default function AIAssistant() {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(v => !v)}
-        className={`fixed bottom-6 right-6 z-[150] w-14 h-14 rounded-full shadow-2xl flex items-center justify-center transition-all hover:scale-105 active:scale-95 ${
-          open ? "bg-slate-800 rotate-180" : "bg-gradient-to-br from-[#0A4D92] to-blue-600"
-        }`}
+      <style dangerouslySetInnerHTML={{__html: `
+        @keyframes custom-float {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-8px); }
+        }
+        .float-like-a-bird { animation: custom-float 4s ease-in-out infinite; }
+      `}} />
+
+      {/* ── Floating Draggable Button ── */}
+      <div 
+        style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }}
+        className="fixed bottom-24 right-4 md:bottom-10 md:right-10 z-[150] touch-none"
       >
-        {open ? <ChevronDown className="w-5 h-5 text-white" /> : <Sparkles className="w-6 h-6 text-white" />}
-      </button>
+        <button
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onClick={handleIconClick}
+          className={`w-14 h-14 rounded-full shadow-[0_10px_30px_rgba(10,77,146,0.3)] flex items-center justify-center transition-colors border-2 border-white cursor-grab active:cursor-grabbing ${
+            open ? "bg-slate-800 rotate-180" : "bg-gradient-to-br from-[#0A4D92] to-[#F26B21] float-like-a-bird"
+          }`}
+        >
+          {open ? <ChevronDown className="w-5 h-5 text-white" /> : <Bot className="w-7 h-7 text-white" />}
+          {!open && (
+            <span className="absolute -top-1 -right-1 flex h-4 w-4">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#F26B21] opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-4 w-4 bg-[#F26B21] border-2 border-white"></span>
+            </span>
+          )}
+        </button>
+      </div>
 
       {open && (
-        <div className="fixed bottom-24 right-4 z-[150] w-[min(380px,calc(100vw-2rem))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in slide-in-from-bottom-5">
+        <div className="fixed bottom-24 right-4 md:bottom-28 md:right-10 z-[150] w-[min(380px,calc(100vw-2rem))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in slide-in-from-bottom-5">
           {/* Header */}
           <div className="bg-gradient-to-r from-slate-900 to-[#0A4D92] p-4 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center backdrop-blur-sm">
-                <Bot className="w-4 h-4 text-white" />
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-white/20 to-white/5 flex items-center justify-center backdrop-blur-md border border-white/10 shadow-inner">
+                <Bot className="w-5 h-5 text-white" />
               </div>
-              <div>
-                <p className="font-black text-sm text-white leading-none">Citi AI</p>
-                <p className="text-[0.65rem] text-white/70 font-medium mt-0.5">Powered by Groq</p>
-              </div>
+              <h3 className="font-black text-lg tracking-wide text-white leading-none">Civi</h3>
             </div>
             <button onClick={() => setOpen(false)} className="p-1.5 rounded-full hover:bg-white/20 transition-colors">
-              <X className="w-4 h-4 text-white" />
+              <X className="w-5 h-5 text-white" />
             </button>
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50 min-h-[300px] max-h-[60vh]">
+          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50 min-h-[350px] max-h-[60vh]">
             {messages.map(msg => <Bubble key={msg.id} msg={msg} />)}
             <div ref={bottomRef} />
           </div>
@@ -343,17 +391,17 @@ export default function AIAssistant() {
             <textarea
               ref={inputRef}
               value={input}
-              onChange={e => setInput(e.target.value)}
+              onChange={handleInput}
               onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSubmit(input); } }}
-              placeholder={isListening ? "Listening..." : "Ask about venues, booking..."}
+              placeholder={isListening ? "Listening..." : "Ask Civi to find or negotiate..."}
               disabled={loading}
               rows={1}
-              className="flex-1 text-sm bg-slate-100 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-[#0A4D92]/30 placeholder:text-slate-400 disabled:opacity-50 resize-none max-h-24"
+              className="flex-1 text-sm bg-slate-100 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-[#0A4D92]/30 placeholder:text-slate-400 disabled:opacity-50 resize-none overflow-hidden"
             />
             <button
               onClick={() => handleSubmit(input)}
               disabled={!input.trim() || loading}
-              className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0A4D92] to-blue-600 flex items-center justify-center flex-shrink-0 disabled:opacity-40 hover:shadow-md transition-all"
+              className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0A4D92] to-[#F26B21] flex items-center justify-center flex-shrink-0 disabled:opacity-40 hover:shadow-lg transition-all"
             >
               {loading ? <Loader2 className="w-4 h-4 text-white animate-spin" /> : <Send className="w-4 h-4 text-white ml-0.5" />}
             </button>
@@ -362,6 +410,5 @@ export default function AIAssistant() {
       )}
     </>
   );
-    }
-              
-
+          }
+                                                                                                                                                                            
