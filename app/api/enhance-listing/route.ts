@@ -6,3 +6,4 @@ export async function POST(req: NextRequest) {
   const result = await enhanceVenueListing(body);
   return NextResponse.json(result);
 }
+
