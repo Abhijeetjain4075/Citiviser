@@ -13,6 +13,10 @@ export default function VenueCard({ venue, priority = false }: Props) {
   const cover = venue.coverImage || venue.images?.[0] || "";
   const venueUrl = `/venues/${venue.slug || venue.id}`;
 
+  // 🛠️ THE FIX: Pre-calculate safe fallbacks so the UI never crashes on undefined data
+  const safeRating = venue.rating || 0;
+  const safeCapacity = venue.maxGuestCapacity || venue.capacity || 0;
+
   return (
     <article 
       className="bg-white rounded-[1.5rem] border border-gray-100 overflow-hidden group hover:shadow-[0_20px_40px_rgba(10,77,146,0.06)] hover:-translate-y-1 transition-all duration-400 flex flex-col h-full"
@@ -31,7 +35,6 @@ export default function VenueCard({ venue, priority = false }: Props) {
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" 
             priority={priority} 
             loading={priority ? "eager" : "lazy"}
-            // @ts-ignore - Next.js 15+ fetchPriority for God-Level LCP score
             fetchPriority={priority ? "high" : "auto"}
             itemProp="image" // camelCase is mandatory for Vercel
           />
@@ -67,10 +70,11 @@ export default function VenueCard({ venue, priority = false }: Props) {
             </h3>
           </Link>
           
-          {venue.rating > 0 ? (
+          {/* 🛠️ THE FIX: Uses the safeRating variable */}
+          {safeRating > 0 ? (
             <div className="flex items-center gap-1 bg-amber-50 px-2 py-1 rounded-md border border-amber-100 flex-shrink-0" itemProp="aggregateRating" itemScope itemType="https://schema.org/AggregateRating">
               <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-              <span className="text-[12px] font-black text-amber-700" itemProp="ratingValue">{venue.rating.toFixed(1)}</span>
+              <span className="text-[12px] font-black text-amber-700" itemProp="ratingValue">{safeRating.toFixed(1)}</span>
             </div>
           ) : (
             <div className="bg-gray-50 px-2 py-1 rounded-md border border-gray-100 flex-shrink-0">
@@ -91,14 +95,18 @@ export default function VenueCard({ venue, priority = false }: Props) {
           <span className="bg-[#0A4D92]/10 text-[#0A4D92] text-[10px] font-black px-2.5 py-1 rounded-md uppercase tracking-wider">
             {venue.category}
           </span>
-          {venue.capacity > 0 && (
+          
+          {/* 🛠️ THE FIX: Uses the safeCapacity variable */}
+          {safeCapacity > 0 && (
             <span className="bg-gray-100 text-gray-600 text-[11px] font-bold px-2.5 py-1 rounded-md flex items-center gap-1">
-              <Users className="w-3 h-3" /> Up to {venue.capacity}
+              <Users className="w-3 h-3" /> Up to {safeCapacity}
             </span>
           )}
-          {venue.amenities?.slice(0, 2).map((a) => (
+          
+          {/* 🛠️ THE FIX: Safe array check and strict key casting for amenities */}
+          {Array.isArray(venue.amenities) && venue.amenities.slice(0, 2).map((a) => (
             <span key={a} className="bg-gray-100 text-gray-600 text-[11px] font-bold px-2.5 py-1 rounded-md flex items-center gap-1" itemProp="amenityFeature" itemScope itemType="https://schema.org/LocationFeatureSpecification">
-              <span itemProp="name">{AMENITY_ICONS[a] ?? "✓"} {a}</span>
+              <span itemProp="name">{AMENITY_ICONS?.[a as keyof typeof AMENITY_ICONS] ?? "✓"} {a}</span>
             </span>
           ))}
         </div>
