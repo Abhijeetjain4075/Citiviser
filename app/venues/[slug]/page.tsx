@@ -49,7 +49,6 @@ async function getReviews(venueId: string): Promise<Review[]> {
     return []; 
   }
 }
-
 // ── 2. DYNAMIC SEO & AEO METADATA ───────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -58,8 +57,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!venue) return { title: "Venue Not Found | Citiviser" };
   
   const title = venue.seoTitle || `${venue.propertyName} - Verified ${venue.category} in ${venue.city} | Citiviser`;
-  // 🛠️ FIX: Upgraded to use the new maxGuestCapacity
-  const description = venue.seoDescription || venue.aiDescription || `Book ${venue.propertyName} safely with 0% commission. Direct UPI payments. Capacity for up to ${venue.maxGuestCapacity || 100} guests.`;
+  const description = venue.seoDescription || venue.aiDescription || `Book ${venue.propertyName} safely with 0% commission. Direct UPI payments. Capacity for up to ${venue.maxGuestCapacity || venue.capacity || 100} guests.`;
 
   return {
     title,
@@ -109,7 +107,6 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       "priceValidUntil": new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0],
       "availability": "https://schema.org/InStock"
     },
-    // 🛠️ THE FIX: Safe fallback for new venues with no rating
     ...((venue.rating || 0) > 0 ? {
       "aggregateRating": {
         "@type": "AggregateRating",
@@ -118,15 +115,14 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       }
     } : {})
   };
-
-  return (
+    return (
     <main className="min-h-screen bg-gray-50/50 pb-24 lg:pb-0" itemScope itemType="https://schema.org/Accommodation">
       
       <SchemaBuilder type="venue_single" data={schemaData} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }} />
       <RecentlyViewedTracker venue={venue} />
 
-                    {/* ── 5. LCP HERO SECTION ────────────────────────────────────────── */}
+      {/* ── 5. LCP HERO SECTION ────────────────────────────────────────── */}
       <section className="relative w-full h-[40vh] md:h-[55vh] bg-gray-900 overflow-hidden">
         {venue.images && venue.images.length > 0 ? (
           <Image 
@@ -139,10 +135,6 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             fetchPriority="high"
             itemProp="image"
           /> 
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#0A4D92] to-[#083d75]" />
-        )}
-
         ) : (
           <div className="absolute inset-0 bg-gradient-to-br from-[#0A4D92] to-[#083d75]" />
         )}
@@ -184,7 +176,6 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             {/* Quick Stats Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
-                // 🛠️ FIX: Upgraded to use maxGuestCapacity
                 { label: "Guests", value: `Up to ${venue.maxGuestCapacity || venue.capacity || "50+"}`, icon: <Users className="w-6 h-6 text-[#0A4D92]" /> },
                 { label: "Type", value: venue.listingType || "Entire Space", icon: <ShieldCheck className="w-6 h-6 text-[#0A4D92]" /> },
                 { label: "Reviews", value: `${venue.reviewCount || 0} Ratings`, icon: <Star className="w-6 h-6 text-[#0A4D92]" /> },
@@ -211,14 +202,12 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             </section>
 
             {/* Amenities Grid */}
-            {/* 🛠️ FIX: Safely check if amenities array exists before mapping */}
             {Array.isArray(venue.amenities) && venue.amenities.length > 0 && (
               <section aria-labelledby="amenities-heading">
                 <h2 id="amenities-heading" className="text-2xl font-black text-gray-900 mb-5">What this place offers</h2>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-y-4 gap-x-6">
                   {venue.amenities.map(a => (
                     <div key={a} className="flex items-center gap-3 text-gray-700 font-bold text-[15px]" itemProp="amenityFeature" itemScope itemType="https://schema.org/LocationFeatureSpecification">
-                      {/* 🛠️ FIX: Added proper key casting for AMENITY_ICONS to prevent TS errors if an unknown amenity is saved */}
                       <span className="text-[20px] text-[#0A4D92]">{AMENITY_ICONS?.[a as keyof typeof AMENITY_ICONS] ?? "✓"}</span> 
                       <span itemProp="name">{a}</span>
                     </div>
@@ -271,8 +260,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             )}
 
           </div>
-
-          {/* ── 7. RIGHT COLUMN (Sticky Booking Widget) ── */}
+                    {/* ── 7. RIGHT COLUMN (Sticky Booking Widget) ── */}
           <aside className="hidden lg:block lg:col-span-1">
             <div className="sticky top-28 bg-white rounded-[2rem] border border-gray-200 p-8 shadow-[0_20px_40px_rgba(0,0,0,0.06)]">
               
@@ -287,7 +275,6 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                   </div>
                   <span className="text-[13px] font-bold text-gray-500">per {venue.priceUnit || "event"}</span>
                 </div>
-                {/* 🛠️ FIX: Safe check for rating before rendering the UI element */}
                 {(venue.rating || 0) > 0 && (
                   <div className="flex flex-col items-end">
                     <div className="flex items-center gap-1">
@@ -358,5 +345,5 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       </div>
     </main>
   );
-              }
+                    }
 
