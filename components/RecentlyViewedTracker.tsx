@@ -32,3 +32,4 @@ export default function RecentlyViewedTracker({ venue }: { venue: Venue }) {
 
   return null; // This component is strictly logical and renders absolutely nothing
 }
+
