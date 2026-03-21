@@ -26,3 +26,4 @@ export async function markAllNotificationsRead(): Promise<ActionResult> {
     return { success: false, error: e instanceof Error ? e.message : "Failed." };
   }
 }
+
