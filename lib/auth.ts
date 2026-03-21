@@ -34,3 +34,4 @@ export async function requireAuth() {
 export function isAdmin(email: string | null | undefined): boolean {
   return email === ADMIN_EMAIL;
 }
+
