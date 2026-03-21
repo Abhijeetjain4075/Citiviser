@@ -126,16 +126,22 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }} />
       <RecentlyViewedTracker venue={venue} />
 
-              <Image 
-          src={venue.coverImage || venue.images[0]} 
-          alt={`Verified ${venue.category} in ${venue.city}: ${venue.propertyName}`} 
-          fill 
-          className="object-cover opacity-90"
-          sizes="100vw" 
-          priority 
-          fetchPriority="high"
-          itemProp="image"
-        />
+                    {/* ── 5. LCP HERO SECTION ────────────────────────────────────────── */}
+      <section className="relative w-full h-[40vh] md:h-[55vh] bg-gray-900 overflow-hidden">
+        {venue.images && venue.images.length > 0 ? (
+          <Image 
+            src={venue.coverImage || venue.images[0]} 
+            alt={`Verified ${venue.category} in ${venue.city}: ${venue.propertyName}`} 
+            fill 
+            className="object-cover opacity-90"
+            sizes="100vw" 
+            priority 
+            fetchPriority="high"
+            itemProp="image"
+          /> 
+        ) : (
+          <div className="absolute inset-0 bg-gradient-to-br from-[#0A4D92] to-[#083d75]" />
+        )}
 
         ) : (
           <div className="absolute inset-0 bg-gradient-to-br from-[#0A4D92] to-[#083d75]" />
