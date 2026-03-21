@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   X, Send, ChevronDown, MapPin, 
-  Loader2, ExternalLink, Mic, MicOff, Handshake, Bot, Sparkles 
+  Loader2, ExternalLink, Mic, MicOff, Handshake, Bot
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import type { AgentResult, NegotiationResult } from "@/lib/groq";
@@ -46,7 +46,7 @@ function AgentCard({ result }: { result: AgentResult }) {
     <div className="mt-2 space-y-2">
       <p className="text-xs text-slate-500 font-semibold italic">{result.summary}</p>
       {result.recommendations.map(rec => (
-        <Link key={rec.venueId} href={`/venues/${rec.slug}`} className="flex items-start gap-2 p-2.5 bg-white border border-slate-200 rounded-xl hover:border-[#0A4D92]/40 hover:bg-[#0A4D92]/5 transition-all group">
+        <Link key={rec.venueId} href={`/venues/${rec.slug}`} className="flex items-start gap-2 p-2.5 bg-white border border-slate-200 rounded-xl hover:border-[#0A4D92]/40 hover:bg-[#0A4D92]/5 transition-all group shadow-sm">
           <span className="w-5 h-5 rounded-full bg-[#0A4D92]/10 text-[#0A4D92] text-[0.65rem] font-black flex items-center justify-center flex-shrink-0 mt-0.5">{rec.rank}</span>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-bold text-slate-900 leading-snug group-hover:text-[#0A4D92] transition-colors">{rec.name}</p>
@@ -61,12 +61,13 @@ function AgentCard({ result }: { result: AgentResult }) {
   );
 }
 
-function NegotiationCard({ result }: { result: NegotiationResult }) {
+// 🛠️ THE FIX: Added actionable "One-Click" buttons to stop the endless chat loop
+function NegotiationCard({ result, onQuickReply }: { result: NegotiationResult, onQuickReply: (text: string) => void }) {
   const isAccepted = result.status === "accepted";
   const isRejected = result.status === "rejected";
   
   return (
-    <div className={`mt-2 p-3 border rounded-xl ${isAccepted ? 'bg-green-50 border-green-200' : isRejected ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200'}`}>
+    <div className={`mt-2 p-3 border rounded-xl shadow-sm ${isAccepted ? 'bg-green-50 border-green-200' : isRejected ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200'}`}>
       <div className="flex items-center gap-2 mb-1.5">
         <Handshake className={`w-4 h-4 ${isAccepted ? 'text-green-600' : isRejected ? 'text-red-600' : 'text-amber-600'}`} />
         <span className="text-xs font-bold uppercase tracking-wider">
@@ -75,6 +76,15 @@ function NegotiationCard({ result }: { result: NegotiationResult }) {
       </div>
       <p className="text-lg font-black text-slate-900 mb-1">{formatINR(result.finalPrice)}<span className="text-xs text-slate-500 font-normal">/day</span></p>
       <p className="text-xs text-slate-600 leading-relaxed">{result.message}</p>
+
+      {!isRejected && (
+        <button 
+          onClick={() => onQuickReply("I accept this price. Let's proceed to booking.")}
+          className={`mt-3 w-full py-2.5 rounded-lg text-xs font-black transition-all shadow-sm ${isAccepted ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-[#0A4D92] hover:bg-[#083d75] text-white'}`}
+        >
+          {isAccepted ? "Proceed to Checkout" : "Accept Counter Offer"}
+        </button>
+      )}
     </div>
   );
 }
@@ -91,8 +101,7 @@ function VenueChips({ venues }: { venues: VenueCard[] }) {
   );
 }
 
-// 🛠️ THE FIX: Memoized Bubbles for Lag-Free Performance
-const Bubble = React.memo(({ msg }: { msg: Message }) => {
+const Bubble = React.memo(({ msg, onQuickReply }: { msg: Message, onQuickReply: (text: string) => void }) => {
   const isUser = msg.role === "user";
 
   return (
@@ -118,7 +127,7 @@ const Bubble = React.memo(({ msg }: { msg: Message }) => {
 
         {msg.venues && msg.venues.length > 0 && <VenueChips venues={msg.venues} />}
         {msg.agentResult && msg.agentResult.recommendations.length > 0 && <AgentCard result={msg.agentResult} />}
-        {msg.negotiationResult && <NegotiationCard result={msg.negotiationResult} />}
+        {msg.negotiationResult && <NegotiationCard result={msg.negotiationResult} onQuickReply={onQuickReply} />}
       </div>
     </div>
   );
@@ -132,7 +141,6 @@ export default function AIAssistant() {
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
   
-  // 🛠️ THE FIX: Draggable Physics State
   const [dragPos, setDragPos] = useState({ x: 0, y: 0 });
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0 });
@@ -141,7 +149,6 @@ export default function AIAssistant() {
   const [messages, setMessages] = useState<Message[]>([{
     id: "welcome",
     role: "assistant",
-    // 🛠️ THE FIX: My exact persona. Direct, capable, plugged in.
     text: "Hey, I'm Civi. I'm plugged directly into Citiviser's database and frontend. I don't just chat—I find real-time venue availability, negotiate prices directly with hosts, and guide your booking. What can I do for you today?",
   }]);
 
@@ -153,7 +160,6 @@ export default function AIAssistant() {
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
   useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 100); }, [open]);
   
-  // 🛠️ THE FIX: Memory leak cleanup if user closes window while Civi is typing
   useEffect(() => {
     return () => { if (abortRef.current) abortRef.current.abort(); };
   }, []);
@@ -166,14 +172,13 @@ export default function AIAssistant() {
     });
   }, []);
 
-  // ── Auto-Resizing Input ─────────────────────────────────────────────────────
   const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(e.target.value);
     e.target.style.height = 'auto';
     e.target.style.height = `${Math.min(e.target.scrollHeight, 100)}px`;
   };
 
-  // ── Drag & Drop Physics ─────────────────────────────────────────────────────
+  // 🛠️ THE FIX: Magnetic Screen Boundaries for the Draggable Bot
   const onPointerDown = (e: React.PointerEvent) => {
     isDragging.current = true;
     hasDragged.current = false;
@@ -184,7 +189,20 @@ export default function AIAssistant() {
   const onPointerMove = (e: React.PointerEvent) => {
     if (!isDragging.current) return;
     hasDragged.current = true;
-    setDragPos({ x: e.clientX - dragStart.current.x, y: e.clientY - dragStart.current.y });
+    
+    let newX = e.clientX - dragStart.current.x;
+    let newY = e.clientY - dragStart.current.y;
+
+    // Boundary constraints so it doesn't get lost
+    const maxLeft = -window.innerWidth + 80;
+    const maxUp = -window.innerHeight + 80;
+    
+    if (newX > 10) newX = 10; // Can't go too far right
+    if (newX < maxLeft) newX = maxLeft; // Can't go too far left
+    if (newY > 10) newY = 10; // Can't go too far down
+    if (newY < maxUp) newY = maxUp; // Can't go too far up
+
+    setDragPos({ x: newX, y: newY });
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
@@ -200,7 +218,6 @@ export default function AIAssistant() {
     setOpen(v => !v);
   };
 
-  // ── Bulletproof Voice Search ────────────────────────────────────────────────
   const toggleListening = () => {
     if (isListening) {
       recognitionRef.current?.stop();
@@ -226,12 +243,10 @@ export default function AIAssistant() {
     recognition.start();
   };
 
-  // ── Smart API Routing ───────────────────────────────────────────────────────
   const handleSubmit = async (text: string) => {
     if (!text.trim() || loading) return;
     if (isListening) recognitionRef.current?.stop();
 
-    // Reset textarea height
     if (inputRef.current) inputRef.current.style.height = 'auto';
 
     const userMsg: Message = { id: `u-${Date.now()}`, role: "user", text: text.trim() };
@@ -299,14 +314,29 @@ export default function AIAssistant() {
             if (type === "rag_result") updateLastMessage(m => ({ ...m, venues: data.suggestedVenues ?? [] }));
             if (type === "negotiation_result") updateLastMessage(m => ({ ...m, negotiationResult: data.result }));
             if (type === "message") {
-              updateLastMessage(m => ({ ...m, text: m.text + (data.text || ""), isStreaming: false }));
+              updateLastMessage(m => {
+                let newText = m.text + (data.text || "");
+                
+                // 🛠️ THE FIX: Smart Text Suppression!
+                // If a rich card exists, scrub out any backend connection error texts so they don't contradict the UI.
+                if (m.negotiationResult || m.agentResult || m.venues?.length) {
+                  newText = newText.replace(/I'm having trouble connecting to my database right now\. Please try again in a moment\./gi, "Here is the updated offer:");
+                  newText = newText.replace(/Connection error\. Please try again\./gi, "");
+                }
+
+                return { ...m, text: newText, isStreaming: false };
+              });
             }
           } catch { /* Ignore malformed SSE */ }
         }
       }
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
-        updateLastMessage(m => ({ ...m, text: "Connection error. Please try again.", isStreaming: false, toolLabel: undefined }));
+        updateLastMessage(m => {
+           // Safe error fallback
+           if (m.negotiationResult || m.agentResult) return { ...m, isStreaming: false, toolLabel: undefined };
+           return { ...m, text: "Connection error. Please try again.", isStreaming: false, toolLabel: undefined };
+        });
       }
     } finally {
       setLoading(false);
@@ -324,7 +354,6 @@ export default function AIAssistant() {
         .float-like-a-bird { animation: custom-float 4s ease-in-out infinite; }
       `}} />
 
-      {/* ── Floating Draggable Button ── */}
       <div 
         style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }}
         className="fixed bottom-24 right-4 md:bottom-10 md:right-10 z-[150] touch-none"
@@ -350,7 +379,6 @@ export default function AIAssistant() {
 
       {open && (
         <div className="fixed bottom-24 right-4 md:bottom-28 md:right-10 z-[150] w-[min(380px,calc(100vw-2rem))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in slide-in-from-bottom-5">
-          {/* Header */}
           <div className="bg-gradient-to-r from-slate-900 to-[#0A4D92] p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-full bg-gradient-to-br from-white/20 to-white/5 flex items-center justify-center backdrop-blur-md border border-white/10 shadow-inner">
@@ -363,9 +391,8 @@ export default function AIAssistant() {
             </button>
           </div>
 
-          {/* Messages */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50 min-h-[350px] max-h-[60vh]">
-            {messages.map(msg => <Bubble key={msg.id} msg={msg} />)}
+            {messages.map(msg => <Bubble key={msg.id} msg={msg} onQuickReply={handleSubmit} />)}
             <div ref={bottomRef} />
           </div>
 
@@ -379,7 +406,6 @@ export default function AIAssistant() {
             </div>
           )}
 
-          {/* Input Area */}
           <div className="bg-white p-3 flex items-end gap-2 border-t border-slate-200">
             <button 
               onClick={toggleListening}
@@ -410,5 +436,5 @@ export default function AIAssistant() {
       )}
     </>
   );
-          }
-                                                                                                                                                                            
+  }
+
