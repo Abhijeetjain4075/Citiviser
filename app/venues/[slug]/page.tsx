@@ -93,10 +93,10 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     priceRange: venue.price ? venue.price.toString() : undefined,
     ratingValue: venue.rating,
     reviewCount: venue.bookingCount,
-    // 🛠️ THE FINAL FIX: Safely mapping to your exact TypeScript schema
+    // 🛠️ THE FIXES: Safely mapping to your exact TypeScript schema & making the array mutable
     lat: venue.geoCoordinates?.latitude, 
     lng: venue.geoCoordinates?.longitude, 
-    amenities: venue.amenities,
+    amenities: venue.amenities ? [...venue.amenities] : [],
     availability: "InStock",
   });
 
@@ -243,7 +243,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               </section>
             )}
           </div>
-                {/* ── 7. RIGHT COLUMN (Sticky Booking Widget) ── */}
+                    {/* ── 7. RIGHT COLUMN (Sticky Booking Widget) ── */}
           <aside className="hidden lg:block lg:col-span-1">
             <div className="sticky top-28 bg-white rounded-[2rem] border border-gray-200 p-8 shadow-[0_20px_40px_rgba(0,0,0,0.06)]">
               
