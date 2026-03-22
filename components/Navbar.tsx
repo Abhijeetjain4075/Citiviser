@@ -9,6 +9,9 @@ import { Menu, X, ChevronDown }  from "lucide-react";
 import LoginModal                from "@/components/LoginModal";
 import NotificationBell          from "@/components/NotificationBell";
 
+// 🌟 THE RANK ENGINE IMPORT
+import { generateVoiceProps } from "@/lib/rankEngine";
+
 const ADMIN_EMAIL = "therealabhijeetjain@gmail.com";
 
 function NavbarContent() {
@@ -43,11 +46,18 @@ function NavbarContent() {
 
   return (
     <>
-      <header className={`sticky top-0 z-50 bg-white/97 backdrop-blur-lg border-b border-slate-200 transition-shadow ${scrolled ? "shadow-md" : ""}`}>
+      <header 
+        className={`sticky top-0 z-50 bg-white/97 backdrop-blur-lg border-b border-slate-200 transition-shadow ${scrolled ? "shadow-md" : ""}`}
+        role="banner"
+      >
         <div className="container flex items-center justify-between h-16">
 
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2.5 flex-shrink-0">
+          <Link 
+            href="/" 
+            className="flex items-center gap-2.5 flex-shrink-0"
+            {...generateVoiceProps("Go to", "Citiviser Home Page")}
+          >
             <Image
               src="/logo.png"
               alt="Citiviser"
@@ -63,14 +73,18 @@ function NavbarContent() {
           </Link>
 
           {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden md:flex items-center gap-1" role="navigation" aria-label="Main Navigation">
             {navLinks.map(l => (
-              <Link key={l.href} href={l.href}
+              <Link 
+                key={l.href} 
+                href={l.href}
                 className={`px-3 py-2 rounded-xl text-sm font-semibold transition-all ${
                   pathname.startsWith(l.href)
                     ? "bg-blue-soft text-blue"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-                }`}>
+                }`}
+                {...generateVoiceProps("Navigate to", l.label)}
+              >
                 {l.label}
               </Link>
             ))}
@@ -78,18 +92,24 @@ function NavbarContent() {
 
           {/* Right side */}
           <div className="flex items-center gap-2">
-            <Link href="/host"
-              className="hidden md:flex items-center gap-1.5 px-4 py-2 rounded-xl border-2 border-slate-200 text-sm font-bold text-blue hover:border-blue hover:bg-blue-soft transition-all">
+            <Link 
+              href="/host"
+              className="hidden md:flex items-center gap-1.5 px-4 py-2 rounded-xl border-2 border-slate-200 text-sm font-bold text-blue hover:border-blue hover:bg-blue-soft transition-all"
+              {...generateVoiceProps("Open", "Host Portal to List Property")}
+            >
               🏢 List Property
             </Link>
 
             {user ? (
               <div className="relative" data-usermenu>
-                <button onClick={() => setUserMenu(v => !v)}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-slate-100 transition-all">
+                <button 
+                  onClick={() => setUserMenu(v => !v)}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-slate-100 transition-all"
+                  {...generateVoiceProps("Toggle", "User Account Menu", undefined, userMenu)}
+                >
                   {user.photoURL ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <Image src={user.photoURL} alt="" width={32} height={32} className="rounded-full w-8 h-8 object-cover" referrerPolicy="no-referrer" unoptimized />
+                    <img src={user.photoURL} alt={`${user.displayName}'s profile`} width={32} height={32} className="rounded-full w-8 h-8 object-cover" referrerPolicy="no-referrer" />
                   ) : (
                     <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-soft to-blue-light flex items-center justify-center text-blue font-black text-sm">
                       {getInitials(user.displayName ?? user.email ?? "U")}
@@ -97,26 +117,45 @@ function NavbarContent() {
                   )}
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
                 </button>
+                
                 {userMenu && (
                   <div className="absolute right-0 top-full mt-2 w-52 bg-white rounded-2xl border border-slate-200 shadow-card-hover py-2 z-50">
                     <div className="px-3 py-2 border-b border-slate-100">
                       <p className="text-sm font-bold text-slate-900 truncate">{user.displayName}</p>
                       <p className="text-xs text-slate-400 truncate">{user.email}</p>
                     </div>
-                    <Link href="/guest" onClick={() => setUserMenu(false)} className="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    <Link 
+                      href="/guest" 
+                      onClick={() => setUserMenu(false)} 
+                      className="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                      {...generateVoiceProps("View", "My Bookings")}
+                    >
                       📅 My Bookings
                     </Link>
-                    <Link href="/host" onClick={() => setUserMenu(false)} className="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    <Link 
+                      href="/host" 
+                      onClick={() => setUserMenu(false)} 
+                      className="flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                      {...generateVoiceProps("Open", "Host Portal")}
+                    >
                       🏢 Host Portal
                     </Link>
                     {isAdmin && user.email === ADMIN_EMAIL && (
-                      <Link href="/admin" onClick={() => setUserMenu(false)} className="flex items-center gap-2 px-3 py-2.5 text-sm font-bold text-blue hover:bg-blue-soft">
+                      <Link 
+                        href="/admin" 
+                        onClick={() => setUserMenu(false)} 
+                        className="flex items-center gap-2 px-3 py-2.5 text-sm font-bold text-blue hover:bg-blue-soft"
+                        {...generateVoiceProps("Open", "Admin Dashboard")}
+                      >
                         ⚙️ Dashboard
                       </Link>
                     )}
                     <div className="border-t border-slate-100 mt-1 pt-1">
-                      <button onClick={() => { logout(); setUserMenu(false); }}
-                        className="w-full text-left flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-red-500 hover:bg-red-50">
+                      <button 
+                        onClick={() => { logout(); setUserMenu(false); }}
+                        className="w-full text-left flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-red-500 hover:bg-red-50"
+                        {...generateVoiceProps("Sign Out", "of your account")}
+                      >
                         Sign Out
                       </button>
                     </div>
@@ -124,18 +163,24 @@ function NavbarContent() {
                 )}
               </div>
             ) : (
-              <button onClick={() => setShowLogin(true)}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue to-blue-light text-white font-bold text-sm shadow-blue hover:shadow-blue-lg hover:-translate-y-0.5 transition-all">
+              <button 
+                onClick={() => setShowLogin(true)}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue to-blue-light text-white font-bold text-sm shadow-blue hover:shadow-blue-lg hover:-translate-y-0.5 transition-all"
+                {...generateVoiceProps("Open", "Login Modal")}
+              >
                 Sign In
               </button>
             )}
 
-            {/* Notification bell — only for logged-in users */}
+            {/* Notification bell */}
             {user && <NotificationBell />}
 
             {/* Mobile hamburger */}
-            <button onClick={() => setOpen(v => !v)}
-              className="md:hidden w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center">
+            <button 
+              onClick={() => setOpen(v => !v)}
+              className="md:hidden w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center"
+              {...generateVoiceProps("Toggle", "Mobile Navigation Menu", undefined, open)}
+            >
               {open ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
           </div>
@@ -143,15 +188,24 @@ function NavbarContent() {
 
         {/* Mobile menu */}
         {open && (
-          <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 flex flex-col gap-1 animate-fade-in">
+          <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 flex flex-col gap-1 animate-fade-in" role="navigation" aria-label="Mobile Navigation">
             {navLinks.map(l => (
-              <Link key={l.href} href={l.href} onClick={() => setOpen(false)}
-                className="px-4 py-3 rounded-xl text-sm font-bold text-slate-800 bg-slate-50 hover:bg-blue-soft hover:text-blue transition-all">
+              <Link 
+                key={l.href} 
+                href={l.href} 
+                onClick={() => setOpen(false)}
+                className="px-4 py-3 rounded-xl text-sm font-bold text-slate-800 bg-slate-50 hover:bg-blue-soft hover:text-blue transition-all"
+                {...generateVoiceProps("Navigate to", l.label)}
+              >
                 {l.label}
               </Link>
             ))}
-            <Link href="/host" onClick={() => setOpen(false)}
-              className="px-4 py-3 rounded-xl text-sm font-bold text-blue bg-blue-soft">
+            <Link 
+              href="/host" 
+              onClick={() => setOpen(false)}
+              className="px-4 py-3 rounded-xl text-sm font-bold text-blue bg-blue-soft"
+              {...generateVoiceProps("Open", "Host Portal to List Property")}
+            >
               🏢 List My Property — Free
             </Link>
           </div>
@@ -172,3 +226,4 @@ export default function Navbar() {
     </Suspense>
   );
 }
+
