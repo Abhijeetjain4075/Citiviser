@@ -2,6 +2,7 @@
  * CITIVISER | CORE HOMEPAGE ARCHITECTURE (V3.0 - MASTER)
  * ─────────────────────────────────────────────────────────────────────────────
  * ARCHITECTURE: Omni-Matrix Strict Sequence (Top-to-Bottom)
+ * FIX: Removed rogue JSX comment inside implicit return that broke Turbopack
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -31,8 +32,6 @@ import PersonalizedFeed from "@/components/PersonalizedFeed";
 /* =========================================================================
    1. TECHNICAL SEO & ASO (App Store Optimization) & GHO (Green Hosting)
    ========================================================================= */
-// TECHNICAL SEO: ISR caching prevents database overload and guarantees <100ms TTFB.
-// GHO: Reduces server compute energy by only rebuilding the page once every 60 seconds.
 export const revalidate = 60; 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.com";
 
@@ -40,8 +39,6 @@ const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.c
 /* =========================================================================
    2. SEO, AEO (Answer Engine) & GEO (Generative Engine)
    ========================================================================= */
-// AEO/GEO: Feeds LLMs (ChatGPT/Perplexity) a strictly formatted, conversational summary.
-// SEO: Standard meta tags, OpenGraph, and Twitter Cards for traditional indexing.
 export const metadata: Metadata = generateRankMetadata({
   title: "Citiviser | Book Verified Event Spaces & Premium Stays in India",
   description: "Citiviser is India's premier AI-governed marketplace for verified banquets, farmhouses, and resorts. We offer zero commission and direct-to-host UPI bookings.",
@@ -53,8 +50,6 @@ export const metadata: Metadata = generateRankMetadata({
 /* =========================================================================
    3. PROGRAMMATIC SEO & SSO (Semantic Search Optimization)
    ========================================================================= */
-// PROGRAMMATIC SEO: Dynamically pulls highest-performing nodes to the homepage.
-// SSO: Orders by 'bookingCount' to establish semantic authority for top venues.
 const fetchMasterData = cache(async () => {
   try {
     const [venueSnap, blogSnap, vCountSnap, bCountSnap] = await Promise.all([
@@ -68,7 +63,6 @@ const fetchMasterData = cache(async () => {
     const rawBlogs = blogSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Blog));
 
     return { 
-      // GHO: Deep payload compression strips unnecessary bytes before hitting the client
       venues: compressPayload(rawVenues) || [], 
       blogs: compressPayload(rawBlogs) || [],
       venueCount: vCountSnap.data().count || 0,
@@ -87,27 +81,21 @@ export default async function HomePage() {
   /* =========================================================================
      4. EEAT (Experience, Expertise, Authoritativeness, Trust) & LOCAL SEO
      ========================================================================= */
-  // EEAT/LOCAL SEO: Injects strict JSON-LD to declare Citiviser as a verified Indian Organization.
-  // This is the trigger for the Google Search Knowledge Panel.
   const organizationSchema = generateGodLevelSchema(null, "organization");
   const websiteSchema = generateGodLevelSchema(null, "website");
 
   return (
     <>
-      {/* EXECUTING THE KNOWLEDGE GRAPH */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }} />
       
       {/* =========================================================================
           5. VSO (Visual Search) & MO (Mobile Optimization)
           ========================================================================= */}
-      {/* MO: min-h-screen, responsive padding, touch-friendly tap targets */}
       <main className="min-h-screen bg-slate-50/30 selection:bg-[#F26B21] selection:text-white">
         
-        {/* Semantic H1 Node for Crawlers */}
         <h1 className="sr-only">Citiviser: India's AI-Verified Venue Marketplace for Stays, Banquets, and Weddings</h1>
 
-        {/* ASO: Triggers the mobile web-app install prompt */}
         <PWAInstallBanner />
         
         <HeroSection venueCount={venueCount} bookingCount={bookingCount} />
@@ -130,7 +118,6 @@ export default async function HomePage() {
             {/* =========================================================================
                 6. VEO (Voice Engine Optimization) & CRO (Conversion Rate Optimization)
                 ========================================================================= */}
-            {/* CRO: High contrast CTA. VEO: Siri/Google Assistant explicit instruction mapping */}
             <Link 
               href="/venues" 
               className="text-sm font-bold text-[#0A4D92] hover:underline decoration-2 underline-offset-4" 
@@ -143,8 +130,8 @@ export default async function HomePage() {
 
           {venues.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+              {/* VSO: Priority loading applied only to Above-The-Fold elements */}
               {venues.map((venue: any, index: number) => (
-                {/* VSO: Priority loading applied only to Above-The-Fold elements */}
                 <VenueCard 
                   key={venue.id} 
                   venue={venue} 
@@ -181,4 +168,4 @@ export default async function HomePage() {
       </main>
     </>
   );
-        }
+}
