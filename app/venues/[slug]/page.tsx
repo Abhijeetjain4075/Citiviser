@@ -79,7 +79,6 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   
   if (!venue) notFound();
   
-  // Note: We fetch reviews here so they are ready if you decide to build a review UI component later
   const reviews = await getReviews(venue.id);
 
   // ── 4. GOD-LEVEL AEO/GEO SCHEMA INJECTION ───────────────────────────────
@@ -94,9 +93,9 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     priceRange: venue.price ? venue.price.toString() : undefined,
     ratingValue: venue.rating,
     reviewCount: venue.bookingCount,
-    // 🛠️ THE FIX: Updated to match your exact Type definition
-    lat: venue.geoCoordinates?.lat, 
-    lng: venue.geoCoordinates?.lng, 
+    // 🛠️ THE FINAL FIX: Safely mapping to your exact TypeScript schema
+    lat: venue.geoCoordinates?.latitude, 
+    lng: venue.geoCoordinates?.longitude, 
     amenities: venue.amenities,
     availability: "InStock",
   });
@@ -151,11 +150,11 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           </div>
         </div>
       </section>
-            {/* ── 6. MAIN CONTENT & GRID ─────────────────────────────────────── */}
+
+      {/* ── 6. MAIN CONTENT & GRID ─────────────────────────────────────── */}
       <div className="container max-w-7xl mx-auto px-5 py-8 md:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-12 relative">
-
-          {/* LEFT COLUMN (Details) */}
+                    {/* LEFT COLUMN (Details) */}
           <div className="lg:col-span-2 space-y-10">
             
             {/* Quick Stats Grid */}
