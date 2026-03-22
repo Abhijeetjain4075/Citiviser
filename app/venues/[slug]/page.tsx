@@ -22,7 +22,7 @@ export const viewport: Viewport = {
 };
 
 // 🌟 DOMAIN-AGNOSTIC SETUP
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://Citiviser.vercel.app";
+const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app";
 
 // ── 1. SECURE SERVER DATA FETCHERS ──────────────────────────────────────────
 async function getVenue(slug: string): Promise<Venue | null> {
@@ -94,8 +94,9 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     priceRange: venue.price ? venue.price.toString() : undefined,
     ratingValue: venue.rating,
     reviewCount: venue.bookingCount,
-    lat: venue.coordinates?.lat, // Hyper-Local Maps SEO
-    lng: venue.coordinates?.lng, // Hyper-Local Maps SEO
+    // 🛠️ THE FIX: Updated to match your exact Type definition
+    lat: venue.geoCoordinates?.lat, 
+    lng: venue.geoCoordinates?.lng, 
     amenities: venue.amenities,
     availability: "InStock",
   });
@@ -150,8 +151,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           </div>
         </div>
       </section>
-
-      {/* ── 6. MAIN CONTENT & GRID ─────────────────────────────────────── */}
+            {/* ── 6. MAIN CONTENT & GRID ─────────────────────────────────────── */}
       <div className="container max-w-7xl mx-auto px-5 py-8 md:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-12 relative">
 
@@ -244,7 +244,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               </section>
             )}
           </div>
-                  {/* ── 7. RIGHT COLUMN (Sticky Booking Widget) ── */}
+                {/* ── 7. RIGHT COLUMN (Sticky Booking Widget) ── */}
           <aside className="hidden lg:block lg:col-span-1">
             <div className="sticky top-28 bg-white rounded-[2rem] border border-gray-200 p-8 shadow-[0_20px_40px_rgba(0,0,0,0.06)]">
               
@@ -332,3 +332,4 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     </main>
   );
 }
+
