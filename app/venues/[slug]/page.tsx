@@ -6,7 +6,9 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import type { Venue, Review } from "@/types";
 import { formatINR, AMENITY_ICONS } from "@/lib/utils";
 import { MapPin, Users, Star, ShieldCheck, Calendar, CheckCircle2 } from "lucide-react";
-import SchemaBuilder from '@/components/SchemaBuilder';
+
+// 🌟 THE RANK ENGINE IMPORTS
+import { generateRankMetadata, generateGodLevelSchema, generateVoiceProps } from "@/lib/rankEngine";
 import RecentlyViewedTracker from "@/components/RecentlyViewedTracker";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +20,9 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
 };
+
+// 🌟 DOMAIN-AGNOSTIC SETUP
+const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://Citiviser.vercel.app";
 
 // ── 1. SECURE SERVER DATA FETCHERS ──────────────────────────────────────────
 async function getVenue(slug: string): Promise<Venue | null> {
@@ -49,6 +54,7 @@ async function getReviews(venueId: string): Promise<Review[]> {
     return []; 
   }
 }
+
 // ── 2. DYNAMIC SEO & AEO METADATA ───────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -56,22 +62,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   
   if (!venue) return { title: "Venue Not Found | Citiviser" };
   
-  const title = venue.seoTitle || `${venue.propertyName} - Verified ${venue.category} in ${venue.city} | Citiviser`;
-  const description = venue.seoDescription || venue.aiDescription || `Book ${venue.propertyName} safely with 0% commission. Direct UPI payments. Capacity for up to ${venue.maxGuestCapacity || venue.capacity || 100} guests.`;
-
-  return {
-    title,
-    description,
-    alternates: { canonical: `https://citiviser.vercel.app/venues/${slug}` },
-    openGraph: {
-      title,
-      description,
-      images: [{ url: venue.coverImage || venue.images?.[0] || "/og-home.jpg", width: 1200, height: 630 }],
-      type: "website",
-    }
-  };
+  // 🌟 RANK ENGINE: Automatically handles canonical URLs, OpenGraph, and Twitter Cards
+  return generateRankMetadata({
+    title: venue.seoTitle || `${venue.propertyName} - Verified ${venue.category} in ${venue.city}`,
+    description: venue.seoDescription || venue.aiDescription || `Book ${venue.propertyName} safely with 0% commission. Direct UPI payments. Capacity for up to ${venue.maxGuestCapacity || venue.capacity || 100} guests.`,
+    urlPath: `/venues/${slug}`,
+    imagePath: venue.coverImage || venue.images?.[0] || "/og-home.jpg",
+    type: "website",
+    keywords: [venue.propertyName, `${venue.category} in ${venue.city}`, "0 commission venue booking", "Citiviser verified"],
+  });
 }
-
 // ── 3. THE MASTER DETAIL PAGE ───────────────────────────────────────────────
 export default async function VenueDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -83,43 +83,28 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   const reviews = await getReviews(venue.id);
 
   // ── 4. GOD-LEVEL AEO/GEO SCHEMA INJECTION ───────────────────────────────
-  const schemaData = {
-    name: venue.propertyName,
-    description: venue.aiDescription || venue.description,
-    slug: venue.slug,
-    image: venue.coverImage || venue.images?.[0] || "",
+  // 🌟 RANK ENGINE: Generates a flawless "EventVenue" LocalBusiness schema 
+  const venueSchemaObj = generateGodLevelSchema({
+    type: "Venue",
+    title: venue.propertyName,
+    description: venue.aiDescription || venue.description || `Verified event space in ${venue.city}`,
+    urlPath: `/venues/${venue.slug || venue.id}`,
+    imagePath: venue.coverImage || venue.images?.[0],
     city: venue.city,
-    priceRange: venue.price ? formatINR(venue.price) : "₹₹₹"
-  };
+    priceRange: venue.price ? venue.price.toString() : undefined,
+    ratingValue: venue.rating,
+    reviewCount: venue.bookingCount,
+    lat: venue.coordinates?.lat, // Hyper-Local Maps SEO
+    lng: venue.coordinates?.lng, // Hyper-Local Maps SEO
+    amenities: venue.amenities,
+    availability: "InStock",
+  });
 
-  const productSchema = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    "name": venue.propertyName,
-    "image": venue.coverImage || venue.images?.[0],
-    "description": venue.aiDescription || venue.description,
-    "brand": { "@type": "Brand", "name": "Citiviser AI Verified" },
-    "offers": {
-      "@type": "Offer",
-      "url": `https://citiviser.vercel.app/booking/${venue.id}`,
-      "priceCurrency": "INR",
-      "price": venue.price,
-      "priceValidUntil": new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0],
-      "availability": "https://schema.org/InStock"
-    },
-    ...((venue.rating || 0) > 0 ? {
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": venue.rating || 0,
-        "reviewCount": venue.bookingCount || 1
-      }
-    } : {})
-  };
-    return (
-    <main className="min-h-screen bg-gray-50/50 pb-24 lg:pb-0" itemScope itemType="https://schema.org/Accommodation">
+  return (
+    <main className="min-h-screen bg-gray-50/50 pb-24 lg:pb-0" itemScope itemType="https://schema.org/EventVenue">
       
-      <SchemaBuilder type="venue_single" data={schemaData} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }} />
+      {/* 🌟 INJECTING THE RANK ENGINE SCHEMA */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(venueSchemaObj) }} />
       <RecentlyViewedTracker venue={venue} />
 
       {/* ── 5. LCP HERO SECTION ────────────────────────────────────────── */}
@@ -258,9 +243,8 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 </div>
               </section>
             )}
-
           </div>
-                    {/* ── 7. RIGHT COLUMN (Sticky Booking Widget) ── */}
+                  {/* ── 7. RIGHT COLUMN (Sticky Booking Widget) ── */}
           <aside className="hidden lg:block lg:col-span-1">
             <div className="sticky top-28 bg-white rounded-[2rem] border border-gray-200 p-8 shadow-[0_20px_40px_rgba(0,0,0,0.06)]">
               
@@ -302,11 +286,12 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 </div>
               </div>
 
-              {/* Haptic CTA Button */}
+              {/* Haptic CTA Button (🌟 VEO OPTIMIZED) */}
               <Link 
                 href={`/booking/${venue.id}`}
                 prefetch={true}
                 className="w-full flex items-center justify-center gap-2 py-4 bg-[#0A4D92] text-white font-black rounded-xl shadow-lg shadow-[#0A4D92]/30 active:scale-95 transition-all text-[16px] mb-6"
+                {...generateVoiceProps("Request to Book", venue.propertyName, venue.price)}
               >
                 <Calendar className="w-5 h-5" /> Request to Book
               </Link>
@@ -322,7 +307,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         </div>
       </div>
 
-      {/* ── 8. MOBILE HAPTIC BOOKING BAR ── */}
+      {/* ── 8. MOBILE HAPTIC BOOKING BAR (🌟 VEO OPTIMIZED) ── */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-xl border-t border-gray-200 p-4 pb-safe z-50 shadow-[0_-10px_30px_rgba(0,0,0,0.05)]">
         <div className="flex items-center justify-between">
           <div className="flex flex-col">
@@ -338,6 +323,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             href={`/booking/${venue.id}`}
             prefetch={true}
             className="bg-[#0A4D92] text-white px-8 py-3.5 rounded-xl font-black text-[15px] shadow-lg shadow-[#0A4D92]/30 active:scale-95 transition-all"
+            {...generateVoiceProps("Book Now", venue.propertyName, venue.price)}
           >
             Book Now
           </Link>
@@ -345,6 +331,4 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       </div>
     </main>
   );
-                    }
-
-
+}
