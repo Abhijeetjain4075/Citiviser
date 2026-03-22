@@ -5,6 +5,7 @@ import Image from "next/image";
  * CITIVISER | OMNI-MATRIX FOOTER (V3.1)
  * ─────────────────────────────────────────────────────────────────────────────
  * SEQUENCE: TECHNICAL SEO -> EEAT -> SSO -> PROGRAMMATIC SEO (SPIDERWEB) -> VEO
+ * FIX: Swapped link.title to link.label to satisfy Strict TypeScript
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -126,9 +127,9 @@ export default function Footer() {
                 key={idx}
                 href={link.href}
                 className="text-[10px] md:text-xs font-medium text-slate-400 bg-white/5 hover:bg-white/10 hover:text-white px-3 py-1.5 rounded-full transition-all border border-white/5"
-                {...generateVoiceProps("Explore", link.title)}
+                {...generateVoiceProps("Explore", link.label)}
               >
-                {link.title}
+                {link.label}
               </Link>
             ))}
           </div>
@@ -151,4 +152,4 @@ export default function Footer() {
       </div>
     </footer>
   );
-                  }
+      }
