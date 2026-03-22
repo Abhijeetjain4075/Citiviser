@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import "./globals.css";
 import { Sora, Plus_Jakarta_Sans } from "next/font/google";
+import { generateRankMetadata } from "@/lib/rankEngine"; // 🌟 The Rank Engine Import
 
 // ── Providers & Global Components ──────────────────────────────────────────────
 import { AuthProvider } from "@/components/AuthProvider";
@@ -47,8 +48,17 @@ export const viewport: Viewport = {
 };
 
 // ── 3. TECHNICAL SEO, VEO, GEO & Local SEO: Global Metadata Matrix ───────────
+// Generate the core matrix from rankEngine, then spread it into the Next.js root config
+const baseRankMeta = generateRankMetadata({
+  title: "Citiviser — Book Verified Venues & Stays Across India",
+  description: "India's first AI-governed marketplace for verified banquet halls, farmhouses, and resorts. 0% Commission, 20% Advance, 100% Verified.",
+  urlPath: "",
+  keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "Citiviser AI", "verified stays"],
+});
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app"),
+  ...baseRankMeta, // 🌟 Spreading the generated base engine
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.com"),
   applicationName: "Citiviser",
   manifest: "/manifest.json",
   title: {
@@ -72,15 +82,17 @@ export const metadata: Metadata = {
 
   // VSO (Visual Search Optimization): OpenGraph & Twitter Cards for iMessage, WhatsApp, LinkedIn
   openGraph: {
+    ...baseRankMeta.openGraph,
     type: "website",
     locale: "en_IN",
-    url: "https://citiviser.vercel.app",
+    url: "https://citiviser.vercel.com",
     siteName: "Citiviser",
     title: "Citiviser — AI-Verified Event Venues & Stays",
     description: "Book venues with confidence. AI-verified listings across India.",
     images: [{ url: "/logo.png", width: 1200, height: 630, alt: "Citiviser Branding" }],
   },
   twitter: {
+    ...baseRankMeta.twitter,
     card: "summary_large_image",
     site: "@AbhijeetJain108",
     creator: "@AbhijeetJain108",
@@ -89,6 +101,7 @@ export const metadata: Metadata = {
 
   // ASO (App Store Optimization): iOS specific capability mapping
   appleWebApp: {
+    ...baseRankMeta.appleWebApp,
     capable: true,
     title: "Citiviser",
     statusBarStyle: "black-translucent",
@@ -123,26 +136,26 @@ const globalSchema = {
   "@graph": [
     {
       "@type": "WebSite",
-      "@id": "https://citiviser.vercel.app/#website",
-      "url": "https://citiviser.vercel.app",
+      "@id": "https://citiviser.vercel.com/#website",
+      "url": "https://citiviser.vercel.com",
       "name": "Citiviser",
-      "publisher": { "@id": "https://citiviser.vercel.app/#organization" },
+      "publisher": { "@id": "https://citiviser.vercel.com/#organization" },
       // SSO: Enables Google to place a Citiviser search bar directly on the Google Results Page!
       "potentialAction": {
         "@type": "SearchAction",
         "target": {
           "@type": "EntryPoint",
-          "urlTemplate": "https://citiviser.vercel.app/venues?search={search_term_string}"
+          "urlTemplate": "https://citiviser.vercel.com/venues?search={search_term_string}"
         },
         "query-input": "required name=search_term_string"
       }
     },
     {
       "@type": "Organization",
-      "@id": "https://citiviser.vercel.app/#organization",
+      "@id": "https://citiviser.vercel.com/#organization",
       "name": "Citiviser",
-      "url": "https://citiviser.vercel.app",
-      "logo": "https://citiviser.vercel.app/logo.png",
+      "url": "https://citiviser.vercel.com",
+      "logo": "https://citiviser.vercel.com/logo.png",
       "contactPoint": {
         "@type": "ContactPoint",
         "email": "citiviser@gmail.com",
@@ -156,7 +169,7 @@ const globalSchema = {
     },
     {
       "@type": "Person",
-      "@id": "https://citiviser.vercel.app/#founder",
+      "@id": "https://citiviser.vercel.com/#founder",
       "name": "Abhijeet Jain",
       "jobTitle": "Founder",
       "sameAs": ["https://x.com/AbhijeetJain108"]
@@ -246,4 +259,5 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </body>
     </html>
   );
-      }
+             }
+          
