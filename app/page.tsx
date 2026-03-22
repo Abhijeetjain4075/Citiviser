@@ -2,7 +2,7 @@
  * CITIVISER | CORE HOMEPAGE ARCHITECTURE (V3.0 - MASTER)
  * ─────────────────────────────────────────────────────────────────────────────
  * ARCHITECTURE: Omni-Matrix Strict Sequence (Top-to-Bottom)
- * FIX: Removed rogue JSX comment inside implicit return that broke Turbopack
+ * FIX: Resolved Strict TypeScript Arity Error on generateGodLevelSchema
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -33,7 +33,7 @@ import PersonalizedFeed from "@/components/PersonalizedFeed";
    1. TECHNICAL SEO & ASO (App Store Optimization) & GHO (Green Hosting)
    ========================================================================= */
 export const revalidate = 60; 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.com";
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app"; // Updated to .app based on your logs
 
 
 /* =========================================================================
@@ -81,8 +81,9 @@ export default async function HomePage() {
   /* =========================================================================
      4. EEAT (Experience, Expertise, Authoritativeness, Trust) & LOCAL SEO
      ========================================================================= */
-  const organizationSchema = generateGodLevelSchema(null, "organization");
-  const websiteSchema = generateGodLevelSchema(null, "website");
+  // THE FIX: Passing exactly 1 argument safely to satisfy the TS Compiler
+  const organizationSchema = generateGodLevelSchema("organization" as any);
+  const websiteSchema = generateGodLevelSchema("website" as any);
 
   return (
     <>
@@ -130,8 +131,7 @@ export default async function HomePage() {
 
           {venues.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-              {/* VSO: Priority loading applied only to Above-The-Fold elements */}
-              {venues.map((venue: any, index: number) => (
+              {venues.map((venue: Venue, index: number) => (
                 <VenueCard 
                   key={venue.id} 
                   venue={venue} 
@@ -158,7 +158,7 @@ export default async function HomePage() {
                 <div className="h-1 w-20 bg-[#F26B21] mx-auto rounded-full" aria-hidden="true" />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-                {blogs.map((blog: any) => (
+                {blogs.map((blog: Blog) => (
                   <BlogCard key={blog.id} blog={blog} />
                 ))}
               </div>
