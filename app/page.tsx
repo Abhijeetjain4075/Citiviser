@@ -1,7 +1,7 @@
 /**
  * CITIVISER | CORE HOMEPAGE ARCHITECTURE (V3.0 - MASTER)
  * ─────────────────────────────────────────────────────────────────────────────
- * Fix Applied: Removed local Navbar/Footer to prevent layout.tsx duplication.
+ * Fix Applied: Removed local Navbar/Footer/Overlays to prevent layout.tsx duplication.
  * Tech Stack: Next.js 15+ (App Router), TypeScript (Strict), Firebase Admin
  * Engine Optimizations: Edge ISR, React Cache Deduping, Semantic HTML5
  * Intelligence: AEO/GEO JSON-LD Graph, VEO Priority Loading, E-E-A-T Metadata
@@ -16,6 +16,9 @@ import { cache } from "react";
 import { adminDb } from "@/lib/firebaseAdmin";
 import type { Venue, Blog } from "@/types";
 
+// --- RANK ENGINE (Dynamic SEO & Performance) ---
+import { generateRankMetadata, compressPayload } from "@/lib/rankEngine";
+
 // --- VERIFIED COMPONENTS ---
 import HeroSection from "@/components/HeroSection";
 import VenueCard from "@/components/VenueCard";
@@ -23,39 +26,19 @@ import BlogCard from "@/components/BlogCard";
 import PWAInstallBanner from "@/components/PWAInstallBanner";
 import RecentlyViewedBar from "@/components/RecentlyViewedBar";
 import PersonalizedFeed from "@/components/PersonalizedFeed";
-import ConnectionBanner from "@/components/ConnectionBanner";
-import AIAssistant from "@/components/AIAssistant";
 
 // --- GLOBAL SETTINGS ---
 export const revalidate = 60; // ISR: Regenerates static cache at the edge every 60s
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.com";
 
 // --- MAXIMUM SEO / AEO / EEAT ENGINE ---
-export const metadata: Metadata = {
+// Uses rankEngine to generate the perfect baseline without conflicting with layout.tsx
+export const metadata: Metadata = generateRankMetadata({
   title: "Citiviser | Book Verified Event Spaces & Premium Stays in India",
   description: "Citiviser is India's premier AI-governed marketplace for verified banquets, farmhouses, and resorts. We offer zero commission and direct-to-host UPI bookings.",
+  urlPath: "",
   keywords: ["Citiviser", "venue booking India", "zero commission venues", "verified banquets", "farmhouse booking", "B2B event spaces", "wedding venues"],
-  alternates: { canonical: BASE_URL },
-  category: "Travel & Events",
-  authors: [{ name: "Citiviser Core Team", url: `${BASE_URL}/about` }],
-  formatDetection: { telephone: false, email: false, address: false }, // Prevents mobile from mangling UI text
-  openGraph: {
-    title: "Citiviser — India's Verified Venue Marketplace",
-    description: "Verified spaces. Zero fees. Direct contact. AI-governed bookings.",
-    url: BASE_URL,
-    siteName: "Citiviser",
-    locale: "en_IN",
-    type: "website",
-    images: [{ url: `${BASE_URL}/og-home.jpg`, width: 1200, height: 630, alt: "Citiviser Premium Venues" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Citiviser | Book Verified Event Spaces",
-    description: "Discover AI-verified banquets, farmhouses, and resorts with 0% commission.",
-    images: [`${BASE_URL}/og-home.jpg`],
-  },
-  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
-};
+});
 
 // --- PERFECTED DATA LOGIC (React Cached & Parallelized) ---
 // React `cache` ensures if layout.tsx or other components request this data, it only hits Firebase ONCE.
@@ -76,12 +59,13 @@ const fetchMasterData = cache(async () => {
       adminDb.collection("bookings").count().get()
     ]);
 
-    const venues = venueSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Venue));
-    const blogs = blogSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Blog));
+    const rawVenues = venueSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Venue));
+    const rawBlogs = blogSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Blog));
 
+    // 🌟 GHO (Green Hosting Optimization): Deep-clean the payload to save bandwidth!
     return { 
-      venues, 
-      blogs,
+      venues: compressPayload(rawVenues) || [], 
+      blogs: compressPayload(rawBlogs) || [],
       venueCount: vCountSnap.data().count || 0,
       bookingCount: bCountSnap.data().count || 0
     };
@@ -97,63 +81,32 @@ export default async function HomePage() {
 
   // ------------------------------------------------------------------------
   // AEO/GEO Schema Graph: Feeds direct data to ChatGPT, Claude, and SGE
+  // Note: Root Organization/WebSite schema is already in layout.tsx!
   // ------------------------------------------------------------------------
-  const jsonLd = {
+  const jsonLd = venues.length > 0 ? {
     "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Organization",
-        "@id": `${BASE_URL}/#organization`,
-        "name": "Citiviser",
-        "url": BASE_URL,
-        "logo": `${BASE_URL}/logo.png`,
-        "areaServed": { "@type": "Country", "name": "India" },
-        "description": "India's premium marketplace for zero-commission venue bookings.",
-        "contactPoint": {
-          "@type": "ContactPoint",
-          "contactType": "customer support",
-          "areaServed": "IN",
-          "availableLanguage": ["en", "hi"]
-        }
-      },
-      {
-        "@type": "WebSite",
-        "@id": `${BASE_URL}/#website`,
-        "url": BASE_URL,
-        "name": "Citiviser",
-        "publisher": { "@id": `${BASE_URL}/#organization` },
-        "potentialAction": {
-          "@type": "SearchAction",
-          "target": `${BASE_URL}/search?q={search_term_string}`,
-          "query-input": "required name=search_term_string"
-        }
-      },
-      ...(venues.length > 0 ? [{
-        "@type": "ItemList",
-        "name": "Top AI-Verified Venues in India",
-        "description": "A curated list of the most popular and verified event venues in India on Citiviser.",
-        "itemListElement": venues.map((v, i) => ({
-          "@type": "ListItem",
-          "position": i + 1,
-          "url": `${BASE_URL}/venues/${v.slug || v.id}`,
-          "name": v.propertyName
-        }))
-      }] : [])
-    ]
-  };
+    "@type": "ItemList",
+    "name": "Top AI-Verified Venues in India",
+    "description": "A curated list of the most popular and verified event venues in India on Citiviser.",
+    "itemListElement": venues.map((v: any, i: number) => ({
+      "@type": "ListItem",
+      "position": i + 1,
+      "url": `${BASE_URL}/venues/${v.slug || v.id}`,
+      "name": v.propertyName
+    }))
+  } : null;
 
   return (
     <>
-      {/* 1. KNOWLEDGE GRAPH INJECTION */}
-      <script 
-        type="application/ld+json" 
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} 
-      />
+      {/* 1. KNOWLEDGE GRAPH INJECTION (Item List Only) */}
+      {jsonLd && (
+        <script 
+          type="application/ld+json" 
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} 
+        />
+      )}
 
-      {/* 2. REAL-TIME OVERLAYS */}
-      <ConnectionBanner />
-      
-      {/* NO NAVBAR HERE - Delegated to app/layout.tsx to prevent double-vision */}
+      {/* OVERLAYS AND NAVBAR ARE HANDLED BY LAYOUT.TSX */}
       
       <main className="min-h-screen bg-slate-50/30 selection:bg-[#F26B21] selection:text-white">
         
@@ -189,7 +142,7 @@ export default async function HomePage() {
 
           {venues.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-              {venues.map((venue, index) => (
+              {venues.map((venue: any, index: number) => (
                 <VenueCard 
                   key={venue.id} 
                   venue={venue} 
@@ -217,7 +170,7 @@ export default async function HomePage() {
                 <div className="h-1 w-20 bg-[#F26B21] mx-auto rounded-full" aria-hidden="true" />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-                {blogs.map(blog => (
+                {blogs.map((blog: any) => (
                   <BlogCard key={blog.id} blog={blog} />
                 ))}
               </div>
@@ -226,11 +179,7 @@ export default async function HomePage() {
         )}
       </main>
 
-      {/* NO FOOTER HERE - Delegated to app/layout.tsx to prevent double-vision */}
-      
-      {/* 4. AI AGENT LAYER */}
-      <AIAssistant />
+      {/* FOOTER AND AI ASSISTANT ARE HANDLED BY LAYOUT.TSX */}
     </>
   );
-          }
-              
+            }
