@@ -2,7 +2,7 @@
  * CITIVISER | CORE HOMEPAGE ARCHITECTURE (V3.0 - MASTER)
  * ─────────────────────────────────────────────────────────────────────────────
  * ARCHITECTURE: Omni-Matrix Strict Sequence (Top-to-Bottom)
- * FIX: Resolved Strict TypeScript Arity Error on generateGodLevelSchema
+ * FIX: Removed duplicate aria-label. rankEngine handles VEO/ARIA natively.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -33,7 +33,7 @@ import PersonalizedFeed from "@/components/PersonalizedFeed";
    1. TECHNICAL SEO & ASO (App Store Optimization) & GHO (Green Hosting)
    ========================================================================= */
 export const revalidate = 60; 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app"; // Updated to .app based on your logs
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 
 
 /* =========================================================================
@@ -81,7 +81,6 @@ export default async function HomePage() {
   /* =========================================================================
      4. EEAT (Experience, Expertise, Authoritativeness, Trust) & LOCAL SEO
      ========================================================================= */
-  // THE FIX: Passing exactly 1 argument safely to satisfy the TS Compiler
   const organizationSchema = generateGodLevelSchema("organization" as any);
   const websiteSchema = generateGodLevelSchema("website" as any);
 
@@ -122,7 +121,6 @@ export default async function HomePage() {
             <Link 
               href="/venues" 
               className="text-sm font-bold text-[#0A4D92] hover:underline decoration-2 underline-offset-4" 
-              aria-label="Explore all verified venues"
               {...generateVoiceProps("Explore", "All Verified Venues Catalog")}
             >
               Explore All Venues →
@@ -169,3 +167,4 @@ export default async function HomePage() {
     </>
   );
 }
+
