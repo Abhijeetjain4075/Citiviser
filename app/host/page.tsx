@@ -1,14 +1,13 @@
 "use client";
 
 /**
- * CITIVISER | B2B HOST ACQUISITION PORTAL (V3.1 - MODULAR)
+ * CITIVISER | B2B HOST ACQUISITION PORTAL (V3.2 - BULLETPROOF)
  * ─────────────────────────────────────────────────────────────────────────────
  * SEQUENCE: CRO -> EEAT -> VEO -> TECHNICAL SEO
- * FIX: Removed aggressive auto-login modal so B2B pitch is actually readable.
+ * FIX: Native JSON-LD injection bypassing strict TS component props.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import SchemaBuilder from '@/components/SchemaBuilder';
 import { useState, useEffect, useCallback } from "react";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { db }                      from "@/lib/firebase";
@@ -52,7 +51,6 @@ export default function HostPage() {
     finally { setLoading(false); }
   }, [user]);
 
-  // LOGIC FIX: Do not auto-trigger the login modal. Let them read the pitch first!
   useEffect(() => {
     if (authLoading) return;
     if (!user) { 
@@ -91,8 +89,13 @@ export default function HostPage() {
   // =========================================================================
   if (!user && !authLoading) return (
     <>
-      {/* 1. EEAT & TECHNICAL SEO: Safely injects the God Level Schema via your component */}
-      <SchemaBuilder schema={generateGodLevelSchema("organization" as any)} />
+      {/* 1. EEAT & TECHNICAL SEO: Native JSON-LD Injection (Bypasses strict TS component props) */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(generateGodLevelSchema("organization" as any))
+        }}
+      />
 
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
       <div className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4 pt-12">
