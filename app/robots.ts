@@ -1,11 +1,11 @@
 import { MetadataRoute } from 'next'
 
 /**
- * 🌐 CITIVISER OMNISCIENT TITAN ROBOTS.TS (2026)
+ * 🌐 CITIVISER OMNISCIENT TITAN ROBOTS.TS
  * The world's most comprehensive AI, Social, and Search configuration.
  */
 export default function robots(): MetadataRoute.Robots {
-  // ⚡ Scalable: Updates automatically when you move to .tech domain
+  // ⚡ Scalable: Updates automatically when you move to a custom domain
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://citiviser.vercel.app'
 
   return {
@@ -73,13 +73,13 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: '*',
         allow: '/',
         disallow: [
-          '/admin', '/admin/*',      // Host and Admin Portals
-          '/api', '/api/*',          // Backend and Private routes
-          '/studio', '/studio/*',    // Internal CMS/Development tools
-          '/dashboard', '/dashboard/*', // User Private accounts
-          '/config/', '/build-logs/', // System and Vercel data
-          '/_next/', '/*.json$',      // Framework and Config files
-          '/tmp/', '/private/'       // Temporary and Hidden folders
+          '/admin', '/admin/*',          // Host and Admin Portals
+          '/api', '/api/*',              // Backend and Private routes
+          '/studio', '/studio/*',        // Internal CMS/Development tools
+          '/dashboard', '/dashboard/*',  // User Private accounts
+          '/config/', '/build-logs/',    // System and Vercel data
+          '/_next/', '/*.json$',         // Framework and Config files
+          '/tmp/', '/private/'           // Temporary and Hidden folders
         ],
       },
     ],
