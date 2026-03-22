@@ -29,7 +29,6 @@ export default function BlogCard({ blog }: { blog: Blog }) {
       {...generateVoiceProps("Read article", blog.title)}
     >
       {/* 2. SEO, AEO & GEO + 4. SSO (Semantic Search) */}
-      // Microdata tags (itemScope, itemType) tell LLMs exactly what this DOM node is.
       <article 
         className="bg-white rounded-3xl border border-slate-100 overflow-hidden hover:-translate-y-2 hover:shadow-2xl transition-all duration-500 flex flex-col h-full cursor-pointer will-change-transform"
         itemScope 
