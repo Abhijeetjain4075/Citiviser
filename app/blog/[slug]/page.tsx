@@ -11,9 +11,12 @@ import { formatDate }          from "@/lib/utils";
 import { Clock, Eye, ArrowLeft, ArrowRight, ChevronRight, ShieldCheck, CalendarDays, List } from "lucide-react";
 import ShareBar                from "@/components/ShareBar";
 
+// 🌟 THE RANK ENGINE IMPORTS
+import { generateRankMetadata, generateGodLevelSchema } from "@/lib/rankEngine";
+
 // 🔥 FIXED: Drops load time from 50 seconds to ~50 milliseconds!
 export const revalidate = 60;
-const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://citiviser.vercel.app";
+const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://citiviser.vercel.com";
 
 const DEFAULT_IMAGES: Record<string, string> = {
   "Wedding Tips": "https://images.unsplash.com/photo-1519225421980-715cb0215aed?q=80&w=1200&auto=format&fit=crop",
@@ -34,6 +37,7 @@ function getSafeDate(val: any): string {
 }
 
 interface Props { params: Promise<{ slug: string }> }
+
 async function getBlog(slug: string): Promise<Blog | null> {
   try {
     const snap = await adminDb.collection("blogs")
@@ -74,65 +78,28 @@ async function getPrevNextBlogs(blog: Blog): Promise<{ prev: Blog | null; next: 
     return { prev, next };
   } catch { return { prev: null, next: null }; }
 }
+// ── 1. METADATA POWERED BY RANK ENGINE ────────────────────────────────────────
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const blog = await getBlog(slug);
   if (!blog) return { title: "Article Not Found", robots: { index: false, follow: false } };
 
-  const canonicalUrl = `${BASE_URL}/blog/${blog.slug}`;
-  const ogImage      = blog.coverImage || `${BASE_URL}/logo.png`;
-  const title        = blog.seoTitle   || blog.title;
-  const description  = blog.excerpt    || blog.title;
-  const keywords     = [...(blog.tags ?? []), blog.category, "India venues", "Citiviser"].filter(Boolean);
-  const pubDate      = getSafeDate(blog.publishedAt || blog.createdAt);
-  const modDate      = getSafeDate(blog.updatedAt || blog.createdAt);
-
-  return {
-    title, description, keywords,
-    authors: [{ name: blog.authorName || "Citiviser Team", url: BASE_URL }],
-    creator: "Citiviser", publisher: "Citiviser", alternates: { canonical: canonicalUrl },
-    robots: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large", "max-video-preview": -1 },
-    openGraph: {
-      type: "article", url: canonicalUrl, siteName: "Citiviser", title, description,
-      images: [{ url: ogImage, width: 1200, height: 630, alt: title }],
-      publishedTime: pubDate, modifiedTime: modDate,
-      authors: [blog.authorName || "Citiviser Team"], 
-      // 🛠️ THE VERCEL FIX: Creates a mutable copy of the readonly array for Next.js metadata
-      tags: [...(blog.tags || [])], 
-      locale: "en_IN",
-    },
-    twitter: { card: "summary_large_image", site: "@citiviser", creator: "@citiviser", title, description, images: [ogImage] },
-  };
-}
-function articleSchema(blog: Blog) {
-  const url = `${BASE_URL}/blog/${blog.slug}`;
   const pubDate = getSafeDate(blog.publishedAt || blog.createdAt);
-  return {
-    "@context": "https://schema.org", "@type": "BlogPosting", "@id": url, "mainEntityOfPage": { "@type": "WebPage", "@id": url },
-    "headline": blog.title, "description": blog.excerpt || blog.title,
-    "image": blog.coverImage ? [{ "@type": "ImageObject", "url": blog.coverImage, "width": 1200, "height": 630 }] : [],
-    "datePublished": pubDate, "dateModified": getSafeDate(blog.updatedAt || pubDate),
-    "url": url, "inLanguage": "en-IN",
-    "author": { "@type": "Person", "name": blog.authorName || "Citiviser Team", "url": BASE_URL },
-    "publisher": { "@type": "Organization", "name": "Citiviser", "logo": { "@type": "ImageObject", "url": `${BASE_URL}/logo.png` } },
-    "keywords": (blog.tags ?? []).join(", "), "articleSection": blog.category,
-    "wordCount": blog.body ? blog.body.split(/\s+/).length : 0, "timeRequired": `PT${blog.readTime ?? 1}M`, "isAccessibleForFree": true,
-    "about": { "@type": "Thing", "name": blog.category }, "speakable": { "@type": "SpeakableSpecification", "cssSelector": ["h1", ".article-excerpt"] },
-    ...(blog.aiFeedback?.overall ? { "review": { "@type": "Review", "reviewRating": { "@type": "Rating", "ratingValue": blog.aiFeedback.overall, "bestRating": 100, "worstRating": 0 }, "author": { "@type": "Organization", "name": "Citiviser AI" } } } : {}),
-  };
-}
+  const modDate = getSafeDate(blog.updatedAt || blog.createdAt);
 
-function breadcrumbSchema(blog: Blog) {
-  return {
-    "@context": "https://schema.org", "@type": "BreadcrumbList",
-    "itemListElement": [
-      { "@type": "ListItem", "position": 1, "name": "Home", "item": BASE_URL },
-      { "@type": "ListItem", "position": 2, "name": "Blog", "item": `${BASE_URL}/blog` },
-      { "@type": "ListItem", "position": 3, "name": blog.title, "item": `${BASE_URL}/blog/${blog.slug}` },
-    ],
-  };
+  return generateRankMetadata({
+    title: blog.seoTitle || blog.title,
+    description: blog.excerpt || blog.title,
+    urlPath: `/blog/${blog.slug}`,
+    imagePath: blog.coverImage && !blog.coverImage.startsWith("http") ? blog.coverImage : "/logo.png",
+    type: "article",
+    keywords: [...(blog.tags ?? []), blog.category, "India venues", "Citiviser"].filter(Boolean) as string[],
+    publishedTime: pubDate,
+    modifiedTime: modDate,
+    authorName: blog.authorName || "Citiviser Team",
+  });
 }
-
+// ── 2. HELPER FUNCTIONS & UI COMPONENTS ──────────────────────────────────────
 function extractFAQs(body: string) {
   const faqs: Array<{ q: string; a: string }> = [];
   const lines = body.split("\n");
@@ -141,10 +108,6 @@ function extractFAQs(body: string) {
     if (/^Q[:\s]/i.test(line) && /^A[:\s]/i.test(next)) faqs.push({ q: line.replace(/^Q[:\s]/i, "").trim(), a: next.replace(/^A[:\s]/i, "").trim() });
   }
   return faqs.slice(0, 5);
-}
-
-function faqSchema(faqs: Array<{ q: string; a: string }>) {
-  return { "@context": "https://schema.org", "@type": "FAQPage", "mainEntity": faqs.map(({ q, a }) => ({ "@type": "Question", "name": q, "acceptedAnswer": { "@type": "Answer", "text": a } })) };
 }
 
 interface TocItem { level: 1 | 2 | 3; text: string; id: string }
@@ -162,6 +125,7 @@ function extractTOC(body: string): TocItem[] {
   }
   return toc.slice(0, 12);
 }
+
 function TableOfContents({ toc }: { toc: TocItem[] }) {
   if (toc.length < 3) return null;
   return (
@@ -195,7 +159,8 @@ function PrevNextNav({ prev, next }: { prev: Blog | null; next: Blog | null }) {
       <div>{next && (<Link href={`/blog/${next.slug}`} className="group flex flex-col items-end gap-1 p-4 bg-white border border-slate-200 rounded-2xl hover:border-citiviser-blue/30 hover:shadow-md transition-all h-full text-right"><span className="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Next <ArrowRight className="w-3 h-3" /></span><span className="text-sm font-bold text-slate-700 group-hover:text-citiviser-blue transition-colors leading-snug line-clamp-2">{next.title}</span></Link>)}</div>
     </nav>
   );
-}
+                                                                                                                                                                                                                                                                                   }
+// ── 3. MAIN COMPONENT ────────────────────────────────────────────────────────
 export default async function BlogDetailPage({ params }: Props) {
   const { slug } = await params;
   const blog = await getBlog(slug);
@@ -204,7 +169,6 @@ export default async function BlogDetailPage({ params }: Props) {
   const [related, { prev, next }] = await Promise.all([getRelatedBlogs(blog), getPrevNextBlogs(blog)]);
   
   // 🛠️ BEST PRACTICE: Non-blocking fire-and-forget for views. 
-  // Doesn't slow down the user's page load.
   adminDb.collection("blogs").doc(blog.id).update({ views: FieldValue.increment(1) }).catch(() => { });
 
   const pubDate = getSafeDate(blog.publishedAt || blog.createdAt);
@@ -218,11 +182,43 @@ export default async function BlogDetailPage({ params }: Props) {
   const faqs = blog.body ? extractFAQs(blog.body) : [];
   const toc = blog.body ? extractTOC(blog.body) : [];
 
+  // 🌟 RANK ENGINE SCHEMA GENERATION
+  const articleSchemaObj = generateGodLevelSchema({
+    type: "Article",
+    title: blog.title,
+    description: blog.excerpt || blog.title,
+    urlPath: `/blog/${blog.slug}`,
+    datePublished: pubDate,
+    dateModified: modDate,
+    authorName: blog.authorName || "Citiviser Team",
+  });
+
+  const breadcrumbSchemaObj = generateGodLevelSchema({
+    type: "Breadcrumb",
+    title: "Breadcrumb", // Dummy needed for type safety
+    description: "Breadcrumb", // Dummy needed for type safety
+    urlPath: `/blog/${blog.slug}`,
+    breadcrumbs: [
+      { name: "Home", url: "/" },
+      { name: "Blog", url: "/blog" },
+      { name: blog.title, url: `/blog/${blog.slug}` }
+    ]
+  });
+
+  const faqSchemaObj = faqs.length > 0 ? generateGodLevelSchema({
+    type: "FAQ",
+    title: "FAQ",
+    description: "FAQ",
+    urlPath: `/blog/${blog.slug}`,
+    faqs: faqs.map(f => ({ question: f.q, answer: f.a }))
+  }) : null;
+
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema(blog)) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema(blog)) }} />
-      {faqs.length > 0 && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema(faqs)) }} />}
+      {/* INJECTING RANK ENGINE SCHEMA */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchemaObj) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchemaObj) }} />
+      {faqSchemaObj && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchemaObj) }} />}
 
       <article className="min-h-screen bg-white animate-in fade-in slide-in-from-bottom-8 duration-700" itemScope itemType="https://schema.org/BlogPosting">
         {blog.coverImage && (
@@ -274,8 +270,6 @@ export default async function BlogDetailPage({ params }: Props) {
                 h2: ({node, children, ...props}) => <h2 id={toId(children as string)} style={{ fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.2 }} className="text-2xl md:text-3xl text-slate-900 mt-12 mb-4 border-l-4 border-citiviser-blue pl-4 scroll-mt-20" {...props}>{children}</h2>,
                 h3: ({node, children, ...props}) => <h3 id={toId(children as string)} style={{ fontWeight: 800, lineHeight: 1.3 }} className="text-xl md:text-2xl text-slate-900 mt-10 mb-4 scroll-mt-20" {...props}>{children}</h3>,
                 h4: ({node, children, ...props}) => <h4 id={toId(children as string)} style={{ fontWeight: 700, lineHeight: 1.4 }} className="text-lg text-slate-800 mt-8 mb-3 scroll-mt-20" {...props}>{children}</h4>,
-                // 🛠️ FIX: ReactMarkdown will sometimes try to put a `div` inside a `p` tag, causing React hydration errors. 
-                // Using a generic div here with the correct typography classes fixes it permanently.
                 p: ({node, ...props}) => <div className="mb-5 text-slate-700 text-[1.0625rem]" style={{ lineHeight: 1.85 }} {...props} />,
                 ul: ({node, ...props}) => <ul className="list-disc pl-6 mb-6 space-y-2 mt-1 text-slate-700" {...props} />,
                 ol: ({node, ...props}) => <ol className="list-decimal pl-6 mb-6 space-y-2 mt-1 text-slate-700" {...props} />,
@@ -346,6 +340,5 @@ export default async function BlogDetailPage({ params }: Props) {
       </article>
     </>
   );
-          }
-                                                                                              
-
+            }
+                                  
