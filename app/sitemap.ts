@@ -6,7 +6,7 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { getSpiderwebLinks } from "@/lib/rankEngine";
 
 // 🌟 DOMAIN-AGNOSTIC SETUP
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://Citiviser.vercel.com";
+const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app";
 
 // ── 1. Static Core Routes ────────────────────────────────────────────────────
 const STATIC_ROUTES: MetadataRoute.Sitemap = [
@@ -39,7 +39,6 @@ function parseSafeDate(dateVal: any): Date {
 }
 
 // ── 3. Dynamic Fetchers ──────────────────────────────────────────────────────
-
 async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
   try {
     const snap = await adminDb
@@ -105,16 +104,21 @@ function getProgrammaticSeoEntries(): MetadataRoute.Sitemap {
     ...getSpiderwebLinks("Indore", "Farmhouse")
   ];
 
-  return spiderLinks.map(link => ({
-    url: `${BASE_URL}${link.href.startsWith('/') ? '' : '/'}${link.href}`,
-    lastModified: new Date(),
-    changeFrequency: "daily" as const,
-    priority: 0.9, // High priority because these are SEO landing pages
-  }));
+  return spiderLinks.map(link => {
+    // 🛠️ THE FIX: XML requires ampersands (&) to be safely escaped as &amp;
+    // We also encode spaces to %20 to make the URLs perfectly valid for crawlers.
+    const safeHref = link.href.replace(/&/g, '&amp;').replace(/ /g, '%20');
+
+    return {
+      url: `${BASE_URL}${safeHref.startsWith('/') ? '' : '/'}${safeHref}`,
+      lastModified: new Date(),
+      changeFrequency: "daily" as const,
+      priority: 0.9, // High priority because these are SEO landing pages
+    };
+  });
 }
 
 // ── 5. Main Export ────────────────────────────────────────────────────────────
-
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Fetch both dynamic collections in parallel for maximum speed
   const [venueEntries, blogEntries] = await Promise.all([
@@ -128,4 +132,4 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...venueEntries,
     ...blogEntries,
   ];
-    }
+}
