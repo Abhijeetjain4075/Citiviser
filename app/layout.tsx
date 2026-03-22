@@ -57,7 +57,8 @@ const baseRankMeta = generateRankMetadata({
 });
 
 export const metadata: Metadata = {
-  ...baseRankMeta, // 🌟 Spreading the generated base engine
+  ...baseRankMeta, // 🌟 This automatically brings in openGraph, twitter, and appleWebApp safely!
+  
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.com"),
   applicationName: "Citiviser",
   manifest: "/manifest.json",
@@ -65,11 +66,6 @@ export const metadata: Metadata = {
     default: "Citiviser — Book Verified Venues & Stays Across India",
     template: "%s | Citiviser", // Programmatic SEO: Automatically appends to child pages
   },
-  description: "India's first AI-governed marketplace for verified banquet halls, farmhouses, and resorts. 0% Commission, 20% Advance, 100% Verified.",
-  keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "Citiviser AI", "verified stays"],
-  authors: [{ name: "Abhijeet Jain", url: "https://www.linkedin.com/in/citiviser" }],
-  creator: "Abhijeet Jain",
-  publisher: "Citiviser",
   
   // VEO (Voice Engine Optimization): Prevents Safari/Voice bots from turning random numbers into phone links
   formatDetection: {
@@ -79,33 +75,6 @@ export const metadata: Metadata = {
   },
 
   alternates: { canonical: "/" },
-
-  // VSO (Visual Search Optimization): OpenGraph & Twitter Cards for iMessage, WhatsApp, LinkedIn
-  openGraph: {
-    ...baseRankMeta.openGraph,
-    type: "website",
-    locale: "en_IN",
-    url: "https://citiviser.vercel.com",
-    siteName: "Citiviser",
-    title: "Citiviser — AI-Verified Event Venues & Stays",
-    description: "Book venues with confidence. AI-verified listings across India.",
-    images: [{ url: "/logo.png", width: 1200, height: 630, alt: "Citiviser Branding" }],
-  },
-  twitter: {
-    ...baseRankMeta.twitter,
-    card: "summary_large_image",
-    site: "@AbhijeetJain108",
-    creator: "@AbhijeetJain108",
-    images: ["/logo.png"],
-  },
-
-  // ASO (App Store Optimization): iOS specific capability mapping
-  appleWebApp: {
-    ...baseRankMeta.appleWebApp,
-    capable: true,
-    title: "Citiviser",
-    statusBarStyle: "black-translucent",
-  },
 
   // Technical SEO & Verification
   robots: { 
@@ -259,5 +228,4 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </body>
     </html>
   );
-             }
-          
+}
