@@ -2,7 +2,11 @@
 import type { MetadataRoute } from "next";
 import { adminDb } from "@/lib/firebaseAdmin";
 
-const BASE_URL = "https://citiviser.vercel.app";
+// 🌟 THE RANK ENGINE IMPORT
+import { getSpiderwebLinks } from "@/lib/rankEngine";
+
+// 🌟 DOMAIN-AGNOSTIC SETUP
+const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://Citiviser.vercel.com";
 
 // ── 1. Static Core Routes ────────────────────────────────────────────────────
 const STATIC_ROUTES: MetadataRoute.Sitemap = [
@@ -92,7 +96,24 @@ async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
   }
 }
 
-// ── 4. Main Export ────────────────────────────────────────────────────────────
+// ── 4. Programmatic SEO (Spiderweb) Routes ────────────────────────────────────
+function getProgrammaticSeoEntries(): MetadataRoute.Sitemap {
+  // 🌟 RANK ENGINE: Pulling the exact same strategic cities we targeted in the Footer!
+  const spiderLinks = [
+    ...getSpiderwebLinks("Jaipur", "Event Space"),
+    ...getSpiderwebLinks("Lucknow", "Banquet"),
+    ...getSpiderwebLinks("Indore", "Farmhouse")
+  ];
+
+  return spiderLinks.map(link => ({
+    url: `${BASE_URL}${link.href.startsWith('/') ? '' : '/'}${link.href}`,
+    lastModified: new Date(),
+    changeFrequency: "daily" as const,
+    priority: 0.9, // High priority because these are SEO landing pages
+  }));
+}
+
+// ── 5. Main Export ────────────────────────────────────────────────────────────
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Fetch both dynamic collections in parallel for maximum speed
@@ -103,7 +124,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     ...STATIC_ROUTES,
+    ...getProgrammaticSeoEntries(), // 🌟 Injects your City/Category hubs!
     ...venueEntries,
     ...blogEntries,
   ];
-}
+    }
