@@ -6,6 +6,9 @@ import type { Venue } from "@/types";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 
+// 🌟 THE RANK ENGINE IMPORT
+import { generateVoiceProps } from "@/lib/rankEngine";
+
 interface Filters {
   q: string;
   city: string;
@@ -85,7 +88,9 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       <label className="flex items-center gap-3 cursor-pointer group">
         <div className="relative flex items-center justify-center">
           <input type="checkbox" checked={filters.aiVerified} onChange={e => setF("aiVerified", e.target.checked)}
-            className="w-5 h-5 rounded-md border-gray-300 text-[#0A4D92] focus:ring-[#0A4D92] transition-all peer" />
+            className="w-5 h-5 rounded-md border-gray-300 text-[#0A4D92] focus:ring-[#0A4D92] transition-all peer" 
+            aria-label="Filter by AI Verified Venues only"
+          />
         </div>
         <span className="text-[14px] font-black text-gray-900 group-hover:text-[#0A4D92] transition-colors">AI Verified Only</span>
         <span className="ml-auto w-2 h-2 rounded-full bg-[#F26B21] animate-pulse"></span>
@@ -94,7 +99,8 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       <div>
         <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2">City</p>
         <select value={filters.city} onChange={e => setF("city", e.target.value)}
-          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-[#0A4D92] bg-gray-50/50 transition-all">
+          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-[#0A4D92] bg-gray-50/50 transition-all"
+          aria-label="Filter by City">
           <option value="">All Cities</option>
           {INDIAN_CITIES.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
@@ -103,7 +109,8 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       <div>
         <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest mb-2">Venue Type</p>
         <select value={filters.category} onChange={e => setF("category", e.target.value)}
-          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-[#0A4D92] bg-gray-50/50 transition-all">
+          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-[#0A4D92] bg-gray-50/50 transition-all"
+          aria-label="Filter by Venue Type">
           <option value="">All Types</option>
           {VENUE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
@@ -112,23 +119,31 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       <div>
         <div className="flex justify-between items-center mb-2">
           <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest">Min Guests</p>
-          <span className="text-[12px] font-black text-[#0A4D92] bg-[#0A4D92]/10 px-2 py-0.5 rounded-md">{filters.minCap > 0 ? `${filters.minCap}+` : "Any"}</span>
+          <span className="text-[12px] font-black text-[#0A4D92] bg-[#0A4D92]/10 px-2 py-0.5 rounded-md" aria-live="polite">
+            {filters.minCap > 0 ? `${filters.minCap}+` : "Any"}
+          </span>
         </div>
         <input type="range" min={0} max={1000} step={50} value={filters.minCap} onChange={e => setF("minCap", Number(e.target.value))}
-          className="w-full accent-[#0A4D92]" />
+          className="w-full accent-[#0A4D92]" aria-label="Adjust Minimum Guest Capacity" />
       </div>
 
       <div>
         <div className="flex justify-between items-center mb-2">
           <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest">Max Budget</p>
-          <span className="text-[12px] font-black text-[#0A4D92] bg-[#0A4D92]/10 px-2 py-0.5 rounded-md">{filters.maxBudget >= 500000 ? "Any" : formatINR(filters.maxBudget)}</span>
+          <span className="text-[12px] font-black text-[#0A4D92] bg-[#0A4D92]/10 px-2 py-0.5 rounded-md" aria-live="polite">
+            {filters.maxBudget >= 500000 ? "Any" : formatINR(filters.maxBudget)}
+          </span>
         </div>
         <input type="range" min={5000} max={500000} step={5000} value={filters.maxBudget} onChange={e => setF("maxBudget", Number(e.target.value))}
-          className="w-full accent-[#0A4D92]" />
+          className="w-full accent-[#0A4D92]" aria-label="Adjust Maximum Budget" />
       </div>
 
       {activeCount > 0 && (
-        <button onClick={clearAll} className="w-full py-3 mt-4 border-2 border-red-100 bg-red-50 rounded-xl text-[13px] font-black text-red-600 hover:bg-red-100 transition-all active:scale-95">
+        <button 
+          onClick={clearAll} 
+          className="w-full py-3 mt-4 border-2 border-red-100 bg-red-50 rounded-xl text-[13px] font-black text-red-600 hover:bg-red-100 transition-all active:scale-95"
+          {...generateVoiceProps("Clear", "all active filters")}
+        >
           Clear All Filters
         </button>
       )}
@@ -147,9 +162,13 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
           
           <div className="relative max-w-2xl group">
             <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-[#F26B21] transition-colors" />
-            <input value={filters.q} onChange={e => setF("q", e.target.value)}
+            <input 
+              value={filters.q} 
+              onChange={e => setF("q", e.target.value)}
               placeholder="Search farmhouses, banquets, or locations..."
-              className="w-full pl-14 pr-5 py-4 bg-white rounded-2xl text-[15px] font-bold text-gray-900 outline-none shadow-2xl border-2 border-white/20 focus:border-[#F26B21] placeholder:text-gray-400 transition-all" />
+              className="w-full pl-14 pr-5 py-4 bg-white rounded-2xl text-[15px] font-bold text-gray-900 outline-none shadow-2xl border-2 border-white/20 focus:border-[#F26B21] placeholder:text-gray-400 transition-all" 
+              aria-label="Search venues by name or location"
+            />
           </div>
         </div>
       </header>
@@ -172,15 +191,22 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
           {/* VENUES AREA */}
           <section className="flex-1 min-w-0" aria-label="Search Results">
             <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
-              <button onClick={() => setDrawerOpen(true)}
-                className="lg:hidden flex items-center gap-2 px-5 py-3 bg-white border border-gray-200 shadow-sm rounded-xl text-[13px] font-black text-gray-900 active:scale-95 transition-transform">
+              <button 
+                onClick={() => setDrawerOpen(true)}
+                className="lg:hidden flex items-center gap-2 px-5 py-3 bg-white border border-gray-200 shadow-sm rounded-xl text-[13px] font-black text-gray-900 active:scale-95 transition-transform"
+                {...generateVoiceProps("Open", "mobile filter menu", undefined, drawerOpen)}
+              >
                 <SlidersHorizontal className="w-4 h-4 text-[#F26B21]" />
                 Filters {activeCount > 0 && <span className="bg-[#0A4D92] text-white text-[10px] font-black px-2 py-0.5 rounded-full">{activeCount}</span>}
               </button>
               
               <div className="flex items-center gap-4 ml-auto">
-                <select value={filters.sort} onChange={e => setF("sort", e.target.value)}
-                  className="border-2 border-gray-100 rounded-xl px-4 py-2.5 text-[13px] font-bold text-gray-800 outline-none focus:border-[#0A4D92] bg-white cursor-pointer shadow-sm transition-all active:scale-95">
+                <select 
+                  value={filters.sort} 
+                  onChange={e => setF("sort", e.target.value)}
+                  className="border-2 border-gray-100 rounded-xl px-4 py-2.5 text-[13px] font-bold text-gray-800 outline-none focus:border-[#0A4D92] bg-white cursor-pointer shadow-sm transition-all active:scale-95"
+                  aria-label="Sort venues"
+                >
                   <option value="relevance">Sort: Most Relevant</option>
                   <option value="price-asc">Price: Low → High</option>
                   <option value="price-desc">Price: High → Low</option>
@@ -205,7 +231,11 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 </div>
                 <h3 className="font-black text-gray-900 text-xl mb-3">No matching venues</h3>
                 <p className="text-gray-500 text-[14px] mb-8 max-w-xs mx-auto font-medium">Try adjusting your budget or clearing filters to see more verified spaces.</p>
-                <button onClick={clearAll} className="px-8 py-3.5 bg-[#0A4D92] text-white text-[14px] font-black rounded-xl shadow-lg hover:shadow-[#0A4D92]/30 transition-all active:scale-95">
+                <button 
+                  onClick={clearAll} 
+                  className="px-8 py-3.5 bg-[#0A4D92] text-white text-[14px] font-black rounded-xl shadow-lg hover:shadow-[#0A4D92]/30 transition-all active:scale-95"
+                  {...generateVoiceProps("Clear", "all active filters")}
+                >
                   Clear All Filters
                 </button>
               </div>
@@ -214,11 +244,23 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
             {/* Pagination */}
             {totalPages > 1 && (
               <div className="flex items-center justify-center gap-2 mt-12 pb-10">
-                <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
-                  className="px-5 py-3 rounded-xl border-2 border-gray-100 text-[13px] font-black disabled:opacity-30 hover:border-[#0A4D92] hover:text-[#0A4D92] transition-all active:scale-95">‹ Prev</button>
-                <span className="text-[13px] font-bold text-gray-400 mx-2">Page {page} of {totalPages}</span>
-                <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
-                  className="px-5 py-3 rounded-xl border-2 border-gray-100 text-[13px] font-black disabled:opacity-30 hover:border-[#0A4D92] hover:text-[#0A4D92] transition-all active:scale-95">Next ›</button>
+                <button 
+                  onClick={() => setPage(p => Math.max(1, p - 1))} 
+                  disabled={page === 1}
+                  className="px-5 py-3 rounded-xl border-2 border-gray-100 text-[13px] font-black disabled:opacity-30 hover:border-[#0A4D92] hover:text-[#0A4D92] transition-all active:scale-95"
+                  aria-label="Go to previous page"
+                >
+                  ‹ Prev
+                </button>
+                <span className="text-[13px] font-bold text-gray-400 mx-2" aria-live="polite">Page {page} of {totalPages}</span>
+                <button 
+                  onClick={() => setPage(p => Math.min(totalPages, p + 1))} 
+                  disabled={page === totalPages}
+                  className="px-5 py-3 rounded-xl border-2 border-gray-100 text-[13px] font-black disabled:opacity-30 hover:border-[#0A4D92] hover:text-[#0A4D92] transition-all active:scale-95"
+                  aria-label="Go to next page"
+                >
+                  Next ›
+                </button>
               </div>
             )}
           </section>
@@ -227,19 +269,26 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
       {/* ── MOBILE DRAWER ──────────────────────────────────────────── */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50 lg:hidden" aria-modal="true" role="dialog">
           <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} />
           <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2rem] p-6 max-h-[85vh] overflow-y-auto shadow-2xl animate-in slide-in-from-bottom-full duration-300">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
               <h3 className="font-black text-xl text-gray-900">Filters</h3>
-              <button onClick={() => setDrawerOpen(false)} className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center active:scale-90 transition-transform">
+              <button 
+                onClick={() => setDrawerOpen(false)} 
+                className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center active:scale-90 transition-transform"
+                {...generateVoiceProps("Close", "mobile filter menu", undefined, false)}
+              >
                 <X className="w-5 h-5 text-gray-900" />
               </button>
             </div>
             <FilterPanel />
             <div className="sticky bottom-0 bg-white pt-4 pb-2 mt-6 border-t border-gray-100">
-              <button onClick={() => setDrawerOpen(false)}
-                className="w-full py-4 bg-[#0A4D92] text-white font-black rounded-2xl shadow-lg shadow-[#0A4D92]/20 active:scale-95 transition-transform text-[15px]">
+              <button 
+                onClick={() => setDrawerOpen(false)}
+                className="w-full py-4 bg-[#0A4D92] text-white font-black rounded-2xl shadow-lg shadow-[#0A4D92]/20 active:scale-95 transition-transform text-[15px]"
+                {...generateVoiceProps("Apply", `filters and show ${filtered.length} venues`)}
+              >
                 Show {filtered.length} Venues
               </button>
             </div>
