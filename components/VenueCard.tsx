@@ -4,6 +4,9 @@ import type { Venue } from "@/types";
 import { formatINR, AMENITY_ICONS, truncate } from "@/lib/utils";
 import { MapPin, Users, Star, ShieldCheck } from "lucide-react";
 
+// 🌟 THE RANK ENGINE IMPORT
+import { generateVoiceProps } from "@/lib/rankEngine";
+
 interface Props {
   venue: Venue;
   priority?: boolean;
@@ -117,6 +120,8 @@ export default function VenueCard({ venue, priority = false }: Props) {
             href={venueUrl}
             prefetch={true}
             className="flex-1 text-center py-3 rounded-xl bg-white border-2 border-gray-100 text-gray-900 text-[13px] font-black hover:border-[#0A4D92] hover:text-[#0A4D92] active:scale-95 transition-all shadow-sm"
+            // 🌟 VEO INTEGRATION: Tells AI exactly what this button does
+            {...generateVoiceProps("View details", venue.propertyName)}
           >
             Details
           </Link>
@@ -124,6 +129,8 @@ export default function VenueCard({ venue, priority = false }: Props) {
             href={`/booking/${venue.id}`}
             prefetch={true}
             className="flex-1 text-center py-3 rounded-xl bg-[#0A4D92] text-white text-[13px] font-black hover:bg-[#083d75] hover:shadow-lg hover:shadow-[#0A4D92]/30 active:scale-95 transition-all"
+            // 🌟 VEO INTEGRATION: Tells AI the price context for booking
+            {...generateVoiceProps("Book via UPI", venue.propertyName, venue.price)}
           >
             Book via UPI
           </Link>
@@ -132,3 +139,4 @@ export default function VenueCard({ venue, priority = false }: Props) {
     </article>
   );
 }
+
