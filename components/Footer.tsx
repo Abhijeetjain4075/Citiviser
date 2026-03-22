@@ -2,10 +2,10 @@ import Link from "next/link";
 import Image from "next/image"; 
 
 /**
- * CITIVISER | OMNI-MATRIX FOOTER (V3.1)
+ * CITIVISER | OMNI-MATRIX FOOTER (V3.1 - FINAL)
  * ─────────────────────────────────────────────────────────────────────────────
  * SEQUENCE: TECHNICAL SEO -> EEAT -> SSO -> PROGRAMMATIC SEO (SPIDERWEB) -> VEO
- * FIX: Swapped link.title to link.label to satisfy Strict TypeScript
+ * FIX: Strict TypeScript 'label' property mapping applied.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -152,4 +152,4 @@ export default function Footer() {
       </div>
     </footer>
   );
-      }
+}
