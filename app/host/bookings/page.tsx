@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * CITIVISER | B2B HOST BOOKINGS LEDGER (V3.0)
+ * CITIVISER | B2B HOST BOOKINGS LEDGER (V3.3 - FINAL PRODUCTION)
  * ─────────────────────────────────────────────────────────────────────────────
  * SEQUENCE: CRO -> VSO -> EEAT -> VEO -> TECHNICAL SEO
+ * FIX: Resolved TS role collision and unified all lucide-react imports.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -13,7 +14,12 @@ import { useRealtimeBookings }               from "@/hooks/useRealtime";
 import type { Booking }                      from "@/types";
 import { formatINR, formatDate }             from "@/lib/utils";
 import LoginModal                            from "@/components/LoginModal";
-import { Calendar, Phone, Mail, TrendingUp, ChevronRight, Search, FileText, CheckCircle2, Clock, XCircle, RefreshCw, AlertCircle } from "lucide-react";
+
+// 🛠️ ALL REQUIRED ICONS IMPORTED SAFELY
+import { 
+  Calendar, Phone, Mail, TrendingUp, ChevronRight, Search, 
+  FileText, CheckCircle2, Clock, XCircle, RefreshCw, AlertCircle 
+} from "lucide-react";
 
 // 🌟 THE RANK ENGINE IMPORTS
 import { generateVoiceProps } from "@/lib/rankEngine";
@@ -85,7 +91,8 @@ export default function HostBookingsPage() {
       </div>
     </>
   );
-    return (
+
+  return (
     <main className="min-h-screen bg-slate-50/50 pb-20">
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
 
@@ -229,7 +236,7 @@ export default function HostBookingsPage() {
       <div className="container px-5 mx-auto max-w-7xl py-10">
         
         {/* Filter Tabs (VSO) */}
-        <div className="flex flex-wrap gap-2 mb-8 border-b border-slate-200 pb-6" role="tablist" aria-label="Filter bookings by status">
+        <div className="flex flex-wrap gap-2 mb-8 border-b border-slate-200 pb-6" aria-label="Filter bookings by status">
           {[
             ["all",          "All Contracts"],
             ["utr_submitted","Pending Verify"],
@@ -240,7 +247,6 @@ export default function HostBookingsPage() {
             <button 
               key={val} 
               onClick={() => setFilter(val)}
-              role="tab"
               aria-selected={filter === val}
               className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${filter === val ? "bg-[#0A4D92] text-white shadow-lg shadow-[#0A4D92]/20" : "bg-white border border-slate-200 text-slate-500 hover:border-[#0A4D92] hover:text-[#0A4D92]"}`}
               {...generateVoiceProps("Filter", `Filter by ${label}`)}
@@ -282,11 +288,10 @@ export default function HostBookingsPage() {
             </p>
           </div>
         ) : (
-          <div className="space-y-4" role="list">
+          <div className="space-y-4">
             {filtered.map(b => (
               <div 
                 key={b.id}
-                role="listitem"
                 className="bg-white rounded-[1.5rem] border border-slate-100 p-6 hover:shadow-xl hover:border-blue/20 transition-all cursor-pointer group flex flex-col md:flex-row gap-6 md:items-center justify-between relative overflow-hidden"
                 onClick={() => setSelected(b)}
                 {...generateVoiceProps("View Booking", `View booking for ${b.guestName}`)}
@@ -344,4 +349,4 @@ export default function HostBookingsPage() {
       </div>
     </main>
   );
-                  }
+                    }
