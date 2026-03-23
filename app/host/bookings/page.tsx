@@ -13,7 +13,7 @@ import { useRealtimeBookings }               from "@/hooks/useRealtime";
 import type { Booking }                      from "@/types";
 import { formatINR, formatDate }             from "@/lib/utils";
 import LoginModal                            from "@/components/LoginModal";
-import { Calendar, Phone, Mail, TrendingUp, ChevronRight, Search, FileText, CheckCircle2, Clock, XCircle, RefreshCw } from "lucide-react";
+import { Calendar, Phone, Mail, TrendingUp, ChevronRight, Search, FileText, CheckCircle2, Clock, XCircle, RefreshCw, AlertCircle } from "lucide-react";
 
 // 🌟 THE RANK ENGINE IMPORTS
 import { generateVoiceProps } from "@/lib/rankEngine";
