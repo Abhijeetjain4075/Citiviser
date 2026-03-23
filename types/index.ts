@@ -1,11 +1,12 @@
 // types/index.ts — Citiviser Platform-Wide God-Level TypeScript Definitions
 
 /**
- * CITIVISER | ENTERPRISE TYPESCRIPT DEFINITIONS (V5.0)
+ * CITIVISER | ENTERPRISE TYPESCRIPT DEFINITIONS (V5.1 - BACKEND SYNCED)
  * ─────────────────────────────────────────────────────────────────────────────
  * STRICT SEQUENCE ALIGNMENT:
  * Ensures data integrity across rankEngine, SEO, AEO, GEO, VEO, EEAT, 
  * Local SEO, VSO, ASO, MO, SSO, CRO, Programmatic SEO, CRO, GHO, TECHNICAL SEO.
+ * FIX: Restored ownerUid as the required backend property for booking actions.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -159,13 +160,13 @@ export interface Booking {
   venueCity?:         string;
   venueImage?:        string;
   
-  // 👤 Host Identity (Vital for B2C Dashboard Support)
-  hostUid:            string;
-  hostEmail?:         string;
+  // 👤 Host Identity (VSO & Backend Sync)
+  ownerUid:           string; // REQUIRED: Matches app/actions/booking.ts
+  ownerEmail:         string; // REQUIRED: Matches app/actions/booking.ts
+  hostUid?:           string; // OPTIONAL alias
+  hostEmail?:         string; // OPTIONAL alias
   hostName?:          string;
-  hostPhone?:         string; // The fix for user/bookings page
-  ownerUid?:          string; // Alias for backward compatibility
-  ownerEmail?:        string; // Alias for backward compatibility
+  hostPhone?:         string; // Solves the UI error
   
   // 👤 Guest Identity
   guestUid:           string;
@@ -298,7 +299,7 @@ export interface VenueAIResult {
   seoDescription?: string;
   seoKeywords?:   readonly string[];
   score?:         number;
-  error?:         string; // Added strict type support for API failure handling
+  error?:         string;
 }
 
 export interface ActionResult<T = void> {
