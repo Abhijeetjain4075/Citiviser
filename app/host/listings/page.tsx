@@ -19,7 +19,8 @@ import { formatINR, formatDate }  from "@/lib/utils";
 import LoginModal                 from "@/components/LoginModal";
 import { 
   Upload, CheckCircle, X, AlertCircle, 
-  Sparkles, Trash2, Loader2, Building2, ChevronRight 
+  Sparkles, Trash2, Loader2, Building2, ChevronRight,
+  MapPin, ShieldCheck
 } from "lucide-react";
 import Image                      from "next/image";
 import VenueImageAnalysis         from "@/components/VenueImageAnalysis";
