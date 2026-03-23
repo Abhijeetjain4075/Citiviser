@@ -1,30 +1,51 @@
 "use client";
-import { useState }                         from "react";
-import { useAuth }                          from "@/components/AuthProvider";
+
+/**
+ * CITIVISER | B2B HOST BOOKINGS LEDGER (V3.0)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * SEQUENCE: CRO -> VSO -> EEAT -> VEO -> TECHNICAL SEO
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+
+import { useState }                          from "react";
+import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
 import type { Booking }                      from "@/types";
-import { formatINR, formatDate }   from "@/lib/utils";
-import LoginModal                  from "@/components/LoginModal";
-import { Calendar, Phone, Mail, TrendingUp } from "lucide-react";
+import { formatINR, formatDate }             from "@/lib/utils";
+import LoginModal                            from "@/components/LoginModal";
+import { Calendar, Phone, Mail, TrendingUp, ChevronRight, Search, FileText, CheckCircle2, Clock, XCircle, RefreshCw } from "lucide-react";
+
+// 🌟 THE RANK ENGINE IMPORTS
+import { generateVoiceProps } from "@/lib/rankEngine";
 
 const STATUS_STYLES: Record<string, string> = {
-  slot_locked:   "bg-slate-100 text-slate-600",
-  pending_utr:   "bg-amber-50 text-amber-700",
-  utr_submitted: "bg-blue-soft text-blue",
-  confirmed:     "bg-green-50 text-green-700",
-  completed:     "bg-green-100 text-green-800",
-  cancelled:     "bg-red-50 text-red-600",
-  refunded:      "bg-purple-50 text-purple-700",
+  slot_locked:   "bg-slate-100 text-slate-700 border-slate-200",
+  pending_utr:   "bg-amber-50 text-amber-700 border-amber-200",
+  utr_submitted: "bg-[#0A4D92]/10 text-[#0A4D92] border-[#0A4D92]/20",
+  confirmed:     "bg-green-50 text-green-700 border-green-200",
+  completed:     "bg-emerald-50 text-emerald-700 border-emerald-200",
+  cancelled:     "bg-red-50 text-red-700 border-red-200",
+  refunded:      "bg-purple-50 text-purple-700 border-purple-200",
+};
+
+const STATUS_ICONS: Record<string, React.ReactNode> = {
+  slot_locked:   <Clock className="w-3.5 h-3.5" />,
+  pending_utr:   <Clock className="w-3.5 h-3.5" />,
+  utr_submitted: <RefreshCw className="w-3.5 h-3.5" />,
+  confirmed:     <CheckCircle2 className="w-3.5 h-3.5" />,
+  completed:     <CheckCircle2 className="w-3.5 h-3.5" />,
+  cancelled:     <XCircle className="w-3.5 h-3.5" />,
+  refunded:      <RefreshCw className="w-3.5 h-3.5" />,
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  slot_locked:   "⏳ Slot Locked",
-  pending_utr:   "⏳ Awaiting Payment",
-  utr_submitted: "🔄 UTR Submitted — Verify",
-  confirmed:     "✅ Confirmed",
-  completed:     "🎉 Completed",
-  cancelled:     "❌ Cancelled",
-  refunded:      "💰 Refunded",
+  slot_locked:   "Slot Locked",
+  pending_utr:   "Awaiting Advance",
+  utr_submitted: "Verify UTR",
+  confirmed:     "Confirmed",
+  completed:     "Completed",
+  cancelled:     "Cancelled",
+  refunded:      "Refunded",
 };
 
 export default function HostBookingsPage() {
@@ -38,6 +59,7 @@ export default function HostBookingsPage() {
 
   const filtered = filter === "all" ? bookings : bookings.filter(b => b.status === filter);
 
+  // Financial calculations
   const totalRevenue   = bookings.filter(b => ["confirmed","completed"].includes(b.status)).reduce((s, b) => s + b.totalAmount, 0);
   const confirmedCount = bookings.filter(b => b.status === "confirmed").length;
   const pendingCount   = bookings.filter(b => b.status === "utr_submitted").length;
@@ -45,188 +67,281 @@ export default function HostBookingsPage() {
   if (needsLogin) return (
     <>
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-5xl mb-4">🔒</p>
-          <h2 className="font-bold text-xl mb-2">Sign in to view bookings</h2>
-          <button onClick={() => setShowLogin(true)} className="mt-4 px-6 py-3 bg-blue text-white font-bold rounded-xl">Sign In</button>
+      <div className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50">
+        <div className="text-center max-w-md mx-auto p-8 bg-white rounded-[2rem] shadow-xl border border-slate-100">
+          <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
+            <FileText className="w-10 h-10 text-slate-300" />
+          </div>
+          <h2 className="font-display font-black text-2xl text-slate-900 mb-2">Secure Ledger Access</h2>
+          <p className="text-slate-500 font-medium mb-8">Sign in to view your real-time booking matrix, track UPI settlements, and manage clients.</p>
+          <button 
+            onClick={() => setShowLogin(true)} 
+            className="w-full py-4 bg-[#0A4D92] text-white font-black rounded-xl hover:-translate-y-1 shadow-lg hover:shadow-[#0A4D92]/20 transition-all"
+            {...generateVoiceProps("Sign In", "Access Host Ledger")}
+          >
+            Authenticate Identity
+          </button>
         </div>
       </div>
     </>
   );
-
-  return (
-    <>
+    return (
+    <main className="min-h-screen bg-slate-50/50 pb-20">
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
 
-      {/* Booking detail modal */}
+      {/* ── 1. BOOKING DETAIL MODAL (The Ledger Inspector) ── */}
       {selected && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={e => { if (e.target === e.currentTarget) setSelected(null); }}>
-          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-[0_32px_80px_rgba(0,0,0,.3)] animate-fade-up">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="font-bold text-lg">Booking Details</h3>
-              <button onClick={() => setSelected(null)} className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-600">✕</button>
+        <div 
+          className="fixed inset-0 z-50 bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={e => { if (e.target === e.currentTarget) setSelected(null); }}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-[2rem] w-full max-w-lg shadow-2xl animate-fade-up overflow-hidden border border-slate-200">
+            
+            <div className="p-6 md:p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+              <div>
+                <h3 className="font-display font-black text-2xl text-slate-900 tracking-tight">Ledger Entry</h3>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">ID: {selected.id.slice(0, 8)}...</p>
+              </div>
+              <button 
+                onClick={() => setSelected(null)} 
+                className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-400 hover:text-slate-900 hover:border-slate-300 transition-all"
+                aria-label="Close details"
+              >
+                ✕
+              </button>
             </div>
-            <div className="space-y-3 text-sm">
-              {[
-                ["Venue",         selected.venueName],
-                ["Guest",         selected.guestName],
-                ["Email",         selected.guestEmail],
-                ["Phone",         selected.guestPhone],
-                ["Event Date",    selected.eventDate],
-                ["Time Slot",     selected.timeSlot],
-                ["Guests",        String(selected.guestCount)],
-                ["Event Type",    selected.eventType],
-                ["Total Amount",  formatINR(selected.totalAmount)],
-                ["Advance Paid",  formatINR(selected.advanceAmount)],
-                ["Balance Due",   formatINR(selected.balanceAmount)],
-                ["UTR",           selected.utr || "Not submitted"],
-                ["Status",        STATUS_LABELS[selected.status] ?? selected.status],
-                ["Booked On",     formatDate(selected.createdAt)],
-              ].map(([l, v]) => (
-                <div key={l} className="flex justify-between py-2 border-b border-slate-100 last:border-0">
-                  <span className="text-slate-500 font-semibold">{l}</span>
-                  <span className="font-bold text-slate-900 text-right max-w-[55%]">{v}</span>
+
+            <div className="p-6 md:p-8 space-y-6">
+              
+              {/* Status Banner */}
+              <div className={`flex items-center justify-between p-4 rounded-xl border ${STATUS_STYLES[selected.status]}`}>
+                <div className="flex items-center gap-2">
+                  {STATUS_ICONS[selected.status]}
+                  <span className="font-black text-sm uppercase tracking-widest">{STATUS_LABELS[selected.status] ?? selected.status}</span>
                 </div>
-              ))}
+                <span className="text-xs font-bold opacity-80">{formatDate(selected.createdAt)}</span>
+              </div>
+
+              {/* Data Grid */}
+              <div className="bg-slate-50 rounded-2xl p-5 border border-slate-100 space-y-4 text-sm">
+                {[
+                  ["Asset Name",    selected.venueName],
+                  ["Client Name",   selected.guestName],
+                  ["Contact",       `${selected.guestPhone} | ${selected.guestEmail}`],
+                  ["Event Date",    `${selected.eventDate} (${selected.timeSlot})`],
+                  ["Logistics",     `${selected.guestCount} Guests | ${selected.eventType}`],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex justify-between items-start gap-4 py-2 border-b border-slate-200/60 last:border-0 last:pb-0">
+                    <span className="text-slate-500 font-bold text-xs uppercase tracking-widest shrink-0 mt-0.5">{label}</span>
+                    <span className="font-semibold text-slate-900 text-right">{value}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Financials */}
+              <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-lg">
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-700 pb-2">Financial Settlement</h4>
+                
+                <div className="space-y-3 mb-4">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-300">Total Contract Value</span>
+                    <span className="font-bold">{formatINR(selected.totalAmount)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-300">Advance Received (20%)</span>
+                    <span className="font-bold text-green-400">{formatINR(selected.advanceAmount)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm border-t border-slate-700 pt-3">
+                    <span className="font-bold text-white">Balance Due at Venue</span>
+                    <span className="font-black text-amber-400">{formatINR(selected.balanceAmount)}</span>
+                  </div>
+                </div>
+
+                <div className="bg-slate-800 rounded-xl p-3 flex justify-between items-center border border-slate-700">
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Client UTR</span>
+                  <span className="font-mono font-black text-white bg-slate-700 px-2 py-1 rounded">{selected.utr || "PENDING"}</span>
+                </div>
+              </div>
+
               {selected.specialRequests && (
-                <div className="mt-2 p-3 bg-slate-50 rounded-xl text-sm text-slate-600">
-                  <span className="font-bold block mb-1">Special Requests:</span>
-                  {selected.specialRequests}
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900">
+                  <span className="font-black text-xs uppercase tracking-widest block mb-1 text-amber-700">Client Note:</span>
+                  <p className="font-medium">{selected.specialRequests}</p>
+                </div>
+              )}
+
+              {selected.status === "utr_submitted" && (
+                <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex gap-3 items-start">
+                  <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-bold text-red-800 mb-1">Action Required</p>
+                    <p className="text-xs font-medium text-red-700 leading-relaxed">
+                      Verify UTR <span className="font-mono font-black bg-red-100 px-1 rounded">{selected.utr}</span> in your UPI app. Contact your Citiviser relationship manager to confirm this booking.
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
-            {selected.status === "utr_submitted" && (
-              <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold text-amber-800">
-                ⚠️ Verify UTR <span className="font-mono font-black">{selected.utr}</span> in your UPI app before confirming. Contact admin to confirm.
-              </div>
-            )}
           </div>
         </div>
       )}
 
-      <div className="min-h-screen">
-        {/* Header */}
-        <div className="bg-gradient-to-r from-navy to-blue py-10">
-          <div className="container">
-            <div className="flex items-center gap-3 mb-6">
-              <a href="/host" className="text-white/60 hover:text-white text-sm font-semibold transition-colors">← Host Portal</a>
-              <span className="text-white/30">/</span>
-              <span className="text-white text-sm font-semibold">My Bookings</span>
-            </div>
-            <h1 className="font-display font-black text-3xl text-white mb-1">My Bookings</h1>
-            <p className="text-slate-300 text-sm">Track all bookings for your properties</p>
-
-            {/* Quick stats */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
-              {[
-                { label: "Total Bookings",  value: bookings.length,        icon: <Calendar className="w-4 h-4" /> },
-                { label: "Confirmed",       value: confirmedCount,         icon: "✅" },
-                { label: "Pending Verify",  value: pendingCount,           icon: "🔄" },
-                { label: "Total Revenue",   value: formatINR(totalRevenue), icon: <TrendingUp className="w-4 h-4" />, small: true },
-              ].map(s => (
-                <div key={s.label} className="bg-white/10 border border-white/20 rounded-2xl p-4 text-white backdrop-blur-sm">
-                  <div className="flex items-center gap-2 mb-1 text-white/70 text-xs font-bold">
-                    {typeof s.icon === "string" ? s.icon : s.icon} {s.label}
-                  </div>
-                  <div className={`font-display font-black ${s.small ? "text-xl" : "text-3xl"}`}>{s.value}</div>
-                </div>
-              ))}
-            </div>
+      {/* ── 2. SAAS DASHBOARD (The Hub) ── */}
+      <div className="bg-[#0b1120] py-16 md:py-20 relative overflow-hidden border-b border-white/10">
+        <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>
+        <div className="container px-5 mx-auto max-w-7xl relative z-10">
+          <div className="flex items-center gap-2 mb-4">
+            <a href="/host" className="text-slate-400 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors">Host Portal</a>
+            <ChevronRight className="w-3 h-3 text-slate-600" />
+            <span className="text-white text-xs font-bold uppercase tracking-widest">Ledger</span>
           </div>
-        </div>
+          <h1 className="font-display font-black text-4xl md:text-5xl text-white tracking-tight mb-4">Financial Ledger</h1>
+          <p className="text-slate-400 text-sm md:text-base max-w-2xl font-medium leading-relaxed mb-10">
+            Track all incoming reservations, monitor your 0% commission UPI settlements, and verify UTR numbers in real-time.
+          </p>
 
-        <div className="container py-8">
-          {/* Filter tabs */}
-          <div className="flex flex-wrap gap-2 mb-6">
+          {/* Quick Stats Grid (CRO) */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
-              ["all",          "All"],
-              ["utr_submitted","Pending Verify"],
-              ["confirmed",    "Confirmed"],
-              ["completed",    "Completed"],
-              ["cancelled",    "Cancelled"],
-            ].map(([v, l]) => (
-              <button key={v} onClick={() => setFilter(v)}
-                className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${filter === v ? "bg-blue text-white shadow-blue" : "bg-white border border-slate-200 text-slate-600 hover:border-blue"}`}>
-                {l}
-                {v === "utr_submitted" && pendingCount > 0 && (
-                  <span className="ml-1.5 bg-red-500 text-white text-[0.6rem] font-black px-1.5 py-0.5 rounded-full">{pendingCount}</span>
-                )}
-              </button>
+              { label: "Total Contracts",  value: bookings.length, icon: <FileText className="w-5 h-5 text-blue-400" /> },
+              { label: "Confirmed Events", value: confirmedCount,  icon: <CheckCircle2 className="w-5 h-5 text-green-400" /> },
+              { label: "Action Required",  value: pendingCount,    icon: <RefreshCw className="w-5 h-5 text-amber-400" /> },
+              { label: "Total Revenue",    value: formatINR(totalRevenue), icon: <TrendingUp className="w-5 h-5 text-emerald-400" />, highlight: true },
+            ].map((s, idx) => (
+              <div key={idx} className={`bg-white/5 border border-white/10 rounded-[1.5rem] p-5 backdrop-blur-md hover:bg-white/10 transition-colors ${s.highlight ? 'bg-gradient-to-br from-[#0A4D92]/40 to-transparent border-[#0A4D92]/30' : ''}`}>
+                <div className="flex flex-col gap-3">
+                  <div className="bg-white/10 w-fit p-2.5 rounded-xl">{s.icon}</div>
+                  <div>
+                    <p className="text-white/60 text-[10px] font-black uppercase tracking-widest mb-1">{s.label}</p>
+                    <div className={`font-display font-black tracking-tight ${s.highlight ? 'text-2xl md:text-3xl text-white' : 'text-xl md:text-2xl text-white/90'}`}>
+                      {s.value}
+                    </div>
+                  </div>
+                </div>
+              </div>
             ))}
           </div>
-
-          {loading ? (
-            <div className="space-y-4">
-              {[...Array(4)].map((_, i) => (
-                <div key={i} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
-                  <div className="skeleton h-4 w-1/3" />
-                  <div className="skeleton h-3 w-1/2" />
-                  <div className="skeleton h-3 w-1/4" />
-                </div>
-              ))}
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
-              <Calendar className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-              <h3 className="font-bold text-slate-600 mb-2">No bookings yet</h3>
-              <p className="text-slate-400 text-sm">Once guests book your venue, they'll appear here.</p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {filtered.map(b => (
-                <div key={b.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-5 hover:shadow-card transition-all cursor-pointer"
-                  onClick={() => setSelected(b)}>
-                  <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
-                    <div>
-                      <h3 className="font-bold text-slate-900">{b.guestName}</h3>
-                      <p className="text-sm text-slate-500 mt-0.5">{b.venueName}</p>
-                    </div>
-                    <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${STATUS_STYLES[b.status] ?? "bg-slate-100 text-slate-600"}`}>
-                      {STATUS_LABELS[b.status] ?? b.status}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm mb-3">
-                    <div className="flex items-center gap-1.5 text-slate-500">
-                      <Calendar className="w-3.5 h-3.5" />
-                      <span className="font-semibold">{b.eventDate}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-slate-500">
-                      <Phone className="w-3.5 h-3.5" />
-                      <span className="font-semibold">{b.guestPhone}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-slate-500">
-                      <Mail className="w-3.5 h-3.5" />
-                      <span className="font-semibold truncate">{b.guestEmail}</span>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-black text-blue">{formatINR(b.totalAmount)}</span>
-                      <span className="text-slate-400 text-xs block">total</span>
-                    </div>
-                  </div>
-
-                  {b.utr && (
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="text-slate-500 font-semibold">UTR:</span>
-                      <span className="font-mono font-black text-blue bg-blue-soft px-2 py-0.5 rounded-lg">{b.utr}</span>
-                      {b.utrVerified
-                        ? <span className="text-green-600 font-bold">✓ Verified</span>
-                        : <span className="text-amber-600 font-bold">⏳ Pending Verification</span>
-                      }
-                    </div>
-                  )}
-
-                  <p className="text-right text-xs text-slate-400 mt-2">Click to view full details →</p>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       </div>
-    </>
-  );
-}
 
+      <div className="container px-5 mx-auto max-w-7xl py-10">
+        
+        {/* Filter Tabs (VSO) */}
+        <div className="flex flex-wrap gap-2 mb-8 border-b border-slate-200 pb-6" role="tablist" aria-label="Filter bookings by status">
+          {[
+            ["all",          "All Contracts"],
+            ["utr_submitted","Pending Verify"],
+            ["confirmed",    "Confirmed"],
+            ["completed",    "Completed"],
+            ["cancelled",    "Cancelled"],
+          ].map(([val, label]) => (
+            <button 
+              key={val} 
+              onClick={() => setFilter(val)}
+              role="tab"
+              aria-selected={filter === val}
+              className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${filter === val ? "bg-[#0A4D92] text-white shadow-lg shadow-[#0A4D92]/20" : "bg-white border border-slate-200 text-slate-500 hover:border-[#0A4D92] hover:text-[#0A4D92]"}`}
+              {...generateVoiceProps("Filter", `Filter by ${label}`)}
+            >
+              {label}
+              {val === "utr_submitted" && pendingCount > 0 && (
+                <span className="ml-2 bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-md shadow-sm">{pendingCount}</span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {/* Data List */}
+        {loading ? (
+          <div className="space-y-4">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="bg-white rounded-[1.5rem] border border-slate-100 p-6 shadow-sm">
+                <div className="flex justify-between mb-4">
+                  <div className="animate-pulse bg-slate-100 h-6 w-1/4 rounded-md" />
+                  <div className="animate-pulse bg-slate-100 h-6 w-24 rounded-full" />
+                </div>
+                <div className="grid grid-cols-4 gap-4">
+                  <div className="animate-pulse bg-slate-100 h-4 w-full rounded" />
+                  <div className="animate-pulse bg-slate-100 h-4 w-full rounded" />
+                  <div className="animate-pulse bg-slate-100 h-4 w-full rounded" />
+                  <div className="animate-pulse bg-slate-100 h-4 w-full rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="text-center py-24 bg-white rounded-[2.5rem] border-2 border-dashed border-slate-200 px-6">
+            <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
+              <Search className="w-8 h-8 text-slate-300" />
+            </div>
+            <h3 className="font-display font-black text-2xl text-slate-900 mb-2 tracking-tight">No Results Found</h3>
+            <p className="text-slate-500 font-medium max-w-sm mx-auto">
+              {filter === "all" ? "Your ledger is currently empty. Incoming contracts will appear here." : `No bookings match the '${STATUS_LABELS[filter] || filter}' filter criteria.`}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4" role="list">
+            {filtered.map(b => (
+              <div 
+                key={b.id}
+                role="listitem"
+                className="bg-white rounded-[1.5rem] border border-slate-100 p-6 hover:shadow-xl hover:border-blue/20 transition-all cursor-pointer group flex flex-col md:flex-row gap-6 md:items-center justify-between relative overflow-hidden"
+                onClick={() => setSelected(b)}
+                {...generateVoiceProps("View Booking", `View booking for ${b.guestName}`)}
+              >
+                {/* Vertical Status Accent Line */}
+                <div className={`absolute left-0 top-0 bottom-0 w-1.5 ${STATUS_STYLES[b.status].split(' ')[0]}`} />
+
+                {/* Left: Identity & Asset */}
+                <div className="flex-1 pl-2">
+                  <div className="flex items-center gap-3 mb-1">
+                    <h3 className="font-black text-lg text-slate-900 tracking-tight group-hover:text-[#0A4D92] transition-colors">{b.guestName}</h3>
+                    <span className={`flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md border ${STATUS_STYLES[b.status]}`}>
+                      {STATUS_ICONS[b.status]} {STATUS_LABELS[b.status] ?? b.status}
+                    </span>
+                  </div>
+                  <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">{b.venueName}</p>
+                </div>
+
+                {/* Middle: Logistics Grid */}
+                <div className="flex-1 grid grid-cols-2 gap-y-4 gap-x-6">
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Event Date</p>
+                    <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-slate-400" /> {b.eventDate}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Contact</p>
+                    <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-slate-400" /> {b.guestPhone}</p>
+                  </div>
+                </div>
+
+                {/* Right: Financials */}
+                <div className="flex-1 flex flex-col md:items-end justify-center border-t md:border-t-0 border-slate-100 pt-4 md:pt-0">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Contract Value</p>
+                  <span className="font-black text-xl text-slate-900 tracking-tight">{formatINR(b.totalAmount)}</span>
+                  
+                  {b.utr && (
+                    <div className="mt-2 flex items-center gap-2">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">UTR:</span>
+                      <span className="font-mono font-black text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{b.utr}</span>
+                      {b.status === "utr_submitted" && (
+                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.5)]" />
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Hover affordance */}
+                <div className="hidden md:flex items-center justify-center w-10 h-10 rounded-full bg-slate-50 group-hover:bg-[#0A4D92]/5 transition-colors shrink-0">
+                  <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#0A4D92]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+                  }
