@@ -306,11 +306,12 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
 
               {/* 4. VEO: Haptic Voice Targets */}
               <Link 
-                href={`/booking/${venue.id}`}
-                prefetch={true}
-                className="w-full flex items-center justify-center gap-2 py-4 bg-[#0A4D92] text-white font-black rounded-xl shadow-lg shadow-[#0A4D92]/30 active:scale-95 transition-all text-[16px] mb-6 hover:-translate-y-1"
-                {...generateVoiceProps("Request to Book", venue.propertyName, (venue.price || 0).toString())}
-              >
+  href={`/booking/${venue.id}`}
+  prefetch={true}
+  className="w-full flex items-center justify-center gap-2 py-4 bg-[#0A4D92] text-white font-black rounded-xl shadow-lg shadow-[#0A4D92]/30 active:scale-95 transition-all text-[16px] mb-6 hover:-translate-y-1"
+  {...generateVoiceProps("Request to Book", venue.propertyName, (venue.price || 0))}
+>
+
                 <Calendar className="w-5 h-5" aria-hidden="true" /> Request to Book
               </Link>
 
@@ -337,11 +338,12 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             </div>
           </div>
           <Link 
-            href={`/booking/${venue.id}`}
-            prefetch={true}
-            className="bg-[#0A4D92] text-white px-8 py-3.5 rounded-xl font-black text-[15px] shadow-lg shadow-[#0A4D92]/30 active:scale-95 transition-all"
-            {...generateVoiceProps("Book Now", venue.propertyName, (venue.price || 0).toString())}
-          >
+  href={`/booking/${venue.id}`}
+  prefetch={true}
+  className="bg-[#0A4D92] text-white px-8 py-3.5 rounded-xl font-black text-[15px] shadow-lg shadow-[#0A4D92]/30 active:scale-95 transition-all"
+  {...generateVoiceProps("Book Now", venue.propertyName, (venue.price || 0))}
+>
+
             Book Now
           </Link>
         </div>
