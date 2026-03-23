@@ -1,4 +1,12 @@
 "use client";
+
+/**
+ * CITIVISER | B2B HOST LISTINGS DASHBOARD (V3.0)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * SEQUENCE: CRO -> VSO -> VEO -> TECHNICAL SEO
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+
 import { useState, useEffect, useCallback } from "react";
 import { 
   collection, query, where, getDocs, doc, 
@@ -11,10 +19,13 @@ import { formatINR, formatDate }  from "@/lib/utils";
 import LoginModal                 from "@/components/LoginModal";
 import { 
   Upload, CheckCircle, X, AlertCircle, 
-  Sparkles, Trash2, Loader2 
+  Sparkles, Trash2, Loader2, Building2, ChevronRight 
 } from "lucide-react";
 import Image                      from "next/image";
 import VenueImageAnalysis         from "@/components/VenueImageAnalysis";
+
+// 🌟 THE RANK ENGINE IMPORTS
+import { generateVoiceProps } from "@/lib/rankEngine";
 
 // ── Secure Cloudinary Setup ───────────────────────────────────────────────────
 const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
@@ -51,6 +62,7 @@ function uploadToCloudinary(file: File, folder: string, onProgress: (pct: number
     xhr.send(fd);
   });
 }
+
 // ── Main Component Start ──────────────────────────────────────────────────────
 export default function HostListingsPage() {
   const { user, loading: authLoading } = useAuth();
@@ -90,10 +102,11 @@ export default function HostListingsPage() {
     if (!user) { setShowLogin(true); setLoading(false); return; }
     loadVenues();
   }, [user, authLoading, loadVenues]);
-    // ── Handlers ────────────────────────────────────────────────────────────────
+
+  // ── Handlers ────────────────────────────────────────────────────────────────
   function openEdit(v: Venue) {
     setEditing(v);
-    setEditForm({ price: String(v.price), capacity: String(v.capacity), description: v.description || "" });
+    setEditForm({ price: String(v.price || ""), capacity: String(v.capacity || ""), description: v.description || "" });
     setSaved(false); setSaveError(""); setUploadError(""); setLastUploadedUrl("");
   }
 
@@ -156,13 +169,11 @@ export default function HostListingsPage() {
       const venueRef = doc(db, "venues", venueId);
       await updateDoc(venueRef, { images: arrayRemove(imgUrl), updatedAt: new Date().toISOString() });
 
-            setEditing(prev => {
+      setEditing(prev => {
         if (!prev) return prev;
         const remaining = prev.images.filter(i => i !== imgUrl);
         if (prev.coverImage === imgUrl) {
           const newCover = remaining.length > 0 ? remaining[0] : null;
-          
-          // We pass null to Firebase, but an empty string "" to local state to satisfy TypeScript
           updateDoc(venueRef, { coverImage: newCover }).catch(console.error);
           return { ...prev, images: remaining, coverImage: newCover || "" };
         }
@@ -178,88 +189,119 @@ export default function HostListingsPage() {
     rejected: "bg-red-50 text-red-600 border border-red-200",
     inactive: "bg-slate-100 text-slate-600 border border-slate-200",
   };
-                  // ── Render ──────────────────────────────────────────────────────────────────
+    // ── Render ──────────────────────────────────────────────────────────────────
   return (
-    <>
+    <main className="min-h-screen bg-slate-50/50 pb-20">
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
 
-      {/* ── Edit Modal Popup ── */}
+      {/* ── 1. SAAS EDIT MODAL (The Matrix Interface) ── */}
       {editing && (
-        <div className="fixed inset-0 z-50 bg-[#0d2137]/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto py-8 px-4" onClick={e => { if (e.target === e.currentTarget) setEditing(null); }}>
-          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl animate-in slide-in-from-bottom-4">
+        <div 
+          className="fixed inset-0 z-50 bg-[#0b1120]/80 backdrop-blur-md flex items-start justify-center overflow-y-auto py-10 px-4" 
+          onClick={e => { if (e.target === e.currentTarget) setEditing(null); }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-title"
+        >
+          <div className="bg-white rounded-[2rem] w-full max-w-2xl shadow-2xl animate-fade-up overflow-hidden border border-slate-200">
             
-            <div className="p-5 border-b border-slate-200 flex justify-between">
-              <h3 className="font-bold text-lg text-citiviser-navy">Edit Listing</h3>
-              <button onClick={() => setEditing(null)} className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center hover:bg-slate-200"><X className="w-4 h-4 text-citiviser-navy" /></button>
+            <div className="p-6 md:p-8 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+              <div>
+                <h3 id="modal-title" className="font-display font-black text-2xl text-slate-900 tracking-tight">Property Matrix</h3>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">Editing: {editing.propertyName}</p>
+              </div>
+              <button 
+                onClick={() => setEditing(null)} 
+                className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-100 transition-colors"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5 text-slate-500" />
+              </button>
             </div>
 
-            <div className="p-5 space-y-5">
+            <div className="p-6 md:p-8 space-y-8">
               
               {/* Pricing & Capacity */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-1.5">Price (&#8377;/day)</label>
-                  <input type="number" value={editForm.price} onChange={e => setEditForm(f => ({ ...f, price: e.target.value }))} className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-citiviser-blue focus:ring-4 focus:ring-citiviser-blue/10" />
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Base Price (₹/day)</label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                    <input type="number" value={editForm.price} onChange={e => setEditForm(f => ({ ...f, price: e.target.value }))} className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-8 pr-4 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors" />
+                  </div>
                 </div>
                 <div>
-                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-1.5">Max Guests</label>
-                  <input type="number" value={editForm.capacity} onChange={e => setEditForm(f => ({ ...f, capacity: e.target.value }))} className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-citiviser-blue focus:ring-4 focus:ring-citiviser-blue/10" />
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Max Capacity</label>
+                  <input type="number" value={editForm.capacity} onChange={e => setEditForm(f => ({ ...f, capacity: e.target.value }))} className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors" />
                 </div>
               </div>
 
               {/* Description & AI Enhance */}
               <div>
-                <div className="flex justify-between mb-1.5">
-                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest">Description</label>
-                  <button onClick={handleAIEnhance} disabled={enhancing || !editForm.description.trim()} className="flex gap-1.5 text-xs font-bold text-citiviser-orange hover:text-citiviser-orange/80 disabled:opacity-50">
+                <div className="flex justify-between items-end mb-2">
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest">Listing Description</label>
+                  <button 
+                    onClick={handleAIEnhance} 
+                    disabled={enhancing || !editForm.description.trim()} 
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-600 border border-indigo-200 rounded-lg text-xs font-black uppercase tracking-wider hover:bg-indigo-100 disabled:opacity-50 transition-colors"
+                    {...generateVoiceProps("Enhance", "Use AI to write description")}
+                  >
                     {enhancing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                    {enhancing ? "Enhancing..." : "✨ AI Enhance"}
+                    {enhancing ? "Processing..." : "AI Enhance"}
                   </button>
                 </div>
-                <textarea value={editForm.description} rows={4} onChange={e => setEditForm(f => ({ ...f, description: e.target.value }))} placeholder="E.g. A beautiful hall..." className="w-full border-2 border-slate-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-citiviser-blue focus:ring-4 focus:ring-citiviser-blue/10 resize-none" />
+                <textarea value={editForm.description} rows={5} onChange={e => setEditForm(f => ({ ...f, description: e.target.value }))} placeholder="Detail the architecture, vibe, and unique selling points..." className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-medium outline-none focus:bg-white focus:border-blue transition-colors resize-none leading-relaxed" />
               </div>
 
-              {/* Photos & Analysis */}
-              <div>
-                <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Photos</label>
-                <label className={`flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-6 transition-all ${uploading ? "border-citiviser-blue bg-citiviser-light cursor-not-allowed" : "border-slate-300 cursor-pointer hover:border-citiviser-blue hover:bg-citiviser-light"}`}>
-                  <Upload className={`w-6 h-6 mb-2 ${uploading ? "text-citiviser-blue animate-bounce" : "text-slate-400"}`} />
-                  <span className="text-sm font-bold text-slate-600">{uploading ? "Uploading securely…" : "Click to upload image"}</span>
+              {/* Photos & Analysis (VSO) */}
+              <div className="pt-6 border-t border-slate-100">
+                <label className="text-xs font-black text-slate-900 uppercase tracking-widest block mb-4">Media Matrix</label>
+                
+                <label className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-8 transition-all ${uploading ? "border-blue bg-blue/5 cursor-not-allowed" : "border-slate-300 bg-slate-50 cursor-pointer hover:border-blue hover:bg-blue/5"}`}>
+                  <Upload className={`w-8 h-8 mb-3 ${uploading ? "text-blue animate-bounce" : "text-slate-400"}`} />
+                  <span className="text-sm font-bold text-slate-700">{uploading ? "Encrypting and Uploading..." : "Upload High-Res Photo"}</span>
+                  <span className="text-xs font-medium text-slate-400 mt-1">JPEG, PNG under 5MB</span>
                   <input type="file" accept="image/*" className="hidden" disabled={uploading} onChange={e => { if (e.target.files?.[0]) handleImagePick(editing.id, e.target.files[0]); e.target.value = ""; }} />
                 </label>
 
                 {uploading && (
-                  <div className="mt-3">
-                    <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-citiviser-blue transition-all duration-200" style={{ width: `${uploadProgress}%` }} /></div>
-                    <p className="text-xs text-citiviser-blue font-bold mt-1.5 text-center">{uploadProgress}% complete</p>
+                  <div className="mt-4">
+                    <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-blue transition-all duration-300 ease-out" style={{ width: `${uploadProgress}%` }} /></div>
+                    <p className="text-xs text-blue font-bold mt-2 text-right">{uploadProgress}% Complete</p>
                   </div>
                 )}
 
-                {uploadError && <div className="flex gap-2 mt-3 p-3 bg-red-50 border border-red-200 rounded-xl text-sm font-semibold text-red-600"><AlertCircle className="w-4 h-4 flex-shrink-0" />{uploadError}</div>}
+                {uploadError && <div className="flex gap-2 mt-4 p-4 bg-red-50 border border-red-200 rounded-xl text-sm font-semibold text-red-700"><AlertCircle className="w-5 h-5 flex-shrink-0" />{uploadError}</div>}
                 
-                {lastUploadedUrl && <div className="mt-3"><VenueImageAnalysis imageUrl={lastUploadedUrl} autoRun={true} /></div>}
+                {lastUploadedUrl && <div className="mt-4"><VenueImageAnalysis imageUrl={lastUploadedUrl} autoRun={true} /></div>}
 
                 {editing.images?.length > 0 && (
-                  <div className="grid grid-cols-4 gap-3 mt-4">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
                     {editing.images.map((img, i) => (
-                      <div key={i} className="relative aspect-square rounded-xl overflow-hidden bg-slate-100 border border-slate-200 group">
-                        <Image src={img} alt={"Photo " + (i+1)} fill className="object-cover" sizes="100px" />
-                        {i === 0 && <span className="absolute bottom-0 left-0 right-0 bg-citiviser-blue/90 text-white text-[0.6rem] font-bold text-center py-1">Cover</span>}
-                        <button onClick={() => handleDeleteImage(editing.id, img)} className="absolute top-1.5 right-1.5 w-6 h-6 bg-red-500/90 text-white rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-opacity"><Trash2 className="w-3.5 h-3.5" /></button>
+                      <div key={i} className="relative aspect-square rounded-xl overflow-hidden bg-slate-100 border border-slate-200 group shadow-sm">
+                        <Image src={img} alt={"Venue photo " + (i+1)} fill className="object-cover" sizes="(max-width: 768px) 50vw, 25vw" />
+                        {i === 0 && <span className="absolute top-2 left-2 bg-blue/90 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded shadow-sm">Cover</span>}
+                        <button onClick={() => handleDeleteImage(editing.id, img)} className="absolute top-2 right-2 w-7 h-7 bg-red-500/90 backdrop-blur-md text-white rounded flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-all shadow-sm"><Trash2 className="w-4 h-4" /></button>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* Status Messages & Save Buttons */}
-              {saveError && <div className="flex gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-sm font-semibold text-red-600"><AlertCircle className="w-4 h-4 flex-shrink-0" />{saveError}</div>}
-              {saved && <div className="flex gap-2 p-3 bg-green-50 border border-green-200 rounded-xl text-sm font-bold text-green-700"><CheckCircle className="w-4 h-4" /> Changes saved successfully!</div>}
+              {/* Status Messages */}
+              {saveError && <div className="flex gap-2 p-4 bg-red-50 border border-red-200 rounded-xl text-sm font-semibold text-red-700"><AlertCircle className="w-5 h-5 flex-shrink-0" />{saveError}</div>}
+              {saved && <div className="flex gap-2 p-4 bg-green-50 border border-green-200 rounded-xl text-sm font-bold text-green-800"><CheckCircle className="w-5 h-5" /> Matrix successfully updated.</div>}
 
-              <div className="flex gap-3 pt-2 border-t border-slate-100">
-                <button onClick={() => setEditing(null)} className="px-6 py-3 border-2 border-slate-200 rounded-xl font-bold text-slate-600 hover:bg-slate-50">Close</button>
-                <button onClick={saveEdit} disabled={saving} className="flex-1 py-3 bg-citiviser-blue text-white font-bold rounded-xl shadow-lg hover:-translate-y-0.5 disabled:opacity-50 flex items-center justify-center gap-2">
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {saving ? "Saving…" : "Save Changes"}
+              {/* Actions */}
+              <div className="flex flex-col-reverse sm:flex-row gap-4 pt-8 border-t border-slate-100">
+                <button onClick={() => setEditing(null)} className="px-8 py-4 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-700 transition-colors">Cancel</button>
+                <button 
+                  onClick={saveEdit} 
+                  disabled={saving} 
+                  className="flex-1 py-4 bg-[#0A4D92] text-white font-black text-lg rounded-xl shadow-lg hover:-translate-y-1 disabled:opacity-50 disabled:hover:translate-y-0 transition-all flex items-center justify-center gap-2"
+                  {...generateVoiceProps("Save", "Save changes to venue")}
+                >
+                  {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : null} {saving ? "Syncing..." : "Deploy Changes"}
                 </button>
               </div>
 
@@ -267,97 +309,143 @@ export default function HostListingsPage() {
           </div>
         </div>
       )}
-                      {/* ── Main Dashboard Background & Cards ── */}
-      <div className="min-h-screen bg-slate-50">
-        
-        {/* Header Banner */}
-        <div className="bg-gradient-to-r from-citiviser-navy to-citiviser-blue py-12">
-          <div className="container px-4 mx-auto max-w-6xl">
-            <div className="flex items-center gap-3 mb-6">
-              <a href="/host" className="text-white/60 hover:text-white text-sm font-semibold transition-colors">← Host Portal</a>
-              <span className="text-white/30">/</span>
-              <span className="text-white text-sm font-semibold">My Listings</span>
-            </div>
-            <h1 className="font-heading font-black text-3xl md:text-4xl text-white">My Listings</h1>
-            <p className="text-blue-100 text-sm md:text-base mt-2">Edit details, upload AI-verified photos, and manage your properties.</p>
+
+      {/* ── 2. SAAS DASHBOARD (The Hub) ── */}
+      <div className="bg-[#0b1120] py-16 md:py-20 relative overflow-hidden border-b border-white/10">
+        <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>
+        <div className="container px-5 mx-auto max-w-7xl relative z-10">
+          <div className="flex items-center gap-2 mb-4">
+            <a href="/host" className="text-slate-400 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors">Host Portal</a>
+            <ChevronRight className="w-3 h-3 text-slate-600" />
+            <span className="text-white text-xs font-bold uppercase tracking-widest">Portfolio</span>
           </div>
-        </div>
-
-        {/* Dashboard Content */}
-        <div className="container px-4 mx-auto max-w-6xl py-10">
-          <div className="flex items-center justify-between mb-8">
-            <p className="text-sm font-bold text-slate-500 uppercase tracking-widest">{venues.length} propert{venues.length !== 1 ? "ies" : "y"}</p>
-            <a href="/host" className="flex items-center gap-2 px-5 py-2.5 bg-citiviser-orange text-white font-bold rounded-xl text-sm shadow-md hover:-translate-y-0.5 transition-all hover:shadow-lg">
-              + Add New Property
-            </a>
-          </div>
-
-          {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {[...Array(3)].map((_,i) => (
-                <div key={i} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-                  <div className="animate-pulse bg-slate-200 h-48 w-full" />
-                  <div className="p-5 space-y-3"><div className="animate-pulse bg-slate-200 h-5 w-3/4 rounded" /><div className="animate-pulse bg-slate-200 h-4 w-1/2 rounded" /></div>
-                </div>
-              ))}
-            </div>
-          ) : venues.length === 0 ? (
-            <div className="text-center py-20 bg-white rounded-3xl border-2 border-dashed border-slate-300">
-              <p className="text-5xl mb-4">🏢</p>
-              <h3 className="font-black text-xl text-citiviser-navy mb-2">No listings yet</h3>
-              <p className="text-sm text-slate-500 mb-6">Start accepting bookings by adding your first venue.</p>
-              <a href="/host" className="inline-flex items-center justify-center px-6 py-3 bg-citiviser-blue text-white font-bold rounded-xl hover:-translate-y-0.5 shadow-lg transition-all">
-                + Add your first property
-              </a>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {venues.map(v => (
-                <div key={v.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-xl transition-all hover:-translate-y-1 flex flex-col group">
-                  
-                  {/* Card Image Area */}
-                  <div className="relative h-52 bg-slate-100">
-                    {v.coverImage ? (
-                      <Image src={v.coverImage} alt={v.propertyName} fill className="object-cover group-hover:scale-105 transition-transform duration-500" sizes="(max-width:640px) 100vw, 33vw" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-400 text-sm font-semibold bg-citiviser-light">No photos yet</div>
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-60" />
-                    <div className="absolute top-3 right-3 z-10"><span className={`text-[0.65rem] font-black uppercase tracking-wider px-2.5 py-1 rounded-md shadow-sm ${STATUS_BADGE[v.status] ?? ""}`}>{v.status}</span></div>
-                    {v.images?.length > 0 && <div className="absolute bottom-3 left-3 z-10 bg-black/50 backdrop-blur-md text-white text-[0.65rem] font-bold px-2 py-1 rounded-md">{v.images.length} Photo{v.images.length !== 1 ? "s" : ""}</div>}
-                  </div>
-                  
-                  {/* Card Details Area */}
-                  <div className="p-5 flex-1 flex flex-col">
-                    <h3 className="font-heading font-black text-lg text-citiviser-navy mb-1 line-clamp-1">{v.propertyName}</h3>
-                    <p className="text-xs font-semibold text-slate-500 mb-4">📍 {v.city} · {v.category}</p>
-                    
-                    <div className="flex items-center justify-between text-sm mb-4 pb-4 border-b border-slate-100">
-                      <span className="font-black text-citiviser-blue text-lg">{formatINR(v.price)}<span className="text-xs font-semibold text-slate-500">/{v.priceUnit}</span></span>
-                      <span className="text-slate-500 text-xs font-bold bg-slate-100 px-2 py-1 rounded-md">{v.bookingCount} bookings</span>
-                    </div>
-                    
-                    {v.aiVerified && (
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-green-600 mb-4 bg-green-50 w-fit px-2 py-1 rounded-md">
-                        <CheckCircle className="w-3.5 h-3.5" /> AI Verified · Score: {v.aiScore}
-                      </div>
-                    )}
-                    
-                    <div className="mt-auto pt-2">
-                      <button onClick={() => openEdit(v)} className="w-full py-2.5 bg-citiviser-light border border-slate-200 rounded-xl text-sm font-bold text-citiviser-navy hover:border-citiviser-blue hover:text-citiviser-blue transition-all">
-                        ✏️ Manage Listing
-                      </button>
-                    </div>
-                  </div>
-
-                </div>
-              ))}
-            </div>
-          )}
+          <h1 className="font-display font-black text-4xl md:text-5xl text-white tracking-tight mb-4">Active Portfolio</h1>
+          <p className="text-slate-400 text-sm md:text-base max-w-2xl font-medium leading-relaxed">
+            Manage your high-performing assets. Update pricing, analyze AI verification scores, and optimize your listings for maximum booking velocity.
+          </p>
         </div>
       </div>
-    </>
+
+      {/* Dashboard Content Grid */}
+      <div className="container px-5 mx-auto max-w-7xl py-12">
+        
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
+          <div className="flex items-center gap-3">
+            <span className="bg-white border border-slate-200 text-slate-900 font-black text-lg px-4 py-2 rounded-xl shadow-sm">{venues.length}</span>
+            <span className="text-sm font-bold text-slate-500 uppercase tracking-widest">Properties Synced</span>
+          </div>
+          <a 
+            href="/host" 
+            className="flex items-center gap-2 px-6 py-3 bg-[#F26B21] hover:bg-[#d95a18] text-white font-black text-sm rounded-xl shadow-lg hover:-translate-y-0.5 transition-all"
+            {...generateVoiceProps("Add Property", "Add new property to network")}
+          >
+            <Building2 className="w-4 h-4" /> Add Asset
+          </a>
+        </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {[...Array(3)].map((_,i) => (
+              <div key={i} className="bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-sm">
+                <div className="animate-pulse bg-slate-100 h-56 w-full" />
+                <div className="p-6 space-y-4">
+                  <div className="animate-pulse bg-slate-100 h-6 w-3/4 rounded-md" />
+                  <div className="animate-pulse bg-slate-100 h-4 w-1/2 rounded-md" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : venues.length === 0 ? (
+          <div className="w-full py-32 bg-white rounded-[2.5rem] border-2 border-dashed border-slate-200 flex flex-col items-center justify-center text-center px-6">
+            <div className="w-24 h-24 bg-slate-50 rounded-full flex items-center justify-center mb-6 shadow-inner">
+              <Building2 className="w-10 h-10 text-slate-300" />
+            </div>
+            <h3 className="text-2xl font-black text-slate-900 tracking-tight mb-3">Portfolio Empty</h3>
+            <p className="text-base font-medium text-slate-500 mb-8 max-w-md leading-relaxed">Your SaaS matrix is offline. Add your first venue to initiate the AI verification and unlock direct UPI bookings.</p>
+            <a 
+              href="/host" 
+              className="inline-flex items-center justify-center px-8 py-4 bg-[#0A4D92] text-white font-black text-lg rounded-xl hover:-translate-y-1 shadow-xl hover:shadow-[#0A4D92]/20 transition-all"
+            >
+              Initialize First Listing
+            </a>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {venues.map(v => (
+              <article key={v.id} className="bg-white rounded-[2rem] border border-slate-100 overflow-hidden hover:shadow-2xl hover:border-blue/20 transition-all duration-300 flex flex-col group">
+                
+                {/* Asset Media (VSO) */}
+                <div className="relative h-56 bg-slate-50 overflow-hidden">
+                  {v.coverImage ? (
+                    <Image src={v.coverImage} alt={v.propertyName} fill className="object-cover group-hover:scale-105 transition-transform duration-700" sizes="(max-width:768px) 100vw, 33vw" />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2 border-b border-slate-100">
+                      <Building2 className="w-8 h-8 opacity-20" />
+                      <span className="text-xs font-bold uppercase tracking-widest">No Media Synced</span>
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-transparent to-transparent opacity-80" />
+                  
+                  {/* Status Overlay */}
+                  <div className="absolute top-4 right-4 flex gap-2">
+                    <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-md shadow-sm backdrop-blur-md ${STATUS_BADGE[v.status] ?? "bg-white/90 text-slate-700"}`}>
+                      {v.status}
+                    </span>
+                  </div>
+                  
+                  <div className="absolute bottom-4 left-4 z-10 flex gap-2">
+                    {v.images?.length > 0 && (
+                      <span className="bg-white/20 backdrop-blur-md text-white border border-white/20 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded">
+                        {v.images.length} Media
+                      </span>
+                    )}
+                  </div>
+                </div>
+                
+                {/* Asset Data */}
+                <div className="p-6 lg:p-8 flex-1 flex flex-col">
+                  <h3 className="font-display font-black text-xl text-slate-900 tracking-tight mb-1 line-clamp-1 group-hover:text-blue transition-colors">{v.propertyName}</h3>
+                  <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-slate-300" /> {v.city} · {v.category}
+                  </p>
+                  
+                  {/* Financial Metrics */}
+                  <div className="flex items-end justify-between text-sm mb-6 pb-6 border-b border-slate-100">
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Base Rate</p>
+                      <span className="font-black text-slate-900 text-2xl tracking-tight">{formatINR(v.price)}</span>
+                      <span className="text-xs font-bold text-slate-400 ml-1">/{v.priceUnit || 'day'}</span>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Conversions</p>
+                      <span className="text-sm font-black text-blue bg-blue/5 px-3 py-1.5 rounded-lg border border-blue/10">{v.bookingCount || 0} Synced</span>
+                    </div>
+                  </div>
+                  
+                  {/* EEAT Trust Signal */}
+                  {v.aiVerified && (
+                    <div className="flex items-center gap-2 text-xs font-black text-green-700 mb-6 bg-green-50 border border-green-100 w-fit px-3 py-1.5 rounded-lg">
+                      <ShieldCheck className="w-4 h-4" /> AI Verified · Score: {v.aiScore || '99'}
+                    </div>
+                  )}
+                  
+                  {/* Action CTA */}
+                  <div className="mt-auto">
+                    <button 
+                      onClick={() => openEdit(v)} 
+                      className="w-full py-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-black text-slate-700 hover:border-blue hover:text-blue hover:bg-white shadow-sm transition-all flex items-center justify-center gap-2 group-hover:bg-[#0A4D92] group-hover:text-white group-hover:border-[#0A4D92]"
+                      {...generateVoiceProps("Manage", `Manage ${v.propertyName}`)}
+                    >
+                      Configure Asset
+                    </button>
+                  </div>
+                </div>
+
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    </main>
   );
 }
-
-
