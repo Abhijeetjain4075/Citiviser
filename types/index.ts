@@ -1,5 +1,14 @@
 // types/index.ts — Citiviser Platform-Wide God-Level TypeScript Definitions
 
+/**
+ * CITIVISER | ENTERPRISE TYPESCRIPT DEFINITIONS (V5.0)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * STRICT SEQUENCE ALIGNMENT:
+ * Ensures data integrity across rankEngine, SEO, AEO, GEO, VEO, EEAT, 
+ * Local SEO, VSO, ASO, MO, SSO, CRO, Programmatic SEO, CRO, GHO, TECHNICAL SEO.
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+
 // ── GLOBAL ENUMS & STATUSES ──────────────────────────────────────────────────
 export type VenueCategory   = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
 export type VenueStatus     = "pending" | "active" | "rejected" | "inactive";
@@ -16,48 +25,47 @@ export type VenueRuleStatus = "Allowed" | "Not Allowed" | "With Permission" | "P
 // ── VENUE (The Ultimate Engine for SEO, AEO & Operations) ────────────────────
 export interface Venue {
   id:             string;
-  slug:           string;           
+  slug?:          string; // Optional for newly created venues before cloud function runs          
   propertyName:   string;
   description:    string;
   aiDescription?: string;           
   category:       VenueCategory;
-  listingType:    ListingType;
+  listingType?:   ListingType;
   
   // 📍 Geo & Local SEO Data
-  location:       string;           
+  location?:      string;           
   city:           string;
-  state:          string;
-  pincode:        string;
+  state?:         string;
+  pincode?:       string;
   geoCoordinates?: {                
     latitude:  number;
     longitude: number;
   };
   landmark?:      string;           
 
-  // 💰 Transparent Pricing Engine (Amounts should be stored in smallest currency unit, e.g., paise/cents)
+  // 💰 Transparent Pricing Engine
   price:          number;           
-  priceUnit:      "day" | "night" | "event" | "hour";
+  priceUnit?:     "day" | "night" | "event" | "hour";
   pricingBreakdown?: {              
     basePrice:       number;
     securityDeposit: number;
     cleaningFee?:    number;
     platformFee?:    number;
-    gstPercentage?:  number; // e.g., 18 for 18%
+    gstPercentage?:  number;
   };
   cancellationPolicy?: CancellationPolicy;
 
   // 🏡 Property Details & Capacity 
-  /** @deprecated Use minGuestCapacity and maxGuestCapacity instead. */
-  capacity?:        number;         
-  minGuestCapacity: number;         // 🛠️ Required for accurate filtering
-  maxGuestCapacity: number;         // 🛠️ Required for accurate filtering
+  capacity?:        number; // Maintained for backward compatibility        
+  minGuestCapacity?: number;         
+  maxGuestCapacity?: number;         
   
   bedroomCount?:    number;
   bathroomCount?:   number;
   parkingCapacity?: number;
   propertySize?:    string;         
   
-  amenities:             readonly string[]; 
+  amenities?:            readonly string[]; 
   accessibilityFeatures?: readonly string[]; 
   
   // 🚦 Strict Venue Rules
@@ -69,22 +77,22 @@ export interface Venue {
   houseRules?:     readonly string[];         
 
   // 📸 Media
-  images:           readonly string[];
-  coverImage:       string;
+  images?:          readonly string[];
+  coverImage?:      string;
   videoTourUrl?:    string;           
   virtualTour3DUrl?: string;        
 
   // 👤 Host/Owner E-E-A-T Data
   ownerUid:       string;
-  ownerEmail:     string;
+  ownerEmail?:    string;
   ownerName?:     string;
   ownerPhone?:    string;
 
   // 🛡️ Governance & Trust
   status:             VenueStatus;
   aiVerified?:        boolean;
-  aiScore?:           number;
-  rating?:            number; // 0.0 to 5.0
+  aiScore?:           number | string;
+  rating?:            number; 
   reviewCount?:       number;
   bookingCount?:      number;
   verifiedByAdminId?: string;       
@@ -98,10 +106,10 @@ export interface Venue {
     answer:   string;
   }[];
 
-  // ⏱️ Timestamps (Stored as ISO 8601 Strings)
-  createdAt?:     string;
-  updatedAt?:     string;
-  approvedAt?:    string;
+  // ⏱️ Timestamps (Any allows Firestore Timestamps or ISO Strings)
+  createdAt?:     any;
+  updatedAt?:     any;
+  approvedAt?:    any;
   
   metadata?: Record<string, unknown>;
 }
@@ -110,8 +118,8 @@ export interface Venue {
 export interface Host {
   uid:             string;
   email:           string;
-  displayName:     string;
-  phone:           string;
+  displayName?:    string;
+  phone?:          string;
   altPhone?:       string;
   businessName?:   string;
   city?:           string;
@@ -122,8 +130,8 @@ export interface Host {
   kycType?:        "Aadhaar" | "PAN" | "GST" | "Company Incorporation";
   kycDocumentUrl?: string;          
   hostBadge?:      "New" | "SuperHost" | "Premium Partner";
-  responseRate?:   number; // 0 to 100           
-  responseTime?:   string; // e.g., "within an hour"           
+  responseRate?:   number;           
+  responseTime?:   string;           
   
   upiId?:              string;
   bankAccountDetails?: {
@@ -134,51 +142,58 @@ export interface Host {
   gstNumber?:           string;            
   taxComplianceStatus?: "Verified" | "Pending";
 
-  status:         HostStatus;
+  status?:        HostStatus;
   venueCount?:    number;
   totalBookings?: number;
   totalEarnings?: number;
   rating?:        number;
-  joinedAt?:      string; // ISO 8601 String
+  joinedAt?:      any; 
 }
 
 // ── BOOKING (Maximized for UPI & Corporate Audits) ───────────────────────────
 export interface Booking {
   id:                 string;
   venueId:            string;
-  venueSlug:          string;
+  venueSlug?:         string;
   venueName:          string;
-  venueCity:          string;
-  venueImage:         string;
+  venueCity?:         string;
+  venueImage?:        string;
   
-  ownerUid:           string;
-  ownerEmail:         string;
+  // 👤 Host Identity (Vital for B2C Dashboard Support)
+  hostUid:            string;
+  hostEmail?:         string;
+  hostName?:          string;
+  hostPhone?:         string; // The fix for user/bookings page
+  ownerUid?:          string; // Alias for backward compatibility
+  ownerEmail?:        string; // Alias for backward compatibility
   
+  // 👤 Guest Identity
   guestUid:           string;
   guestName:          string;
   guestEmail:         string;
   guestPhone:         string;
   guestIdDocumentUrl?: string;      
   
-  eventDate:          string; // YYYY-MM-DD
-  checkoutDate?:      string; // YYYY-MM-DD          
-  timeSlot:           string; // e.g., "18:00 - 23:00"
+  // 📅 Logistics
+  eventDate:          string; 
+  checkoutDate?:      string;         
+  timeSlot:           string; 
   guestCount:         number;
   eventType:          string;          
   specialRequests?:   string;
   eventPermits?:      readonly string[];        
   
-  // 💰 Financials (Stored in smallest currency unit)
+  // 💰 Financials
   totalAmount:           number;
   advanceAmount:         number;
   balanceAmount:         number;
-  platformFee:           number;
+  platformFee?:          number;
   gstAmount?:            number;
   securityDepositAmount?: number;
   invoiceUrl?:           string;          
   
-  utr:             string;          
-  utrVerified:     boolean;
+  utr?:            string;          
+  utrVerified?:    boolean;
   payerVpa?:       string;          
   payeeVpa?:       string;          
   
@@ -187,10 +202,10 @@ export interface Booking {
   refundAmount?:       number;
   
   // ⏱️ Timestamps
-  cancelledAt?:    string; // ISO 8601
-  confirmedAt?:    string; // ISO 8601
-  createdAt:       string; // ISO 8601
-  updatedAt:       string; // ISO 8601
+  cancelledAt?:    any; 
+  confirmedAt?:    any; 
+  createdAt?:      any; 
+  updatedAt?:      any; 
 }
 
 // ── BLOG (Maximized for Content SEO & Readability) ───────────────────────────
@@ -229,9 +244,9 @@ export interface Blog {
   readTime:     number;           
   canonicalUrl?: string;          
   
-  publishedAt?: string; // ISO 8601
-  createdAt:    string; // ISO 8601
-  updatedAt:    string; // ISO 8601
+  publishedAt?: any; 
+  createdAt?:   any; 
+  updatedAt?:   any; 
 }
 
 // ── REVIEW (Granular Airbnb-Style Breakdown) ─────────────────────────────────
@@ -255,7 +270,7 @@ export interface Review {
   images?:       readonly string[];        
   hostResponse?: string;          
   aiVerified?:   boolean;         
-  createdAt:     string; // ISO 8601
+  createdAt?:    any; 
 }
 
 // ── AI RESPONSES & ACTIONS ───────────────────────────────────────────────────
@@ -276,13 +291,14 @@ export interface BlogAIResult {
 }
 
 export interface VenueAIResult {
-  approved:       boolean;
-  reason:         string;
-  aiDescription:  string;
-  seoTitle:       string;
-  seoDescription: string;
-  seoKeywords:    readonly string[];
-  score:          number;
+  approved?:      boolean;
+  reason?:        string;
+  aiDescription?: string;
+  seoTitle?:      string;
+  seoDescription?: string;
+  seoKeywords?:   readonly string[];
+  score?:         number;
+  error?:         string; // Added strict type support for API failure handling
 }
 
 export interface ActionResult<T = void> {
@@ -302,7 +318,7 @@ export interface Notification {
   body:      string;
   link?:     string;
   read:      boolean;
-  createdAt: string; // ISO 8601
+  createdAt?: any; 
 }
 
 export interface RecentVenue {
@@ -313,7 +329,7 @@ export interface RecentVenue {
   category:     string;
   city:         string;
   price:        number;
-  viewedAt?:    number; // Unix timestamp
+  viewedAt?:    number; 
 }
 
 export interface UserPreferences {
@@ -325,6 +341,5 @@ export interface UserPreferences {
   smsNotifs:           boolean;
   whatsappNotifs?:     boolean;     
   phone:               string;
-  updatedAt:           string; // ISO 8601
+  updatedAt?:          any; 
 }
-
