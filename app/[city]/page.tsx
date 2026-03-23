@@ -172,14 +172,14 @@ export default function CityHubPage({ params }: { params: Promise<{ city: string
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8" role="list">
             {/* 12. Programmatic SEO & 11. CRO: Dynamic Grid Injection */}
-            {venues.map((venue) => (
+                        {venues.map((venue) => (
               <Link 
                 href={`/venue/${venue.slug || venue.id}`} 
                 key={venue.id}
-                role="listitem"
                 className="bg-white rounded-[2rem] border border-slate-100 overflow-hidden hover:shadow-2xl hover:border-[#0A4D92]/30 transition-all duration-300 flex flex-col group cursor-pointer"
                 {...generateVoiceProps("View Venue", `View details for ${venue.propertyName}`)}
               >
+
                 
                 {/* 7. VSO & 9. MO: Highly optimized visual anchor */}
                 <div className="relative h-64 bg-slate-100 overflow-hidden">
