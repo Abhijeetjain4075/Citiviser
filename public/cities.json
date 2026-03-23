@@ -1,0 +1,13 @@
+[
+  { "name": "Mumbai", "slug": "mumbai", "state": "Maharashtra" },
+  { "name": "Delhi", "slug": "delhi", "state": "Delhi" },
+  { "name": "Bangalore", "slug": "bangalore", "state": "Karnataka" },
+  { "name": "Hyderabad", "slug": "hyderabad", "state": "Telangana" },
+  { "name": "Ahmedabad", "slug": "ahmedabad", "state": "Gujarat" },
+  { "name": "Chennai", "slug": "chennai", "state": "Tamil Nadu" },
+  { "name": "Kolkata", "slug": "kolkata", "state": "West Bengal" },
+  { "name": "Surat", "slug": "surat", "state": "Gujarat" },
+  { "name": "Pune", "slug": "pune", "state": "Maharashtra" },
+  { "name": "Jaipur", "slug": "jaipur", "state": "Rajasthan" }
+]
+
