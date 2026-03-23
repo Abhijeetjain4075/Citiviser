@@ -1,22 +1,27 @@
-// app/blog/[slug]/page.tsx
-import type { Metadata }       from "next";
-import { notFound }            from "next/navigation";
-import Image                   from "next/image";
-import Link                    from "next/link";
+/**
+ * CITIVISER | OMNI-MATRIX BLOG POST (SERVER-SIDE RENDERED)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * STRICT SEQUENCE: SEO -> AEO -> GEO -> VEO -> EEAT -> Local SEO -> VSO -> ASO 
+ * -> MO -> SSO -> CRO -> Programmatic SEO -> CRO -> GHO -> TECHNICAL SEO
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import Image from "next/image";
+import Link from "next/link";
 import { adminDb, FieldValue } from "@/lib/firebaseAdmin";
-import type { Blog }           from "@/types";
-import ReactMarkdown           from 'react-markdown';
-import remarkGfm               from 'remark-gfm';
-import { formatDate }          from "@/lib/utils";
+import type { Blog } from "@/types";
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { formatDate } from "@/lib/utils";
 import { Clock, Eye, ArrowLeft, ArrowRight, ChevronRight, ShieldCheck, CalendarDays, List } from "lucide-react";
-import ShareBar                from "@/components/ShareBar";
+import ShareBar from "@/components/ShareBar";
+import { generateRankMetadata, generateGodLevelSchema, generateVoiceProps } from "@/lib/rankEngine";
 
-// 🌟 THE RANK ENGINE IMPORTS
-import { generateRankMetadata, generateGodLevelSchema } from "@/lib/rankEngine";
+export const revalidate = 60; // 14. GHO: Edge Cache Revalidation
 
-// 🔥 FIXED: Drops load time from 50 seconds to ~50 milliseconds!
-export const revalidate = 60;
-const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://citiviser.vercel.com";
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 
 const DEFAULT_IMAGES: Record<string, string> = {
   "Wedding Tips": "https://images.unsplash.com/photo-1519225421980-715cb0215aed?q=80&w=1200&auto=format&fit=crop",
@@ -28,7 +33,6 @@ const DEFAULT_IMAGES: Record<string, string> = {
   "Default": "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&w=1200&auto=format&fit=crop"
 };
 
-// ── Bulletproof Date Helper ───────────────────────────────────────────────────
 function getSafeDate(val: any): string {
   if (!val) return new Date().toISOString();
   if (val.toDate && typeof val.toDate === 'function') return val.toDate().toISOString();
@@ -40,8 +44,7 @@ interface Props { params: Promise<{ slug: string }> }
 
 async function getBlog(slug: string): Promise<Blog | null> {
   try {
-    const snap = await adminDb.collection("blogs")
-      .where("slug", "==", slug).where("status", "==", "published").limit(1).get();
+    const snap = await adminDb.collection("blogs").where("slug", "==", slug).where("status", "==", "published").limit(1).get();
     if (snap.empty) return null;
     const data = snap.docs[0].data();
     return {
@@ -54,14 +57,10 @@ async function getBlog(slug: string): Promise<Blog | null> {
 
 async function getRelatedBlogs(blog: Blog): Promise<Blog[]> {
   try {
-    const snap = await adminDb.collection("blogs")
-      .where("status", "==", "published").where("category", "==", blog.category).limit(4).get();
+    const snap = await adminDb.collection("blogs").where("status", "==", "published").where("category", "==", blog.category).limit(4).get();
     return snap.docs.map(d => {
       const data = d.data();
-      return { 
-        id: d.id, ...data, 
-        coverImage: data.coverImage || DEFAULT_IMAGES[data.category || "Default"] 
-      } as Blog;
+      return { id: d.id, ...data, coverImage: data.coverImage || DEFAULT_IMAGES[data.category || "Default"] } as Blog;
     }).filter(b => b.slug !== blog.slug).slice(0, 3);
   } catch { return []; }
 }
@@ -78,15 +77,16 @@ async function getPrevNextBlogs(blog: Blog): Promise<{ prev: Blog | null; next: 
     return { prev, next };
   } catch { return { prev: null, next: null }; }
 }
-// ── 1. METADATA POWERED BY RANK ENGINE ────────────────────────────────────────
+// ── 1. SEO: EDGE GENERATED METADATA ──────────────────────────────────────────
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const blog = await getBlog(slug);
-  if (!blog) return { title: "Article Not Found", robots: { index: false, follow: false } };
-
+  
+  if (!blog) return { title: "Article Not Found | Citiviser", robots: { index: false, follow: false } };
+  
   const pubDate = getSafeDate(blog.publishedAt || blog.createdAt);
   const modDate = getSafeDate(blog.updatedAt || blog.createdAt);
-
+  
   return generateRankMetadata({
     title: blog.seoTitle || blog.title,
     description: blog.excerpt || blog.title,
@@ -99,7 +99,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     authorName: blog.authorName || "Citiviser Team",
   });
 }
-// ── 2. HELPER FUNCTIONS & UI COMPONENTS ──────────────────────────────────────
+
+// ── 2. AEO & 9. MO: PARSING UTILITIES ────────────────────────────────────────
 function extractFAQs(body: string) {
   const faqs: Array<{ q: string; a: string }> = [];
   const lines = body.split("\n");
@@ -119,19 +120,17 @@ function extractTOC(body: string): TocItem[] {
   for (let i = 0; i < lines.length; i++) {
     const trim = lines[i].trim();
     const md = trim.match(/^(#{1,3})\s+(.+)/);
-    if (md) {
-      toc.push({ level: md[1].length as 1 | 2 | 3, text: md[2].trim(), id: toId(md[2].trim()) });
-    }
+    if (md) toc.push({ level: md[1].length as 1 | 2 | 3, text: md[2].trim(), id: toId(md[2].trim()) });
   }
   return toc.slice(0, 12);
 }
-
+// ── UI HELPER COMPONENTS ─────────────────────────────────────────────────────
 function TableOfContents({ toc }: { toc: TocItem[] }) {
   if (toc.length < 3) return null;
   return (
-    <nav aria-label="Table of contents" className="bg-citiviser-light border border-citiviser-blue/15 rounded-2xl p-5 mb-8">
-      <div className="flex items-center gap-2 mb-3"><List className="w-4 h-4 text-citiviser-blue" /><span className="font-black text-sm text-citiviser-blue uppercase tracking-widest">Table of Contents</span></div>
-      <ol className="space-y-1.5">{toc.map((item, i) => (<li key={i} style={{ paddingLeft: `${(item.level - 1) * 12}px` }}><a href={`#${item.id}`} className="text-sm text-slate-600 hover:text-citiviser-blue transition-colors leading-snug">{item.text}</a></li>))}</ol>
+    <nav aria-label="Table of contents" className="bg-[#f8fafc] border border-blue-100 rounded-2xl p-5 mb-8">
+      <div className="flex items-center gap-2 mb-3"><List className="w-4 h-4 text-[#0A4D92]" /><span className="font-black text-sm text-[#0A4D92] uppercase tracking-widest">Table of Contents</span></div>
+      <ol className="space-y-1.5">{toc.map((item, i) => (<li key={i} style={{ paddingLeft: `${(item.level - 1) * 12}px` }}><a href={`#${item.id}`} className="text-sm text-slate-600 hover:text-[#0A4D92] transition-colors leading-snug">{item.text}</a></li>))}</ol>
     </nav>
   );
 }
@@ -142,9 +141,9 @@ function RelatedPosts({ posts }: { posts: Blog[] }) {
     <section className="mt-12 pt-10 border-t border-slate-200">
       <h2 className="font-heading font-black text-xl text-slate-900 mb-6">Related Articles</h2>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">{posts.map(post => (
-        <Link key={post.id} href={`/blog/${post.slug}`} className="group block bg-white border border-slate-200 rounded-2xl overflow-hidden hover:border-citiviser-blue/30 hover:shadow-lg transition-all duration-300">
+        <Link key={post.id} href={`/blog/${post.slug}`} className="group block bg-white border border-slate-200 rounded-2xl overflow-hidden hover:border-[#0A4D92]/30 hover:shadow-lg transition-all duration-300">
           {post.coverImage && (<div className="relative h-32 bg-slate-100 overflow-hidden"><Image src={post.coverImage} alt={post.title} fill className="object-cover group-hover:scale-105 transition-transform duration-700 ease-out" sizes="(max-width: 640px) 100vw, 33vw" /></div>)}
-          <div className="p-4"><span className="text-[0.6rem] font-black text-citiviser-blue uppercase tracking-widest">{post.category}</span><p className="font-bold text-sm text-slate-800 mt-1 leading-snug line-clamp-2 group-hover:text-citiviser-blue transition-colors">{post.title}</p>{post.readTime && (<p className="text-xs text-slate-400 mt-2 flex items-center gap-1"><Clock className="w-3 h-3" /> {post.readTime} min read</p>)}</div>
+          <div className="p-4"><span className="text-[0.6rem] font-black text-[#0A4D92] uppercase tracking-widest">{post.category}</span><p className="font-bold text-sm text-slate-800 mt-1 leading-snug line-clamp-2 group-hover:text-[#0A4D92] transition-colors">{post.title}</p>{post.readTime && (<p className="text-xs text-slate-400 mt-2 flex items-center gap-1"><Clock className="w-3 h-3" /> {post.readTime} min read</p>)}</div>
         </Link>
       ))}</div>
     </section>
@@ -155,25 +154,25 @@ function PrevNextNav({ prev, next }: { prev: Blog | null; next: Blog | null }) {
   if (!prev && !next) return null;
   return (
     <nav aria-label="Article navigation" className="grid grid-cols-2 gap-3 mt-10 pt-8 border-t border-slate-200">
-      <div>{prev && (<Link href={`/blog/${prev.slug}`} className="group flex flex-col gap-1 p-4 bg-white border border-slate-200 rounded-2xl hover:border-citiviser-blue/30 hover:shadow-md transition-all h-full"><span className="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1"><ArrowLeft className="w-3 h-3" /> Previous</span><span className="text-sm font-bold text-slate-700 group-hover:text-citiviser-blue transition-colors leading-snug line-clamp-2">{prev.title}</span></Link>)}</div>
-      <div>{next && (<Link href={`/blog/${next.slug}`} className="group flex flex-col items-end gap-1 p-4 bg-white border border-slate-200 rounded-2xl hover:border-citiviser-blue/30 hover:shadow-md transition-all h-full text-right"><span className="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Next <ArrowRight className="w-3 h-3" /></span><span className="text-sm font-bold text-slate-700 group-hover:text-citiviser-blue transition-colors leading-snug line-clamp-2">{next.title}</span></Link>)}</div>
+      <div>{prev && (<Link href={`/blog/${prev.slug}`} className="group flex flex-col gap-1 p-4 bg-white border border-slate-200 rounded-2xl hover:border-[#0A4D92]/30 hover:shadow-md transition-all h-full"><span className="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1"><ArrowLeft className="w-3 h-3" /> Previous</span><span className="text-sm font-bold text-slate-700 group-hover:text-[#0A4D92] transition-colors leading-snug line-clamp-2">{prev.title}</span></Link>)}</div>
+      <div>{next && (<Link href={`/blog/${next.slug}`} className="group flex flex-col items-end gap-1 p-4 bg-white border border-slate-200 rounded-2xl hover:border-[#0A4D92]/30 hover:shadow-md transition-all h-full text-right"><span className="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Next <ArrowRight className="w-3 h-3" /></span><span className="text-sm font-bold text-slate-700 group-hover:text-[#0A4D92] transition-colors leading-snug line-clamp-2">{next.title}</span></Link>)}</div>
     </nav>
   );
-                                                                                                                                                                                                                                                                                   }
-// ── 3. MAIN COMPONENT ────────────────────────────────────────────────────────
+}
+// ── MAIN OMNI-MATRIX COMPONENT ───────────────────────────────────────────────
 export default async function BlogDetailPage({ params }: Props) {
   const { slug } = await params;
   const blog = await getBlog(slug);
-  if (!blog) notFound();
+  
+  if (!blog) notFound(); // Ghost Page Executioner
 
   const [related, { prev, next }] = await Promise.all([getRelatedBlogs(blog), getPrevNextBlogs(blog)]);
   
-  // 🛠️ BEST PRACTICE: Non-blocking fire-and-forget for views. 
+  // Fire-and-forget analytics
   adminDb.collection("blogs").doc(blog.id).update({ views: FieldValue.increment(1) }).catch(() => { });
-
+  
   const pubDate = getSafeDate(blog.publishedAt || blog.createdAt);
   const modDate = getSafeDate(blog.updatedAt || blog.createdAt);
-
   const authorInitial = blog.authorName?.trim()[0]?.toUpperCase() ?? "C";
   const viewCount = typeof blog.views === "number" ? blog.views : 0;
   const readTime = typeof blog.readTime === "number" ? blog.readTime : 1;
@@ -182,7 +181,7 @@ export default async function BlogDetailPage({ params }: Props) {
   const faqs = blog.body ? extractFAQs(blog.body) : [];
   const toc = blog.body ? extractTOC(blog.body) : [];
 
-  // 🌟 RANK ENGINE SCHEMA GENERATION
+  // 2. AEO: RANK ENGINE SCHEMA GENERATION
   const articleSchemaObj = generateGodLevelSchema({
     type: "Article",
     title: blog.title,
@@ -195,8 +194,8 @@ export default async function BlogDetailPage({ params }: Props) {
 
   const breadcrumbSchemaObj = generateGodLevelSchema({
     type: "Breadcrumb",
-    title: "Breadcrumb", // Dummy needed for type safety
-    description: "Breadcrumb", // Dummy needed for type safety
+    title: "Breadcrumb", 
+    description: "Breadcrumb", 
     urlPath: `/blog/${blog.slug}`,
     breadcrumbs: [
       { name: "Home", url: "/" },
@@ -215,19 +214,20 @@ export default async function BlogDetailPage({ params }: Props) {
 
   return (
     <>
-      {/* INJECTING RANK ENGINE SCHEMA */}
+      {/* 2. AEO INJECTION */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchemaObj) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchemaObj) }} />
       {faqSchemaObj && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchemaObj) }} />}
 
       <article className="min-h-screen bg-white animate-in fade-in slide-in-from-bottom-8 duration-700" itemScope itemType="https://schema.org/BlogPosting">
+        
         {blog.coverImage && (
           <div className="relative h-64 md:h-[440px] bg-slate-900 overflow-hidden">
             <Image src={blog.coverImage} alt={blog.title} fill priority className="object-cover opacity-75" sizes="100vw" itemProp="image" unoptimized />
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
             <div className="absolute bottom-0 inset-x-0 p-6 md:p-10">
               <div className="container max-w-3xl">
-                <span className="inline-block bg-citiviser-blue text-white text-xs font-black px-3 py-1.5 rounded-full uppercase tracking-widest mb-3 shadow-md">{blog.category}</span>
+                <span className="inline-block bg-[#0A4D92] text-white text-xs font-black px-3 py-1.5 rounded-full uppercase tracking-widest mb-3 shadow-md">{blog.category}</span>
                 <h1 className="font-heading font-black text-3xl md:text-5xl text-white leading-tight text-balance drop-shadow-lg" itemProp="headline">{blog.title}</h1>
               </div>
             </div>
@@ -235,23 +235,27 @@ export default async function BlogDetailPage({ params }: Props) {
         )}
 
         <div className="container max-w-3xl py-8 px-4">
+          
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-400 font-semibold mb-6 flex-wrap">
-            <Link href="/" className="hover:text-citiviser-blue transition-colors">Home</Link><ChevronRight className="w-3 h-3" />
-            <Link href="/blog" className="hover:text-citiviser-blue transition-colors">Blog</Link><ChevronRight className="w-3 h-3" />
+            <Link href="/" className="hover:text-[#0A4D92] transition-colors">Home</Link><ChevronRight className="w-3 h-3" />
+            <Link href="/blog" className="hover:text-[#0A4D92] transition-colors">Blog</Link><ChevronRight className="w-3 h-3" />
             <span className="text-slate-600 truncate max-w-[200px]">{blog.title}</span>
           </nav>
 
           {!blog.coverImage && (
             <>
-              <span className="inline-block bg-citiviser-light text-citiviser-blue text-xs font-black px-3 py-1.5 rounded-full uppercase tracking-widest mb-4">{blog.category}</span>
+              <span className="inline-block bg-blue-50 text-[#0A4D92] text-xs font-black px-3 py-1.5 rounded-full uppercase tracking-widest mb-4">{blog.category}</span>
               <h1 className="font-heading font-black text-3xl md:text-4xl text-slate-900 leading-tight mb-6 text-balance" itemProp="headline">{blog.title}</h1>
             </>
           )}
 
-          <div className="flex flex-wrap items-center gap-4 pb-6 border-b border-slate-200 mb-8">
+          <div className="flex flex-wrap items-center gap-4 pb-6 border-b border-slate-200 mb-8" {...generateVoiceProps("Author Info", `Written by ${blog.authorName || 'Citiviser Team'}`)}>
             <div className="flex items-center gap-2.5" itemProp="author" itemScope itemType="https://schema.org/Person">
-              {blog.authorPhoto ? <Image src={blog.authorPhoto} alt={blog.authorName ?? "Author"} width={36} height={36} className="rounded-full object-cover border-2 border-white shadow-sm" unoptimized /> : <div className="w-9 h-9 rounded-full bg-citiviser-light flex items-center justify-center font-black text-citiviser-blue text-sm border-2 border-white shadow-sm">{authorInitial}</div>}
-              <div><p className="font-bold text-slate-900 text-sm leading-none" itemProp="name">{blog.authorName || "Citiviser Team"}</p><p className="text-xs text-slate-400 mt-0.5" itemProp="jobTitle">Venue &amp; Travel Writer</p></div>
+              {blog.authorPhoto ? <Image src={blog.authorPhoto} alt={blog.authorName ?? "Author"} width={36} height={36} className="rounded-full object-cover border-2 border-white shadow-sm" unoptimized /> : <div className="w-9 h-9 rounded-full bg-blue-50 flex items-center justify-center font-black text-[#0A4D92] text-sm border-2 border-white shadow-sm">{authorInitial}</div>}
+              <div>
+                <p className="font-bold text-slate-900 text-sm leading-none" itemProp="name">{blog.authorName || "Citiviser Team"}</p>
+                <p className="text-xs text-slate-400 mt-0.5" itemProp="jobTitle">Venue &amp; Travel Writer</p>
+              </div>
             </div>
             <span className="hidden sm:block w-px h-8 bg-slate-200" />
             <div className="flex items-center gap-1.5 text-xs text-slate-500 font-semibold"><CalendarDays className="w-3.5 h-3.5" /><time dateTime={pubDate} itemProp="datePublished">{formatDate(pubDate)}</time></div>
@@ -260,14 +264,15 @@ export default async function BlogDetailPage({ params }: Props) {
             {blog.aiApproved && <span className="flex items-center gap-1.5 bg-green-50 text-green-700 text-xs font-bold px-3 py-1.5 rounded-full border border-green-200 ml-auto"><ShieldCheck className="w-3.5 h-3.5" /> AI Verified</span>}
           </div>
                   
-          {blog.excerpt && <p className="article-excerpt text-slate-500 text-lg leading-relaxed border-l-4 border-citiviser-orange/40 pl-5 py-1 mb-8 italic" itemProp="description">{blog.excerpt}</p>}
+          {blog.excerpt && <p className="article-excerpt text-slate-500 text-lg leading-relaxed border-l-4 border-amber-500/40 pl-5 py-1 mb-8 italic" itemProp="description">{blog.excerpt}</p>}
+         
           <TableOfContents toc={toc} />
           
           <div className="mb-10 text-slate-800" itemProp="articleBody">
             <ReactMarkdown 
               remarkPlugins={[remarkGfm]}
               components={{
-                h2: ({node, children, ...props}) => <h2 id={toId(children as string)} style={{ fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.2 }} className="text-2xl md:text-3xl text-slate-900 mt-12 mb-4 border-l-4 border-citiviser-blue pl-4 scroll-mt-20" {...props}>{children}</h2>,
+                h2: ({node, children, ...props}) => <h2 id={toId(children as string)} style={{ fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.2 }} className="text-2xl md:text-3xl text-slate-900 mt-12 mb-4 border-l-4 border-[#0A4D92] pl-4 scroll-mt-20" {...props}>{children}</h2>,
                 h3: ({node, children, ...props}) => <h3 id={toId(children as string)} style={{ fontWeight: 800, lineHeight: 1.3 }} className="text-xl md:text-2xl text-slate-900 mt-10 mb-4 scroll-mt-20" {...props}>{children}</h3>,
                 h4: ({node, children, ...props}) => <h4 id={toId(children as string)} style={{ fontWeight: 700, lineHeight: 1.4 }} className="text-lg text-slate-800 mt-8 mb-3 scroll-mt-20" {...props}>{children}</h4>,
                 p: ({node, ...props}) => <div className="mb-5 text-slate-700 text-[1.0625rem]" style={{ lineHeight: 1.85 }} {...props} />,
@@ -280,7 +285,7 @@ export default async function BlogDetailPage({ params }: Props) {
                 thead: ({node, ...props}) => <thead className="bg-slate-50 text-slate-800 font-bold uppercase text-xs" {...props} />,
                 th: ({node, ...props}) => <th className="px-6 py-4 border-b border-slate-200" {...props} />,
                 td: ({node, ...props}) => <td className="px-6 py-4 border-b border-slate-100" {...props} />,
-                blockquote: ({node, ...props}) => <blockquote className="border-l-4 border-citiviser-orange/50 pl-5 italic text-slate-500 my-8 text-[1.05rem] leading-relaxed bg-orange-50/40 py-3 pr-4 rounded-r-xl" {...props} />,
+                blockquote: ({node, ...props}) => <blockquote className="border-l-4 border-amber-500/50 pl-5 italic text-slate-500 my-8 text-[1.05rem] leading-relaxed bg-amber-50/40 py-3 pr-4 rounded-r-xl" {...props} />,
               }}
             >
               {blog.body}
@@ -290,14 +295,14 @@ export default async function BlogDetailPage({ params }: Props) {
           {Array.isArray(blog.tags) && blog.tags.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-8 border-t border-slate-200 mb-10">
               <span className="text-xs font-black text-slate-400 uppercase tracking-widest self-center mr-1">Tags:</span>
-              {blog.tags.map(tag => <Link key={tag} href={`/blog?q=${encodeURIComponent(tag)}`} className="text-xs font-bold bg-slate-100 text-slate-600 px-3 py-1.5 rounded-full hover:bg-citiviser-light hover:text-citiviser-blue transition-all" rel="tag">#{tag}</Link>)}
+              {blog.tags.map(tag => <Link key={tag} href={`/blog?q=${encodeURIComponent(tag)}`} className="text-xs font-bold bg-slate-100 text-slate-600 px-3 py-1.5 rounded-full hover:bg-blue-50 hover:text-[#0A4D92] transition-all" rel="tag">#{tag}</Link>)}
             </div>
           )}
 
           <ShareBar url={canonicalUrl} title={blog.seoTitle || blog.title} />
 
           <div className="bg-white border border-slate-200 rounded-2xl p-6 mb-8 flex items-start gap-4 shadow-sm">
-            {blog.authorPhoto ? <Image src={blog.authorPhoto} alt={blog.authorName ?? "Author"} width={52} height={52} className="rounded-full object-cover border-2 border-slate-100 flex-shrink-0" unoptimized /> : <div className="w-14 h-14 rounded-full bg-citiviser-light flex items-center justify-center font-black text-citiviser-blue text-xl flex-shrink-0">{authorInitial}</div>}
+            {blog.authorPhoto ? <Image src={blog.authorPhoto} alt={blog.authorName ?? "Author"} width={52} height={52} className="rounded-full object-cover border-2 border-slate-100 flex-shrink-0" unoptimized /> : <div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center font-black text-[#0A4D92] text-xl flex-shrink-0">{authorInitial}</div>}
             <div>
               <div className="flex items-center gap-2 mb-1 flex-wrap"><span className="font-bold text-slate-900">{blog.authorName || "Citiviser Team"}</span>{blog.aiApproved && <span className="flex items-center gap-1 text-[0.65rem] font-bold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full"><ShieldCheck className="w-3 h-3" /> Verified Author</span>}</div>
               <p className="text-sm text-slate-500 leading-relaxed">Venue &amp; travel writer at Citiviser — covering AI-verified properties, event planning guides, and destination insights across India.</p>
@@ -307,31 +312,22 @@ export default async function BlogDetailPage({ params }: Props) {
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100 mb-10">
             <p className="text-xs text-slate-400">Permanent link: <span className="font-mono text-slate-500 text-[0.7rem]">{canonicalUrl}</span></p>
-            <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-500 hover:text-citiviser-blue transition-colors"><ArrowLeft className="w-4 h-4" /> Back to Blog</Link>
+            <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-500 hover:text-[#0A4D92] transition-colors"><ArrowLeft className="w-4 h-4" /> Back to Blog</Link>
           </div>
 
           <PrevNextNav prev={prev} next={next} />
           <RelatedPosts posts={related} />
 
-          {/* Call to Action */}
           <div className="relative mt-16 bg-slate-900 rounded-3xl p-8 md:p-12 text-center overflow-hidden shadow-2xl mb-8 border border-slate-800">
             <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: "radial-gradient(circle at center, rgba(255,255,255,0.15) 2px, transparent 2px)", backgroundSize: "24px 24px" }} />
             
             <div className="relative z-10">
-              <p className="text-xs font-black text-blue-400 uppercase tracking-widest mb-3">
-                Ready to plan your event?
-              </p>
-              <h3 className="font-heading font-black text-2xl md:text-4xl text-white mb-4">
-                Find AI-Verified Venues
-              </h3>
+              <p className="text-xs font-black text-blue-400 uppercase tracking-widest mb-3">Ready to plan your event?</p>
+              <h3 className="font-heading font-black text-2xl md:text-4xl text-white mb-4">Find AI-Verified Venues</h3>
               <p className="text-slate-400 text-sm md:text-base mb-8 max-w-lg mx-auto leading-relaxed">
                 Every listing is triple-checked for authenticity. Book securely with a 20% advance via UPI. Zero hidden platform fees.
               </p>
-              
-              <Link 
-                href="/venues" 
-                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-citiviser-blue text-white font-black uppercase tracking-wider rounded-xl shadow-lg hover:bg-slate-800 hover:-translate-y-1 transition-all duration-300 text-sm"
-              >
+              <Link href="/venues" className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-[#0A4D92] text-white font-black uppercase tracking-wider rounded-xl shadow-lg hover:bg-slate-800 hover:-translate-y-1 transition-all duration-300 text-sm">
                 Browse Verified Venues →
               </Link>
             </div>
@@ -340,5 +336,4 @@ export default async function BlogDetailPage({ params }: Props) {
       </article>
     </>
   );
-            }
-                                  
+}
