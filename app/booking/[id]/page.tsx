@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * CITIVISER | OMNI-MATRIX SECURE CHECKOUT FUNNEL (V4.2 - THE CONVERTER)
+ * CITIVISER | OMNI-MATRIX SECURE CHECKOUT FUNNEL (V4.3 - FINAL PRODUCTION)
  * ─────────────────────────────────────────────────────────────────────────────
  * STRICT SEQUENCE EXECUTION:
- * 1. rankEngine -> 2. SEO -> 3. AEO -> 4. GEO -> 5. VEO -> 6. EEAT -> 
- * 7. Local SEO -> 8. VSO -> 9. ASO -> 10. MO -> 11. SSO -> 12. CRO -> 
- * 13. Programmatic SEO -> 14. CRO -> 15. GHO -> 16. TECHNICAL SEO
+ * 1. SEO -> 2. AEO -> 3. GEO -> 4. VEO -> 5. EEAT -> 6. Local SEO -> 
+ * 7. VSO -> 8. ASO -> 9. MO -> 10. SSO -> 11. CRO -> 12. Programmatic SEO -> 
+ * 13. CRO -> 14. GHO -> 15. TECHNICAL SEO
+ * * FIX: Auto-redirects guest to /user/bookings ledger post-transaction.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -19,22 +20,22 @@ import { formatINR } from "@/lib/utils";
 import LoginModal from "@/components/LoginModal";
 import Image from "next/image";
 
-// 10. MO (Mobile Optimization): Icons explicitly imported for touch-target clarity
+// 9. MO (Mobile Optimization): Icons explicitly imported for touch-target clarity
 import { 
   ShieldCheck, Lock, Calendar, Users, CheckCircle2, 
   CreditCard, ArrowRight, MapPin, AlertCircle, RefreshCw 
 } from "lucide-react";
 
-// 1. rankEngine & 5. VEO INJECTION
+// 1. SEO & 4. VEO INJECTION
 import { generateVoiceProps, generateGodLevelSchema } from "@/lib/rankEngine";
 
 export default function BookingPage({ params }: { params: Promise<{ id: string }> }) {
-  // 16. TECHNICAL SEO: Next 16 strict param unwrapping for Edge compatibility
+  // 15. TECHNICAL SEO: Next 16 strict param unwrapping for Edge compatibility
   const { id: venueId } = use(params);
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   
-  // 11. SSO (Server-Side Optimization Equivalent): React State Matrix
+  // 10. SSO (State Sync Optimization): React State Matrix
   const [venue, setVenue] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -49,10 +50,10 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
     guestCount: "",
     eventType: "Wedding",
     specialRequests: "",
-    utr: "" // 6. EEAT: Financial Transaction Ledger
+    utr: "" // 5. EEAT: Financial Transaction Ledger
   });
 
-  // 15. GHO: Fetch venue logic on component mount with memory leak prevention
+  // 14. GHO: Fetch venue logic on component mount with memory leak prevention
   useEffect(() => {
     async function fetchVenue() {
       try {
@@ -79,7 +80,7 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
     fetchVenue();
   }, [venueId, user]);
 
-  // 12. CRO & 14. CRO: The Payment Execution Pipeline
+  // 11. CRO & 13. CRO: The Payment Execution Pipeline
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
@@ -102,7 +103,7 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
     setError("");
 
     try {
-      // 16. TECHNICAL SEO: Anti-Double-Booking Protection Query
+      // 15. TECHNICAL SEO: Anti-Double-Booking Protection Query
       const q = query(
         collection(db, "bookings"),
         where("venueId", "==", venue.id),
@@ -144,15 +145,15 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
 
       await addDoc(collection(db, "bookings"), bookingData);
       
-      // Post-transaction redirection (ASO)
-      router.push("/?booking_success=true");
+      // 8. ASO (App Store Optimization Equivalent): Post-transaction redirection to the Guest Ledger
+      router.push("/user/bookings");
     } catch (err: any) {
       setError(err.message || "TECHNICAL ERROR: Pipeline failure.");
       setSubmitting(false);
     }
   };
 
-  // 15. GHO: Loading State Handlers
+  // 14. GHO: Loading State Handlers
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50">
       <div className="flex flex-col items-center gap-3">
@@ -174,10 +175,10 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
   const advanceAmount = Math.round((venue.price || 0) * 0.2);
   const balanceAmount = (venue.price || 0) - advanceAmount;
     return (
-    <main className="min-h-screen bg-slate-50/50 pb-24 pt-10" aria-label="Secure Checkout">
+    <main className="min-h-screen bg-slate-50/50 pb-24 pt-10">
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
 
-      {/* 2. SEO, 3. AEO, 7. Local SEO, 13. Programmatic SEO INJECTION */}
+      {/* 2. AEO & 12. Programmatic SEO INJECTION */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -187,7 +188,7 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
 
       <div className="container max-w-6xl mx-auto px-5">
         
-        {/* 6. EEAT: Global Trust Banner */}
+        {/* 5. EEAT: Global Trust Banner */}
         <div className="flex items-center justify-center gap-2 mb-8 bg-[#0A4D92]/5 border border-[#0A4D92]/10 py-3 rounded-xl shadow-sm">
           <Lock className="w-4 h-4 text-[#0A4D92]" aria-hidden="true" />
           <span className="text-[10px] md:text-xs font-black text-[#0A4D92] uppercase tracking-widest text-center">
@@ -197,11 +198,11 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
           
-          {/* LEFT: Checkout Form Matrix (12. CRO & 14. CRO) */}
+          {/* LEFT: Checkout Form Matrix (11. CRO & 13. CRO) */}
           <div className="lg:col-span-7 space-y-8">
             <header>
-              <h1 className="font-display font-black text-3xl md:text-4xl text-slate-900 tracking-tight mb-2">Initialize Reservation</h1>
-              <p className="text-sm font-semibold text-slate-500">You are initiating a direct UPI contract with the host.</p>
+              <h1 className="font-display font-black text-3xl md:text-4xl text-slate-900 tracking-tight mb-2">Confirm Your Event</h1>
+              <p className="text-sm font-semibold text-slate-500">You are booking directly with the host. No middleman fees.</p>
             </header>
 
             <form onSubmit={handleBookingSubmit} className="space-y-8 bg-white p-6 md:p-8 rounded-[2rem] border border-slate-200 shadow-xl shadow-slate-200/50">
@@ -300,7 +301,7 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
                 </div>
               )}
 
-              {/* 5. VEO & 9. ASO Submit Button */}
+              {/* 4. VEO & 8. ASO Submit Button */}
               <button 
                 type="submit" 
                 disabled={submitting || form.utr.length !== 12}
@@ -314,11 +315,11 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
             </form>
           </div>
 
-          {/* RIGHT: Order Summary Sticky Widget (8. VSO & 12. CRO) */}
+          {/* RIGHT: Order Summary Sticky Widget (7. VSO & 11. CRO) */}
           <aside className="lg:col-span-5" aria-label="Transaction Summary">
             <div className="sticky top-28 bg-white rounded-[2rem] border border-slate-200 p-6 md:p-8 shadow-2xl shadow-slate-200/40">
               
-              {/* 4. GEO & 8. VSO Identity */}
+              {/* 3. GEO & 7. VSO Identity */}
               <div className="flex gap-4 mb-6 pb-6 border-b border-slate-100">
                 <div className="relative w-24 h-24 rounded-[1rem] overflow-hidden shrink-0 bg-slate-100 border border-slate-200">
                   {venue.coverImage ? (
@@ -365,7 +366,7 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
                 </div>
               </div>
 
-              {/* 6. EEAT Trust Matrix */}
+              {/* 5. EEAT Trust Matrix */}
               <div className="mt-8 space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0 mt-0.5" />
@@ -385,4 +386,3 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
     </main>
   );
 }
-
