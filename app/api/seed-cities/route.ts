@@ -1,20 +1,17 @@
 /**
- * CITIVISER | OMNI-MATRIX CITY SEEDER (PRO EDITION - FULL SEQUENCE)
+ * CITIVISER | OMNI-MATRIX CITY SEEDER (PRO EDITION - CLIENT SDK PIVOT)
  * ─────────────────────────────────────────────────────────────────────────────
- * STRICT SEQUENCE EXECUTION:
- * 1. SEO -> 2. AEO -> 3. GEO -> 4. VEO -> 5. EEAT -> 6. Local SEO -> 
- * 7. VSO -> 8. ASO -> 9. MO -> 10. SSO -> 11. CRO -> 12. Programmatic SEO -> 
- * 13. CRO -> 14. GHO -> 15. TECHNICAL SEO
+ * FIX: Pivoted from firebase-admin to standard firebase client to bypass 
+ * private key requirements for a one-time data seed.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import { NextResponse } from "next/server";
-import { db } from "@/lib/firebase-admin";
-
-// 15. TECHNICAL SEO: Safely imported RankEngine tools for backend payload generation
+// 15. TECHNICAL SEO: Using your existing, verified client database connection
+import { writeBatch, doc, collection } from "firebase/firestore";
+import { db } from "@/lib/firebase"; 
 import { generateVoiceProps, generateGodLevelSchema } from "@/lib/rankEngine";
 
-// Helper to chunk arrays into safe 500-item batches for Firestore (14. GHO)
 function chunkArray<T>(array: T[], size: number): T[][] {
   const chunked = [];
   for (let i = 0; i < array.length; i += size) {
@@ -23,7 +20,6 @@ function chunkArray<T>(array: T[], size: number): T[][] {
   return chunked;
 }
 
-// 12. Programmatic SEO: The Elite 100 Matrix (Tier 1 & Tier 2 Urban Centers)
 const ELITE_CITIES = [
   { name: "Mumbai", slug: "mumbai", state: "Maharashtra" },
   { name: "Delhi", slug: "delhi", state: "Delhi" },
@@ -129,64 +125,47 @@ const ELITE_CITIES = [
 
 export async function GET() {
   try {
-    // 14. GHO: Slice data into strict 450-item chunks to absolutely bypass the 500 limit
     const batches = chunkArray(ELITE_CITIES, 450);
     let totalCommitted = 0;
 
-    // Process each batch sequentially
     for (const chunk of batches) {
-      const batch = db.batch();
+      // 14. GHO: Using the client SDK's writeBatch method
+      const batch = writeBatch(db);
       
       for (const city of chunk) {
-        const cityRef = db.collection("cities").doc(city.slug);
+        // Create a reference to the specific city document
+        const cityRef = doc(collection(db, "cities"), city.slug);
         
-        // ── THE OMNI-MATRIX PAYLOAD INJECTION ──
         batch.set(cityRef, {
           ...city,
           isMajor: true,
           venueCount: 0,
           status: "active",
-          
-          // 1. SEO & 6. Local SEO: Hyper-targeted metadata
           seoTitle: `Top Verified Venues & Banquet Halls in ${city.name} | Citiviser`,
           seoKeywords: [`banquet halls in ${city.name}`, `wedding venues ${city.name}`, `party halls ${city.name}`],
-          
-          // 3. GEO: AI-optimised description ready for generative summaries
           aiDescription: `Discover the best verified banquet halls, farmhouses, and event spaces in ${city.name}. 0% commission direct bookings.`,
-          
-          // 2. AEO & 4. VEO: Pre-computed structures for Answer & Voice Engines
           faqsPrepared: true,
           voiceSearchQuery: `Find the best venues in ${city.name}`,
-          
-          // 5. EEAT: Authority markers
           isVerifiedHub: true,
           trustScore: 99,
-          
-          // 7. VSO & 9. MO: Pre-allocating fields for mobile/visual assets
           coverImagePlaceholder: "",
-          
-          // 8. ASO & 11. CRO: Setup for high-conversion deep linking
           appDeepLink: `citiviser://city/${city.slug}`,
-          
-          // 10. SSO: Timestamps for cache invalidation
           lastSyncedAt: new Date().toISOString(),
           createdAt: new Date().toISOString()
         }, { merge: true }); 
       }
       
-      // 15. TECHNICAL SEO: Await batch commit to prevent memory leaks and Vercel timeouts
       await batch.commit();
       totalCommitted += chunk.length;
     }
 
     return NextResponse.json({ 
       success: true, 
-      message: `Omni-Matrix Initialized: Successfully seeded ${totalCommitted} urban centers into Firestore. SEO, AEO, GEO, VEO, and EEAT payloads injected.`,
+      message: `Omni-Matrix Initialized: Successfully seeded ${totalCommitted} urban centers into Firestore.`,
       status: "SEO Hubs Active"
     });
 
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
-  }
-      
+}
