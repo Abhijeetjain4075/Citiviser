@@ -296,12 +296,12 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 </div>
               </div>
 
-              {/* Haptic CTA Button (🌟 VEO OPTIMIZED) */}
+              {/* Haptic CTA Button (🌟 VEO OPTIMIZED - FIX: Passed as Number) */}
               <Link 
                 href={`/booking/${venue.id}`}
                 prefetch={true}
                 className="w-full flex items-center justify-center gap-2 py-4 bg-[#0A4D92] text-white font-black rounded-xl shadow-lg shadow-[#0A4D92]/30 active:scale-95 transition-all text-[16px] mb-6 hover:-translate-y-1"
-                {...generateVoiceProps("Request to Book", venue.propertyName, venue.price?.toString())}
+                {...generateVoiceProps("Request to Book", venue.propertyName, venue.price || 0)}
               >
                 <Calendar className="w-5 h-5" aria-hidden="true" /> Request to Book
               </Link>
@@ -317,7 +317,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         </div>
       </div>
 
-      {/* ── 8. MOBILE HAPTIC BOOKING BAR (🌟 VEO OPTIMIZED) ── */}
+      {/* ── 8. MOBILE HAPTIC BOOKING BAR (🌟 VEO OPTIMIZED - FIX: Passed as Number) ── */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-xl border-t border-gray-200 p-4 pb-safe z-50 shadow-[0_-10px_30px_rgba(0,0,0,0.05)]">
         <div className="flex items-center justify-between">
           <div className="flex flex-col">
@@ -333,7 +333,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             href={`/booking/${venue.id}`}
             prefetch={true}
             className="bg-[#0A4D92] text-white px-8 py-3.5 rounded-xl font-black text-[15px] shadow-lg shadow-[#0A4D92]/30 active:scale-95 transition-all"
-            {...generateVoiceProps("Book Now", venue.propertyName, venue.price?.toString())}
+            {...generateVoiceProps("Book Now", venue.propertyName, venue.price || 0)}
           >
             Book Now
           </Link>
@@ -341,4 +341,5 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       </div>
     </article>
   );
-}
+        }
+                
