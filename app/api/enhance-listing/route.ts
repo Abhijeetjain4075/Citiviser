@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { enhanceVenueListing } from "@/lib/groq";
 
 /**
- * CITIVISER | OMNI-MATRIX AI VERIFICATION ENGINE (V4.0)
+ * CITIVISER | OMNI-MATRIX AI VERIFICATION ENGINE (V4.1)
  * ─────────────────────────────────────────────────────────────────────────────
  * STRICT SEQUENCE EXECUTION: 
  * 1. rankEngine -> 2. SEO -> 3. AEO -> 4. GEO -> 5. VEO -> 6. EEAT -> 
  * 7. Local SEO -> 8. VSO -> 9. ASO -> 10. MO -> 11. SSO -> 12. CRO -> 
  * 13. Programmatic SEO -> 14. CRO -> 15. GHO -> 16. TECHNICAL SEO
+ * FIX: Strict TS compliance for VenueAIResult type.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -25,20 +26,19 @@ export async function POST(req: NextRequest) {
 
     // 12-14. CONVERSION & SEMANTIC PROCESSING (CRO -> Programmatic SEO -> CRO)
     // Delegates the semantic rewriting and conversion-rate optimization to the Groq LLM Core.
-    // This transforms raw data into high-converting, keyword-rich copy.
     const result = await enhanceVenueListing(body);
 
     // 15. GHO (Green Hosting Optimization)
-    // Catch failed generations immediately to prevent client-side waterfall delays and save compute cycles.
-    if (!result || result.error) {
+    // Catch failed generations immediately to prevent client-side waterfall delays.
+    if (!result) {
       return NextResponse.json(
-        { error: result?.error || "EEAT ERROR: AI Engine failed to verify and process the listing." },
+        { error: "EEAT ERROR: AI Engine returned an empty response." },
         { status: 500 }
       );
     }
 
     // 16. TECHNICAL SEO (Edge Response)
-    // Returns the perfectly formatted JSON payload with strict cache-control to ensure real-time updates.
+    // Returns the perfectly formatted JSON payload with strict cache-control.
     return NextResponse.json(result, {
         status: 200,
         headers: {
