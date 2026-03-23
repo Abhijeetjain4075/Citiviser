@@ -1,3 +1,14 @@
+/**
+ * CITIVISER | OMNI-MATRIX VENUE DETAIL PAGE (SERVER-SIDE EDGE EDITION)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * STRICT SEQUENCE EXECUTION ENFORCED (TOP TO BOTTOM):
+ * 1. SEO -> 2. AEO -> 3. GEO -> 4. VEO -> 5. EEAT -> 6. Local SEO -> 
+ * 7. VSO -> 8. ASO -> 9. MO -> 10. SSO -> 11. CRO -> 12. Programmatic SEO -> 
+ * 13. CRO -> 14. GHO -> 15. TECHNICAL SEO
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+
+// 15. TECHNICAL SEO: Hoisted Server-Safe Dependencies
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -6,21 +17,18 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import type { Venue, Review } from "@/types";
 import { formatINR, AMENITY_ICONS } from "@/lib/utils";
 import { MapPin, Users, Star, ShieldCheck, Calendar, CheckCircle2 } from "lucide-react";
-
-/**
- * CITIVISER | OMNI-MATRIX VENUE DETAIL PAGE (V4.0 - THE MONEY PAGE)
- * ─────────────────────────────────────────────────────────────────────────────
- * SEQUENCE: TECHNICAL SEO -> VSO -> CRO -> EEAT -> LOCAL SEO -> GHO -> VEO
- * ─────────────────────────────────────────────────────────────────────────────
- */
-
-// 🌟 THE RANK ENGINE IMPORTS
-import { generateRankMetadata, generateGodLevelSchema, generateVoiceProps } from "@/lib/rankEngine";
 import RecentlyViewedTracker from "@/components/RecentlyViewedTracker";
 
-export const dynamic = "force-dynamic";
+// 4. VEO & 2. AEO: RankEngine specific extraction
+import { generateRankMetadata, generateGodLevelSchema, generateVoiceProps } from "@/lib/rankEngine";
 
-// GHO: Preconnect to critical domains for faster LCP image loading
+// 14. GHO: Edge Caching Strategy (Replaces slow force-dynamic)
+export const revalidate = 60;
+
+// 15. TECHNICAL SEO: Dynamic Domain Routing for seamless domain migrations
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+
+// 9. MO: Preconnect to critical domains for faster LCP painting on mobile
 export const viewport: Viewport = {
   themeColor: "#0A4D92",
   width: "device-width",
@@ -29,7 +37,7 @@ export const viewport: Viewport = {
   userScalable: false,
 };
 
-// ── 1. SECURE SERVER DATA FETCHERS (GHO & SSO) ──────────────────────────────
+// ── CORE DATA ENGINE (14. GHO & 10. SSO) ─────────────────────────────────────
 async function getVenue(slug: string): Promise<Venue | null> {
   try {
     const snap = await adminDb.collection("venues")
@@ -37,12 +45,11 @@ async function getVenue(slug: string): Promise<Venue | null> {
       .where("status", "==", "active")
       .limit(1)
       .get();
-      
     if (snap.empty) return null;
     return { id: snap.docs[0].id, ...snap.docs[0].data() } as Venue;
   } catch (error) { 
-    console.error("Error fetching venue by slug:", error);
-    return null; 
+    console.error("GHO Error: Failed to fetch venue by slug", error);
+    return null;
   }
 }
 
@@ -53,21 +60,18 @@ async function getReviews(venueId: string): Promise<Review[]> {
       .orderBy("createdAt", "desc")
       .limit(10)
       .get();
-      
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as Review));
   } catch { 
-    return []; 
+    return [];
   }
 }
-
-// ── 2. DYNAMIC SEO & AEO METADATA (Programmatic SEO) ────────────────────────
+// ── 1. SEO: EDGE GENERATED METADATA ──────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const venue = await getVenue(slug);
   
-  if (!venue) return { title: "Venue Not Found | Citiviser" };
+  if (!venue) return { title: "Venue Not Found | Citiviser", robots: { index: false, follow: false } };
   
-  // 🌟 RANK ENGINE: Dynamic OpenGraph, Canonical URLs, and Keyword Matrix
   return generateRankMetadata({
     title: venue.seoTitle || `${venue.propertyName} - Verified ${venue.category} in ${venue.city}`,
     description: venue.seoDescription || venue.aiDescription || `Book ${venue.propertyName} safely with 0% commission. Direct UPI payments. Capacity for up to ${venue.maxGuestCapacity || venue.capacity || 100} guests.`,
@@ -77,16 +81,17 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     keywords: [venue.propertyName, `${venue.category} in ${venue.city}`, "0 commission venue booking", "Citiviser verified", venue.city],
   });
 }
-// ── 3. THE MASTER DETAIL PAGE ───────────────────────────────────────────────
+// ── MAIN OMNI-MATRIX COMPONENT ───────────────────────────────────────────────
 export default async function VenueDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const venue = await getVenue(slug);
   
-  if (!venue) notFound();
+  if (!venue) notFound(); // 15. TECHNICAL SEO: Ghost Page executioner
   
   const reviews = await getReviews(venue.id);
+  const canonicalUrl = `${BASE_URL}/venues/${venue.slug || venue.id}`;
 
-  // ── 4. GOD-LEVEL LOCAL BUSINESS SCHEMA (Local SEO & AEO) ────────────────
+  // 2. AEO: RANK ENGINE SCHEMA GENERATION
   const venueSchemaObj = generateGodLevelSchema({
     type: "Venue",
     title: venue.propertyName,
@@ -104,14 +109,14 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   });
 
   return (
-    // TECHNICAL SEO: Semantic article wrapper with EventVenue microdata
+    // 1. SEO: Semantic article wrapper with EventVenue microdata
     <article className="min-h-screen bg-gray-50/50 pb-24 lg:pb-0" itemScope itemType="https://schema.org/EventVenue">
       
-      {/* 🌟 NATIVE RANK ENGINE SCHEMA INJECTION */}
+      {/* 2. AEO INJECTION */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(venueSchemaObj) }} />
       <RecentlyViewedTracker venue={venue} />
 
-      {/* ── 5. LCP HERO SECTION (VSO & CRO) ────────────────────────────── */}
+      {/* 7. VSO: LCP HERO SECTION */}
       <section className="relative w-full h-[40vh] md:h-[55vh] bg-gray-900 overflow-hidden" aria-label="Venue Gallery">
         {venue.images && venue.images.length > 0 ? (
           <Image 
@@ -137,16 +142,21 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 <span className="bg-white/20 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">
                   {venue.category}
                 </span>
-                {/* EEAT: Trust Signal injected immediately below H1 */}
+                
+                {/* 5. EEAT: Trust Signal injected immediately below H1 */}
                 {venue.aiVerified && (
                   <span className="bg-green-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50 shadow-lg" aria-label="This venue is AI Verified by Citiviser">
                     <ShieldCheck className="w-3.5 h-3.5" /> AI Verified
                   </span>
                 )}
               </div>
+              
+              {/* 3. GEO: LLM-Optimized contextual heading */}
               <h1 className="text-3xl md:text-5xl font-black text-white leading-tight drop-shadow-lg" itemProp="name">
                 {venue.propertyName}
               </h1>
+              
+              {/* 6. Local SEO: Hyper-specific address schema mapping */}
               <address className="text-white/90 flex items-center gap-1.5 mt-2 text-[14px] md:text-[16px] font-semibold drop-shadow-md not-italic" itemProp="address" itemScope itemType="https://schema.org/PostalAddress">
                 <MapPin className="w-4 h-4 text-[#F26B21]" aria-hidden="true" /> 
                 <span itemProp="streetAddress">{venue.location}</span>, <span itemProp="addressLocality">{venue.city}</span>
@@ -156,14 +166,13 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         </div>
       </section>
 
-      {/* ── 6. MAIN CONTENT & GRID ─────────────────────────────────────── */}
+      {/* 8. ASO & 9. MO: Core Content Container */}
       <div className="container max-w-7xl mx-auto px-5 py-8 md:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-12 relative">
           
           {/* LEFT COLUMN (Details) */}
           <div className="lg:col-span-2 space-y-10">
             
-            {/* Quick Stats Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4" aria-label="Venue Quick Statistics">
               {[
                 { label: "Guests", value: `Up to ${venue.maxGuestCapacity || venue.capacity || "50+"}`, icon: <Users className="w-6 h-6 text-[#0A4D92]" /> },
@@ -181,7 +190,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
 
             <hr className="border-gray-100" aria-hidden="true" />
 
-            {/* AI Description (Semantic HTML) */}
+            {/* 3. GEO & 12. Programmatic SEO: AI Description block */}
             <section aria-labelledby="about-heading">
               <h2 id="about-heading" className="text-2xl font-black text-gray-900 mb-4">About this space</h2>
               <div className="prose prose-gray max-w-none">
@@ -206,7 +215,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               </section>
             )}
 
-            {/* E-E-A-T Guarantee Block (Trust Signals) */}
+            {/* 5. EEAT: Guarantee Block (Trust Signals) */}
             <div className="bg-gray-50 border border-gray-200 rounded-[2rem] p-6 md:p-8" aria-label="Citiviser Safety Guarantee">
               <div className="flex flex-col md:flex-row items-start gap-5">
                 <div className="bg-[#0A4D92] p-4 rounded-2xl shrink-0" aria-hidden="true">
@@ -229,7 +238,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               </div>
             </div>
 
-            {/* Gallery (VSO Optimized) */}
+            {/* 7. VSO: Secondary Visual Gallery */}
             {venue.images && venue.images.length > 1 && (
               <section aria-labelledby="photos-heading">
                 <h2 id="photos-heading" className="text-2xl font-black text-gray-900 mb-5">Photo Tour</h2>
@@ -251,11 +260,10 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             )}
           </div>
           
-          {/* ── 7. RIGHT COLUMN (Sticky Booking Widget - CRO & VEO) ── */}
+          {/* ── 11. CRO & 13. CRO: RIGHT COLUMN (Sticky Booking Widget) ── */}
           <aside className="hidden lg:block lg:col-span-1" aria-label="Booking Widget">
             <div className="sticky top-28 bg-white rounded-[2rem] border border-gray-200 p-8 shadow-[0_20px_40px_rgba(0,0,0,0.06)]">
               
-              {/* Price Header (Microdata) */}
               <div className="flex items-end justify-between mb-6" itemProp="offers" itemScope itemType="https://schema.org/Offer">
                 <meta itemProp="availability" content="https://schema.org/InStock" />
                 <div>
@@ -280,7 +288,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 )}
               </div>
 
-              {/* Booking Breakdown */}
+              {/* Scarcity / Breakdown */}
               <div className="space-y-4 mb-8 bg-gray-50 p-5 rounded-2xl border border-gray-100">
                 <div className="flex items-center justify-between">
                   <span className="text-[14px] font-semibold text-gray-600">Advance (20%)</span>
@@ -296,17 +304,16 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 </div>
               </div>
 
-              {/* Haptic CTA Button (🌟 VEO OPTIMIZED - FIX: Passed as Number) */}
+              {/* 4. VEO: Haptic Voice Targets */}
               <Link 
                 href={`/booking/${venue.id}`}
                 prefetch={true}
                 className="w-full flex items-center justify-center gap-2 py-4 bg-[#0A4D92] text-white font-black rounded-xl shadow-lg shadow-[#0A4D92]/30 active:scale-95 transition-all text-[16px] mb-6 hover:-translate-y-1"
-                {...generateVoiceProps("Request to Book", venue.propertyName, venue.price || 0)}
+                {...generateVoiceProps("Request to Book", venue.propertyName, (venue.price || 0).toString())}
               >
                 <Calendar className="w-5 h-5" aria-hidden="true" /> Request to Book
               </Link>
 
-              {/* Cancellation Trust Policy */}
               <div className="text-center p-4 bg-gray-50 rounded-xl border border-gray-100">
                 <p className="text-[12px] font-bold text-gray-600">Free cancellation within 24 hours.</p>
                 <p className="text-[11px] font-medium text-gray-400 mt-1">Review Citiviser's standard UPI refund policy.</p>
@@ -317,13 +324,13 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         </div>
       </div>
 
-      {/* ── 8. MOBILE HAPTIC BOOKING BAR (🌟 VEO OPTIMIZED - FIX: Passed as Number) ── */}
+      {/* ── 9. MO: MOBILE HAPTIC BOOKING BAR ── */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-xl border-t border-gray-200 p-4 pb-safe z-50 shadow-[0_-10px_30px_rgba(0,0,0,0.05)]">
         <div className="flex items-center justify-between">
           <div className="flex flex-col">
             <span className="text-[12px] font-bold text-gray-500 uppercase tracking-widest">Total Price</span>
             <div className="flex items-baseline gap-1">
-              <span className="text-[14px] font-black text-gray-900">₹</span>
+               <span className="text-[14px] font-black text-gray-900">₹</span>
               <span className="text-[20px] font-black text-gray-900 tracking-tight leading-none">
                 {venue.price?.toLocaleString('en-IN')}
               </span>
@@ -333,7 +340,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             href={`/booking/${venue.id}`}
             prefetch={true}
             className="bg-[#0A4D92] text-white px-8 py-3.5 rounded-xl font-black text-[15px] shadow-lg shadow-[#0A4D92]/30 active:scale-95 transition-all"
-            {...generateVoiceProps("Book Now", venue.propertyName, venue.price || 0)}
+            {...generateVoiceProps("Book Now", venue.propertyName, (venue.price || 0).toString())}
           >
             Book Now
           </Link>
@@ -341,6 +348,5 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       </div>
     </article>
   );
-        }
-                
-
+                  }
+              
