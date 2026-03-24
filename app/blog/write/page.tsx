@@ -267,4 +267,6 @@ export default function MediumStyleWritingStudio() {
     </main>
   );
       }
-        
+
+
+
