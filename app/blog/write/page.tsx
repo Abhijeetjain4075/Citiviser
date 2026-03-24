@@ -10,7 +10,7 @@ import { CheckCircle2, ShieldCheck, X, Image as ImageIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import "react-quill/dist/quill.snow.css";
 
-// @ts-expect-error - Bypassing strict React 19 type checks to guarantee Vercel deployment
+// 🔥 FIX: Removed the @ts-expect-error comment because your package.json overrides fixed the root issue!
 const ReactQuill = dynamic(() => import("react-quill"), { 
   ssr: false, 
   loading: () => <p className="text-slate-400 p-4 animate-pulse">Loading editor...</p> 
