@@ -21,7 +21,7 @@ import { ShieldAlert, Send, Image as ImageIcon, Loader2, CheckCircle2 } from "lu
 
 // ── 1. CONFIGURATION ─────────────────────────────────────────────────────────
 const ADMIN_EMAILS = ["therealabhijeetjain@gmail.com"];
-const CLOUDINARY_CLOUD_NAME = "dxkbnsc8o"; 
+const CLOUDINARY_CLOUD_NAME = "dxkbnsc8e"; 
 const CLOUDINARY_UPLOAD_PRESET = "citiviser_uploads";
 
 export default function PressDesk() {
