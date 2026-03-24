@@ -1,16 +1,19 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase"; 
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { 
-  Bold, Italic, Link as LinkIcon, List, ListOrdered, 
-  Heading2, Heading3, Quote, Image as ImageIcon, CheckCircle2, 
-  ShieldCheck, X, Eye, Edit3
-} from "lucide-react";
+import { CheckCircle2, ShieldCheck, X, Image as ImageIcon } from "lucide-react";
+
+// 1. DYNAMIC IMPORT: Prevents Next.js Server-Side Rendering crashes with rich text editors
+import dynamic from "next/dynamic";
+import "react-quill/dist/quill.snow.css";
+
+const ReactQuill = dynamic(() => import("react-quill"), { 
+  ssr: false, 
+  loading: () => <p className="text-slate-400 p-4 animate-pulse">Loading editor...</p> 
+});
 
 const CATEGORIES = [
   "Wedding Tips", "Corporate Events", "Travel & Stays", 
@@ -21,7 +24,6 @@ export default function MediumStyleWritingStudio() {
   const router = useRouter();
   
   // UI States
-  const [activeTab, setActiveTab] = useState<"write" | "preview">("write");
   const [showPublishOverlay, setShowPublishOverlay] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -30,7 +32,7 @@ export default function MediumStyleWritingStudio() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
 
-  // Metadata States (Hidden in Publish Overlay)
+  // Metadata States
   const [authorName, setAuthorName] = useState("");
   const [authorBio, setAuthorBio] = useState("");
   const [slug, setSlug] = useState("");
@@ -39,42 +41,25 @@ export default function MediumStyleWritingStudio() {
   const [tags, setTags] = useState("");
   const [coverImage, setCoverImage] = useState("");
 
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  // Auto-resize textarea to fit content (The Medium Effect)
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-      textareaRef.current.style.height = textareaRef.current.scrollHeight + "px";
-    }
-  }, [body, activeTab]);
-
+  // Auto-generate URL slug from title
   const handleTitleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const newTitle = e.target.value.replace(/\n/g, ""); // Prevent multi-line titles
+    const newTitle = e.target.value.replace(/\n/g, "");
     setTitle(newTitle);
     setSlug(newTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, ""));
-    
-    // Auto-resize title
     e.target.style.height = "auto";
     e.target.style.height = e.target.scrollHeight + "px";
   };
 
-  // Markdown injection helpers
-  const insertText = (prefix: string, suffix: string = "") => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = textarea.value;
-    const selectedText = text.substring(start, end);
-    const newText = text.substring(0, start) + prefix + selectedText + suffix + text.substring(end);
-    
-    setBody(newText);
-    setTimeout(() => {
-      textarea.focus();
-      textarea.setSelectionRange(start + prefix.length, end + prefix.length);
-    }, 0);
-  };
+  // 2. QUILL TOOLBAR CONFIGURATION
+  const quillModules = useMemo(() => ({
+    toolbar: [
+      [{ 'header': [2, 3, false] }],
+      ['bold', 'italic', 'underline', 'blockquote'],
+      [{'list': 'ordered'}, {'list': 'bullet'}],
+      ['link', 'image'],
+      ['clean']
+    ],
+  }), []);
 
   const handleFinalSubmit = async () => {
     if (!authorName || !excerpt) {
@@ -86,7 +71,6 @@ export default function MediumStyleWritingStudio() {
     try {
       const blogRef = doc(db, "blogs", slug);
       
-      // Save as pending_ai to protect EEAT authority
       await setDoc(blogRef, {
         title,
         slug,
@@ -94,13 +78,13 @@ export default function MediumStyleWritingStudio() {
         excerpt,
         coverImage, 
         tags: tags.split(",").map(t => t.trim()).filter(Boolean),
-        body,
+        body, // This is now clean HTML instead of Markdown
         status: "pending_ai", 
         authorName,
         authorBio,
         aiApproved: false, 
         seoTitle: `${title} | Citiviser Community`,
-        readTime: Math.ceil(body.split(" ").length / 200) || 1,
+        readTime: Math.ceil(body.replace(/<[^>]*>?/gm, '').split(" ").length / 200) || 1, // Strip HTML to count words
         createdAt: serverTimestamp(),
         views: 0
       }, { merge: true });
@@ -135,99 +119,63 @@ export default function MediumStyleWritingStudio() {
   return (
     <main className="min-h-screen bg-white pb-32">
       
-      {/* ── NAVBAR (Medium Style) ── */}
-      <nav className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-100 px-4 md:px-8 py-4 flex items-center justify-between">
+      {/* ── STYLING OVERRIDE FOR QUILL TO MAKE IT LOOK LIKE MEDIUM ── */}
+      <style dangerouslySetInnerHTML={{__html: `
+        .ql-toolbar.ql-snow { border: none !important; border-bottom: 1px solid #e2e8f0 !important; padding: 12px 0 !important; font-family: inherit; }
+        .ql-container.ql-snow { border: none !important; font-family: inherit; font-size: 1.125rem; }
+        .ql-editor { padding: 0 !important; min-height: 50vh; color: #1e293b; line-height: 1.8; }
+        .ql-editor h2 { font-weight: 900; font-size: 1.875rem; margin-top: 2rem; margin-bottom: 1rem; color: #0f172a; }
+        .ql-editor h3 { font-weight: 800; font-size: 1.5rem; margin-top: 1.5rem; margin-bottom: 0.75rem; color: #0f172a; }
+        .ql-editor p { margin-bottom: 1.5rem; }
+        .ql-editor img { border-radius: 1rem; margin: 2rem 0; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1); }
+      `}} />
+
+      {/* ── NAVBAR ── */}
+      <nav className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-100 px-4 md:px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <span className="font-black text-xl tracking-tighter text-slate-900">Citiviser<span className="text-[#0A4D92]">.</span></span>
           <span className="hidden md:inline-block text-xs font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded">Draft</span>
         </div>
         
-        <div className="flex items-center gap-4">
-          <div className="flex bg-slate-100 p-1 rounded-full">
-            <button 
-              onClick={() => setActiveTab("write")} 
-              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-bold transition-all ${activeTab === "write" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}
-            >
-              <Edit3 className="w-3.5 h-3.5" /> Write
-            </button>
-            <button 
-              onClick={() => setActiveTab("preview")} 
-              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-bold transition-all ${activeTab === "preview" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}
-            >
-              <Eye className="w-3.5 h-3.5" /> Preview
-            </button>
-          </div>
-          
-          <button 
-            onClick={() => {
-              if (!title || !body) return alert("Please write a title and story first.");
-              setShowPublishOverlay(true);
-            }}
-            className="px-5 py-2 bg-green-600 text-white text-sm font-bold rounded-full hover:bg-green-700 transition-colors"
-          >
-            Publish
-          </button>
-        </div>
+        <button 
+          onClick={() => {
+            if (!title || !body || body === "<p><br></p>") return alert("Please write a title and story first.");
+            setShowPublishOverlay(true);
+          }}
+          className="px-5 py-2 bg-green-600 text-white text-sm font-bold rounded-full hover:bg-green-700 transition-colors"
+        >
+          Publish
+        </button>
       </nav>
 
       {/* ── EDITOR CANVAS ── */}
-      <div className="max-w-3xl mx-auto px-5 mt-12 md:mt-20">
+      <div className="max-w-3xl mx-auto px-5 mt-12 md:mt-20 animate-in fade-in duration-500">
         
-        {activeTab === "write" ? (
-          <div className="animate-in fade-in duration-500">
-            {/* Minimalist Floating Toolbar */}
-            <div className="sticky top-24 z-30 flex items-center gap-1 bg-white border border-slate-200 shadow-sm px-3 py-2 rounded-xl mb-8 w-max mx-auto md:mx-0">
-              <button onClick={() => insertText("**", "**")} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"><Bold className="w-4 h-4" /></button>
-              <button onClick={() => insertText("_", "_")} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"><Italic className="w-4 h-4" /></button>
-              <div className="w-px h-5 bg-slate-200 mx-1" />
-              <button onClick={() => insertText("## ")} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"><Heading2 className="w-4 h-4" /></button>
-              <button onClick={() => insertText("### ")} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"><Heading3 className="w-4 h-4" /></button>
-              <div className="w-px h-5 bg-slate-200 mx-1" />
-              <button onClick={() => insertText("- ")} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"><List className="w-4 h-4" /></button>
-              <button onClick={() => insertText("1. ")} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"><ListOrdered className="w-4 h-4" /></button>
-              <div className="w-px h-5 bg-slate-200 mx-1" />
-              <button onClick={() => insertText("> ")} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"><Quote className="w-4 h-4" /></button>
-              <button onClick={() => insertText("[Link Text](https://)")} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"><LinkIcon className="w-4 h-4" /></button>
-              <button onClick={() => insertText("![Alt Text](https://)")} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"><ImageIcon className="w-4 h-4" /></button>
-            </div>
+        {/* Seamless Title Input */}
+        <textarea
+          value={title}
+          onChange={handleTitleChange}
+          placeholder="Title"
+          rows={1}
+          className="w-full text-4xl md:text-5xl lg:text-6xl font-black text-slate-900 placeholder:text-slate-300 border-none outline-none resize-none leading-tight mb-6 bg-transparent"
+        />
 
-            {/* Seamless Title Input */}
-            <textarea
-              value={title}
-              onChange={handleTitleChange}
-              placeholder="Title"
-              rows={1}
-              className="w-full text-4xl md:text-5xl lg:text-6xl font-black text-slate-900 placeholder:text-slate-300 border-none outline-none resize-none leading-tight mb-6 bg-transparent"
-            />
-
-            {/* Seamless Body Input */}
-            <textarea
-              ref={textareaRef}
-              value={body}
-              onChange={e => setBody(e.target.value)}
-              placeholder="Tell your story..."
-              className="w-full text-lg md:text-xl font-serif text-slate-800 placeholder:text-slate-300 border-none outline-none resize-none leading-relaxed bg-transparent min-h-[50vh]"
-            />
-          </div>
-        ) : (
-          <div className="animate-in fade-in duration-500">
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-black text-slate-900 leading-tight mb-12">
-              {title || "Untitled Story"}
-            </h1>
-            <div className="prose prose-lg prose-slate max-w-none prose-headings:font-black prose-p:font-serif prose-a:text-[#0A4D92]">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {body || "Your story preview will appear here."}
-              </ReactMarkdown>
-            </div>
-          </div>
-        )}
+        {/* TRUE RICH TEXT EDITOR */}
+        <div className="w-full">
+          <ReactQuill 
+            theme="snow" 
+            value={body} 
+            onChange={setBody} 
+            modules={quillModules}
+            placeholder="Tell your story..."
+          />
+        </div>
       </div>
 
-      {/* ── PUBLISH OVERLAY (Medium Style Slide-In) ── */}
+      {/* ── PUBLISH OVERLAY ── */}
       {showPublishOverlay && (
         <div className="fixed inset-0 z-50 bg-white overflow-y-auto animate-in slide-in-from-bottom-8 duration-300">
           <div className="max-w-5xl mx-auto px-5 py-12 md:py-20 relative">
-            
             <button 
               onClick={() => setShowPublishOverlay(false)}
               className="absolute top-6 right-6 p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-full transition-colors"
@@ -236,7 +184,6 @@ export default function MediumStyleWritingStudio() {
             </button>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-12 lg:gap-24">
-              
               {/* Left Side: Story Preview Card */}
               <div>
                 <h3 className="text-lg font-black text-slate-900 mb-6 tracking-tight">Story Preview</h3>
@@ -319,5 +266,5 @@ export default function MediumStyleWritingStudio() {
       )}
     </main>
   );
-                      }
-                      
+      }
+        
