@@ -5,17 +5,17 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * AUDITED LOGIC:
  * - Security: Strictly locked to 'therealabhijeetjain@gmail.com'.
- * - Image Engine: Direct Cloudinary Upload (dxkbnsc8o) - No Firebase Storage.
+ * - Image Engine: Direct Cloudinary Upload (dxkbnsc8e) - No Firebase Storage.
  * - AI Bypass: Forces 'published' status and 'aiApproved: true'.
  * - Build Stability: Dependency-free native editor (No ReactQuill).
- * - Diagnostics: Cloudinary error catching active.
+ * - Anti-Hang: Replaced serverTimestamp with ISO strings for mobile stability.
+ * - Routing: Hard redirect prevents Next.js client-side freezing.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { auth, db } from "@/lib/firebase"; 
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { collection, addDoc } from "firebase/firestore"; // Removed serverTimestamp
 import { onAuthStateChanged } from "firebase/auth";
 import { ShieldAlert, Send, Image as ImageIcon, Loader2, CheckCircle2 } from "lucide-react";
 
@@ -25,7 +25,6 @@ const CLOUDINARY_CLOUD_NAME = "dxkbnsc8e";
 const CLOUDINARY_UPLOAD_PRESET = "citiviser_uploads";
 
 export default function PressDesk() {
-  const router = useRouter();
   
   // Auth & Security States
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
@@ -41,7 +40,7 @@ export default function PressDesk() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
 
-  // ── 2. THE SECURITY GATE (Line-by-Line Audited) ────────────────────────────
+  // ── 2. THE SECURITY GATE ───────────────────────────────────────────────────
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser && currentUser.email && ADMIN_EMAILS.includes(currentUser.email)) {
@@ -76,7 +75,6 @@ export default function PressDesk() {
       const data = await res.json();
 
       if (!res.ok) {
-        // This will pop up a window telling you the EXACT error from Cloudinary
         alert(`Cloudinary Error: ${data.error?.message || "Unknown error"}`);
         setUploadingImage(false);
         return "";
@@ -91,7 +89,7 @@ export default function PressDesk() {
     }
   };
 
-  // ── 5. FINAL PUBLISH LOGIC (AI BYPASS) ─────────────────────────────────────
+  // ── 5. FINAL PUBLISH LOGIC (ANTI-HANG VERSION) ─────────────────────────────
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !content || !excerpt) return alert("All text fields are required.");
@@ -106,11 +104,11 @@ export default function PressDesk() {
         finalImageUrl = await uploadToCloudinary(coverImage);
         if (!finalImageUrl) {
           setIsPublishing(false);
-          return; // The alert is already handled inside uploadToCloudinary
+          return; 
         }
       }
 
-      // Construct the database object
+      // Construct the database object (Bypassing serverTimestamp)
       const announcementData = {
         title,
         slug: generateSlug(title),
@@ -118,23 +116,24 @@ export default function PressDesk() {
         content,
         coverImage: finalImageUrl || null,
         category: "Official Announcement",
-        status: "published", // 👈 This bypasses the verify-blog cron
-        aiApproved: true,    // 👈 This skips the AI firewall
+        status: "published", 
+        aiApproved: true,    
         authorId: user.uid,
         authorName: "Citiviser Press",
-        createdAt: serverTimestamp(),
-        publishedAt: serverTimestamp(),
+        createdAt: new Date().toISOString(), // 👈 Forces instant local time, stops mobile hangs
+        publishedAt: new Date().toISOString(),
       };
 
       // Push directly to 'blogs' collection
       await addDoc(collection(db, "blogs"), announcementData);
       
-      // Redirect to the live newsroom
-      router.push("/announcements");
+      // 👈 Hard Redirect: Bypasses Next.js router crashes and instantly forces the new page
+      window.location.href = "/announcements";
       
-    } catch (error) {
+    } catch (error: any) {
       console.error("Critical Publish Error:", error);
-      alert("Permission denied. Ensure your Firestore rules are updated for this email.");
+      // 👈 Shows the EXACT Firebase error so we never have to guess again
+      alert(`Publish Failed: ${error.message || "Unknown Error"}`); 
       setIsPublishing(false);
     }
   };
@@ -155,7 +154,7 @@ export default function PressDesk() {
           <p className="text-slate-500 mb-8 leading-relaxed">
             This route is strictly limited to Citiviser executive leadership. Unauthorized access attempts are logged.
           </p>
-          <button onClick={() => router.push("/")} className="bg-slate-900 text-white font-black px-8 py-4 rounded-2xl w-full hover:bg-black transition-all">
+          <button onClick={() => window.location.href = "/"} className="bg-slate-900 text-white font-black px-8 py-4 rounded-2xl w-full hover:bg-black transition-all">
             Return to Safety
           </button>
         </div>
@@ -272,4 +271,5 @@ export default function PressDesk() {
       </div>
     </main>
   );
-}
+                  }
+              
