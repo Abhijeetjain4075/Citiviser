@@ -8,6 +8,7 @@
  * - Image Engine: Direct Cloudinary Upload (dxkbnsc8o) - No Firebase Storage.
  * - AI Bypass: Forces 'published' status and 'aiApproved: true'.
  * - Build Stability: Dependency-free native editor (No ReactQuill).
+ * - Diagnostics: Cloudinary error catching active.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -59,7 +60,7 @@ export default function PressDesk() {
     return `${baseSlug}-${Math.floor(1000 + Math.random() * 9000)}`;
   };
 
-  // ── 4. CLOUDINARY UPLOAD ENGINE ────────────────────────────────────────────
+  // ── 4. CLOUDINARY UPLOAD ENGINE (With Diagnostics) ─────────────────────────
   const uploadToCloudinary = async (file: File): Promise<string> => {
     setUploadingImage(true);
     const formData = new FormData();
@@ -71,12 +72,21 @@ export default function PressDesk() {
         method: "POST",
         body: formData,
       });
+      
       const data = await res.json();
+
+      if (!res.ok) {
+        // This will pop up a window telling you the EXACT error from Cloudinary
+        alert(`Cloudinary Error: ${data.error?.message || "Unknown error"}`);
+        setUploadingImage(false);
+        return "";
+      }
+
       setUploadingImage(false);
       return data.secure_url;
     } catch (err) {
       setUploadingImage(false);
-      console.error("Cloudinary Error:", err);
+      alert("Network error: Check your connection.");
       return "";
     }
   };
@@ -96,7 +106,7 @@ export default function PressDesk() {
         finalImageUrl = await uploadToCloudinary(coverImage);
         if (!finalImageUrl) {
           setIsPublishing(false);
-          return alert("Image upload failed. Check your Cloudinary settings.");
+          return; // The alert is already handled inside uploadToCloudinary
         }
       }
 
