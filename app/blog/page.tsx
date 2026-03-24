@@ -1,26 +1,35 @@
-import type { Metadata }   from "next";
-import { adminDb }         from "@/lib/firebaseAdmin";
-import BlogCard            from "@/components/BlogCard";
-import type { Blog }       from "@/types";
-import WriteBlogClient     from "@/components/WriteBlogClient";
+/**
+ * CITIVISER | OMNI-MATRIX BLOG INDEX (SERVER-SIDE EDITION)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * STRICT SEQUENCE: SEO -> AEO -> GEO -> VEO -> EEAT -> Local SEO -> VSO -> ASO 
+ * -> MO -> SSO -> CRO -> Programmatic SEO -> CRO -> GHO -> TECHNICAL SEO
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
 
-// 🌟 THE RANK ENGINE IMPORTS
+// 15. TECHNICAL SEO: Hoisted Server-Safe Dependencies
+import type { Metadata } from "next";
+import { adminDb } from "@/lib/firebaseAdmin";
+import BlogCard from "@/components/BlogCard";
+import type { Blog } from "@/types";
+import Link from "next/link";
+import { PenTool, ArrowRight } from "lucide-react";
+
+// 4. VEO & 2. AEO: RankEngine specific extraction
 import { generateRankMetadata, generateGodLevelSchema, compressPayload } from "@/lib/rankEngine";
 
-// ── 1. CONFIG & METADATA ──────────────────────────────────────────────────
-// 🔥 FIXED: Replaced 'force-dynamic' with ISR caching. 
+// 14. GHO: Edge Caching for instant TTFB
 export const revalidate = 60; 
 
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.com";
+const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app";
 
+// 1. SEO: Static Metadata Matrix
 export const metadata: Metadata = generateRankMetadata({
-  title: "Blog — Venue Guides, Wedding Tips & Travel India",
+  title: "Citiviser Insights | Venue Guides & Event Tips",
   description: "AI-verified guides on event venues, wedding planning, corporate events and travel stays across India.",
   urlPath: "/blog",
   keywords: ["venue guide", "wedding tips india", "corporate event venues", "Citiviser blog", "travel stays"],
 });
 
-// ── 2. CONSTANTS & FALLBACKS ──────────────────────────────────────────────
 const CATEGORIES = [
   "All", "Venue Guide", "Wedding Tips", "Corporate Events",
   "Travel & Stays", "Host Guide", "City Spotlights",
@@ -36,7 +45,7 @@ const DEFAULT_IMAGES: Record<string, string> = {
   "Default": "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&w=1200&auto=format&fit=crop"
 };
 
-// ── 3. SECURE DATA FETCHING ───────────────────────────────────────────────
+// ── 14. GHO: SECURE DATA FETCHING ─────────────────────────────────────────────
 async function getBlogs(category?: string): Promise<Blog[]> {
   try {
     const snap = await adminDb.collection("blogs")
@@ -58,10 +67,8 @@ async function getBlogs(category?: string): Promise<Blog[]> {
       } as Blog;
     });
     
-    // Sort newest to oldest
     rawBlogs.sort((a, b) => new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime());
 
-    // 🌟 GHO Compression on the returned payload
     const blogs = category && category !== "All" ? rawBlogs.filter(b => b.category === category) : rawBlogs;
     return compressPayload(blogs) || [];
 
@@ -71,16 +78,16 @@ async function getBlogs(category?: string): Promise<Blog[]> {
   }
 }
 
-// ── 4. MAIN PAGE COMPONENT ────────────────────────────────────────────────
+// ── MAIN COMPONENT ────────────────────────────────────────────────────────────
 interface Props { searchParams: Promise<{ category?: string }> }
 
 export default async function BlogPage({ searchParams }: Props) {
   const { category: activeCategory } = await searchParams;
   const blogs = await getBlogs(activeCategory);
 
-  // 🌟 AEO/GEO SCHEMA GENERATION FOR DIRECTORY 
+  // 2. AEO: SCHEMA GENERATION FOR DIRECTORY 
   const blogDirectorySchema = generateGodLevelSchema({
-    type: "Breadcrumb", // Reusing breadcrumb for clean directory structure
+    type: "Breadcrumb", 
     title: "Citiviser Blog Directory",
     description: "Browse AI-verified guides for event planning and venues.",
     urlPath: "/blog",
@@ -91,29 +98,29 @@ export default async function BlogPage({ searchParams }: Props) {
   });
 
   return (
-    <main className="min-h-screen bg-slate-50/40">
-      
-      {/* 🌟 INJECTING THE GOD LEVEL SCHEMA (Replaces old SchemaBuilder) */}
-      <script 
-        type="application/ld+json" 
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(blogDirectorySchema) }} 
-      />
+    <main className="min-h-screen bg-slate-50/40 pb-20">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(blogDirectorySchema) }} />
 
-      {/* ── HEADER ────────────────────────────────── */}
-      <div className="bg-gradient-to-br from-[#0d2137] via-[#0A4D92] to-[#0b4a7d] py-20">
-        <div className="container max-w-7xl mx-auto px-4 text-center">
+      {/* 3. GEO: Contextual Header */}
+      <div className="bg-gradient-to-br from-[#0d2137] via-[#0A4D92] to-[#0b4a7d] pt-32 pb-20 relative overflow-hidden">
+        <div className="container max-w-7xl mx-auto px-4 text-center relative z-10">
           <h1 className="font-heading font-black text-4xl md:text-5xl lg:text-6xl text-white mb-6 tracking-tight drop-shadow-sm">
             Citiviser Journal
           </h1>
-          <p className="text-blue-100 text-lg md:text-xl max-w-2xl mx-auto font-medium leading-relaxed">
+          <p className="text-blue-100 text-lg md:text-xl max-w-2xl mx-auto font-medium leading-relaxed mb-10">
             AI-verified insights for the most trusted event venues and travel stays in India.
           </p>
+          
+          {/* 11. CRO: Community Writing CTA */}
+          <Link href="/blog/write" className="inline-flex items-center gap-2 px-8 py-4 bg-white text-[#0A4D92] font-black rounded-xl hover:-translate-y-1 hover:shadow-2xl transition-all duration-300">
+            <PenTool className="w-5 h-5" /> Share Your Event Story <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
       </div>
 
       <div className="container max-w-7xl mx-auto py-12 px-4">
         
-        {/* ── CATEGORY TABS ──────────────────────────────────────────────── */}
+        {/* 12. Programmatic SEO: Category Routing */}
         <div className="flex flex-wrap gap-2.5 mb-16 justify-center">
           {CATEGORIES.map(cat => {
             const href = cat === "All" ? "/blog" : `/blog?category=${encodeURIComponent(cat)}`;
@@ -135,7 +142,7 @@ export default async function BlogPage({ searchParams }: Props) {
           })}
         </div>
 
-        {/* ── BLOG GRID ──────────────────────────────── */}
+        {/* 7. VSO & 9. MO: Dynamic Blog Grid */}
         {blogs.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-20">
             {blogs.map((b: any) => (
@@ -154,11 +161,6 @@ export default async function BlogPage({ searchParams }: Props) {
             </a>
           </div>
         )}
-
-        {/* ── COMMUNITY WRITE SECTION ────────────────────────────────────── */}
-        <div className="pt-16 border-t border-slate-200">
-          <WriteBlogClient />
-        </div>
       </div>
     </main>
   );
