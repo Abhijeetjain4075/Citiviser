@@ -1,5 +1,5 @@
 /**
- * CITIVISER | OMNI-MATRIX BLOG POST (SERVER-SIDE RENDERED)
+ * CITIVISER | OMNI-MATRIX BLOG POST (HYBRID RENDERER EDITION)
  * ─────────────────────────────────────────────────────────────────────────────
  * STRICT SEQUENCE: SEO -> AEO -> GEO -> VEO -> EEAT -> Local SEO -> VSO -> ASO 
  * -> MO -> SSO -> CRO -> Programmatic SEO -> CRO -> GHO -> TECHNICAL SEO
@@ -77,7 +77,7 @@ async function getPrevNextBlogs(blog: Blog): Promise<{ prev: Blog | null; next: 
     const next = nextSnap.empty ? null : { id: nextSnap.docs[0].id, ...nextSnap.docs[0].data() } as Blog;
     return { prev, next };
   } catch { return { prev: null, next: null }; }
-      }
+}
 // ── 1. SEO: EDGE GENERATED METADATA ──────────────────────────────────────────
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
@@ -116,6 +116,9 @@ const toId = (t: string) => t?.toString().toLowerCase().replace(/[^a-z0-9]+/g, "
 
 function extractTOC(body: string): TocItem[] {
   const toc: TocItem[] = [];
+  // Quick fallback if body is HTML (Quill), we skip TOC parsing for now to prevent breaking HTML.
+  if (/<[a-z][\s\S]*>/i.test(body || "")) return toc; 
+
   const lines = body.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const trim = lines[i].trim();
@@ -159,7 +162,7 @@ function PrevNextNav({ prev, next }: { prev: Blog | null; next: Blog | null }) {
       <div>{next && (<Link href={`/blog/${next.slug}`} className="group flex flex-col items-end gap-1 p-4 bg-white border border-slate-200 rounded-2xl hover:border-[#0A4D92]/30 hover:shadow-md transition-all h-full text-right"><span className="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Next <ArrowRight className="w-3 h-3" /></span><span className="text-sm font-bold text-slate-700 group-hover:text-[#0A4D92] transition-colors leading-snug line-clamp-2">{next.title}</span></Link>)}</div>
     </nav>
   );
-  }
+}
 // ── MAIN OMNI-MATRIX COMPONENT ───────────────────────────────────────────────
 export default async function BlogDetailPage({ params }: Props) {
   const { slug } = await params;
@@ -177,7 +180,7 @@ export default async function BlogDetailPage({ params }: Props) {
   const authorInitial = blog.authorName?.trim()[0]?.toUpperCase() ?? "C";
   const viewCount = typeof blog.views === "number" ? blog.views : 0;
   const readTime = typeof blog.readTime === "number" ? blog.readTime : 1;
-  const wordCount = blog.body ? blog.body.split(/\s+/).length : 0;
+  const wordCount = blog.body ? blog.body.replace(/<[^>]*>?/gm, '').split(/\s+/).length : 0;
   const canonicalUrl = `${BASE_URL}/blog/${blog.slug}`;
   const faqs = blog.body ? extractFAQs(blog.body) : [];
   const toc = blog.body ? extractTOC(blog.body) : [];
@@ -268,28 +271,36 @@ export default async function BlogDetailPage({ params }: Props) {
           {blog.excerpt && <p className="article-excerpt text-slate-500 text-lg leading-relaxed border-l-4 border-amber-500/40 pl-5 py-1 mb-8 italic" itemProp="description">{blog.excerpt}</p>}
          
           <TableOfContents toc={toc} />
-                          <div className="mb-10 text-slate-800" itemProp="articleBody">
-            <ReactMarkdown 
-              remarkPlugins={[remarkGfm]}
-              components={{
-                h2: ({node, children, ...props}) => <h2 id={toId(children as string)} style={{ fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.2 }} className="text-2xl md:text-3xl text-slate-900 mt-12 mb-4 border-l-4 border-[#0A4D92] pl-4 scroll-mt-20" {...props}>{children}</h2>,
-                h3: ({node, children, ...props}) => <h3 id={toId(children as string)} style={{ fontWeight: 800, lineHeight: 1.3 }} className="text-xl md:text-2xl text-slate-900 mt-10 mb-4 scroll-mt-20" {...props}>{children}</h3>,
-                h4: ({node, children, ...props}) => <h4 id={toId(children as string)} style={{ fontWeight: 700, lineHeight: 1.4 }} className="text-lg text-slate-800 mt-8 mb-3 scroll-mt-20" {...props}>{children}</h4>,
-                p: ({node, ...props}) => <div className="mb-5 text-slate-700 text-[1.0625rem]" style={{ lineHeight: 1.85 }} {...props} />,
-                ul: ({node, ...props}) => <ul className="list-disc pl-6 mb-6 space-y-2 mt-1 text-slate-700" {...props} />,
-                ol: ({node, ...props}) => <ol className="list-decimal pl-6 mb-6 space-y-2 mt-1 text-slate-700" {...props} />,
-                li: ({node, ...props}) => <li className="text-slate-700 leading-relaxed text-base" {...props} />,
-                strong: ({node, ...props}) => <strong style={{ fontWeight: 800 }} className="text-slate-900" {...props} />,
-                em: ({node, ...props}) => <em className="italic text-slate-600" {...props} />,
-                table: ({node, ...props}) => <div className="overflow-x-auto mb-8 rounded-xl border border-slate-200 shadow-sm"><table className="w-full text-left text-sm text-slate-600" {...props} /></div>,
-                thead: ({node, ...props}) => <thead className="bg-slate-50 text-slate-800 font-bold uppercase text-xs" {...props} />,
-                th: ({node, ...props}) => <th className="px-6 py-4 border-b border-slate-200" {...props} />,
-                td: ({node, ...props}) => <td className="px-6 py-4 border-b border-slate-100" {...props} />,
-                blockquote: ({node, ...props}) => <blockquote className="border-l-4 border-amber-500/50 pl-5 italic text-slate-500 my-8 text-[1.05rem] leading-relaxed bg-amber-50/40 py-3 pr-4 rounded-r-xl" {...props} />,
-              }}
-            >
-              {blog.body}
-            </ReactMarkdown>
+                    <div className="mb-10 text-slate-800" itemProp="articleBody">
+            {/* 🌟 HYBRID RENDERER: Gracefully handles both HTML (Quill) and old Markdown */}
+            {/<[a-z][\s\S]*>/i.test(blog.body || "") ? (
+              <div 
+                className="prose prose-lg prose-slate max-w-none prose-headings:font-black prose-p:leading-relaxed prose-a:text-[#0A4D92] prose-img:rounded-2xl"
+                dangerouslySetInnerHTML={{ __html: blog.body }}
+              />
+            ) : (
+              <ReactMarkdown 
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  h2: ({node, children, ...props}) => <h2 id={toId(children as string)} style={{ fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.2 }} className="text-2xl md:text-3xl text-slate-900 mt-12 mb-4 border-l-4 border-[#0A4D92] pl-4 scroll-mt-20" {...props}>{children}</h2>,
+                  h3: ({node, children, ...props}) => <h3 id={toId(children as string)} style={{ fontWeight: 800, lineHeight: 1.3 }} className="text-xl md:text-2xl text-slate-900 mt-10 mb-4 scroll-mt-20" {...props}>{children}</h3>,
+                  h4: ({node, children, ...props}) => <h4 id={toId(children as string)} style={{ fontWeight: 700, lineHeight: 1.4 }} className="text-lg text-slate-800 mt-8 mb-3 scroll-mt-20" {...props}>{children}</h4>,
+                  p: ({node, ...props}) => <div className="mb-5 text-slate-700 text-[1.0625rem]" style={{ lineHeight: 1.85 }} {...props} />,
+                  ul: ({node, ...props}) => <ul className="list-disc pl-6 mb-6 space-y-2 mt-1 text-slate-700" {...props} />,
+                  ol: ({node, ...props}) => <ol className="list-decimal pl-6 mb-6 space-y-2 mt-1 text-slate-700" {...props} />,
+                  li: ({node, ...props}) => <li className="text-slate-700 leading-relaxed text-base" {...props} />,
+                  strong: ({node, ...props}) => <strong style={{ fontWeight: 800 }} className="text-slate-900" {...props} />,
+                  em: ({node, ...props}) => <em className="italic text-slate-600" {...props} />,
+                  table: ({node, ...props}) => <div className="overflow-x-auto mb-8 rounded-xl border border-slate-200 shadow-sm"><table className="w-full text-left text-sm text-slate-600" {...props} /></div>,
+                  thead: ({node, ...props}) => <thead className="bg-slate-50 text-slate-800 font-bold uppercase text-xs" {...props} />,
+                  th: ({node, ...props}) => <th className="px-6 py-4 border-b border-slate-200" {...props} />,
+                  td: ({node, ...props}) => <td className="px-6 py-4 border-b border-slate-100" {...props} />,
+                  blockquote: ({node, ...props}) => <blockquote className="border-l-4 border-amber-500/50 pl-5 italic text-slate-500 my-8 text-[1.05rem] leading-relaxed bg-amber-50/40 py-3 pr-4 rounded-r-xl" {...props} />,
+                }}
+              >
+                {blog.body}
+              </ReactMarkdown>
+            )}
           </div>
 
           {Array.isArray(blog.tags) && blog.tags.length > 0 && (
@@ -301,7 +312,7 @@ export default async function BlogDetailPage({ params }: Props) {
 
           <ShareBar url={canonicalUrl} title={blog.seoTitle || blog.title} />
 
-          {/* 🌟 EXPANDED AUTHOR BIO COMPONENT (Updated with safe dynamic bio) */}
+          {/* 🌟 EXPANDED AUTHOR BIO COMPONENT (Type-safe rendering) */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 mb-8 flex items-start gap-4 shadow-sm">
             {blog.authorPhoto ? <Image src={blog.authorPhoto} alt={blog.authorName ?? "Author"} width={52} height={52} className="rounded-full object-cover border-2 border-slate-100 flex-shrink-0" unoptimized /> : <div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center font-black text-[#0A4D92] text-xl flex-shrink-0">{authorInitial}</div>}
             <div>
@@ -310,7 +321,6 @@ export default async function BlogDetailPage({ params }: Props) {
                 {blog.aiApproved && <span className="flex items-center gap-1 text-[0.65rem] font-bold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full"><ShieldCheck className="w-3 h-3" /> Verified Author</span>}
               </div>
               
-              {/* 🌟 DYNAMIC AUTHOR BIO INJECTED HERE (Type-safe) */}
               <p className="text-sm text-slate-500 leading-relaxed">
                 {(blog as any).authorBio || "Venue & travel writer at Citiviser — covering AI-verified properties, event planning guides, and destination insights across India."}
               </p>
@@ -345,5 +355,4 @@ export default async function BlogDetailPage({ params }: Props) {
       </article>
     </>
   );
-}
-
+                }
