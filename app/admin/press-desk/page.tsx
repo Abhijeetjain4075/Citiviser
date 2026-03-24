@@ -3,30 +3,22 @@
 /**
  * CITIVISER | ADMIN PRESS DESK (SECURE ROUTE)
  * ─────────────────────────────────────────────────────────────────────────────
- * AUDITED LOGIC:
- * - AI Bypass: Forces `status: "published"` and `aiApproved: true`.
- * - Category Lock: Hardcodes "Official Announcement". No dropdown available.
- * - Security Gate: Strict email validation to prevent unauthorized access.
- * - Anti-Collision Slug: Automatically generates unique URLs for every post.
+ * FIXED LOGIC: Removed 'react-quill' dependency to guarantee Vercel build success.
+ * Uses a native, beautifully styled textarea instead.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
 import { auth, db, storage } from "@/lib/firebase"; // Ensure this path matches your client config
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { onAuthStateChanged } from "firebase/auth";
 import { ShieldAlert, Send, Image as ImageIcon, Loader2 } from "lucide-react";
 
-// Dynamically import ReactQuill to prevent Server-Side Rendering (SSR) crashes
-const ReactQuill = dynamic(() => import("react-quill"), { ssr: false });
-import "react-quill/dist/quill.snow.css";
-
 // ── 1. SECURITY CONFIGURATION ────────────────────────────────────────────────
 // Replace this with your exact admin email(s)
-const ADMIN_EMAILS = ["YOUR_EMAIL@gmail.com", "admin@citiviser.com"];
+const ADMIN_EMAILS = ["therealabhijeetjain@gmail.com"];
 
 export default function PressDesk() {
   const router = useRouter();
@@ -190,18 +182,16 @@ export default function PressDesk() {
               </label>
             </div>
 
-            {/* Rich Text Editor */}
-            <div>
+            {/* Native Text Editor (Replaced ReactQuill) */}
+            <div className="mb-8">
               <label className="block text-sm font-bold text-slate-700 mb-2 uppercase tracking-wide">Official Statement</label>
-              <div className="prose max-w-none">
-                <ReactQuill 
-                  theme="snow" 
-                  value={content} 
-                  onChange={setContent} 
-                  className="bg-white h-64 mb-12"
-                  placeholder="Draft the official advisory here. This bypasses AI and publishes exactly as written."
-                />
-              </div>
+              <textarea 
+                required
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="Draft the official advisory here. You can paste paragraphs, and it publishes exactly as written."
+                className="w-full text-slate-800 bg-white border border-slate-200 rounded-xl p-6 focus:outline-none focus:ring-2 focus:ring-[#0A4D92]/20 resize-y min-h-[300px]"
+              />
             </div>
           </div>
 
@@ -224,5 +214,5 @@ export default function PressDesk() {
       </div>
     </main>
   );
-          }
+}
 
