@@ -19,7 +19,8 @@ import { Clock, Eye, ArrowLeft, ArrowRight, ChevronRight, ShieldCheck, CalendarD
 import ShareBar from "@/components/ShareBar";
 import { generateRankMetadata, generateGodLevelSchema, generateVoiceProps } from "@/lib/rankEngine";
 
-export const revalidate = 60; // 14. GHO: Edge Cache Revalidation
+// 14. GHO: Edge Cache Revalidation for ultra-fast TTFB
+export const revalidate = 60;
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 
@@ -76,14 +77,13 @@ async function getPrevNextBlogs(blog: Blog): Promise<{ prev: Blog | null; next: 
     const next = nextSnap.empty ? null : { id: nextSnap.docs[0].id, ...nextSnap.docs[0].data() } as Blog;
     return { prev, next };
   } catch { return { prev: null, next: null }; }
-}
+      }
 // ── 1. SEO: EDGE GENERATED METADATA ──────────────────────────────────────────
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const blog = await getBlog(slug);
   
   if (!blog) return { title: "Article Not Found | Citiviser", robots: { index: false, follow: false } };
-  
   const pubDate = getSafeDate(blog.publishedAt || blog.createdAt);
   const modDate = getSafeDate(blog.updatedAt || blog.createdAt);
   
@@ -124,6 +124,7 @@ function extractTOC(body: string): TocItem[] {
   }
   return toc.slice(0, 12);
 }
+
 // ── UI HELPER COMPONENTS ─────────────────────────────────────────────────────
 function TableOfContents({ toc }: { toc: TocItem[] }) {
   if (toc.length < 3) return null;
@@ -158,7 +159,7 @@ function PrevNextNav({ prev, next }: { prev: Blog | null; next: Blog | null }) {
       <div>{next && (<Link href={`/blog/${next.slug}`} className="group flex flex-col items-end gap-1 p-4 bg-white border border-slate-200 rounded-2xl hover:border-[#0A4D92]/30 hover:shadow-md transition-all h-full text-right"><span className="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">Next <ArrowRight className="w-3 h-3" /></span><span className="text-sm font-bold text-slate-700 group-hover:text-[#0A4D92] transition-colors leading-snug line-clamp-2">{next.title}</span></Link>)}</div>
     </nav>
   );
-}
+  }
 // ── MAIN OMNI-MATRIX COMPONENT ───────────────────────────────────────────────
 export default async function BlogDetailPage({ params }: Props) {
   const { slug } = await params;
@@ -244,7 +245,7 @@ export default async function BlogDetailPage({ params }: Props) {
 
           {!blog.coverImage && (
             <>
-              <span className="inline-block bg-blue-50 text-[#0A4D92] text-xs font-black px-3 py-1.5 rounded-full uppercase tracking-widest mb-4">{blog.category}</span>
+               <span className="inline-block bg-blue-50 text-[#0A4D92] text-xs font-black px-3 py-1.5 rounded-full uppercase tracking-widest mb-4">{blog.category}</span>
               <h1 className="font-heading font-black text-3xl md:text-4xl text-slate-900 leading-tight mb-6 text-balance" itemProp="headline">{blog.title}</h1>
             </>
           )}
@@ -267,8 +268,7 @@ export default async function BlogDetailPage({ params }: Props) {
           {blog.excerpt && <p className="article-excerpt text-slate-500 text-lg leading-relaxed border-l-4 border-amber-500/40 pl-5 py-1 mb-8 italic" itemProp="description">{blog.excerpt}</p>}
          
           <TableOfContents toc={toc} />
-          
-          <div className="mb-10 text-slate-800" itemProp="articleBody">
+                          <div className="mb-10 text-slate-800" itemProp="articleBody">
             <ReactMarkdown 
               remarkPlugins={[remarkGfm]}
               components={{
@@ -301,11 +301,20 @@ export default async function BlogDetailPage({ params }: Props) {
 
           <ShareBar url={canonicalUrl} title={blog.seoTitle || blog.title} />
 
+          {/* 🌟 EXPANDED AUTHOR BIO COMPONENT (Updated with safe dynamic bio) */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 mb-8 flex items-start gap-4 shadow-sm">
             {blog.authorPhoto ? <Image src={blog.authorPhoto} alt={blog.authorName ?? "Author"} width={52} height={52} className="rounded-full object-cover border-2 border-slate-100 flex-shrink-0" unoptimized /> : <div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center font-black text-[#0A4D92] text-xl flex-shrink-0">{authorInitial}</div>}
             <div>
-              <div className="flex items-center gap-2 mb-1 flex-wrap"><span className="font-bold text-slate-900">{blog.authorName || "Citiviser Team"}</span>{blog.aiApproved && <span className="flex items-center gap-1 text-[0.65rem] font-bold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full"><ShieldCheck className="w-3 h-3" /> Verified Author</span>}</div>
-              <p className="text-sm text-slate-500 leading-relaxed">Venue &amp; travel writer at Citiviser — covering AI-verified properties, event planning guides, and destination insights across India.</p>
+              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                <span className="font-bold text-slate-900">{blog.authorName || "Citiviser Team"}</span>
+                {blog.aiApproved && <span className="flex items-center gap-1 text-[0.65rem] font-bold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full"><ShieldCheck className="w-3 h-3" /> Verified Author</span>}
+              </div>
+              
+              {/* 🌟 DYNAMIC AUTHOR BIO INJECTED HERE (Type-safe) */}
+              <p className="text-sm text-slate-500 leading-relaxed">
+                {(blog as any).authorBio || "Venue & travel writer at Citiviser — covering AI-verified properties, event planning guides, and destination insights across India."}
+              </p>
+              
               <p className="text-xs text-slate-400 mt-2 flex items-center gap-1.5"><CalendarDays className="w-3 h-3" />Published <time dateTime={pubDate}>{formatDate(pubDate)}</time>{pubDate !== modDate && (<> · Updated <time dateTime={modDate}>{formatDate(modDate)}</time></>)}</p>
             </div>
           </div>
@@ -337,3 +346,4 @@ export default async function BlogDetailPage({ params }: Props) {
     </>
   );
 }
+
