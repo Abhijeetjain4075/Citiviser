@@ -6,12 +6,11 @@ import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { CheckCircle2, ShieldCheck, X, Image as ImageIcon } from "lucide-react";
 
-// 1. DYNAMIC IMPORT: Prevents Next.js SSR crashes with rich text editors
+// 1. DYNAMIC IMPORT: Pointing to the new React 19 compatible package!
 import dynamic from "next/dynamic";
-import "react-quill/dist/quill.snow.css";
+import "react-quill-new/dist/quill.snow.css";
 
-// 🔥 FIX: Removed the @ts-expect-error comment because your package.json overrides fixed the root issue!
-const ReactQuill = dynamic(() => import("react-quill"), { 
+const ReactQuill = dynamic(() => import("react-quill-new"), { 
   ssr: false, 
   loading: () => <p className="text-slate-400 p-4 animate-pulse">Loading editor...</p> 
 });
@@ -267,3 +266,4 @@ export default function MediumStyleWritingStudio() {
     </main>
   );
 }
+
