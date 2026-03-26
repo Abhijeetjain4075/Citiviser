@@ -14,70 +14,116 @@
     box-sizing: border-box; 
     margin: 0; 
     padding: 0; 
-    /* 1. Kills the ugly blue flash when tapping buttons on Android */
+    /* Kills the ugly blue flash when tapping buttons on Android */
     -webkit-tap-highlight-color: transparent; 
   }
   
   html { 
-    scroll-behavior: smooth; 
-    /* 2. ABSOLUTE LOCK on pull-to-refresh */
-    overscroll-behavior-y: none; 
-    /* 3. Stops phones from artificially zooming in on text */
+    /* Stops phones from artificially zooming in on text */
     -webkit-text-size-adjust: 100%;
+    /* Prevents horizontal overflow breaking the mobile layout */
+    overflow-x: hidden;
   }
   
   body {
-    /* 4. Backup lock for pull-to-refresh and iOS bouncing */
-    overscroll-behavior: none; 
     font-family: var(--font-jakarta);
     background: #f8fafc;
     color: #0f172a;
+    /* Sub-pixel text rendering optimizations for premium readability */
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
   }
 
-  /* 5. Stops images from showing a "Save Image" popup if a user long-presses them */
+  /* Stops images from showing a "Save Image" popup if a user long-presses them */
   img {
     -webkit-touch-callout: none;
-    user-select: none;
+    /* Allows images to be dragged/saved only on desktop if needed, but locks mobile */
   }
 
   ::selection { background: #0b4a7d; color: white; }
-  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  
+  /* Custom Scrollbar for Desktop (Mobile hides it natively) */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
-  :focus-visible { outline: 3px solid #0b4a7d; outline-offset: 2px; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  
+  /* WCAG AAA Strict Compliance: Visible Focus Rings for Keyboard Navigation */
+  :focus-visible { 
+    outline: 3px solid #0b4a7d; 
+    outline-offset: 2px; 
+    border-radius: 4px; 
+  }
 }
 
 @layer utilities {
+  /* FIXED: Added the missing background-position parameters for the shimmer to actually work */
   .skeleton {
     background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
-    background-size: 600% 100%;
-    animation: shimmer 1.6s ease infinite;
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite linear;
     border-radius: 8px;
   }
+  
   .text-balance { text-wrap: balance; }
   .font-display { font-family: var(--font-sora); }
   
-  /* 6. Use this class (className="no-select") on navbars or menus so users can't accidentally highlight the text */
+  /* Use this class on navbars/buttons so users can't accidentally highlight the text */
   .no-select {
     -webkit-user-select: none;
     user-select: none;
   }
+
+  /* CWV SUPER-HACK: Drop this class on heavy sections off-screen. It skips rendering them until needed. */
+  .render-fast {
+    content-visibility: auto;
+    contain-intrinsic-size: 1px 500px;
+  }
+
+  /* Safely disables iOS pull-to-refresh ONLY on specific app-like containers, not the whole site */
+  .lock-scroll-bounce {
+    overscroll-behavior-y: none;
+  }
+}
+
+/* ── KEYFRAMES ── */
+/* FIXED: The missing shimmer keyframe has been added */
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 @keyframes float {
   0%, 100% { transform: translateY(0px); }
   50%       { transform: translateY(-10px); }
 }
+
 @keyframes slide-up {
   from { opacity: 0; transform: translateY(28px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+
 @keyframes glow-pulse {
   0%, 100% { box-shadow: 0 0 24px rgba(11,74,125,.25); }
   50%       { box-shadow: 0 0 48px rgba(242,107,33,.35); }
 }
-.animate-float     { animation: float 5s ease-in-out infinite; }
-.animate-slide-up  { animation: slide-up 0.7s ease both; }
-.animate-glow      { animation: glow-pulse 3s ease-in-out infinite; }
 
+/* ── ACCESSIBILITY (WCAG AAA) ── */
+/* Google penalizes sites that force animations on users with motion sickness settings enabled */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .animate-float     { animation: float 5s ease-in-out infinite; }
+  .animate-slide-up  { animation: slide-up 0.7s ease both; }
+  .animate-glow      { animation: glow-pulse 3s ease-in-out infinite; }
+}
+
+/* Graceful degradation for users who DO prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .animate-float, .animate-slide-up, .animate-glow {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
