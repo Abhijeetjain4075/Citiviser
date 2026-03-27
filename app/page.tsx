@@ -12,7 +12,7 @@ import { cache } from "react";
 import { adminDb } from "@/lib/firebaseAdmin";
 import type { Venue, Blog } from "@/types";
 
-// 🌟 THE RANK ENGINE: Core Omni-Matrix Imports
+// THE RANK ENGINE: Core Omni-Matrix Imports
 import { 
   generateRankMetadata, 
   compressPayload, 
@@ -27,14 +27,13 @@ import BlogCard from "@/components/BlogCard";
 import PWAInstallBanner from "@/components/PWAInstallBanner";
 import RecentlyViewedBar from "@/components/RecentlyViewedBar";
 import PersonalizedFeed from "@/components/PersonalizedFeed";
-
+import Footer from "@/components/Footer"; // INTEGRATED: Footer added for specific pages
 
 /* =========================================================================
    1. TECHNICAL SEO & ASO (App Store Optimization) & GHO (Green Hosting)
    ========================================================================= */
 export const revalidate = 60; 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
-
 
 /* =========================================================================
    2. SEO, AEO (Answer Engine) & GEO (Generative Engine)
@@ -45,7 +44,6 @@ export const metadata: Metadata = generateRankMetadata({
   urlPath: "",
   keywords: ["Citiviser", "venue booking India", "zero commission venues", "verified banquets", "farmhouse booking", "B2B event spaces", "wedding venues"],
 });
-
 
 /* =========================================================================
    3. PROGRAMMATIC SEO & SSO (Semantic Search Optimization)
@@ -73,7 +71,6 @@ const fetchMasterData = cache(async () => {
     return { venues: [], blogs: [], venueCount: 0, bookingCount: 0 };
   }
 });
-
 
 export default async function HomePage() {
   const { venues, blogs, venueCount, bookingCount } = await fetchMasterData();
@@ -149,7 +146,8 @@ export default async function HomePage() {
         </section>
 
         {blogs.length > 0 && (
-          <section className="bg-white py-24 border-y border-slate-100" aria-labelledby="journal-heading">
+          {/* PERFORMANCE OPTIMIZED: Added 'render-fast' to defer rendering of this off-screen section */}
+          <section className="bg-white py-24 border-y border-slate-100 render-fast" aria-labelledby="journal-heading">
             <div className="max-w-7xl mx-auto px-4">
               <div className="text-center mb-16">
                 <h2 id="journal-heading" className="text-3xl font-black text-slate-900 tracking-tighter mb-4 uppercase italic">The Citiviser Journal</h2>
@@ -164,7 +162,9 @@ export default async function HomePage() {
           </section>
         )}
       </main>
+
+      {/* INTEGRATED: The global footer is manually injected here at the bottom of the layout */}
+      <Footer />
     </>
   );
 }
-
