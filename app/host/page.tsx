@@ -5,36 +5,77 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * SEQUENCE: CRO -> EEAT -> VEO -> TECHNICAL SEO
  * FIX: Native JSON-LD injection bypassing strict TS component props.
+ * FIX: WCAG AAA Accessibility (Input ID Bindings) & Cloudinary Upload
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { collection, query, where, getDocs } from "firebase/firestore";
-import { db }                      from "@/lib/firebase";
-import { useAuth }                 from "@/components/AuthProvider";
-import { createVenue }             from "@/app/actions/venue";
-import type { Venue }              from "@/types";
-import { formatINR }               from "@/lib/utils";
-import LoginModal                  from "@/components/LoginModal";
+import { db } from "@/lib/firebase";
+import { useAuth } from "@/components/AuthProvider";
+import { createVenue } from "@/app/actions/venue";
+import type { Venue } from "@/types";
+import { formatINR } from "@/lib/utils";
+import LoginModal from "@/components/LoginModal";
 import { VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
 import Image from "next/image";
-import { CheckCircle, Building2, Plus, Zap, ShieldCheck, Wallet } from "lucide-react";
+import { 
+  CheckCircle, Building2, Plus, Zap, 
+  ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard 
+} from "lucide-react";
 
-// 🌟 THE RANK ENGINE IMPORTS
+// THE RANK ENGINE IMPORTS (VEO & EEAT)
 import { generateVoiceProps, generateGodLevelSchema } from "@/lib/rankEngine";
 
 const AMENITIES_LIST = ["Parking","AC","Catering","DJ Setup","Pool","WiFi","Power Backup","Security","Decor","Projector","Lawn","Stage","Valet","Bar","CCTV","Changing Room","Bridal Suite"];
 
+// ── 14. GHO: Secure Cloudinary Upload Protocol ────────────────────────────────
+const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
+const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
+
+function uploadToCloudinary(file: File, folder: string, onProgress: (pct: number) => void): Promise<{ secureUrl: string }> {
+  return new Promise((resolve, reject) => {
+    if (!CLOUD_NAME || !UPLOAD_PRESET) return reject(new Error("Cloud Storage not configured."));
+    if (file.size > 5 * 1024 * 1024) return reject(new Error("Media exceeds 5MB limit. Optimize before upload."));
+    if (!file.type.startsWith("image/")) return reject(new Error("Invalid format. Images only."));
+
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("upload_preset", UPLOAD_PRESET);
+    fd.append("folder", folder);
+
+    const xhr = new XMLHttpRequest();
+    xhr.upload.addEventListener("progress", (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    });
+    xhr.addEventListener("load", () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({ secureUrl: JSON.parse(xhr.responseText).secure_url });
+      } else {
+        reject(new Error(`Upload failed (HTTP ${xhr.status})`));
+      }
+    });
+    xhr.addEventListener("error", () => reject(new Error("Network timeout.")));
+    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`);
+    xhr.send(fd);
+  });
+}
 export default function HostPage() {
   const { user, loading: authLoading } = useAuth();
-  const [venues,    setVenues]    = useState<Venue[]>([]);
-  const [loading,   setLoading]   = useState(true);
-  const [formOpen,  setFormOpen]  = useState(false);
+  const [venues, setVenues] = useState<Venue[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [result,    setResult]    = useState<{ venueId: string } | null>(null);
-  const [error,     setError]     = useState("");
+  const [result, setResult] = useState<{ venueId: string } | null>(null);
+  const [error, setError] = useState("");
   const [showLogin, setShowLogin] = useState(false);
-  
+
+  // CLOUDINARY UPLOAD STATE
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [coverImageUrl, setCoverImageUrl] = useState("");
+
   const [form, setForm] = useState({
     propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
     location: "", city: "", state: "", pincode: "", price: "", capacity: "",
@@ -47,7 +88,9 @@ export default function HostPage() {
     try {
       const snap = await getDocs(query(collection(db, "venues"), where("ownerUid", "==", user.uid)));
       setVenues(snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue)));
-    } catch { /* silent — Firestore may be empty */ }
+    } catch (e) { 
+      console.error(e); 
+    }
     finally { setLoading(false); }
   }, [user]);
 
@@ -67,29 +110,74 @@ export default function HostPage() {
     }));
   };
 
+  const handleImageUpload = async (file: File) => {
+    if (!user) return;
+    setUploadingImage(true);
+    setError("");
+    try {
+      const tempFolder = `citiviser/venues/temp_${Date.now()}`;
+      const { secureUrl } = await uploadToCloudinary(file, tempFolder, setUploadProgress);
+      setCoverImageUrl(secureUrl);
+    } catch (err: any) {
+      setError(err.message || "Failed to upload image.");
+    } finally {
+      setUploadingImage(false);
+      setUploadProgress(0);
+    }
+  };
+
   const handleSubmit = async () => {
     if (!user) return;
     setSubmitting(true); setError("");
+
+    if (!form.propertyName || !form.price || !form.capacity || !form.city) {
+      setError("Please fill out all required fields (Name, City, Price, Capacity).");
+      setSubmitting(false);
+      return;
+    }
+
     const fd = new FormData();
     Object.entries(form).forEach(([k, v]) => {
-      if (k === "amenities") (v as string[]).forEach(a => fd.append("amenities", a));
-      else fd.append(k, String(v));
+      if (k === "amenities") {
+        (v as string[]).forEach(a => fd.append("amenities", a));
+      } else if (k === "capacity") {
+        // EXACT PAYLOAD MAPPING: Server expects maxGuestCapacity
+        fd.append("maxGuestCapacity", String(v));
+        fd.append("capacity", String(v)); 
+      } else {
+        fd.append(k, String(v));
+      }
     });
-    fd.append("ownerUid",   user.uid);
+
+    fd.append("ownerUid", user.uid);
     fd.append("ownerEmail", user.email ?? "");
-    fd.append("ownerName",  user.displayName ?? "Host");
+    fd.append("ownerName", user.displayName ?? "Host");
+    
+    if (coverImageUrl) {
+      fd.append("coverImage", coverImageUrl);
+    }
     
     const res = await createVenue(fd);
-    if (res.success && res.data) { setResult(res.data); setFormOpen(false); loadVenues(); }
-    else setError(res.error ?? "Submission failed.");
+    if (res.success && res.data) { 
+      setResult(res.data); 
+      setFormOpen(false); 
+      setForm({
+        propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
+        location: "", city: "", state: "", pincode: "", price: "", capacity: "",
+        amenities: [] as string[], ownerPhone: "",
+      });
+      setCoverImageUrl("");
+      loadVenues(); 
+    } else {
+      setError(res.error ?? "Submission failed.");
+    }
     setSubmitting(false);
   };
-    // =========================================================================
+            // =========================================================================
   // GUEST STATE: B2B ACQUISITION LANDING PAGE
   // =========================================================================
   if (!user && !authLoading) return (
     <>
-      {/* 1. EEAT & TECHNICAL SEO: Native JSON-LD Injection (Bypasses strict TS component props) */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -98,20 +186,18 @@ export default function HostPage() {
       />
 
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
-      <div className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4 pt-12">
+      <main className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4 pt-12">
         <div className="text-center max-w-2xl mx-auto">
-          {/* CRO: High-contrast value proposition */}
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue/10 text-blue font-black text-xs uppercase tracking-widest mb-6">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0A4D92]/10 text-[#0A4D92] font-black text-xs uppercase tracking-widest mb-6">
             <Zap className="w-4 h-4" /> B2B SaaS Platform
           </div>
           <h1 className="font-display font-black text-4xl md:text-5xl text-slate-900 mb-6 tracking-tight">
-            Grow Your Venue Business with <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue to-blue-light">Zero Commission</span>
+            Grow Your Venue Business with <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#0A4D92] to-[#F26B21]">Zero Commission</span>
           </h1>
           <p className="text-lg text-slate-500 mb-10 max-w-xl mx-auto">
             Citiviser isn't just a marketplace. We provide a powerful CRM, direct UPI payouts, and AI-driven lead generation. Join the revolution.
           </p>
 
-          {/* Value Props Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
               <Wallet className="w-8 h-8 text-green-500 mb-4 mx-auto" />
@@ -119,12 +205,12 @@ export default function HostPage() {
               <p className="text-xs text-slate-500">100% of the advance goes directly to your bank account instantly.</p>
             </div>
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-              <Zap className="w-8 h-8 text-amber-500 mb-4 mx-auto" />
+              <LayoutDashboard className="w-8 h-8 text-amber-500 mb-4 mx-auto" />
               <h3 className="font-bold text-slate-900 mb-2">Free CRM & Tools</h3>
               <p className="text-xs text-slate-500">Manage bookings, generate quotes, and track analytics in one dashboard.</p>
             </div>
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-              <ShieldCheck className="w-8 h-8 text-blue mb-4 mx-auto" />
+              <ShieldCheck className="w-8 h-8 text-[#0A4D92] mb-4 mx-auto" />
               <h3 className="font-bold text-slate-900 mb-2">AI Verification</h3>
               <p className="text-xs text-slate-500">Stand out with a verified badge to build immediate trust with clients.</p>
             </div>
@@ -132,13 +218,13 @@ export default function HostPage() {
 
           <button 
             onClick={() => setShowLogin(true)} 
-            className="px-8 py-4 bg-gradient-to-r from-blue to-blue-light text-white font-black text-lg rounded-2xl shadow-blue hover:-translate-y-1 transition-all"
+            className="px-8 py-4 bg-gradient-to-r from-[#0A4D92] to-[#125ba8] text-white font-black text-lg rounded-2xl shadow-[0_8px_16px_-6px_rgba(10,77,146,0.4)] hover:-translate-y-1 transition-all"
             {...generateVoiceProps("Sign In", "Access Host Portal")}
           >
             Access Host Portal
           </button>
         </div>
-      </div>
+      </main>
     </>
   );
     // =========================================================================
@@ -147,29 +233,37 @@ export default function HostPage() {
   return (
     <>
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
-      <div className="min-h-screen bg-slate-50/30">
+      <div className="min-h-screen bg-slate-50/30 pb-20">
         
-        {/* Header */}
-        <div className="bg-gradient-to-r from-[#0b1120] to-[#1e293b] py-12 border-b border-white/10 relative overflow-hidden">
-          <div className="absolute inset-0 bg-[url('/noise.png')] opacity-5 mix-blend-overlay"></div>
-          <div className="container flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
+        <header className="bg-gradient-to-r from-[#0b1120] to-[#1e293b] py-12 border-b border-white/10 relative overflow-hidden">
+          <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>
+          <div className="container px-5 mx-auto max-w-7xl relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div>
               <h1 className="font-display font-black text-3xl text-white tracking-tight">Host Dashboard</h1>
               <p className="text-slate-400 text-sm mt-2 font-medium">Manage your portfolio, track bookings, and generate quotes.</p>
             </div>
-            <button 
-              onClick={() => setFormOpen(true)}
-              className="flex items-center gap-2 px-6 py-3 bg-[#F26B21] hover:bg-[#d95a18] text-white font-bold rounded-xl shadow-[0_8px_16px_-6px_rgba(242,107,33,0.4)] hover:-translate-y-0.5 transition-all"
-              {...generateVoiceProps("List Property", "Open new venue listing form")}
-            >
-              <Plus className="w-4 h-4" /> List New Property
-            </button>
+            <div className="flex gap-4 w-full md:w-auto">
+              <Link 
+                href="/host-listings"
+                className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl border border-slate-700 transition-all"
+                {...generateVoiceProps("Portfolio", "View existing properties")}
+              >
+                <LayoutDashboard className="w-4 h-4" /> Portfolio
+              </Link>
+              <button 
+                onClick={() => setFormOpen(true)}
+                className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-[#F26B21] hover:bg-[#d95a18] text-white font-bold rounded-xl shadow-[0_8px_16px_-6px_rgba(242,107,33,0.4)] hover:-translate-y-0.5 transition-all"
+                {...generateVoiceProps("List Property", "Open new venue listing form")}
+              >
+                <Plus className="w-4 h-4" /> List New
+              </button>
+            </div>
           </div>
-        </div>
+        </header>
 
-        <div className="container py-10">
+        <section className="container px-5 mx-auto max-w-7xl py-10">
           {result && (
-            <div className="mb-8 p-5 bg-green-50/50 border border-green-200/60 rounded-2xl flex items-start gap-4 animate-fade-in">
+            <div className="mb-8 p-5 bg-green-50/50 border border-green-200/60 rounded-2xl flex items-start gap-4 animate-fade-in" role="alert">
               <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0 mt-0.5" />
               <div>
                 <p className="font-bold text-green-800 text-sm mb-1">Property submitted to AI Engine!</p>
@@ -178,9 +272,8 @@ export default function HostPage() {
             </div>
           )}
 
-          {/* My listings */}
           <div className="flex items-center justify-between mb-6">
-            <h2 className="font-black text-xl text-slate-900 tracking-tight">My Portfolio</h2>
+            <h2 className="font-black text-xl text-slate-900 tracking-tight">Recent Additions</h2>
             <span className="text-sm font-bold text-slate-400 bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm">{venues.length} Active</span>
           </div>
 
@@ -188,10 +281,10 @@ export default function HostPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {[...Array(3)].map((_,i)=>(
                 <div key={i} className="bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-sm">
-                  <div className="skeleton h-48 w-full bg-slate-100 animate-pulse" />
+                  <div className="animate-pulse bg-slate-100 h-48 w-full" />
                   <div className="p-5 space-y-3">
-                    <div className="skeleton h-5 w-3/4 bg-slate-100 animate-pulse rounded" />
-                    <div className="skeleton h-4 w-1/2 bg-slate-100 animate-pulse rounded" />
+                    <div className="animate-pulse bg-slate-100 h-5 w-3/4 rounded" />
+                    <div className="animate-pulse bg-slate-100 h-4 w-1/2 rounded" />
                   </div>
                 </div>
               ))}
@@ -205,8 +298,7 @@ export default function HostPage() {
               <p className="text-sm text-slate-500 max-w-sm mb-8 leading-relaxed">List your first property today and start receiving zero-commission bookings directly via UPI.</p>
               <button 
                 onClick={() => setFormOpen(true)} 
-                className="px-8 py-4 bg-[#0A4D92] text-white font-black rounded-xl hover:bg-[#083d75] shadow-lg hover:-translate-y-1 transition-all"
-                {...generateVoiceProps("Create Listing", "Create your first property listing")}
+                className="px-8 py-4 bg-[#0A4D92] text-white font-black rounded-xl shadow-lg hover:-translate-y-1 transition-all"
               >
                 + Create Your First Listing
               </button>
@@ -214,7 +306,7 @@ export default function HostPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {venues.map(v => (
-                <div key={v.id} className="group bg-white rounded-3xl border border-slate-100 overflow-hidden hover:shadow-2xl hover:border-blue/20 transition-all duration-300">
+                <article key={v.id} className="group bg-white rounded-3xl border border-slate-100 overflow-hidden hover:shadow-2xl hover:border-[#0A4D92]/20 transition-all duration-300">
                   {v.coverImage ? (
                     <div className="relative w-full h-48 overflow-hidden">
                       <Image src={v.coverImage} alt={v.propertyName} fill className="object-cover group-hover:scale-105 transition-transform duration-700" sizes="(max-width:768px) 100vw, 33vw" />
@@ -229,143 +321,162 @@ export default function HostPage() {
                     </div>
                   )}
                   <div className="p-6">
-                    <h3 className="font-black text-lg text-slate-900 mb-1 line-clamp-1 group-hover:text-blue transition-colors">{v.propertyName}</h3>
+                    <h3 className="font-black text-lg text-slate-900 mb-1 line-clamp-1 group-hover:text-[#0A4D92] transition-colors">{v.propertyName}</h3>
                     <p className="text-xs font-semibold text-slate-500 mb-4 uppercase tracking-wider">📍 {v.city} · {v.category}</p>
                     
                     <div className="flex items-end justify-between pt-4 border-t border-slate-100">
                       <div>
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Base Price</p>
-                        <p className="font-black text-xl text-slate-900">{formatINR(v.price)}<span className="text-sm text-slate-400 font-semibold">/{v.priceUnit}</span></p>
+                        <p className="font-black text-xl text-slate-900">{formatINR(v.price)}<span className="text-sm text-slate-400 font-semibold">/{v.priceUnit || 'day'}</span></p>
                       </div>
                       <div className="text-right">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Metrics</p>
-                        <p className="text-sm font-bold text-blue bg-blue/5 px-2 py-1 rounded-lg">{v.bookingCount} Bookings</p>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Capacity</p>
+                        <p className="text-sm font-bold text-[#0A4D92] bg-[#0A4D92]/5 px-2 py-1 rounded-lg">Up to {v.capacity || v.maxGuestCapacity || '0'}</p>
                       </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                </article>
+               ))}
             </div>
           )}
-
-          {/* LISTING FORM MODAL */}
+                    {/* LISTING FORM MODAL */}
           {formOpen && (
-            <div className="fixed inset-0 z-50 bg-[#0b1120]/80 backdrop-blur-md flex items-start justify-center overflow-y-auto py-10 px-4">
+            <div className="fixed inset-0 z-50 bg-[#0b1120]/80 backdrop-blur-md flex items-start justify-center overflow-y-auto py-10 px-4" role="dialog" aria-modal="true">
               <div className="bg-white rounded-[2.5rem] w-full max-w-3xl shadow-2xl animate-fade-up overflow-hidden">
                 <div className="p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                   <div>
-                    <h2 className="font-display font-black text-2xl text-slate-900 tracking-tight">Property Matrix</h2>
-                    <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">AI Injection Form</p>
+                    <h2 className="font-display font-black text-2xl text-slate-900 tracking-tight">List Property</h2>
+                    <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">Network Entry Form</p>
                   </div>
-                  <button onClick={() => setFormOpen(false)} className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-400 hover:text-slate-900 hover:border-slate-300 hover:shadow-sm transition-all">✕</button>
+                  <button onClick={() => setFormOpen(false)} aria-label="Close modal" className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-400 hover:text-slate-900 hover:border-slate-300 hover:shadow-sm transition-all">✕</button>
                 </div>
 
-                <div className="p-8 space-y-8">
-                  {/* Basic Info Section */}
+                <form className="p-8 space-y-8" onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
                   <div className="space-y-6">
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">1. Core Details</h3>
                     
                     <div>
-                      <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Property Name <span className="text-red-500">*</span></label>
-                      <input value={form.propertyName} onChange={e => setForm(f=>({...f,propertyName:e.target.value}))}
+                      <label htmlFor="propertyName" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Property Name <span className="text-red-500">*</span></label>
+                      <input id="propertyName" value={form.propertyName} onChange={e => setForm(f=>({...f,propertyName:e.target.value}))}
                         placeholder="e.g. Royal Heritage Banquet"
-                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors" />
+                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div>
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Category <span className="text-red-500">*</span></label>
-                        <select value={form.category} onChange={e => setForm(f=>({...f,category:e.target.value}))}
-                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors appearance-none">
+                        <label htmlFor="category" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Category <span className="text-red-500">*</span></label>
+                        <select id="category" value={form.category} onChange={e => setForm(f=>({...f,category:e.target.value}))}
+                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors appearance-none">
                           {VENUE_CATEGORIES.map(c => <option key={c}>{c}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Listing Type</label>
-                        <select value={form.listingType} onChange={e => setForm(f=>({...f,listingType:e.target.value}))}
-                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors appearance-none">
+                        <label htmlFor="listingType" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Listing Type</label>
+                        <select id="listingType" value={form.listingType} onChange={e => setForm(f=>({...f,listingType:e.target.value}))}
+                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors appearance-none">
                           <option>Venue</option><option>Stay</option>
                         </select>
                       </div>
                     </div>
 
                     <div>
-                      <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Description <span className="text-red-500">*</span></label>
-                      <textarea value={form.description} rows={4} onChange={e => setForm(f=>({...f,description:e.target.value}))}
-                        placeholder="Detail the architecture, vibe, and unique selling points of your space to help the AI match you with the right clients..."
-                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors resize-none leading-relaxed" />
+                      <label htmlFor="description" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Description <span className="text-red-500">*</span></label>
+                      <textarea id="description" value={form.description} rows={4} onChange={e => setForm(f=>({...f,description:e.target.value}))}
+                        placeholder="Detail the architecture, vibe, and unique selling points..."
+                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors resize-none leading-relaxed" />
                     </div>
                   </div>
 
-                  {/* Location Section */}
                   <div className="space-y-6 pt-6 border-t border-slate-100">
-                    <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">2. Geolocation</h3>
+                    <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">2. Cover Media</h3>
+                    <label htmlFor="coverImageUpload" className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-8 transition-all ${uploadingImage ? "border-[#0A4D92] bg-[#0A4D92]/5 cursor-not-allowed" : coverImageUrl ? "border-green-500 bg-green-50" : "border-slate-300 bg-slate-50 cursor-pointer hover:border-[#0A4D92] hover:bg-[#0A4D92]/5"}`}>
+                      {coverImageUrl ? (
+                        <CheckCircle className="w-8 h-8 mb-3 text-green-500" />
+                      ) : (
+                        <Upload className={`w-8 h-8 mb-3 ${uploadingImage ? "text-[#0A4D92] animate-bounce" : "text-slate-400"}`} />
+                      )}
+                      
+                      <span className={`text-sm font-bold ${coverImageUrl ? "text-green-700" : "text-slate-700"}`}>
+                        {coverImageUrl ? "Cover Image Uploaded Successfully" : uploadingImage ? "Uploading Securely..." : "Upload High-Res Cover Photo"}
+                      </span>
+                      {!coverImageUrl && <span className="text-xs font-medium text-slate-400 mt-1">JPEG, PNG under 5MB</span>}
+                      
+                      <input id="coverImageUpload" type="file" accept="image/*" className="hidden" disabled={uploadingImage} onChange={e => { if (e.target.files?.[0]) handleImageUpload(e.target.files[0]); e.target.value = ""; }} />
+                    </label>
+
+                    {uploadingImage && (
+                      <div className="mt-2">
+                        <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-[#0A4D92] transition-all duration-300 ease-out" style={{ width: `${uploadProgress}%` }} /></div>
+                        <p className="text-xs text-[#0A4D92] font-bold mt-2 text-right">{uploadProgress}% Transferring</p>
+                      </div>
+                    )}
+                  </div>
+                                    <div className="space-y-6 pt-6 border-t border-slate-100">
+                    <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">3. Geolocation</h3>
                     
                     <div>
-                      <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Street Address <span className="text-red-500">*</span></label>
-                      <input value={form.location} onChange={e => setForm(f=>({...f,location:e.target.value}))}
+                      <label htmlFor="location" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Street Address <span className="text-red-500">*</span></label>
+                      <input id="location" value={form.location} onChange={e => setForm(f=>({...f,location:e.target.value}))}
                         placeholder="e.g. Plot 42, Industrial Area Phase 1"
-                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors" />
+                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                       <div>
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">City <span className="text-red-500">*</span></label>
-                        <select value={form.city} onChange={e => setForm(f=>({...f,city:e.target.value}))}
-                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors appearance-none">
+                        <label htmlFor="city" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">City <span className="text-red-500">*</span></label>
+                        <select id="city" value={form.city} onChange={e => setForm(f=>({...f,city:e.target.value}))}
+                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors appearance-none">
                           <option value="">Select City</option>
                           {INDIAN_CITIES.map(c => <option key={c}>{c}</option>)}
                         </select>
                       </div>
                       <div>
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">State <span className="text-red-500">*</span></label>
-                        <input value={form.state} onChange={e => setForm(f=>({...f,state:e.target.value}))}
+                        <label htmlFor="state" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">State <span className="text-red-500">*</span></label>
+                        <input id="state" value={form.state} onChange={e => setForm(f=>({...f,state:e.target.value}))}
                           placeholder="e.g. Punjab"
-                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors" />
+                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                       </div>
                       <div>
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Pincode <span className="text-red-500">*</span></label>
-                        <input value={form.pincode} maxLength={6} onChange={e => setForm(f=>({...f,pincode:e.target.value.replace(/\D/g,"")}))}
+                        <label htmlFor="pincode" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Pincode <span className="text-red-500">*</span></label>
+                        <input id="pincode" value={form.pincode} maxLength={6} onChange={e => setForm(f=>({...f,pincode:e.target.value.replace(/\D/g,"")}))}
                           placeholder="141001"
-                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors font-mono" />
+                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors font-mono" />
                       </div>
                     </div>
                   </div>
 
-                  {/* Metrics Section */}
                   <div className="space-y-6 pt-6 border-t border-slate-100">
-                    <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">3. Logistics & Pricing</h3>
+                    <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">4. Logistics & Pricing</h3>
                     
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                       <div>
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Base Price (₹) <span className="text-red-500">*</span></label>
+                        <label htmlFor="price" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Base Price (₹) <span className="text-red-500">*</span></label>
                         <div className="relative">
                           <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
-                          <input type="number" value={form.price} onChange={e => setForm(f=>({...f,price:e.target.value}))}
+                          <input id="price" type="number" value={form.price} onChange={e => setForm(f=>({...f,price:e.target.value}))}
                             placeholder="50000"
-                            className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-9 pr-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors" />
+                            className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-9 pr-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                         </div>
                       </div>
                       <div>
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Max Capacity <span className="text-red-500">*</span></label>
+                        <label htmlFor="capacity" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Max Capacity <span className="text-red-500">*</span></label>
                         <div className="relative">
-                          <input type="number" value={form.capacity} onChange={e => setForm(f=>({...f,capacity:e.target.value}))}
+                          <input id="capacity" type="number" value={form.capacity} onChange={e => setForm(f=>({...f,capacity:e.target.value}))}
                             placeholder="500"
-                            className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors" />
+                            className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                         </div>
                       </div>
                       <div>
-                        <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Direct Phone <span className="text-red-500">*</span></label>
-                        <input type="tel" value={form.ownerPhone} onChange={e => setForm(f=>({...f,ownerPhone:e.target.value}))}
+                        <label htmlFor="ownerPhone" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Direct Phone <span className="text-red-500">*</span></label>
+                        <input id="ownerPhone" type="tel" value={form.ownerPhone} onChange={e => setForm(f=>({...f,ownerPhone:e.target.value}))}
                           placeholder="9876543210"
-                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-blue transition-colors" />
+                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                       </div>
                     </div>
                   </div>
 
-                  {/* Amenities */}
                   <div className="space-y-4 pt-6 border-t border-slate-100">
-                    <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">4. Features Matrix</h3>
+                    <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">5. Features Matrix</h3>
                     <div className="flex flex-wrap gap-2.5">
                       {AMENITIES_LIST.map(a => (
                         <button key={a} type="button" onClick={() => toggleAmenity(a)}
@@ -380,24 +491,24 @@ export default function HostPage() {
                     </div>
                   </div>
 
-                  {error && <div className="p-4 bg-red-50 border-l-4 border-red-500 text-sm font-semibold text-red-700">Error: {error}</div>}
+                  {error && <div className="p-4 bg-red-50 border-l-4 border-red-500 text-sm font-semibold text-red-700" role="alert">Error: {error}</div>}
 
                   <div className="flex flex-col-reverse sm:flex-row gap-4 pt-8 mt-8 border-t border-slate-100">
-                    <button onClick={() => setFormOpen(false)} className="px-8 py-4 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-600 transition-colors">Cancel</button>
-                    <button onClick={handleSubmit} disabled={submitting}
-                      className="flex-1 py-4 bg-[#0A4D92] hover:bg-[#083d75] text-white font-black text-lg rounded-xl shadow-lg hover:-translate-y-1 transition-all disabled:opacity-50 disabled:hover:translate-y-0 flex items-center justify-center gap-2"
+                    <button type="button" onClick={() => setFormOpen(false)} className="px-8 py-4 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-600 transition-colors">Cancel</button>
+                    <button type="submit" disabled={submitting || uploadingImage}
+                      className="flex-1 py-4 bg-[#0A4D92] hover:bg-[#083d75] text-white font-black text-lg rounded-xl shadow-[0_8px_16px_-6px_rgba(10,77,146,0.4)] hover:-translate-y-1 transition-all disabled:opacity-50 disabled:hover:translate-y-0 flex items-center justify-center gap-2"
                       {...generateVoiceProps("Submit", "Submit property to network")}
                     >
                       {submitting ? (
-                        <><span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span> Processing Matrix...</>
+                        <><Loader2 className="w-5 h-5 animate-spin" /> Processing Matrix...</>
                       ) : "Submit to Network →"}
                     </button>
                   </div>
-                </div>
+                </form>
               </div>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </>
   );
