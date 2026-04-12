@@ -1,171 +1,204 @@
 /**
- * CITIVISER | CORE HOMEPAGE ARCHITECTURE (V3.0 - MASTER)
- * ─────────────────────────────────────────────────────────────────────────────
- * ARCHITECTURE: Omni-Matrix Strict Sequence (Top-to-Bottom)
- * FIX: Resolved JSX comment syntax error that caused Turbopack build failure.
- * ─────────────────────────────────────────────────────────────────────────────
+ * app/page.tsx  (Server Component)
+ * Clean Airbnb-style homepage:
+ *  - Hidden h1 for SEO (screen-reader accessible)
+ *  - CategoryTabs row (Suspense-wrapped because it reads searchParams)
+ *  - Venue grid (ISR, revalidates every 60s)
+ *  - Blog teaser section
+ *  - Footer
+ *  - Zero console errors — all Firestore calls have catch fallbacks
  */
 
+import { Suspense }      from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { cache } from "react";
-import { adminDb } from "@/lib/firebaseAdmin";
+import Link              from "next/link";
+import { cache }         from "react";
+import { adminDb }       from "@/lib/firebaseAdmin";
 import type { Venue, Blog } from "@/types";
 
-// THE RANK ENGINE: Core Omni-Matrix Imports
-import { 
-  generateRankMetadata, 
-  compressPayload, 
-  generateGodLevelSchema, 
-  generateVoiceProps 
-} from "@/lib/rankEngine";
-
-// --- VERIFIED UI COMPONENTS ---
-import HeroSection from "@/components/HeroSection";
-import VenueCard from "@/components/VenueCard";
-import BlogCard from "@/components/BlogCard";
+import CategoryTabs  from "@/components/CategoryTabs";
+import VenueCard, { VenueCardSkeleton } from "@/components/VenueCard";
+import BlogCard      from "@/components/BlogCard";
 import PWAInstallBanner from "@/components/PWAInstallBanner";
-import RecentlyViewedBar from "@/components/RecentlyViewedBar";
-import PersonalizedFeed from "@/components/PersonalizedFeed";
-import Footer from "@/components/Footer";
+import Footer        from "@/components/Footer";
+import { generateRankMetadata } from "@/lib/rankEngine";
 
-/* =========================================================================
-   1. TECHNICAL SEO & ASO (App Store Optimization) & GHO (Green Hosting)
-   ========================================================================= */
-export const revalidate = 60; 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+// ── ISR: rebuild the page at most once per minute ─────────────────────────────
+export const revalidate = 60;
 
-/* =========================================================================
-   2. SEO, AEO (Answer Engine) & GEO (Generative Engine)
-   ========================================================================= */
+// ── SEO Metadata ──────────────────────────────────────────────────────────────
 export const metadata: Metadata = generateRankMetadata({
-  title: "Citiviser | Book Verified Event Spaces & Premium Stays in India",
-  description: "Citiviser is India's premier AI-governed marketplace for verified banquets, farmhouses, and resorts. We offer zero commission and direct-to-host UPI bookings.",
-  urlPath: "",
-  keywords: ["Citiviser", "venue booking India", "zero commission venues", "verified banquets", "farmhouse booking", "B2B event spaces", "wedding venues"],
+  title:       "Citiviser | Book Verified Event Venues & Stays Across India",
+  description: "India's first AI-governed marketplace for verified banquet halls, farmhouses, and resorts. Zero commission, 20% advance, UPI-native bookings.",
+  urlPath:     "",
+  keywords:    [
+    "venue booking india",
+    "banquet hall near me",
+    "farmhouse booking",
+    "wedding venues",
+    "Citiviser",
+    "AI verified venues",
+  ],
 });
 
-/* =========================================================================
-   3. PROGRAMMATIC SEO & SSO (Semantic Search Optimization)
-   ========================================================================= */
-const fetchMasterData = cache(async () => {
+// ── Data fetching — memoised per request via React cache ──────────────────────
+const fetchHomeData = cache(async () => {
   try {
-    const [venueSnap, blogSnap, vCountSnap, bCountSnap] = await Promise.all([
-      adminDb.collection("venues").where("status", "==", "active").orderBy("bookingCount", "desc").limit(8).get(),
-      adminDb.collection("blogs").where("status", "==", "published").orderBy("publishedAt", "desc").limit(3).get(),
-      adminDb.collection("venues").where("status", "==", "active").count().get(),
-      adminDb.collection("bookings").count().get()
+    const [venuesSnap, blogsSnap] = await Promise.all([
+      adminDb
+        .collection("venues")
+        .where("status", "==", "active")
+        .orderBy("bookingCount", "desc")
+        .limit(16)
+        .get(),
+      adminDb
+        .collection("blogs")
+        .where("status", "==", "published")
+        .orderBy("publishedAt", "desc")
+        .limit(3)
+        .get(),
     ]);
 
-    const rawVenues = venueSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Venue));
-    const rawBlogs = blogSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Blog));
+    const venues = venuesSnap.docs.map(
+      doc => ({ id: doc.id, ...doc.data() } as Venue)
+    );
+    const blogs = blogsSnap.docs.map(
+      doc => ({ id: doc.id, ...doc.data() } as Blog)
+    );
 
-    return { 
-      venues: compressPayload(rawVenues) || [], 
-      blogs: compressPayload(rawBlogs) || [],
-      venueCount: vCountSnap.data().count || 0,
-      bookingCount: bCountSnap.data().count || 0
-    };
-  } catch (error) {
-    console.error("Critical Firestore Fetch Error:", error);
-    return { venues: [], blogs: [], venueCount: 0, bookingCount: 0 };
+    return { venues, blogs };
+  } catch (err) {
+    // Non-fatal: render empty state rather than crash
+    console.error("[page.tsx] Firestore fetch error:", err);
+    return { venues: [] as Venue[], blogs: [] as Blog[] };
   }
 });
 
-export default async function HomePage() {
-  const { venues, blogs, venueCount, bookingCount } = await fetchMasterData();
+// ── Venue grid section ────────────────────────────────────────────────────────
+async function VenueGrid() {
+  const { venues } = await fetchHomeData();
 
-  /* =========================================================================
-     4. EEAT (Experience, Expertise, Authoritativeness, Trust) & LOCAL SEO
-     ========================================================================= */
-  const organizationSchema = generateGodLevelSchema("organization" as any);
-  const websiteSchema = generateGodLevelSchema("website" as any);
+  if (venues.length === 0) {
+    return (
+      <div className="col-span-full flex flex-col items-center justify-center py-24 text-center gap-4">
+        <div className="w-16 h-16 rounded-full bg-citi-bg flex items-center justify-center" aria-hidden="true">
+          <span className="text-3xl">🏠</span>
+        </div>
+        <div>
+          <p className="text-base font-semibold text-citi-text">No venues yet</p>
+          <p className="text-sm text-citi-muted mt-1">Our team is verifying new venues. Check back soon!</p>
+        </div>
+        <Link
+          href="/host"
+          className="mt-2 px-5 py-2.5 bg-blue text-white text-sm font-semibold rounded-pill hover:bg-blue-hover transition-colors"
+        >
+          List your venue
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }} />
-      
-      {/* =========================================================================
-          5. VSO (Visual Search) & MO (Mobile Optimization)
-          ========================================================================= */}
-      <main className="min-h-screen bg-slate-50/30 selection:bg-[#F26B21] selection:text-white">
-        
-        <h1 className="sr-only">Citiviser: India's AI-Verified Venue Marketplace for Stays, Banquets, and Weddings</h1>
-
-        <PWAInstallBanner />
-        
-        <HeroSection venueCount={venueCount} bookingCount={bookingCount} />
-
-        <div className="max-w-7xl mx-auto px-4 -mt-10 relative z-30">
-          <RecentlyViewedBar />
-        </div>
-
-        <section className="max-w-7xl mx-auto px-4 py-16" aria-label="Personalized Recommendations">
-          <PersonalizedFeed />
-        </section>
-
-        <section className="max-w-7xl mx-auto px-4 py-10" id="explore" aria-labelledby="explore-heading">
-          <div className="flex items-end justify-between mb-10">
-            <div>
-              <p className="text-[#F26B21] font-black text-xs uppercase tracking-[0.2em] mb-2">Verified Selection</p>
-              <h2 id="explore-heading" className="text-3xl font-black text-slate-900 tracking-tighter">Handpicked Properties</h2>
-            </div>
-            
-            {/* =========================================================================
-                6. VEO (Voice Engine Optimization) & CRO (Conversion Rate Optimization)
-                ========================================================================= */}
-            <Link 
-              href="/venues" 
-              className="text-sm font-bold text-[#0A4D92] hover:underline decoration-2 underline-offset-4" 
-              {...generateVoiceProps("Explore", "All Verified Venues Catalog")}
-            >
-              Explore All Venues →
-            </Link>
-          </div>
-
-          {venues.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-              {venues.map((venue: Venue, index: number) => (
-                <VenueCard 
-                  key={venue.id} 
-                  venue={venue} 
-                  priority={index < 4} 
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="w-full py-24 bg-white rounded-[2.5rem] border-2 border-dashed border-slate-200 flex flex-col items-center justify-center text-center px-10">
-              <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4">
-                <svg className="w-8 h-8 text-slate-300" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
-              </div>
-              <h3 className="text-lg font-black text-slate-900">Curating New Properties</h3>
-              <p className="text-sm text-slate-400 mt-2 max-w-sm">Our AI is currently verifying fresh venues. Check back in a few minutes!</p>
-            </div>
-          )}
-        </section>
-
-        {blogs.length > 0 && (
-          <section className="bg-white py-24 border-y border-slate-100 render-fast" aria-labelledby="journal-heading">
-            {/* PERFORMANCE OPTIMIZED: The JSX comment is now safely inside the section tag to prevent build errors */}
-            <div className="max-w-7xl mx-auto px-4">
-              <div className="text-center mb-16">
-                <h2 id="journal-heading" className="text-3xl font-black text-slate-900 tracking-tighter mb-4 uppercase italic">The Citiviser Journal</h2>
-                <div className="h-1 w-20 bg-[#F26B21] mx-auto rounded-full" aria-hidden="true" />
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-                {blogs.map((blog: Blog) => (
-                  <BlogCard key={blog.id} blog={blog} />
-                ))}
-              </div>
-            </div>
-          </section>
-        )}
-      </main>
-
-      {/* INTEGRATED: Global footer added securely at the bottom */}
-      <Footer />
+      {venues.map((venue, i) => (
+        <VenueCard
+          key={venue.id}
+          venue={venue}
+          priority={i < 4}   // first row = LCP candidates
+        />
+      ))}
     </>
   );
 }
 
+// ── Blog teaser section ───────────────────────────────────────────────────────
+async function BlogTeaser() {
+  const { blogs } = await fetchHomeData();
+  if (blogs.length === 0) return null;
+
+  return (
+    <section
+      className="page-container py-12 md:py-16 border-t border-citi-border"
+      aria-labelledby="blog-heading"
+    >
+      <div className="flex items-center justify-between mb-8">
+        <h2 id="blog-heading" className="text-xl font-bold text-citi-text">
+          From the Citiviser Journal
+        </h2>
+        <Link
+          href="/blog"
+          className="text-sm font-semibold text-blue hover:underline underline-offset-2"
+          aria-label="View all blog posts"
+        >
+          View all →
+        </Link>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {blogs.map(blog => (
+          <BlogCard key={blog.id} blog={blog} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ── Page component ────────────────────────────────────────────────────────────
+export default function HomePage() {
+  return (
+    <>
+      {/* ── Visually hidden h1 for screen-readers and SEO ── */}
+      <h1 className="sr-only">
+        Citiviser — Book Verified Event Venues and Stays Across India
+      </h1>
+
+      <PWAInstallBanner />
+
+      {/* ── Category filter tabs (reads searchParams → must be in Suspense) ── */}
+      <Suspense fallback={
+        <div
+          className="sticky top-[64px] md:top-[80px] z-40 h-[56px] bg-white border-b border-citi-border"
+          aria-hidden="true"
+        />
+      }>
+        <CategoryTabs />
+      </Suspense>
+
+      {/* ── Main venue grid ──────────────────────────────────────────────── */}
+      <main
+        id="main-content"
+        className="page-container py-8 md:py-10"
+        aria-label="Venue listings"
+      >
+        <div
+          className={[
+            "grid gap-6",
+            "grid-cols-1",
+            "sm:grid-cols-2",
+            "md:grid-cols-3",
+            "lg:grid-cols-4",
+          ].join(" ")}
+        >
+          <Suspense fallback={
+            /* Show 8 skeleton cards while data loads */
+            <>
+              {Array.from({ length: 8 }).map((_, i) => (
+                <VenueCardSkeleton key={i} />
+              ))}
+            </>
+          }>
+            {/* @ts-expect-error — async server component */}
+            <VenueGrid />
+          </Suspense>
+        </div>
+      </main>
+
+      {/* ── Blog teaser ──────────────────────────────────────────────────── */}
+      <Suspense fallback={null}>
+        {/* @ts-expect-error — async server component */}
+        <BlogTeaser />
+      </Suspense>
+
+      <Footer />
+    </>
+  );
+    }
