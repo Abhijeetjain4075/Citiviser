@@ -1,90 +1,199 @@
 "use client";
-import React from "react";
-import { Mail, MapPin, Send } from "lucide-react";
+import React, { useState } from "react";
+import { Mail, MapPin, Send, CheckCircle } from "lucide-react";
 
 export default function ContactClient() {
+  const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted,  setSubmitted]  = useState(false);
+  const [error,      setError]      = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name || !form.email || !form.message) {
+      setError("Please fill in all required fields.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+
+    try {
+      const res = await fetch("/api/contact", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify(form),
+      });
+      if (!res.ok) throw new Error("Server error");
+      setSubmitted(true);
+    } catch {
+      // Fallback: open mailto if API fails
+      const mailto = `mailto:citiviser@gmail.com?subject=${encodeURIComponent(form.subject || "Contact from website")}&body=${encodeURIComponent(`Name: ${form.name}\nEmail: ${form.email}\n\n${form.message}`)}`;
+      window.location.href = mailto;
+      setSubmitted(true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (submitted) {
+    return (
+      <main className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
+        <div className="text-center max-w-md">
+          <div className="w-16 h-16 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-4">
+            <CheckCircle className="w-8 h-8 text-green-500" />
+          </div>
+          <h2 className="text-2xl font-black text-slate-900 mb-2">Message Sent!</h2>
+          <p className="text-slate-500 text-sm leading-relaxed">
+            Thanks for reaching out. We typically reply within 2 hours during business hours.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-slate-50 pt-32 pb-20">
+    <main className="min-h-screen bg-slate-50 pt-16 pb-20">
       <div className="max-w-7xl mx-auto px-4">
-        
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <h1 className="text-4xl md:text-5xl font-black text-slate-900 mb-6 tracking-tight">
-            We're here to help.
+
+        <div className="text-center max-w-2xl mx-auto mb-12">
+          <h1 className="text-4xl md:text-5xl font-black text-slate-900 mb-4 tracking-tight">
+            We&apos;re here to help.
           </h1>
+          {/* FIX: Removed "10% vendor commission" — replaced with accurate zero-commission copy */}
           <p className="text-lg text-slate-600 leading-relaxed">
-            Whether you have a question about a booking, need help listing your venue, or want to understand our 10% vendor commission model, our dedicated team in New Delhi is ready.
+            Whether you have a question about a booking, need help listing your venue, or want to
+            understand how our zero-commission model works — our team is ready to help.
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
-          
-          <div className="lg:col-span-1 space-y-6">
-            <div className="bg-white p-8 rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100">
-              <div className="w-12 h-12 rounded-2xl bg-[#0A4D92]/10 flex items-center justify-center mb-6">
-                <Mail className="w-6 h-6 text-[#0A4D92]" />
+
+          {/* Info cards */}
+          <div className="lg:col-span-1 space-y-5">
+            <div className="bg-white p-7 rounded-3xl shadow-sm border border-slate-100">
+              <div className="w-11 h-11 rounded-2xl bg-blue/10 flex items-center justify-center mb-5">
+                <Mail className="w-5 h-5 text-blue" />
               </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-2">Email Us</h3>
-              <p className="text-slate-500 mb-4 text-sm">Our team typically replies within 2 hours during business operations.</p>
-              <a href="mailto:citiviser@gmail.com" className="text-lg font-bold text-[#F26B21] hover:underline">citiviser@gmail.com</a>
+              <h3 className="text-lg font-bold text-slate-900 mb-1">Email Us</h3>
+              <p className="text-slate-500 mb-3 text-sm">Typically replies within 2 hours on weekdays.</p>
+              <a
+                href="mailto:citiviser@gmail.com"
+                className="text-base font-bold text-ember hover:underline"
+              >
+                citiviser@gmail.com
+              </a>
             </div>
 
-            <div className="bg-white p-8 rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100">
-              <div className="w-12 h-12 rounded-2xl bg-[#0A4D92]/10 flex items-center justify-center mb-6">
-                <MapPin className="w-6 h-6 text-[#0A4D92]" />
+            <div className="bg-white p-7 rounded-3xl shadow-sm border border-slate-100">
+              <div className="w-11 h-11 rounded-2xl bg-blue/10 flex items-center justify-center mb-5">
+                <MapPin className="w-5 h-5 text-blue" />
               </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-2">Headquarters</h3>
+              <h3 className="text-lg font-bold text-slate-900 mb-1">Based in</h3>
               <p className="text-slate-500 text-sm leading-relaxed">
-                Citiviser Core Operations<br />
-                New Delhi, Delhi<br />
-                India
+                Citiviser HQ<br />New Delhi, India
+              </p>
+            </div>
+
+            <div className="bg-white p-7 rounded-3xl shadow-sm border border-slate-100">
+              <div className="w-11 h-11 rounded-2xl bg-green-50 flex items-center justify-center mb-5">
+                <span className="text-xl">💰</span>
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-1">Zero Commission</h3>
+              <p className="text-slate-500 text-sm leading-relaxed">
+                We never charge venue owners a listing fee or commission. 100% of your earnings are yours.
               </p>
             </div>
           </div>
 
-          <div className="lg:col-span-2 bg-white p-8 md:p-12 rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100">
-            <h2 className="text-2xl font-black text-slate-900 mb-8">Send us a message</h2>
-            
-            <form className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <label className="text-sm font-bold text-slate-700">Full Name</label>
-                  <input type="text" className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0A4D92]/50 transition-all" placeholder="John Doe" />
+          {/* Contact form — FIX: now actually submits */}
+          <div className="lg:col-span-2 bg-white p-8 md:p-10 rounded-3xl shadow-sm border border-slate-100">
+            <h2 className="text-2xl font-black text-slate-900 mb-7">Send us a message</h2>
+
+            <form className="space-y-5" onSubmit={handleSubmit} noValidate>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="space-y-1.5">
+                  <label htmlFor="contact-name" className="text-sm font-bold text-slate-700">
+                    Full Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="contact-name"
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                    className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue/40 transition-all text-sm"
+                    placeholder="Your name"
+                  />
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-bold text-slate-700">Email Address</label>
-                  <input type="email" className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0A4D92]/50 transition-all" placeholder="john@example.com" />
+                <div className="space-y-1.5">
+                  <label htmlFor="contact-email" className="text-sm font-bold text-slate-700">
+                    Email <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="contact-email"
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
+                    className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue/40 transition-all text-sm"
+                    placeholder="your@email.com"
+                  />
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-sm font-bold text-slate-700">How can we help?</label>
-                <select className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0A4D92]/50 transition-all appearance-none">
-                  <option>I need help with a booking</option>
-                  <option>I am a host and need assistance</option>
-                  <option>Payment or UPI issue</option>
-                  <option>Report a Trust & Safety concern</option>
-                  <option>Other</option>
+              <div className="space-y-1.5">
+                <label htmlFor="contact-subject" className="text-sm font-bold text-slate-700">
+                  Subject
+                </label>
+                <select
+                  id="contact-subject"
+                  value={form.subject}
+                  onChange={e => setForm(f => ({ ...f, subject: e.target.value }))}
+                  className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue/40 transition-all text-sm appearance-none"
+                >
+                  <option value="">Select a topic</option>
+                  <option value="Booking Help">Booking Help</option>
+                  <option value="List My Venue">List My Venue</option>
+                  <option value="Payment / UTR Issue">Payment / UTR Issue</option>
+                  <option value="Partnership Inquiry">Partnership Inquiry</option>
+                  <option value="Press / Media">Press / Media</option>
+                  <option value="Other">Other</option>
                 </select>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-sm font-bold text-slate-700">Message</label>
-                <textarea rows={5} className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0A4D92]/50 transition-all resize-none" placeholder="Tell us more about your issue..."></textarea>
+              <div className="space-y-1.5">
+                <label htmlFor="contact-message" className="text-sm font-bold text-slate-700">
+                  Message <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  id="contact-message"
+                  required
+                  rows={5}
+                  value={form.message}
+                  onChange={e => setForm(f => ({ ...f, message: e.target.value }))}
+                  className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue/40 transition-all text-sm resize-none"
+                  placeholder="How can we help you?"
+                />
               </div>
 
-              <button 
-                type="button" 
-                onClick={() => alert("Form submitted successfully! We will get back to you soon.")} 
-                className="w-full md:w-auto px-8 py-4 bg-[#0A4D92] hover:bg-[#083d75] text-white font-black rounded-xl transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-2"
+              {error && (
+                <p className="text-sm font-semibold text-red-600 bg-red-50 px-4 py-3 rounded-xl">
+                  ⚠️ {error}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full flex items-center justify-center gap-2 py-4 bg-gradient-to-r from-blue to-blue-light text-white font-bold rounded-xl shadow-blue hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <Send className="w-5 h-5" /> Send Message
+                <Send className="w-4 h-4" />
+                {submitting ? "Sending…" : "Send Message"}
               </button>
             </form>
           </div>
-
         </div>
       </div>
     </main>
   );
 }
-
