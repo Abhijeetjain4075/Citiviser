@@ -5,7 +5,6 @@
       "queryScope": "COLLECTION",
       "fields": [
         { "fieldPath": "status",       "order": "ASCENDING"  },
-        { "fieldPath": "aiVerified",   "order": "ASCENDING"  },
         { "fieldPath": "bookingCount", "order": "DESCENDING" }
       ]
     },
@@ -22,8 +21,29 @@
       "collectionGroup": "venues",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "ownerUid",  "order": "ASCENDING"  },
-        { "fieldPath": "createdAt", "order": "DESCENDING" }
+        { "fieldPath": "status",   "order": "ASCENDING"  },
+        { "fieldPath": "category", "order": "ASCENDING"  },
+        { "fieldPath": "city",     "order": "ASCENDING"  }
+      ]
+    },
+    {
+      "collectionGroup": "bookings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "venueId",   "order": "ASCENDING"  },
+        { "fieldPath": "eventDate", "order": "ASCENDING"  },
+        { "fieldPath": "timeSlot",  "order": "ASCENDING"  },
+        { "fieldPath": "status",    "order": "ASCENDING"  }
+      ]
+    },
+    {
+      "collectionGroup": "bookings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "venueId",   "order": "ASCENDING"  },
+        { "fieldPath": "eventDate", "order": "ASCENDING"  },
+        { "fieldPath": "status",    "order": "ASCENDING"  },
+        { "fieldPath": "createdAt", "order": "ASCENDING"  }
       ]
     },
     {
@@ -43,13 +63,11 @@
       ]
     },
     {
-      "collectionGroup": "bookings",
+      "collectionGroup": "reviews",
       "queryScope": "COLLECTION",
       "fields": [
         { "fieldPath": "venueId",   "order": "ASCENDING"  },
-        { "fieldPath": "eventDate", "order": "ASCENDING"  },
-        { "fieldPath": "timeSlot",  "order": "ASCENDING"  },
-        { "fieldPath": "status",    "order": "ASCENDING"  }
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
       ]
     },
     {
@@ -59,16 +77,7 @@
         { "fieldPath": "status",      "order": "ASCENDING"  },
         { "fieldPath": "publishedAt", "order": "DESCENDING" }
       ]
-    },
-    {
-      "collectionGroup": "reviews",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "venueId",   "order": "ASCENDING"  },
-        { "fieldPath": "createdAt", "order": "DESCENDING" }
-      ]
     }
   ],
   "fieldOverrides": []
 }
-
