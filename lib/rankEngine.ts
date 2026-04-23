@@ -313,4 +313,15 @@ export function compressPayload(obj: unknown): unknown {
   }
   return obj;
      }
-      
+      // ── 10. BACKWARD COMPATIBILITY EXPORTS (Fixes Vercel Build Error) ─────────────
+// These functions explicitly export the unified schema calls so existing 
+// pages like /about do not crash during the Turbopack build phase.
+
+export function generateOrganizationSchema() {
+  return generateGodLevelSchema("organization");
+}
+
+export function generateWebSiteSchema() {
+  return generateGodLevelSchema("website");
+          }
+
