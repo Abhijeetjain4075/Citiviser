@@ -297,7 +297,7 @@ export function generateVoiceProps(action: string, context: string, price?: numb
 }
 
 // ── 9. PAYLOAD COMPRESSOR (Core Web Vitals & Rendering Optimization) ────────
-export function compressPayload(obj: unknown): unknown {
+export function compressPayload(obj: any): any {
   // Recursively strips null/undefined/empty data to minimize JSON payload size
   if (Array.isArray(obj)) {
     const cleaned = obj.map(compressPayload).filter(v => v != null && v !== "");
@@ -305,14 +305,14 @@ export function compressPayload(obj: unknown): unknown {
   }
   if (typeof obj === "object" && obj !== null) {
     const cleaned = Object.fromEntries(
-      Object.entries(obj as Record<string, unknown>)
+      Object.entries(obj as Record<string, any>)
         .map(([k, v]) => [k, compressPayload(v)])
         .filter(([, v]) => v != null && v !== "")
     );
     return Object.keys(cleaned).length ? cleaned : undefined;
   }
   return obj;
-     }
+}
       // ── 10. BACKWARD COMPATIBILITY EXPORTS (Fixes Vercel Build Error) ─────────────
 // These functions explicitly export the unified schema calls so existing 
 // pages like /about do not crash during the Turbopack build phase.
