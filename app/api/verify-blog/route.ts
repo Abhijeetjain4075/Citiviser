@@ -1,39 +1,80 @@
 // app/api/verify-blog/route.ts
+// ARCHITECTURE: Peak AI Gateway (Zero-Trust)
+// OPTIMIZATIONS: Zod Payload Armor, Graceful AI Fallback, Token-Limit Protection
+
 import { NextRequest, NextResponse } from "next/server";
 import { verifyBlog }                from "@/lib/groq";
+import { z }                         from "zod";
 
+// Ensure this route executes dynamically and doesn't cache stale AI responses
 export const dynamic = "force-dynamic";
-export const maxDuration = 60; // Allow Groq enough time to read the whole blog
+// Max execution time for Groq inference (Vercel limits)
+export const maxDuration = 60; 
+
+// ── 1. ZERO-TRUST PAYLOAD ARMOR ──────────────────────────────────────────────
+// Protects your server and Groq API from massive token payloads & DDOS text-bombs
+const VerifyPayloadSchema = z.object({
+  title:    z.string().trim().min(5, "Title too short").max(150, "Title too long"),
+  excerpt:  z.string().trim().max(300, "Excerpt too long").optional().or(z.literal("")),
+  // Limit body to ~30,000 chars to stay safely under Groq's token limits
+  body:     z.string().trim().min(100, "Body too short").max(30000, "Payload exceeds max token limits"),
+  category: z.string().trim().min(1, "Category is required"),
+});
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const { title, excerpt, body: blogBody, category } = body;
+    // ── A. SAFE PARSING ──
+    const rawBody = await req.json().catch(() => ({}));
+    const parsed = VerifyPayloadSchema.safeParse(rawBody);
 
-    // 1. Strict Input Validation
-    if (!title?.trim() || !blogBody?.trim() || !category?.trim()) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Title, body, and category are required to verify a blog." },
-        { status: 400 }
+        { 
+          error: "Invalid AI payload data.", 
+          details: parsed.error.issues.map(i => i.message) 
+        },
+        { status: 400 } // Bad Request
       );
     }
 
-    // 2. Send to Groq AI for Content Moderation & Scoring
-    const aiResult = await verifyBlog({
-      title: title.trim(),
-      excerpt: excerpt?.trim() || "",
-      body: blogBody.trim(),
-      category: category.trim(),
-    });
+    const data = parsed.data;
 
-    // 3. Return the JSON AI Analysis
-    return NextResponse.json(aiResult);
+    // ── B. AI INFERENCE PIPELINE ──
+    try {
+      const aiResult = await verifyBlog({
+        title:    data.title,
+        excerpt:  data.excerpt || "",
+        body:     data.body,
+        category: data.category,
+      });
+
+      // Perfect Execution
+      return NextResponse.json(aiResult, { status: 200 });
+
+    } catch (aiError: any) {
+      // ── C. GRACEFUL DEGRADATION (Groq Failure Shield) ──
+      console.error("[Groq Engine Timeout/Error]:", aiError);
+      
+      // If Groq is down or rate-limited, we do NOT crash the client.
+      // We return a structured fallback response that matches the AI interface.
+      return NextResponse.json({
+        approved:        false,
+        reason:          "AI Engine timeout or unavailable — queued for manual review.",
+        improvedExcerpt: data.excerpt || "",
+        seoTitle:        data.title,
+        seoKeywords:     [],
+        scores:          { seo: 0, aeo: 0, geo: 0, eeat: 0, readability: 0, overall: 0 },
+      }, { status: 200 }); // Return 200 so the frontend fetch doesn't throw a network error
+    }
 
   } catch (error: any) {
-    console.error("[Verify Blog API Error]:", error);
+    // ── D. CRITICAL API CRASH SHIELD ──
+    console.error("[Verify Blog Critical API Error]:", error);
+    
+    // Sanitize the error message so we don't leak server secrets to the client
     return NextResponse.json(
-      { error: error.message || "Failed to verify blog content with AI." },
+      { error: "Internal server error during the verification pipeline." },
       { status: 500 }
     );
   }
-}
+    }
