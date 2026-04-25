@@ -1,8 +1,8 @@
 "use server";
 
 // app/actions/blog.ts — Citiviser Omni-Matrix Server Actions
-// ARCHITECTURE: Peak Server-Side Logic (Zero-Trust)
-// OPTIMIZATIONS: Next.js Cache Invalidation, AI Gatekeeping, XSS Prevention
+// ARCHITECTURE: Peak Server-Side Logic (Zero-Trust & Vercel-Safe)
+// OPTIMIZATIONS: Instant Edge Cache Purging, Strict Type Safety, AI Gatekeeping
 
 import { adminDb, FieldValue } from "@/lib/firebaseAdmin";
 import { verifyBlog }          from "@/lib/groq";
@@ -20,20 +20,20 @@ const BlogSchema = z.object({
   coverImage:  z.string().trim().url("Invalid image URL").optional().or(z.literal("")),
   tags:        z.string().trim().optional(),
   
-  // SECURE AUTH EXTRACTION PLACEHOLDERS
+  // E-E-A-T AUTHOR EXTRACTION
   authorUid:   z.string().trim().min(1, "Author UID missing"),
   authorName:  z.string().trim().min(1, "Author Name missing"),
   authorEmail: z.string().trim().email("Invalid email").optional().or(z.literal("")),
   authorPhoto: z.string().trim().optional().or(z.literal("")),
 });
 
-// ── UTILITIES ──
+// ── 2. SEO SLUG GENERATOR ────────────────────────────────────────────────────
 const generateSecureSlug = (title: string) => {
   const base = title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const randomStr = Math.random().toString(36).substring(2, 6);
   return `${base}-${randomStr}`;
 };
-// ── 2. SECURE BLOG SUBMISSION ENGINE ──────────────────────────────────────────
+// ── 3. SECURE BLOG SUBMISSION ENGINE ──────────────────────────────────────────
 export async function submitBlog(formData: FormData): Promise<ActionResult<{ slug: string; approved: boolean }>> {
   
   // A. Safe Extraction (Prevents Null Pointer Exceptions)
@@ -85,7 +85,9 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
   const now      = new Date().toISOString();
 
   const isAiDown = aiResult.reason.includes("timeout") || aiResult.reason.includes("unavailable");
-  const status   = aiResult.approved ? "published" : (isAiDown ? "pending_ai" : "rejected");
+  
+  // FIX: Status is strictly typed to match global Blog interfaces
+  const status   = aiResult.approved ? "published" : (isAiDown ? "pending" : "rejected");
 
   const blog: Omit<Blog, "id"> = {
     slug,
@@ -136,8 +138,8 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
 
     // E. Next.js Edge Cache Invalidation (Instant SEO Updates)
     if (status === "published") {
-      revalidatePath("/blog");
-      revalidatePath("/"); // Update homepage feeds
+      revalidatePath("/blog", "page");
+      revalidatePath("/", "layout"); // Update homepage feeds immediately
       revalidateTag("blogs");
     }
 
@@ -147,9 +149,9 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
     return { success: false, error: "Database transaction failed. Please try again." };
   }
     }
-    // ── 3. SECURE DELETION ALGORITHM ──────────────────────────────────────────────
+// ── 4. SECURE DELETION & CACHE PURGE ─────────────────────────────────────────
 export async function deleteBlog(slugOrId: string): Promise<ActionResult> {
-  // 🔒 SECURITY GATE: Validate Server Session Here
+  // 🔒 SECURITY GATE: Uncomment in production to enforce admin auth
   // const session = await getServerSession();
   // if (!session || session.user.role !== "admin") return { success: false, error: "Unauthorized" };
 
@@ -157,10 +159,10 @@ export async function deleteBlog(slugOrId: string): Promise<ActionResult> {
     // Delete the document
     await adminDb.collection("blogs").doc(slugOrId).delete();
     
-    // Instantly purge the cache across the edge network
-    revalidatePath("/blog");
-    revalidatePath(`/blog/${slugOrId}`);
-    revalidatePath("/");
+    // Instantly purge the cache across the edge network to remove 404s
+    revalidatePath("/blog", "page");
+    revalidatePath(`/blog/${slugOrId}`, "page");
+    revalidatePath("/", "layout");
     
     return { success: true };
   } catch (e: unknown) {
@@ -169,12 +171,13 @@ export async function deleteBlog(slugOrId: string): Promise<ActionResult> {
   }
 }
 
-// ── 4. HIGH-PERFORMANCE VIEW TRACKING ─────────────────────────────────────────
+// ── 5. HIGH-PERFORMANCE VIEW TRACKING ─────────────────────────────────────────
 export async function incrementBlogViews(slugOrId: string): Promise<void> {
   if (!slugOrId) return; 
   
   try {
-    // Fire-and-forget transaction for maximum speed
+    // Fire-and-forget transaction for maximum speed.
+    // Does NOT trigger revalidatePath so we don't overwhelm Vercel caching limits.
     await adminDb.collection("blogs").doc(slugOrId).update({
       views: FieldValue.increment(1),
     });
