@@ -14,7 +14,7 @@ const IOS_APP_ID      = process.env.NEXT_PUBLIC_IOS_APP_ID || "id_citiviser_ios"
 const ANDROID_PKG     = "com.citiviser.app";
 const WINDOWS_APP_ID  = "Citiviser.UniversalApp";
 const ENS_DOMAIN      = "citiviser.eth"; 
-const DEFAULT_LOCALE  = "en_IN";
+const DEFAULT_LOCALE  = "en-IN";
 
 // ── 2. GLOBAL TAXONOMY & NEURAL LSI MATRICES (For pSEO Dominance) ────────────
 export const TARGET_CITIES = [
