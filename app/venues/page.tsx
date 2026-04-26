@@ -57,7 +57,7 @@ async function getInitialVenues(): Promise<Venue[]> {
       ...doc.data(),
     } as Venue));
 
-    return compressPayload(rawVenues) || [];
+    return (compressPayload(rawVenues) as Venue[]) || [];
   } catch (error) {
     console.error("Venues page fetch error:", error);
     return [];
