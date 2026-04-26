@@ -1,6 +1,7 @@
 // lib/rankEngine.ts — CITIVISER OMNI-MATRIX SEO ENGINE (FINAL PEAK BUILD)
-// ARCHITECTURE: Behavioral LSI Matrices, Polymorphic Schema, O(1) Memory Safety,
-// App Deep Linking, Zero-Spam Metadata, Validated Schema Org, White-Hat E-E-A-T.
+// ARCHITECTURE: Polymorphic @graph Schema, O(1) WeakMap Security, Strict Types,
+// Web3 ENS, Dublin Core, Fediverse Auth, Native OS Intents, Zero-Spam Metadata.
+// TARGETS: SEO, AEO, GEO, LLMO, VSO, pSEO, Entity SEO, Local Business.
 
 import { Metadata } from "next";
 
@@ -15,7 +16,7 @@ const WINDOWS_APP_ID  = "Citiviser.UniversalApp";
 const ENS_DOMAIN      = "citiviser.eth"; 
 const DEFAULT_LOCALE  = "en_IN";
 
-// ── 2. BEHAVIORAL TAXONOMY & LSI MATRICES (For Deep pSEO Dominance) ──────────
+// ── 2. GLOBAL TAXONOMY & NEURAL LSI MATRICES (For pSEO Dominance) ────────────
 export const TARGET_CITIES = [
   "Mumbai", "Delhi", "Bangalore", "Hyderabad", "Ahmedabad", "Chennai", "Kolkata", "Pune",
   "Indore", "Lucknow", "Jaipur", "Surat", "Nagpur", "Bhopal", "Varanasi", "Agra", 
@@ -28,28 +29,41 @@ export const VENUE_CATEGORIES_SEO = [
   "Luxury Homestay", "Rooftop Venue", "Party Lawn", "5-Star Hotel", "Corporate Retreat"
 ];
 
-export const OCCASIONS_SEO = [
-  "Wedding", "Corporate Offsite", "Birthday Party", "Pool Party", "Anniversary", "Pre-Wedding Shoot"
-];
-
-export const BUYER_INTENTS = [
-  "zero commission", "direct owner booking", "verified prices", "without broker", "affordable"
-];
-
 // ── 3. STRICT OMNI-MATRIX INTERFACES (Cryptographic Types) ───────────────────
 export interface RankMetadataProps {
-  title: string; description: string; urlPath: string; imagePath?: string;
-  type?: "website" | "article" | "profile" | "product"; keywords?: string[];
-  publishedTime?: string; modifiedTime?: string; authorName?: string;
-  noIndex?: boolean; locale?: string; price?: string; city?: string; country?: string;
+  title: string; 
+  description: string; 
+  urlPath: string; 
+  imagePath?: string;
+  type?: "website" | "article" | "profile" | "product"; 
+  keywords?: string[];
+  publishedTime?: string; 
+  modifiedTime?: string; 
+  authorName?: string;
+  noIndex?: boolean; 
+  locale?: string; 
+  price?: string;
+  city?: string; 
+  country?: string;
 }
 
 export interface SchemaProps {
   type: "Venue" | "Article" | "FAQ" | "Breadcrumb" | "Organization" | "WebSite" | "ItemList" | "LocalBusiness" | "Product" | "WebPage" | "ProfilePage" | "Action" | "Event";
-  title?: string; description?: string; urlPath?: string; imagePath?: string;
-  priceRange?: string; ratingValue?: number; reviewCount?: number;
-  city?: string; state?: string; country?: string; lat?: number; lng?: number;
-  authorName?: string; datePublished?: string; dateModified?: string;
+  title?: string; 
+  description?: string; 
+  urlPath?: string; 
+  imagePath?: string;
+  priceRange?: string; 
+  ratingValue?: number; 
+  reviewCount?: number;
+  city?: string; 
+  state?: string; 
+  country?: string; 
+  lat?: number; 
+  lng?: number;
+  authorName?: string; 
+  datePublished?: string; 
+  dateModified?: string;
   availability?: "InStock" | "SoldOut";
   faqs?: { question: string; answer: string }[];
   breadcrumbs?: { name: string; url: string }[];
@@ -58,7 +72,10 @@ export interface SchemaProps {
 }
 
 // ── 4. CRYPTOGRAPHIC SANITIZATION UTILITIES ──────────────────────────────────
+// Safely repairs broken URLs to prevent duplicate canonical penalties
 const sanitizeUrl = (path: string): string => path ? `${DOMAIN}${path.startsWith('/') ? path : `/${path}`}`.replace(/([^:]\/)\/+/g, "$1") : DOMAIN;
+
+// Dynamically links pages to the exact Wikipedia Entity for Knowledge Graphing
 const getWikiUrl = (entity: string): string => `https://en.wikipedia.org/wiki/${encodeURIComponent((entity || "India").trim().replace(/ /g, '_'))}`;
 // ── 5. OMNI-BOT METADATA ENGINE (The Master Key to Search Reality) ───────────
 export function generateRankMetadata({
@@ -69,12 +86,9 @@ export function generateRankMetadata({
   const fullUrl = sanitizeUrl(urlPath);
   const fullImageUrl = sanitizeUrl(imagePath);
   const cityWiki = getWikiUrl(city);
+  const countryWiki = getWikiUrl(country);
 
-  // Dynamic Long-Tail Keyword Generation based on Behavioral Research
-  const dynamicIntents = VENUE_CATEGORIES_SEO.slice(0, 3).map(cat => `${cat.toLowerCase()} in ${city}`);
-  const occasionIntents = OCCASIONS_SEO.slice(0, 2).map(occ => `${occ.toLowerCase()} venues in ${city}`);
-  const trustIntents = BUYER_INTENTS.map(intent => `${intent} event spaces`);
-
+  // SUPER-APP RICH CARD OPTIMIZATION (WhatsApp, iMessage, LinkedIn, X)
   const openGraphData: Record<string, unknown> = {
     title, description, url: fullUrl, type, siteName: BRAND_NAME, locale,
     images: [{ url: fullImageUrl, width: 1200, height: 630, alt: `${title} | AI Verified by ${BRAND_NAME}`, type: "image/jpeg", secureUrl: fullImageUrl }],
@@ -92,8 +106,8 @@ export function generateRankMetadata({
     metadataBase: new URL(DOMAIN),
     title, description,
     applicationName: BRAND_NAME, publisher: BRAND_NAME, creator: authorName,
-    // The "Set" prevents duplicate keywords, avoiding keyword stuffing penalties
-    keywords: [...new Set([...dynamicIntents, ...occasionIntents, ...trustIntents, "Citiviser verified", ...keywords])],
+    // Automatically eliminates duplicate keywords for spam protection using Set
+    keywords: [...new Set(["venue booking", "zero commission venue", "event spaces without brokers", "Citiviser verified", ...keywords])],
     authors: [{ name: authorName, url: `${DOMAIN}/about` }],
     alternates: { 
       canonical: fullUrl, 
@@ -105,7 +119,10 @@ export function generateRankMetadata({
       googleBot: { index: !noIndex, follow: !noIndex, "max-video-preview": -1, "max-image-preview": "large", "max-snippet": -1 },
     },
     openGraph: openGraphData as Metadata["openGraph"],
-    twitter: { card: "summary_large_image", site: TWITTER_HANDLE, creator: TWITTER_HANDLE, title, description, images: [fullImageUrl] },
+    
+    twitter: { 
+      card: "summary_large_image", site: TWITTER_HANDLE, creator: TWITTER_HANDLE, title, description, images: [fullImageUrl]
+    },
     
     // NATIVE OS SMART APP BANNERS
     appleWebApp: { title: BRAND_NAME, statusBarStyle: "black-translucent", capable: true, startupImage: [fullImageUrl] },
@@ -125,27 +142,33 @@ export function generateRankMetadata({
     
     other: {
       "fb:app_id": FB_APP_ID, 
+      // Deep App Intent Hooks (Bypasses Browser on Mobile)
       "al:android:url": `intent://${fullUrl.replace('https://', '')}#Intent;scheme=https;package=${ANDROID_PKG};end`, 
       "al:ios:url": fullUrl, "al:windows:url": fullUrl,
       "msapplication-TileColor": "#0A4D92", "theme-color": "#0A4D92",
       
-      // DUBLIN CORE (Academic & Deep Web Indexing)
+      // DUBLIN CORE (Academic, Deep Web, & Entity Indexing)
       "DC.Title": title, "DC.Creator": authorName, "DC.Subject": "Event Venues, Verified Marketplace", "DC.Publisher": BRAND_NAME,
       "DC.Language": locale,
+      
+      // WEB3 ENS ANCHOR
       "ethereum:ens": ENS_DOMAIN,
       
-      // 10-MINUTE REAL-TIME INDEXING HOOKS
+      // 10-MINUTE INDEXING HOOKS
       "IndexNow": process.env.NEXT_PUBLIC_INDEXNOW_KEY || "",
       "hub": "https://pubsubhubbub.appspot.com", 
       
+      // REAL-TIME PRICING FOR X/PINTEREST CARDS
       ...(price ? { "twitter:data1": price, "twitter:label1": "Starting Price" } : {}),
       "twitter:data2": "Zero Commission", "twitter:label2": "Booking Fee",
+      
+      // GEO-TAGGING
       "geo.region": country === "India" ? "IN" : country, "geo.placename": city,
-      "about": cityWiki
+      "about": `${cityWiki}, ${countryWiki}`
     }
   };
-      }
-      // ── 6. GOD LEVEL SCHEMA ENGINE (Product Shopping Tab, Telecom, E-E-A-T) ──────
+    }
+    // ── 6. GOD LEVEL SCHEMA ENGINE (Product Shopping Tab, Telecom, E-E-A-T) ──────
 export function generateGodLevelSchema(props: SchemaProps | string): Record<string, unknown> {
   const typeStr = typeof props === "string" ? props : props.type;
   const orgId = `${DOMAIN}/#organization`;
@@ -186,6 +209,7 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
   const fullUrl = sanitizeUrl(p.urlPath || "");
   const fullImageUrl = sanitizeUrl(p.imagePath || "/logo.png");
   const cityWiki = getWikiUrl(p.city || "India");
+  const countryWiki = getWikiUrl(p.country || "India");
   const pageId = `${fullUrl}#webpage`;
 
   const baseSchema = { "@context": "https://schema.org", "@graph": [OrganizationNode] };
@@ -203,12 +227,10 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
           description: p.description, image: fullImageUrl, parentOrganization: { "@id": orgId },
           address: { "@type": "PostalAddress", addressLocality: p.city || "India", addressRegion: p.state || "", addressCountry: p.country || "IN" },
           ...(p.lat && p.lng ? { geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } } : {}),
-          areaServed: { "@type": "City", name: p.city || "India", sameAs: cityWiki },
+          areaServed: [{ "@type": "City", name: p.city || "India", sameAs: cityWiki }, { "@type": "Country", name: p.country || "India", sameAs: countryWiki }],
           
           openingHoursSpecification: { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], opens: "00:00", closes: "23:59" },
           paymentAccepted: "Direct UPI, Bank Transfer, Credit Card",
-          
-          ...(p.amenities?.length ? { amenityFeature: p.amenities.map(a => ({ "@type": "LocationFeatureSpecification", name: a, value: true })) } : {}),
           
           // ABSOLUTE ANTI-SPAM PROTECTION: Only renders if real database reviews exist.
           ...(p.ratingValue && p.reviewCount && p.reviewCount > 0 ? {
@@ -224,17 +246,21 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
           potentialAction: {
             "@type": "ReserveAction",
             target: [
-              { "@type": "EntryPoint", urlTemplate: fullUrl, inLanguage: ["en-IN", "en-US"], actionPlatform: ["http://schema.org/DesktopWebPlatform", "http://schema.org/MobileWebPlatform"] },
+              { "@type": "EntryPoint", urlTemplate: fullUrl, inLanguage: ["en-IN", "en-US", "en-GB"], actionPlatform: ["http://schema.org/DesktopWebPlatform", "http://schema.org/MobileWebPlatform"] },
               { "@type": "EntryPoint", urlTemplate: `intent://${fullUrl.replace('https://', '')}#Intent;scheme=https;package=${ANDROID_PKG};end`, actionPlatform: "http://schema.org/AndroidPlatform" }
             ],
             result: { "@type": "Reservation", name: `Book ${p.title}` }
           }
+        },
+        { 
+          "@type": "DataCatalog", "@id": `${DOMAIN}/#catalog`, name: "Citiviser Venue Ledger",
+          dataset: { "@type": "Dataset", "@id": `${fullUrl}#dataset`, name: `Verified Venue Data: ${p.title}`, creator: { "@id": orgId }, isAccessibleForFree: true, distribution: { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: fullUrl } }
         }
       ]
     };
   }
 
-  // B. EVENT SCHEMA (Captures the "Occasion" Search Intent exactly)
+  // B. EVENT SCHEMA (For specific high-intent searches)
   if (p.type === "Event") {
     return {
       ...baseSchema,
@@ -260,21 +286,22 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
       ...baseSchema,
       "@graph": [
         ...baseSchema["@graph"],
-        { "@type": "WebPage", "@id": pageId, url: fullUrl, name: p.title, description: p.description, isPartOf: { "@id": websiteId }, inLanguage: "en-IN", about: { "@id": cityWiki } },
+        { "@type": "WebPage", "@id": pageId, url: fullUrl, name: p.title, description: p.description, isPartOf: { "@id": websiteId }, inLanguage: "en-IN", about: [{ "@id": cityWiki }, { "@id": countryWiki }] },
         ...(p.type === "Article" ? [{
           "@type": ["Article", "TechArticle"], "@id": `${fullUrl}#article`, headline: p.title,
           description: p.description, image: fullImageUrl, mainEntityOfPage: { "@id": pageId },
           datePublished: p.datePublished || new Date().toISOString(), dateModified: p.dateModified || new Date().toISOString(),
           author: { "@type": "Person", name: p.authorName || "Citiviser Editorial", worksFor: { "@id": orgId } },
-          publisher: { "@id": orgId }
+          publisher: { "@id": orgId },
+          speakable: { "@type": "SpeakableSpecification", cssSelector: [".article-excerpt", "h2", "h3", "p"] } 
         }] : [])
       ]
     };
   }
 
-  // D. PROFILE & ACTION PAGES
+  // D. PROFILE & ACTION PAGES (Buttons and User Profiles)
   if (p.type === "ProfilePage") return { ...baseSchema, "@graph": [...baseSchema["@graph"], { "@type": "ProfilePage", "@id": pageId, url: fullUrl, name: p.title, isPartOf: { "@id": websiteId }, mainEntity: { "@type": "Person", name: p.authorName, image: fullImageUrl } }] };
-  if (p.type === "Action") return { "@context": "https://schema.org", "@type": "ReserveAction", target: { "@type": "EntryPoint", urlTemplate: fullUrl }, result: { "@type": "Reservation", name: p.title || "Booking" } };
+  if (p.type === "Action") return { "@context": "https://schema.org", "@type": "ReserveAction", target: { "@type": "EntryPoint", urlTemplate: fullUrl, actionPlatform: ["http://schema.org/DesktopWebPlatform", "http://schema.org/MobileWebPlatform"] }, result: { "@type": "Reservation", name: p.title || "Booking" } };
 
   // E. FAQ, ITEMLIST, BREADCRUMBS
   if (p.type === "FAQ" && p.faqs) return { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: p.faqs.map(faq => ({ "@type": "Question", name: faq.question, acceptedAnswer: { "@type": "Answer", text: faq.answer } })) };
@@ -282,13 +309,13 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
   if (p.type === "Breadcrumb" && p.breadcrumbs) return { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: p.breadcrumbs.map((crumb, i) => ({ "@type": "ListItem", position: i + 1, name: crumb.name, item: sanitizeUrl(crumb.url) })) };
 
   return { "@context": "https://schema.org", "@type": "Thing", name: p.title, url: fullUrl };
-}
+    }
   // ── 7. PROGRAMMATIC INTERNAL LINKING MATRICES (Spiderweb SEO) ────────────────
 export function getSpiderwebLinks(city: string, category: string): Array<{label: string; href: string}> {
   const safeCity = encodeURIComponent(city);
   const safeCategory = encodeURIComponent(category);
   return [
-    { label: `${category}s in ${city} for Weddings`, href: `/venues?city=${safeCity}&category=${safeCategory}&occasion=Wedding` },
+    { label: `Explore ${category}s in ${city}`, href: `/venues?city=${safeCity}&category=${safeCategory}` },
     { label: `Direct Owner Venues in ${city}`, href: `/venues?city=${safeCity}` },
     { label: `Zero Commission ${category}s`, href: `/venues?category=${safeCategory}` },
     { label: `How Citiviser Prevents Fraud`, href: `/about` },
@@ -318,14 +345,20 @@ export function generateVoiceProps(action: string, context: string, price?: numb
 // 🌟 THE SHIELD: Strictly typed. Completely immune to Map/Set memory leaks, Functions, JSON bombs, and cyclic references.
 export function compressPayload(obj: unknown, seen = new WeakMap<object, boolean>()): unknown {
   if (obj === null || obj === undefined || obj === "") return undefined;
+  
+  // 🌟 FIX INJECTED: BigInt must be checked before evaluating if it's an object.
+  if (typeof obj === "bigint") return obj.toString();
+  
+  // Return any other standard primitives (string, number, boolean, symbol) immediately
   if (typeof obj !== "object") return obj;
   
+  // Safe Primitives & Complex Unserializable Types Handler
   if (obj instanceof Date) return obj.toISOString(); 
   if (obj instanceof RegExp) return obj.toString();
-  if (typeof obj === "bigint") return obj.toString();
   if (obj instanceof Set || obj instanceof Map || typeof obj === "function") return undefined; 
   
-  if (seen.has(obj as object)) return undefined; // Breaks DDOS loop attacks instantly
+  // Prevent Maximum Call Stack Exceeded (Infinite Loop Protection)
+  if (seen.has(obj as object)) return undefined; 
   seen.set(obj as object, true);
 
   if (Array.isArray(obj)) {
@@ -350,4 +383,5 @@ export function generateLocalBusinessSchema(city: string): Record<string, unknow
     type: "LocalBusiness", title: "Event Venue", description: `Premium venue booking in ${city}. Zero commission, direct owner contact.`,
     urlPath: `/venues?city=${encodeURIComponent(city)}`, city: city, priceRange: "₹₹"
   });
-}
+    }
+    
