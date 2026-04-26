@@ -337,7 +337,7 @@ export function generateCityFAQs(city: string, category: string): Array<{questio
 }
 
 export function generateVoiceProps(action: string, context: string, price?: number, isExpanded?: boolean): Record<string, unknown> {
-  const label = price ? `${action} ${context} starting from ${price.toLocaleString("en_IN")} rupees.` : `${action} ${context}.`;
+  const label = price ? `${action} ${context} starting from ${price.toLocaleString("en-IN")} rupees.` : `${action} ${context}.`;
   return { "aria-label": label, ...(typeof isExpanded === "boolean" ? { "aria-expanded": isExpanded } : {}) };
 }
 
