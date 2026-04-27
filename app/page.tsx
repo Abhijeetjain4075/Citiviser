@@ -1,7 +1,7 @@
 /**
  * app/page.tsx — Citiviser Homepage
  * FIXES: HeroSection rendered, orderBy removed (no composite index needed),
- *        empty state improved, host CTA strip added, real venue/blog counts.
+ * empty state improved, host CTA strip added, real venue/blog counts.
  * SEO:   generateRankMetadata, ISR 60s, structured data via HeroSection.
  */
 
@@ -23,7 +23,8 @@ import { generateRankMetadata } from "@/lib/rankEngine";
 
 export const revalidate = 60;
 
-export const metadata: Metadata = generateRankMetadata({
+// ── SEO & Trustpilot Verification ─────────────────────────────────────────────
+const baseMetadata = generateRankMetadata({
   title:       "Citiviser | Book Verified Banquet Halls, Farmhouses & Event Venues Across India",
   description: "India's first AI-governed marketplace for verified banquet halls, farmhouses, resorts & conference rooms in Tier-2 and Tier-3 cities. Zero commission. 20% advance. UPI-native instant booking.",
   urlPath:     "",
@@ -40,6 +41,14 @@ export const metadata: Metadata = generateRankMetadata({
   ],
 });
 
+export const metadata: Metadata = {
+  ...baseMetadata,
+  other: {
+    ...baseMetadata.other,
+    // Safely injects your Trustpilot domain verification meta tag without breaking Next.js
+    "trustpilot-one-time-domain-verification-id": "91395b07-5b77-4012-bfcd-8a39f4e8c9eb",
+  },
+};
 // ── Data fetching ─────────────────────────────────────────────────────────────
 const fetchHomeData = cache(async () => {
   try {
@@ -111,10 +120,10 @@ async function VenueGrid() {
     </>
   );
 }
-
 // ── Blog teaser ───────────────────────────────────────────────────────────────
 async function BlogTeaser() {
   const { blogs } = await fetchHomeData();
+
   if (blogs.length === 0) return null;
 
   return (
@@ -150,6 +159,7 @@ async function getStats() {
       adminDb.collection("venues").where("status", "==", "active").count().get(),
       adminDb.collection("bookings").where("status", "==", "confirmed").count().get(),
     ]);
+
     return {
       venueCount:   vSnap.data().count   ?? 0,
       bookingCount: bSnap.data().count   ?? 0,
@@ -158,7 +168,6 @@ async function getStats() {
     return { venueCount: 0, bookingCount: 0 };
   }
 }
-
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default async function HomePage() {
   const stats = await getStats();
@@ -171,7 +180,7 @@ export default async function HomePage() {
 
       <PWAInstallBanner />
 
-      {/* FIX: HeroSection is now actually rendered */}
+      {/* HeroSection is now actually rendered */}
       <HeroSection
         venueCount={stats.venueCount}
         bookingCount={stats.bookingCount}
@@ -246,4 +255,3 @@ export default async function HomePage() {
     </>
   );
 }
-
