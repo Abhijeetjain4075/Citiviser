@@ -1,15 +1,13 @@
 /**
- * app/page.tsx — Citiviser Homepage
- * FIXES: HeroSection rendered, orderBy removed (no composite index needed),
- * empty state improved, host CTA strip added, real venue/blog counts.
- * SEO:   generateRankMetadata, ISR 60s, structured data via HeroSection.
+ * app/page.tsx — Citiviser Enterprise Homepage (100% Dynamic SSR)
+ * ARCHITECTURE: force-dynamic, Dual JSON-LD Injection, React cache() Memoization,
+ * Voice Search Optimization (VSO), Spiderweb Internal Linking, Semantic HTML5.
  */
 
-import { Suspense }      from "react";
-import type { Metadata } from "next";
-import Link              from "next/link";
-import { cache }         from "react";
-import { adminDb }       from "@/lib/firebaseAdmin";
+import { Suspense, cache } from "react";
+import type { Metadata }   from "next";
+import Link                from "next/link";
+import { adminDb }         from "@/lib/firebaseAdmin";
 import type { Venue, Blog } from "@/types";
 
 import HeroSection   from "@/components/HeroSection";
@@ -19,25 +17,33 @@ import BlogCard      from "@/components/BlogCard";
 import PWAInstallBanner from "@/components/PWAInstallBanner";
 import SocialProof     from "@/components/SocialProof";
 import Footer        from "@/components/Footer";
-import { generateRankMetadata } from "@/lib/rankEngine";
 
-export const revalidate = 60;
+// 🌟 THE "EVERYTHING" IMPORT: Bringing in the full power of the Rank Engine
+import { 
+  generateRankMetadata, 
+  generateGodLevelSchema, 
+  getSpiderwebLinks, 
+  TARGET_CITIES, 
+  VENUE_CATEGORIES_SEO, 
+  generateVoiceProps 
+} from "@/lib/rankEngine";
 
-// ── SEO & Trustpilot Verification ─────────────────────────────────────────────
+// 🌟 ABSOLUTE DYNAMISM: Server-rendered on every request. Zero stale caching.
+export const dynamic = "force-dynamic";
+
+// ── 1. CORE SEO & TRUST METADATA ──────────────────────────────────────────────
 const baseMetadata = generateRankMetadata({
-  title:       "Citiviser | Book Verified Banquet Halls, Farmhouses & Event Venues Across India",
-  description: "India's first AI-governed marketplace for verified banquet halls, farmhouses, resorts & conference rooms in Tier-2 and Tier-3 cities. Zero commission. 20% advance. UPI-native instant booking.",
+  title:       "Citiviser | Premium Verified Event Venues & Banquet Halls",
+  description: "India's premier marketplace for AI-verified banquet halls, premium resorts, and corporate event spaces. Direct owner bookings, zero commission, and secure UPI ledgers.",
   urlPath:     "",
+  type:        "website",
   keywords: [
-    "venue booking india",
-    "banquet hall booking",
-    "farmhouse booking",
-    "wedding venue",
+    "premium venue booking",
+    "verified banquet halls",
+    "corporate event spaces",
+    "direct owner venues",
     "Citiviser",
-    "AI verified venues",
-    "tier 2 city venues",
-    "event venue near me",
-    "zero commission venue",
+    "zero commission venue booking",
   ],
 });
 
@@ -45,15 +51,12 @@ export const metadata: Metadata = {
   ...baseMetadata,
   other: {
     ...baseMetadata.other,
-    // Safely injects your Trustpilot domain verification meta tag without breaking Next.js
     "trustpilot-one-time-domain-verification-id": "91395b07-5b77-4012-bfcd-8a39f4e8c9eb",
   },
 };
-// ── Data fetching ─────────────────────────────────────────────────────────────
+// ── 2. REAL-TIME DATABASE FETCHING (Per-Request Memoization) ──────────────────
 const fetchHomeData = cache(async () => {
   try {
-    // FIX: Removed orderBy("bookingCount") — requires composite index not yet deployed.
-    //      Simple where() query works without any index.
     const [venuesSnap, blogsSnap] = await Promise.all([
       adminDb
         .collection("venues")
@@ -82,78 +85,7 @@ const fetchHomeData = cache(async () => {
   }
 });
 
-// ── Venue grid ────────────────────────────────────────────────────────────────
-async function VenueGrid() {
-  const { venues } = await fetchHomeData();
-
-  if (venues.length === 0) {
-    return (
-      <div className="col-span-full flex flex-col items-center justify-center py-24 text-center gap-5 px-4">
-        <div className="w-20 h-20 rounded-full bg-blue-soft flex items-center justify-center" aria-hidden="true">
-          <span className="text-4xl">🏛️</span>
-        </div>
-        <div>
-          <p className="text-lg font-bold text-slate-900">We're launching in your city soon.</p>
-          <p className="text-sm text-slate-500 mt-1 max-w-xs mx-auto">
-            Be the first venue on Citiviser — it's 100% free to list. No commission until you earn.
-          </p>
-        </div>
-        <Link
-          href="/host"
-          className="mt-1 px-6 py-3 bg-gradient-to-r from-blue to-blue-light text-white text-sm font-bold rounded-xl shadow-blue hover:-translate-y-0.5 transition-all"
-        >
-          List Your Venue Free →
-        </Link>
-      </div>
-    );
-  }
-
-  return (
-    <>
-      {venues.map((venue, i) => (
-        <VenueCard
-          key={venue.id}
-          venue={venue}
-          priority={i < 4}
-        />
-      ))}
-    </>
-  );
-}
-// ── Blog teaser ───────────────────────────────────────────────────────────────
-async function BlogTeaser() {
-  const { blogs } = await fetchHomeData();
-
-  if (blogs.length === 0) return null;
-
-  return (
-    <section
-      className="page-container py-12 md:py-16 border-t border-citi-border"
-      aria-labelledby="blog-heading"
-    >
-      <div className="flex items-center justify-between mb-8">
-        <h2 id="blog-heading" className="text-xl font-bold text-citi-text">
-          From the Citiviser Journal
-        </h2>
-        <Link
-          href="/blog"
-          className="text-sm font-semibold text-blue hover:underline underline-offset-2"
-          aria-label="View all blog posts"
-        >
-          View all →
-        </Link>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {blogs.map(blog => (
-          <BlogCard key={blog.id} blog={blog} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-// ── Stats for hero ────────────────────────────────────────────────────────────
-async function getStats() {
+const getLiveStats = cache(async () => {
   try {
     const [vSnap, bSnap] = await Promise.all([
       adminDb.collection("venues").where("status", "==", "active").count().get(),
@@ -167,91 +99,227 @@ async function getStats() {
   } catch {
     return { venueCount: 0, bookingCount: 0 };
   }
-}
-// ── Page ──────────────────────────────────────────────────────────────────────
-export default async function HomePage() {
-  const stats = await getStats();
+});
+        // ── 3. DYNAMIC VENUE GRID ─────────────────────────────────────────────────────
+async function VenueGrid() {
+  const { venues } = await fetchHomeData();
+
+  if (venues.length === 0) {
+    return (
+      <div className="col-span-full flex flex-col items-center justify-center py-24 text-center px-4 border border-slate-200 rounded-2xl bg-slate-50 shadow-sm" role="status">
+        <h3 className="text-xl font-bold text-slate-900 tracking-tight">Expanding to your region</h3>
+        <p className="text-base text-slate-600 mt-2 max-w-md mx-auto">
+          We are actively onboarding premium properties in this area. If you manage a high-quality venue, you can list it on Citiviser today.
+        </p>
+        <Link
+          href="/host"
+          className="mt-6 px-8 py-3 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 transition-colors"
+          {...generateVoiceProps("Partner with", "Citiviser to list your venue")}
+        >
+          Partner with Citiviser
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <>
-      <h1 className="sr-only">
-        Citiviser — Book Verified Event Venues and Stays Across India
-      </h1>
+      {venues.map((venue, i) => (
+        <VenueCard key={venue.id} venue={venue} priority={i < 4} />
+      ))}
+    </>
+  );
+}
+
+// ── 4. AUTHORITY JOURNAL COMPONENT ────────────────────────────────────────────
+async function BlogTeaser() {
+  const { blogs } = await fetchHomeData();
+
+  if (blogs.length === 0) return null;
+
+  return (
+    <section className="page-container py-16 border-t border-slate-200 bg-white" aria-labelledby="journal-heading">
+      <div className="flex items-end justify-between mb-10">
+        <div>
+          <h2 id="journal-heading" className="text-2xl font-bold text-slate-900 tracking-tight">Industry Insights</h2>
+          <p className="text-slate-600 mt-1">Expert guidance on venue selection and event planning.</p>
+        </div>
+        <Link
+          href="/blog"
+          className="text-sm font-semibold text-slate-900 hover:text-blue-600 transition-colors"
+          {...generateVoiceProps("View all", "Citiviser industry insight articles")}
+        >
+          View all articles &rarr;
+        </Link>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        {blogs.map(blog => (
+          <BlogCard key={blog.id} blog={blog} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ── 5. SPIDERWEB INTERNAL LINKING DIRECTORY (SEO Booster) ─────────────────────
+// Automatically funnels homepage authority (PageRank) to your city/category pages safely.
+function SpiderwebDirectory() {
+  // Take top 6 cities and top 2 categories to build a clean semantic footer
+  const topCities = TARGET_CITIES.slice(0, 6);
+  const primaryCategory = VENUE_CATEGORIES_SEO[0]; // "Banquet Hall"
+
+  return (
+    <section className="bg-slate-50 border-t border-slate-200 py-16" aria-labelledby="directory-heading">
+      <div className="page-container">
+        <h2 id="directory-heading" className="text-xl font-bold text-slate-900 mb-8">Explore Popular Destinations</h2>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
+          {topCities.map(city => {
+            const links = getSpiderwebLinks(city, primaryCategory);
+            // Grab the most highly optimized link from the generator
+            const primaryLink = links[0]; 
+            return (
+              <Link 
+                key={city} 
+                href={primaryLink.href}
+                className="text-sm font-medium text-slate-600 hover:text-blue-600 transition-colors"
+                {...generateVoiceProps("Explore", `${primaryCategory}s in ${city}`)}
+              >
+                {primaryLink.label}
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+      }
+// ── 6. OMNI-PAGE HOMEPAGE ASSEMBLY ────────────────────────────────────────────
+export default async function HomePage() {
+  const stats = await getLiveStats();
+  
+  // 🌟 Schema 1: The Brand Entity & Search Action Box
+  const websiteSchema = generateGodLevelSchema("website");
+  
+  // 🌟 Schema 2: The AEO (Answer Engine Optimization) FAQ Schema
+  const faqData = [
+    { question: "Does Citiviser charge a commission fee?", answer: "No. Citiviser is a zero-commission marketplace. You communicate and book directly with the venue owners." },
+    { question: "How do I secure a venue booking?", answer: "Once you select a verified venue, you can secure your dates by paying a 20% advance directly via secure UPI. The balance is paid at the venue." },
+    { question: "Are the venue prices on Citiviser verified?", answer: "Yes. Every venue listed undergoes a strict physical audit and pricing verification process to prevent fraud and hidden charges." }
+  ];
+  
+  const faqSchema = generateGodLevelSchema({
+    type: "FAQ",
+    title: "Citiviser Booking FAQs",
+    urlPath: "/",
+    faqs: faqData
+  });
+
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
 
       <PWAInstallBanner />
 
-      {/* HeroSection is now actually rendered */}
-      <HeroSection
-        venueCount={stats.venueCount}
-        bookingCount={stats.bookingCount}
-      />
+      <main id="main-content">
+        <h1 className="sr-only">
+          Citiviser — Premium Event Venues and Banquet Halls Marketplace
+        </h1>
 
-      {/* Social proof counters — only shown when real data exists */}
-      <SocialProof
-        venueCount={stats.venueCount}
-        bookingCount={stats.bookingCount}
-      />
+        <HeroSection
+          venueCount={stats.venueCount}
+          bookingCount={stats.bookingCount}
+        />
 
-      {/* Host acquisition CTA strip */}
-      <div className="bg-navy text-white text-center py-3 px-4">
-        <span className="text-sm font-semibold text-slate-300">Own a banquet hall, farmhouse, or resort? </span>
-        <Link
-          href="/host"
-          className="text-sm font-bold text-ember hover:text-ember-light underline underline-offset-2 ml-1"
+        <SocialProof
+          venueCount={stats.venueCount}
+          bookingCount={stats.bookingCount}
+        />
+
+        {/* Professional Host Acquisition Banner with Voice Props */}
+        <section className="bg-slate-900 text-white text-center py-4 px-4" aria-label="Partner Acquisition">
+          <span className="text-sm font-medium text-slate-300">Maximize your property's yield with verified corporate and private bookings. </span>
+          <Link
+            href="/host"
+            className="text-sm font-bold text-white hover:text-blue-400 underline underline-offset-4 ml-1 transition-colors"
+            {...generateVoiceProps("Become a", "Citiviser Partner")}
+          >
+            Become a Citiviser Partner &rarr;
+          </Link>
+        </section>
+
+        <Suspense fallback={
+          <nav className="sticky top-[64px] md:top-[80px] z-40 h-[56px] bg-white border-b border-slate-200" aria-label="Venue Categories Placeholder" />
+        }>
+          <CategoryTabs />
+        </Suspense>
+
+        <section
+          aria-label="Verified Venue Listings"
+          className="page-container py-12 md:py-16"
         >
-          List it free — zero commission →
-        </Link>
-      </div>
+          <div className="grid gap-8 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            <Suspense fallback={
+              <>
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <VenueCardSkeleton key={i} />
+                ))}
+              </>
+            }>
+              <VenueGrid />
+            </Suspense>
+          </div>
+        </section>
 
-      {/* Category filter tabs */}
-      <Suspense fallback={
-        <div className="sticky top-[64px] md:top-[80px] z-40 h-[56px] bg-white border-b border-citi-border" aria-hidden="true" />
-      }>
-        <CategoryTabs />
-      </Suspense>
-
-      {/* Main venue grid */}
-      <section
-        aria-label="Venue listings"
-        className="page-container py-8 md:py-10"
-      >
-        <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          <Suspense fallback={
-            <>
-              {Array.from({ length: 8 }).map((_, i) => (
-                <VenueCardSkeleton key={i} />
-              ))}
-            </>
-          }>
-            <VenueGrid />
-          </Suspense>
-        </div>
-      </section>
-
-      {/* Trust / How it works strip */}
-      <section className="page-container py-12 border-t border-citi-border" aria-label="How Citiviser works">
-        <h2 className="text-xl font-bold text-center text-slate-900 mb-8">How Citiviser Works</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-3xl mx-auto">
-          {[
-            { icon: "🔍", title: "Discover", body: "Browse AI-verified venues in your city. Filter by type, capacity, and budget." },
-            { icon: "📅", title: "Book", body: "Pick a date, fill event details, and lock your slot in under 2 minutes." },
-            { icon: "💳", title: "Pay via UPI", body: "Send just 20% advance via UPI. Pay the rest at the venue. Zero hidden fees." },
-          ].map(s => (
-            <div key={s.title} className="text-center">
-              <div className="text-4xl mb-3" aria-hidden="true">{s.icon}</div>
-              <h3 className="font-bold text-slate-900 mb-2">{s.title}</h3>
-              <p className="text-sm text-slate-500 leading-relaxed">{s.body}</p>
+        <section className="bg-slate-50 border-y border-slate-200" aria-labelledby="methodology-heading">
+          <div className="page-container py-16 md:py-24">
+            <div className="text-center max-w-2xl mx-auto mb-16">
+              <h2 id="methodology-heading" className="text-3xl font-bold text-slate-900 tracking-tight mb-4">A Transparent Booking Standard</h2>
+              <p className="text-lg text-slate-600">
+                We eliminated broker commissions and opaque pricing. Experience a direct, secure, and fully verified booking process.
+              </p>
             </div>
-          ))}
-        </div>
-      </section>
+            
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-12 max-w-5xl mx-auto">
+              {[
+                { step: "01", title: "Empirical Discovery", body: "Access an aggregated ledger of properties. Every venue undergoes strict physical audits and cryptographic price verification." },
+                { step: "02", title: "Direct Contracting", body: "Bypass third-party brokers entirely. Communicate and finalize terms directly with the authorized property management." },
+                { step: "03", title: "Secure Settlement", body: "Execute a verified 20% advance payment via standard UPI rails. The remaining balance is settled transparently at the venue." },
+              ].map(s => (
+                <article key={s.step} className="flex flex-col items-center md:items-start text-center md:text-left">
+                  <span className="text-sm font-bold text-blue-600 tracking-widest mb-3">STEP {s.step}</span>
+                  <h3 className="text-xl font-bold text-slate-900 mb-3">{s.title}</h3>
+                  <p className="text-base text-slate-600 leading-relaxed">{s.body}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
 
-      {/* Blog teaser */}
-      <Suspense fallback={null}>
-        <BlogTeaser />
-      </Suspense>
+        <section className="page-container py-16" aria-labelledby="faq-heading">
+          <div className="max-w-3xl mx-auto">
+            <h2 id="faq-heading" className="text-2xl font-bold text-slate-900 mb-8 text-center">Frequently Asked Questions</h2>
+            <dl className="space-y-6">
+              {faqData.map((faq, index) => (
+                <div key={index} className="bg-white border border-slate-200 rounded-lg p-6 shadow-sm">
+                  <dt className="text-lg font-bold text-slate-900 mb-2">{faq.question}</dt>
+                  <dd className="text-base text-slate-600">{faq.answer}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        {/* 🌟 SEO BOOSTER: Injected the Spiderweb Internal Links Directory */}
+        <SpiderwebDirectory />
+
+        <Suspense fallback={null}>
+          <BlogTeaser />
+        </Suspense>
+      </main>
 
       <Footer />
     </>
   );
-}
+            }
+                           
