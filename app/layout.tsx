@@ -2,22 +2,24 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import "./globals.css";
 import { Sora, Plus_Jakarta_Sans } from "next/font/google";
-import { generateRankMetadata } from "@/lib/rankEngine"; 
+
+// 🌟 THE RANK ENGINE: We specifically import the Global Foundation tools here.
+// Page-specific tools (like WebSub pings or Venue schemas) belong in pages/actions.
+import { generateRankMetadata, generateGodLevelSchema } from "@/lib/rankEngine"; 
 
 // ── Providers & Global Components ──────────────────────────────────────────────
-import { AuthProvider } from "@/components/AuthProvider";
-import Navbar from "@/components/Navbar";
-import GlobalErrorBoundary from "@/components/GlobalErrorBoundary";
+import { AuthProvider }          from "@/components/AuthProvider";
+import Navbar                    from "@/components/Navbar";
+import GlobalErrorBoundary       from "@/components/GlobalErrorBoundary";
 import { RealtimeToastProvider } from "@/components/RealtimeToast";
-import ConnectionBanner from "@/components/ConnectionBanner";
-import ErrorMonitorInit from "@/components/ErrorMonitorInit";
-import AIAssistant from "@/components/AIAssistant";
-import OmniSEOEngine from "@/components/OmniSEOEngine"; 
+import ConnectionBanner          from "@/components/ConnectionBanner";
+import ErrorMonitorInit          from "@/components/ErrorMonitorInit";
+import AIAssistant               from "@/components/AIAssistant";
 
 // ── Premium Performance & Tracking Tools ───────────────────────────────────────
-import { Analytics } from "@vercel/analytics/react";
+import { Analytics }     from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import NextTopLoader from "nextjs-toploader";
+import NextTopLoader     from "nextjs-toploader";
 
 // ── 1. GHO (Green Hosting) & VSO (Visual Search): Premium Typography ─────────
 const sora = Sora({
@@ -25,7 +27,7 @@ const sora = Sora({
   variable: "--font-sora",
   weight: ["400", "600", "700", "800"],
   display: "swap",
-  preload: true, // Forces immediate download of the critical font subset
+  preload: true, 
 });
 
 const jakarta = Plus_Jakarta_Sans({
@@ -45,120 +47,26 @@ export const viewport: Viewport = {
   colorScheme: "light",
 };
 
-// ── 3. TECHNICAL SEO, VEO, GEO & Local SEO: Global Metadata Matrix ───────────
-const SITE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
-
-const baseRankMeta = generateRankMetadata({
-  title: "Citiviser — Book Verified Venues & Stays Across India",
-  description: "India's first AI-governed marketplace for verified banquet halls, farmhouses, and resorts. 0% Commission, 20% Advance, 100% Verified.",
+// ── 3. TECHNICAL SEO: Global Metadata Matrix ─────────────────────────────────
+// All verification, canonicals, and OpenGraph logic is handled securely inside rankEngine
+export const metadata: Metadata = generateRankMetadata({
+  title: "Citiviser | Book Verified Venues & Stays Across India",
+  description: "India's premier AI-governed marketplace for verified banquet halls, farmhouses, and resorts. Zero commission, direct owner booking, 100% verified.",
   urlPath: "",
-  keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "Citiviser AI", "verified stays"],
+  type: "website",
+  keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "Citiviser AI", "verified stays", "zero commission venue"],
 });
 
-export const metadata: Metadata = {
-  ...baseRankMeta, 
-  
-  metadataBase: new URL(SITE_URL),
-  applicationName: "Citiviser",
-  manifest: "/manifest.json",
-  title: {
-    default: "Citiviser — Book Verified Venues & Stays Across India",
-    template: "%s | Citiviser", 
-  },
-  
-  formatDetection: {
-    telephone: false,
-    email: false,
-    address: false,
-  },
-
-  alternates: { 
-    canonical: "/",
-    languages: {
-      "en-IN": "/",
-    }
-  },
-
-  robots: { 
-    index: true, 
-    follow: true, 
-    nocache: false, // Allows Google to cache the page for faster SERP delivery
-    googleBot: { 
-      index: true, 
-      follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
-    } 
-  },
-  verification: { google: "TsT8Fpg_7TA86hgVgjGhhGNZ5nKajkG3deOupsS0XeE" },
-
-  other: {
-    "geo.region": "IN-DL",
-    "geo.placename": "New Delhi",
-    "geo.position": "28.6139;77.2090",
-    "ICBM": "28.6139, 77.2090",
-  },
-};
-
-// ── 4. E-E-A-T & SSO: Deep Semantic JSON-LD SCHEMA ───────────────────────────
-const globalSchema = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "WebSite",
-      "@id": `${SITE_URL}/#website`,
-      "url": SITE_URL,
-      "name": "Citiviser",
-      "inLanguage": "en-IN",
-      "publisher": { "@id": `${SITE_URL}/#organization` },
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": {
-          "@type": "EntryPoint",
-          "urlTemplate": `${SITE_URL}/venues?search={search_term_string}`
-        },
-        "query-input": "required name=search_term_string"
-      }
-    },
-    {
-      "@type": "Organization",
-      "@id": `${SITE_URL}/#organization`,
-      "name": "Citiviser",
-      "url": SITE_URL,
-      "logo": {
-        "@type": "ImageObject",
-        "url": `${SITE_URL}/logo.png`,
-        "width": 512,
-        "height": 512
-      },
-      "contactPoint": {
-        "@type": "ContactPoint",
-        "email": "citiviser@gmail.com",
-        "contactType": "customer support",
-        "availableLanguage": ["English", "Hindi"]
-      },
-      "sameAs": [
-        "https://www.instagram.com/abhijeett_jain",
-        "https://www.linkedin.com/in/citiviser",
-        "https://x.com/AbhijeetJain108"
-      ]
-    },
-    {
-      "@type": "Person",
-      "@id": `${SITE_URL}/#founder`,
-      "name": "Abhijeet Jain",
-      "jobTitle": "Founder",
-      "url": "https://x.com/AbhijeetJain108",
-      "sameAs": ["https://x.com/AbhijeetJain108"]
-    }
-  ]
-};
-
-// ── 5. MAIN ROOT LAYOUT ──────────────────────────────────────────────────────
+// ── 4. MAIN ROOT LAYOUT ──────────────────────────────────────────────────────
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  // 🌟 AEO & SSO: Deep Semantic JSON-LD SCHEMA generated Server-Side
+  // This completely replaces the need for the deleted OmniSEOEngine.tsx
+  const organizationSchema = generateGodLevelSchema("organization");
+  const websiteSchema      = generateGodLevelSchema("website");
+
   return (
-    // dir="ltr" is a strict WCAG requirement for screen readers
+    // HTML 'lang' strictly requires hyphens (en-IN) for WCAG/Google compliance
+    // OpenGraph requires underscores (en_IN), which is automatically handled in rankEngine.ts
     <html lang="en-IN" dir="ltr" className="scroll-smooth">
       <head>
         {/* DNS-Prefetch acts as a hyper-fast fallback for older browsers */}
@@ -170,15 +78,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossOrigin="anonymous" />
         
+        {/* 🌟 INVISIBLE KNOWLEDGE GRAPH INJECTION */}
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(globalSchema) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
         />
       </head>
       
       <body className={`min-h-screen flex flex-col bg-white text-[#0d2137] font-sans antialiased selection:bg-[#F26B21] selection:text-white ${sora.variable} ${jakarta.variable}`}>
 
-        {/* PERFORMANCE SECURED: lazyOnload prevents this script from blocking the main thread */}
+        {/* PERFORMANCE SECURED: lazyOnload prevents tracking scripts from blocking the main thread */}
         <Script id="microsoft-clarity" strategy="lazyOnload">
           {`
             (function(c,l,a,r,i,t,y){
@@ -200,8 +113,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             }
           `}
         </Script>
-
-        <OmniSEOEngine />
 
         <GlobalErrorBoundary>
           <AuthProvider>
