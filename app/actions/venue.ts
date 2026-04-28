@@ -1,5 +1,7 @@
 "use server";
-// app/actions/venue.ts — Venue listing server actions with AI enhancement
+// app/actions/venue.ts — Enterprise Venue Engine
+// ARCHITECTURE: Zod Validation, AI Enhancement, Secure UPI Routing, 
+// Real-Time Cache Revalidation, WebSub SEO Pinging.
 
 import { adminDb, FieldValue }      from "@/lib/firebaseAdmin";
 import { enhanceVenueListing }      from "@/lib/groq";
@@ -7,10 +9,10 @@ import { makeSlug }                 from "@/lib/utils";
 import type { ActionResult, Venue, Host } from "@/types";
 import { z }                        from "zod";
 import { dispatchNotification }     from "@/lib/notifications";
+import { revalidatePath }           from "next/cache";
+import { pingWebSubHub }            from "@/lib/rankEngine"; // 🌟 The SEO Flare Gun
 
-// ── SCHEMA ────────────────────────────────────────────────────────────────────
-// FIX: description min lowered 50→20, location min lowered 10→5
-// FIX: minGuestCapacity now has a proper default so the form can omit it
+// ── 1. STRICT ENTERPRISE SCHEMA (Now includes UPI routing) ────────────────────
 const VenueSchema = z.object({
   propertyName: z.string().trim().min(5,  "Property name must be at least 5 characters"),
   description:  z.string().trim().min(20, "Please add a short description (20+ characters)"),
@@ -21,17 +23,18 @@ const VenueSchema = z.object({
   state:        z.string().trim().min(2,  "State is required"),
   pincode:      z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
   price:        z.coerce.number().min(500, "Price must be at least ₹500"),
-  // FIX: minGuestCapacity defaults to 1 so the host form doesn't need to send it
-  minGuestCapacity: z.coerce.number().min(1).default(1),
-  maxGuestCapacity: z.coerce.number().min(1, "Maximum capacity is required"),
+  advancePercentage: z.coerce.number().min(1).max(100).default(20), // 🌟 Sets the exact advance required
+  minGuestCapacity:  z.coerce.number().min(1).default(1),
+  maxGuestCapacity:  z.coerce.number().min(1, "Maximum capacity is required"),
   amenities:    z.array(z.string().trim()).min(1, "Select at least one amenity"),
   ownerUid:     z.string().trim().min(1,  "Owner UID missing"),
   ownerEmail:   z.string().trim().email("Invalid email address"),
   ownerName:    z.string().trim().min(1,  "Owner name missing"),
   ownerPhone:   z.string().trim().min(10, "Phone number must be at least 10 digits"),
+  upiId:        z.string().trim().min(5,  "A valid UPI ID is required to receive direct payments"), // 🌟 Secure direct payment routing
 });
 
-// ── CREATE / SUBMIT VENUE ─────────────────────────────────────────────────────
+// ── 2. SECURE VENUE CREATION PIPELINE ─────────────────────────────────────────
 export async function createVenue(
   formData: FormData
 ): Promise<ActionResult<{ venueId: string }>> {
@@ -47,7 +50,7 @@ export async function createVenue(
     state:            formData.get("state")?.toString()            || "",
     pincode:          formData.get("pincode")?.toString()          || "",
     price:            formData.get("price"),
-    // FIX: host form sends 'capacity' mapped to maxGuestCapacity; minGuestCapacity defaults to 1
+    advancePercentage: formData.get("advancePercentage") ?? "20",
     minGuestCapacity: formData.get("minGuestCapacity") ?? "1",
     maxGuestCapacity: formData.get("maxGuestCapacity") || formData.get("capacity"),
     amenities,
@@ -55,6 +58,7 @@ export async function createVenue(
     ownerEmail:       formData.get("ownerEmail")?.toString()       || "",
     ownerName:        formData.get("ownerName")?.toString()        || "",
     ownerPhone:       formData.get("ownerPhone")?.toString()       || "",
+    upiId:            formData.get("upiId")?.toString()            || "",
   };
 
   const parsed = VenueSchema.safeParse(raw);
@@ -62,14 +66,13 @@ export async function createVenue(
     return { success: false, error: parsed.error.issues[0].message };
   }
 
-  const data    = parsed.data;
+  const data = parsed.data;
   const coverImage = formData.get("coverImage")?.toString() || "";
 
   try {
-    // AI-enhance the listing description
+    // ── A. BACKGROUND AI ENHANCEMENT ──
     let aiDescription = "";
     try {
-      // FIX: use the exact params that enhanceVenueListing expects
       const aiResult = await enhanceVenueListing({
         propertyName:     data.propertyName,
         category:         data.category,
@@ -81,12 +84,12 @@ export async function createVenue(
         amenities:        data.amenities,
         description:      data.description,
       });
-      // VenueAIResult has aiDescription field
       aiDescription = aiResult.aiDescription ?? "";
     } catch (aiErr) {
-      console.error("AI enhancement failed (non-fatal):", aiErr);
+      console.error("[Venue Engine] AI enhancement failed:", aiErr);
     }
 
+    // ── B. VENUE LEDGER INJECTION ──
     const slug  = makeSlug(`${data.propertyName}-${data.city}`);
     const now   = new Date().toISOString();
     const docRef = adminDb.collection("venues").doc();
@@ -104,6 +107,7 @@ export async function createVenue(
       pincode:          data.pincode,
       price:            data.price,
       priceUnit:        "day",
+      advancePercentage: data.advancePercentage,
       minGuestCapacity: data.minGuestCapacity,
       maxGuestCapacity: data.maxGuestCapacity,
       capacity:         data.maxGuestCapacity,  // backward compat
@@ -125,61 +129,72 @@ export async function createVenue(
 
     await docRef.set(venue);
 
-    // Register host profile if first listing
+    // ── C. SECURE HOST PROVISIONING (Hides UPI ID from public read access) ──
     try {
       const hostRef  = adminDb.collection("hosts").doc(data.ownerUid);
       const hostSnap = await hostRef.get();
+      
       if (!hostSnap.exists) {
-        const host: Omit<Host, "id"> = {
+        const host = {
           uid:         data.ownerUid,
           name:        data.ownerName,
           email:       data.ownerEmail,
           phone:       data.ownerPhone,
+          upiId:       data.upiId, // 🌟 Saved securely in the backend only
           status:      "pending",
           venueIds:    [docRef.id],
           createdAt:   now,
           updatedAt:   now,
-        } as unknown as Omit<Host, "id">;
+        };
         await hostRef.set(host);
       } else {
         await hostRef.update({
           venueIds:  FieldValue.arrayUnion(docRef.id),
+          upiId:     data.upiId, // Updates their payment routing if changed
           updatedAt: now,
         });
       }
     } catch (hostErr) {
-      console.error("Host profile update failed (non-fatal):", hostErr);
+      console.error("[Venue Engine] Host profile update failed:", hostErr);
     }
 
-    // Notify admin
-    try {
-      const adminEmail = process.env.ADMIN_EMAIL;
-      if (adminEmail) {
-        await dispatchNotification(
-          {
-            uid:   data.ownerUid,
-            type:  "general" as const,
-            title: "New venue submitted for review",
-            body:  `${data.propertyName} in ${data.city} submitted by ${data.ownerName}.`,
-            link:  "/admin",
-          },
-          {
-            propertyName: data.propertyName,
-            city:         data.city,
-            ownerName:    data.ownerName,
-            ownerEmail:   data.ownerEmail,
-          }
-        );
-      }
-    } catch (notifErr) {
-      console.error("Admin notification failed (non-fatal):", notifErr);
+    // ── D. NON-BLOCKING BACKGROUND TASKS ──
+    
+    // 1. Flush Edge Caches globally
+    revalidatePath("/");
+    revalidatePath("/venues");
+
+    // 2. Fire the SEO Flare to Google WebSub Hub
+    pingWebSubHub().catch((err) => console.error("[Venue Engine] WebSub Ping Failed:", err));
+
+    // 3. Dispatch Admin Audit Notification
+    const adminEmail = process.env.ADMIN_EMAIL;
+    if (adminEmail) {
+      dispatchNotification(
+        {
+          uid:   data.ownerUid,
+          type:  "general" as const,
+          title: "New venue submitted for review",
+          body:  `${data.propertyName} in ${data.city} submitted by ${data.ownerName}.`,
+          link:  "/admin",
+        },
+        {
+          propertyName: data.propertyName,
+          city:         data.city,
+          ownerName:    data.ownerName,
+          ownerEmail:   data.ownerEmail,
+        }
+      ).catch((err) => console.error("[Venue Engine] Admin notification failed:", err));
     }
 
+    // Return instant success to the UI
     return { success: true, data: { venueId: docRef.id } };
+
   } catch (e: unknown) {
     return {
       success: false,
       error: e instanceof Error ? e.message : "Venue submission failed.",
     };
   }
-}
+        }
+  
