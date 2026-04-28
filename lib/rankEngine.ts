@@ -14,7 +14,7 @@ const IOS_APP_ID      = process.env.NEXT_PUBLIC_IOS_APP_ID || "id_citiviser_ios"
 const ANDROID_PKG     = "com.citiviser.app";
 const WINDOWS_APP_ID  = "Citiviser.UniversalApp";
 const ENS_DOMAIN      = "citiviser.eth"; 
-const DEFAULT_LOCALE  = "en-IN";
+const DEFAULT_LOCALE  = "en_IN"; // 🌟 FIX: OpenGraph strictly requires an underscore
 
 // ── 2. GLOBAL TAXONOMY & NEURAL LSI MATRICES (For pSEO Dominance) ────────────
 export const TARGET_CITIES = [
@@ -72,10 +72,7 @@ export interface SchemaProps {
 }
 
 // ── 4. CRYPTOGRAPHIC SANITIZATION UTILITIES ──────────────────────────────────
-// Safely repairs broken URLs to prevent duplicate canonical penalties
 const sanitizeUrl = (path: string): string => path ? `${DOMAIN}${path.startsWith('/') ? path : `/${path}`}`.replace(/([^:]\/)\/+/g, "$1") : DOMAIN;
-
-// Dynamically links pages to the exact Wikipedia Entity for Knowledge Graphing
 const getWikiUrl = (entity: string): string => `https://en.wikipedia.org/wiki/${encodeURIComponent((entity || "India").trim().replace(/ /g, '_'))}`;
 // ── 5. OMNI-BOT METADATA ENGINE (The Master Key to Search Reality) ───────────
 export function generateRankMetadata({
@@ -88,7 +85,6 @@ export function generateRankMetadata({
   const cityWiki = getWikiUrl(city);
   const countryWiki = getWikiUrl(country);
 
-  // SUPER-APP RICH CARD OPTIMIZATION (WhatsApp, iMessage, LinkedIn, X)
   const openGraphData: Record<string, unknown> = {
     title, description, url: fullUrl, type, siteName: BRAND_NAME, locale,
     images: [{ url: fullImageUrl, width: 1200, height: 630, alt: `${title} | AI Verified by ${BRAND_NAME}`, type: "image/jpeg", secureUrl: fullImageUrl }],
@@ -106,7 +102,6 @@ export function generateRankMetadata({
     metadataBase: new URL(DOMAIN),
     title, description,
     applicationName: BRAND_NAME, publisher: BRAND_NAME, creator: authorName,
-    // Automatically eliminates duplicate keywords for spam protection using Set
     keywords: [...new Set(["venue booking", "zero commission venue", "event spaces without brokers", "Citiviser verified", ...keywords])],
     authors: [{ name: authorName, url: `${DOMAIN}/about` }],
     alternates: { 
@@ -119,19 +114,15 @@ export function generateRankMetadata({
       googleBot: { index: !noIndex, follow: !noIndex, "max-video-preview": -1, "max-image-preview": "large", "max-snippet": -1 },
     },
     openGraph: openGraphData as Metadata["openGraph"],
-    
     twitter: { 
       card: "summary_large_image", site: TWITTER_HANDLE, creator: TWITTER_HANDLE, title, description, images: [fullImageUrl]
     },
-    
-    // NATIVE OS SMART APP BANNERS
     appleWebApp: { title: BRAND_NAME, statusBarStyle: "black-translucent", capable: true, startupImage: [fullImageUrl] },
-    
     verification: {
       google: process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION || "",
       yandex: process.env.NEXT_PUBLIC_YANDEX_VERIFICATION || "",
       other: { 
-        me: ["citiviser@gmail.com", `https://twitter.com/${TWITTER_HANDLE.replace('@', '')}`], // Fediverse Auth
+        me: ["citiviser@gmail.com", `https://twitter.com/${TWITTER_HANDLE.replace('@', '')}`],
         "msvalidate.01": process.env.NEXT_PUBLIC_BING_VERIFICATION || "",
         "p:domain_verify": process.env.NEXT_PUBLIC_PINTEREST_VERIFICATION || "",
         "facebook-domain-verification": process.env.NEXT_PUBLIC_FB_VERIFICATION || ""
@@ -139,30 +130,18 @@ export function generateRankMetadata({
     },
     formatDetection: { telephone: true, date: true, address: true, email: true },
     category: "business",
-    
     other: {
       "fb:app_id": FB_APP_ID, 
-      // Deep App Intent Hooks (Bypasses Browser on Mobile)
       "al:android:url": `intent://${fullUrl.replace('https://', '')}#Intent;scheme=https;package=${ANDROID_PKG};end`, 
       "al:ios:url": fullUrl, "al:windows:url": fullUrl,
       "msapplication-TileColor": "#0A4D92", "theme-color": "#0A4D92",
-      
-      // DUBLIN CORE (Academic, Deep Web, & Entity Indexing)
       "DC.Title": title, "DC.Creator": authorName, "DC.Subject": "Event Venues, Verified Marketplace", "DC.Publisher": BRAND_NAME,
       "DC.Language": locale,
-      
-      // WEB3 ENS ANCHOR
       "ethereum:ens": ENS_DOMAIN,
-      
-      // 10-MINUTE INDEXING HOOKS
       "IndexNow": process.env.NEXT_PUBLIC_INDEXNOW_KEY || "",
       "hub": "https://pubsubhubbub.appspot.com", 
-      
-      // REAL-TIME PRICING FOR X/PINTEREST CARDS
       ...(price ? { "twitter:data1": price, "twitter:label1": "Starting Price" } : {}),
       "twitter:data2": "Zero Commission", "twitter:label2": "Booking Fee",
-      
-      // GEO-TAGGING
       "geo.region": country === "India" ? "IN" : country, "geo.placename": city,
       "about": `${cityWiki}, ${countryWiki}`
     }
@@ -214,7 +193,6 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
 
   const baseSchema = { "@context": "https://schema.org", "@graph": [OrganizationNode] };
 
-  // A. VENUE NODE (Product Tab, Maps Ranking, Entity Interlinking)
   if (p.type === "Venue" || p.type === "LocalBusiness" || p.type === "Product") {
     return {
       ...baseSchema,
@@ -232,7 +210,6 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
           openingHoursSpecification: { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], opens: "00:00", closes: "23:59" },
           paymentAccepted: "Direct UPI, Bank Transfer, Credit Card",
           
-          // ABSOLUTE ANTI-SPAM PROTECTION: Only renders if real database reviews exist.
           ...(p.ratingValue && p.reviewCount && p.reviewCount > 0 ? {
             aggregateRating: { "@type": "AggregateRating", ratingValue: p.ratingValue, reviewCount: p.reviewCount, bestRating: 5 }
           } : {}),
@@ -260,7 +237,6 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     };
   }
 
-  // B. EVENT SCHEMA (For specific high-intent searches)
   if (p.type === "Event") {
     return {
       ...baseSchema,
@@ -280,7 +256,6 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     };
   }
 
-  // C. GENERIC WEBPAGE & ARTICLE NODE
   if (p.type === "WebPage" || p.type === "Article") {
     return {
       ...baseSchema,
@@ -299,17 +274,14 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     };
   }
 
-  // D. PROFILE & ACTION PAGES (Buttons and User Profiles)
   if (p.type === "ProfilePage") return { ...baseSchema, "@graph": [...baseSchema["@graph"], { "@type": "ProfilePage", "@id": pageId, url: fullUrl, name: p.title, isPartOf: { "@id": websiteId }, mainEntity: { "@type": "Person", name: p.authorName, image: fullImageUrl } }] };
   if (p.type === "Action") return { "@context": "https://schema.org", "@type": "ReserveAction", target: { "@type": "EntryPoint", urlTemplate: fullUrl, actionPlatform: ["http://schema.org/DesktopWebPlatform", "http://schema.org/MobileWebPlatform"] }, result: { "@type": "Reservation", name: p.title || "Booking" } };
-
-  // E. FAQ, ITEMLIST, BREADCRUMBS
   if (p.type === "FAQ" && p.faqs) return { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: p.faqs.map(faq => ({ "@type": "Question", name: faq.question, acceptedAnswer: { "@type": "Answer", text: faq.answer } })) };
   if (p.type === "ItemList" && p.items) return { "@context": "https://schema.org", "@type": "ItemList", itemListElement: p.items.map((item, i) => ({ "@type": "ListItem", position: i + 1, item: { "@type": "EventVenue", name: item.name, url: sanitizeUrl(item.url), image: item.image ? sanitizeUrl(item.image) : undefined } })) };
   if (p.type === "Breadcrumb" && p.breadcrumbs) return { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: p.breadcrumbs.map((crumb, i) => ({ "@type": "ListItem", position: i + 1, name: crumb.name, item: sanitizeUrl(crumb.url) })) };
 
   return { "@context": "https://schema.org", "@type": "Thing", name: p.title, url: fullUrl };
-    }
+      }
   // ── 7. PROGRAMMATIC INTERNAL LINKING MATRICES (Spiderweb SEO) ────────────────
 export function getSpiderwebLinks(city: string, category: string): Array<{label: string; href: string}> {
   const safeCity = encodeURIComponent(city);
@@ -342,22 +314,16 @@ export function generateVoiceProps(action: string, context: string, price?: numb
 }
 
 // ── 9. OMEGA-SECURE PAYLOAD COMPRESSOR (O(1) Memory Perfection) ───────────────
-// 🌟 THE SHIELD: Strictly typed. Completely immune to Map/Set memory leaks, Functions, JSON bombs, and cyclic references.
 export function compressPayload(obj: unknown, seen = new WeakMap<object, boolean>()): unknown {
   if (obj === null || obj === undefined || obj === "") return undefined;
   
-  // 🌟 FIX INJECTED: BigInt must be checked before evaluating if it's an object.
   if (typeof obj === "bigint") return obj.toString();
-  
-  // Return any other standard primitives (string, number, boolean, symbol) immediately
   if (typeof obj !== "object") return obj;
   
-  // Safe Primitives & Complex Unserializable Types Handler
   if (obj instanceof Date) return obj.toISOString(); 
   if (obj instanceof RegExp) return obj.toString();
   if (obj instanceof Set || obj instanceof Map || typeof obj === "function") return undefined; 
   
-  // Prevent Maximum Call Stack Exceeded (Infinite Loop Protection)
   if (seen.has(obj as object)) return undefined; 
   seen.set(obj as object, true);
 
@@ -383,5 +349,35 @@ export function generateLocalBusinessSchema(city: string): Record<string, unknow
     type: "LocalBusiness", title: "Event Venue", description: `Premium venue booking in ${city}. Zero commission, direct owner contact.`,
     urlPath: `/venues?city=${encodeURIComponent(city)}`, city: city, priceRange: "₹₹"
   });
+}
+
+// ── 11. AUTOMATED REAL-TIME WEBSUB PING (The Google Flare Gun) ────────────────
+/**
+ * Call this function inside your Server Actions or API routes AFTER successfully 
+ * saving a new Venue or Blog post to Firebase. It instantly tells Google to index it.
+ */
+export async function pingWebSubHub(): Promise<void> {
+  const feedUrl = `${DOMAIN}/feed.xml`;
+  const hubUrl = "https://pubsubhubbub.appspot.com/";
+
+  try {
+    const response = await fetch(hubUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        "hub.mode": "publish",
+        "hub.url": feedUrl,
+      }),
+    });
+
+    if (response.ok) {
+      console.log(`🚀 [SEO Engine] Pinged WebSub Hub successfully. Google is on its way.`);
+    } else {
+      console.error(`⚠️ [SEO Engine] WebSub Hub ping failed: ${response.status}`);
     }
-    
+  } catch (error) {
+    console.error("❌ [SEO Engine] Fatal error pinging WebSub Hub:", error);
+  }
+}
