@@ -1,32 +1,42 @@
-// app/blog/page.tsx — Citiviser Blog Index
-// ARCHITECTURE: Omni-Matrix Strict Sequence (Peak Optimization)
-// COMPLIANCE: Next.js 15+ Async SearchParams, WCAG AAA, ItemList Schema
+/**
+ * app/blog/page.tsx — Citiviser Enterprise Blog Index
+ * ARCHITECTURE: force-dynamic, React cache() Memoization, ItemList Schema,
+ * Programmatic Spiderweb Links, VSO/AEO Optimized, Enterprise UI.
+ */
 
-import type { Metadata }  from "next";
-import { adminDb }        from "@/lib/firebaseAdmin";
-import BlogCard           from "@/components/BlogCard";
-import type { Blog }      from "@/types";
-import Link               from "next/link";
-import { PenTool, ArrowRight, BookOpen } from "lucide-react";
+import { Suspense, cache } from "react";
+import type { Metadata }   from "next";
+import { adminDb }         from "@/lib/firebaseAdmin";
+import BlogCard            from "@/components/BlogCard";
+import type { Blog }       from "@/types";
+import Link                from "next/link";
+import { PenTool, ArrowRight, BookOpen, FileText } from "lucide-react";
+import Footer              from "@/components/Footer";
 
-// 🌟 THE RANK ENGINE IMPORTS
-import { generateRankMetadata, generateGodLevelSchema, compressPayload } from "@/lib/rankEngine";
-import Footer from "@/components/Footer";
+// 🌟 FULL RANK ENGINE INTEGRATION
+import { 
+  generateRankMetadata, 
+  generateGodLevelSchema, 
+  compressPayload,
+  getSpiderwebLinks,
+  TARGET_CITIES,
+  VENUE_CATEGORIES_SEO,
+  generateVoiceProps
+} from "@/lib/rankEngine";
 
-// ISR: Cache page at the edge, refresh every 60 seconds for high velocity
-export const revalidate = 60; 
+// 🌟 ABSOLUTE DYNAMISM: Server-rendered to handle searchParams flawlessly
+export const dynamic = "force-dynamic";
 
-// 1. SEO: Static Metadata Matrix
+// 1. SEO: Enterprise Metadata Matrix
 export const metadata: Metadata = generateRankMetadata({
-  title:       "Venue Guides, Wedding Tips & Event Planning — Citiviser Journal",
-  description: "Expert guides on booking banquet halls, farmhouses, and event venues across India. Wedding tips, corporate event planning, city spotlights, and more.",
+  title:       "Venue Insights & Event Planning — Citiviser Journal",
+  description: "Expert analysis, venue verification guides, and premium event planning strategies across India's Tier-2 markets. Direct owner booking insights.",
   urlPath:     "/blog",
   keywords:    [
-    "venue booking guide india", "wedding venue tips", "banquet hall guide",
-    "corporate event planning india", "Citiviser blog", "event planning tier 2 cities",
+    "premium venue booking guide", "corporate event planning india", 
+    "verified banquet halls", "Citiviser journal", "zero commission venues",
   ],
 });
-
 const CATEGORIES = [
   "All", "Venue Guide", "Wedding Tips", "Corporate Events",
   "Travel & Stays", "Host Guide", "City Spotlights",
@@ -41,8 +51,9 @@ const DEFAULT_IMAGES: Record<string, string> = {
   "Host Guide":       "https://images.unsplash.com/photo-1556761175-4b46a572b786?q=80&w=1200&auto=format&fit=crop",
   "Default":          "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&w=1200&auto=format&fit=crop",
 };
-// 2. GHO: Secure Edge-Optimized Fetching
-async function getBlogs(category?: string): Promise<Blog[]> {
+
+// 2. DATA: Secure Edge-Optimized Fetching with React cache()
+const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
   try {
     const snap = await adminDb
       .collection("blogs")
@@ -53,7 +64,6 @@ async function getBlogs(category?: string): Promise<Blog[]> {
 
     const rawBlogs = snap.docs.map(d => {
       const data = d.data();
-      // Triple-fallback for safe date parsing
       const rawDate = data.publishedAt?.toDate?.() || data.publishedAt || data.createdAt?.toDate?.() || new Date();
       const safeDate = new Date(rawDate).toISOString();
       const safeCategory = data.category || "Default";
@@ -74,34 +84,30 @@ async function getBlogs(category?: string): Promise<Blog[]> {
     return (compressPayload(filtered) as Blog[]) || [];
   } catch (err) {
     console.error("Blog feed fetch error:", err);
-    return []; // Graceful degradation, prevents 500 errors
+    return [];
   }
-}
+});
 
-// Strict interface for Next.js 15+ Async Params
 interface Props { searchParams: Promise<{ category?: string }> }
-
-export default async function BlogPage({ searchParams }: Props) {
-  // Await searchParams to strictly comply with Next.js constraints
+        export default async function BlogPage({ searchParams }: Props) {
   const resolvedParams = await searchParams;
   const activeCategory = resolvedParams.category;
   
   const blogs = await getBlogs(activeCategory);
 
-  // 3. SEO: Breadcrumb Structure
+  // 3. SEO: Knowledge Graph & Breadcrumb Construction
   const breadcrumbSchema = generateGodLevelSchema({
     type:        "Breadcrumb",
     urlPath:     "/blog",
     breadcrumbs: [
       { name: "Home", url: "/" },
-      { name: "Blog", url: "/blog" },
+      { name: "Journal", url: "/blog" },
     ],
   });
 
-  // 4. LLMO: ItemList E-Commerce Grid SEO
   const itemListSchema = generateGodLevelSchema({
     type: "ItemList",
-    title: "Citiviser Blog Posts",
+    title: "Citiviser Venue & Event Insights",
     urlPath: "/blog",
     items: blogs.slice(0, 10).map((b) => ({
       name: b.title,
@@ -109,40 +115,40 @@ export default async function BlogPage({ searchParams }: Props) {
       image: b.coverImage
     }))
   });
-          return (
+
+  return (
     <>
-      {/* ── SEO JSON-LD INJECTIONS ── */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }} />
 
-      <main className="min-h-screen bg-slate-50/40 pb-20 selection:bg-[#F26B21] selection:text-white">
+      <main className="min-h-screen bg-slate-50 pb-20 selection:bg-blue-600 selection:text-white" id="main-content">
 
-        {/* ── HERO SECTION ── */}
-        <section className="bg-gradient-to-br from-[#0b1120] via-[#0A4D92] to-[#083d75] pt-32 pb-24 relative overflow-hidden">
-          <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>
+        {/* ── PROFESSIONAL HERO SECTION ── */}
+        <section className="bg-slate-900 pt-32 pb-24 relative overflow-hidden" aria-labelledby="journal-title">
+          <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 opacity-90" />
+          
           <div className="container max-w-7xl mx-auto px-5 text-center relative z-10">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 border border-white/20 text-white text-xs font-bold uppercase tracking-widest mb-6 backdrop-blur-md">
-              <BookOpen className="w-3.5 h-3.5" /> Topical Authority — Venue Booking
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-900/50 border border-blue-400/30 text-blue-100 text-xs font-bold uppercase tracking-widest mb-6 backdrop-blur-md">
+              <BookOpen className="w-3.5 h-3.5" /> Empirical Venue Insights
             </div>
-            <h1 className="font-display font-black text-4xl md:text-6xl text-white mb-6 tracking-tight">
-              Citiviser Journal
+            <h1 id="journal-title" className="font-bold text-4xl md:text-6xl text-white mb-6 tracking-tight drop-shadow-sm">
+              The Citiviser Journal
             </h1>
-            <p className="text-white/80 text-base md:text-xl max-w-2xl mx-auto leading-relaxed mb-10 font-medium">
-              AI-verified guides on event venues, wedding planning, and finding the perfect
-              space in Tier-2 India.
+            <p className="text-slate-300 text-base md:text-xl max-w-2xl mx-auto leading-relaxed mb-10 font-medium">
+              Data-driven analysis, verified venue guides, and premium event planning strategies for the Indian market.
             </p>
             <Link
               href="/blog/write"
-              className="inline-flex items-center gap-2 px-8 py-4 bg-white text-[#0A4D92] font-black rounded-xl hover:-translate-y-1 shadow-xl hover:shadow-white/20 transition-all"
+              className="inline-flex items-center gap-2 px-8 py-4 bg-white text-slate-900 font-bold rounded-xl hover:-translate-y-1 shadow-xl hover:shadow-blue-900/20 transition-all"
+              {...generateVoiceProps("Submit", "a venue insight or article")}
             >
-              <PenTool className="w-5 h-5" /> Share Your Story <ArrowRight className="w-5 h-5" />
+              <PenTool className="w-5 h-5" /> Become a Contributor <ArrowRight className="w-5 h-5" />
             </Link>
           </div>
         </section>
+                <section className="container max-w-7xl mx-auto py-12 px-5">
 
-        <section className="container max-w-7xl mx-auto py-12 px-5">
-
-          {/* ── CATEGORY TABS (WCAG Navigation) ── */}
+          {/* ── CATEGORY TABS (WCAG & VSO Navigation) ── */}
           <nav aria-label="Blog Categories" className="flex flex-wrap gap-3 mb-12 justify-center">
             {CATEGORIES.map(cat => {
               const href   = cat === "All" ? "/blog" : `/blog?category=${encodeURIComponent(cat)}`;
@@ -153,17 +159,19 @@ export default async function BlogPage({ searchParams }: Props) {
                   href={href}
                   className={`px-6 py-2.5 rounded-full text-sm font-bold transition-all ${
                     active
-                      ? "bg-[#0A4D92] text-white shadow-lg shadow-[#0A4D92]/30"
-                      : "bg-white border border-slate-200 text-slate-600 hover:border-[#0A4D92] hover:text-[#0A4D92]"
+                      ? "bg-slate-900 text-white shadow-md shadow-slate-900/20"
+                      : "bg-white border border-slate-200 text-slate-600 hover:border-blue-600 hover:text-blue-600 shadow-sm"
                   }`}
                   aria-current={active ? "page" : undefined}
+                  {...generateVoiceProps("Filter articles by", cat)}
                 >
                   {cat}
                 </Link>
               );
             })}
           </nav>
-                    {/* ── BLOG GRID ── */}
+
+          {/* ── DYNAMIC BLOG GRID ── */}
           {blogs.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {blogs.map((b: Blog) => (
@@ -171,35 +179,42 @@ export default async function BlogPage({ searchParams }: Props) {
               ))}
             </div>
           ) : (
-            <div className="text-center py-32 bg-white rounded-[2.5rem] border-2 border-dashed border-slate-200 shadow-sm">
-              <p className="text-5xl mb-6" aria-hidden="true">📑</p>
-              <h3 className="font-black text-slate-900 text-2xl mb-3 tracking-tight">No posts yet</h3>
-              <p className="text-slate-500 text-base mb-8 font-medium">Check back soon for venue guides and tips.</p>
+            <div className="text-center py-32 bg-white rounded-3xl border border-slate-200 shadow-sm">
+              <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                <FileText className="w-8 h-8 text-slate-400" aria-hidden="true" />
+              </div>
+              <h3 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">No published insights yet</h3>
+              <p className="text-slate-500 text-base mb-8 font-medium">Check back soon for verified venue analysis and market guides.</p>
               <Link
                 href="/blog"
-                className="inline-flex items-center px-8 py-4 bg-[#0b1120] text-white rounded-xl font-bold hover:bg-[#0A4D92] hover:-translate-y-1 shadow-lg transition-all"
+                className="inline-flex items-center px-8 py-4 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 hover:-translate-y-1 shadow-md transition-all"
               >
-                View All Posts
+                Clear Filters
               </Link>
             </div>
           )}
 
-          {/* ── TOPICAL PSEO SPIDERWEB ── */}
+          {/* ── PROGRAMMATIC SPIDERWEB SEO DIRECTORY ── */}
           <nav className="mt-20 pt-12 border-t border-slate-200" aria-labelledby="topic-links-heading">
-            <h2 id="topic-links-heading" className="text-xl font-black text-slate-900 mb-6 tracking-tight">
-              Explore Venues by City
+            <h2 id="topic-links-heading" className="text-xl font-bold text-slate-900 mb-6 tracking-tight text-center md:text-left">
+              Explore Verified Venues Nationwide
             </h2>
-            <div className="flex flex-wrap gap-3">
-              {["Indore", "Lucknow", "Jaipur", "Surat", "Nagpur", "Bhopal", "Varanasi", "Agra"].map(city => (
-                <Link
-                  key={city}
-                  href={`/venues?city=${encodeURIComponent(city)}`}
-                  className="text-sm font-bold text-[#0A4D92] bg-[#0A4D92]/5 border border-[#0A4D92]/10 px-5 py-2.5 rounded-full hover:bg-[#0A4D92] hover:text-white transition-all shadow-sm"
-                  aria-label={`Explore verified venues in ${city}`}
-                >
-                  Venues in {city}
-                </Link>
-              ))}
+            <div className="flex flex-wrap justify-center md:justify-start gap-3">
+              {TARGET_CITIES.slice(0, 14).map(city => {
+                const links = getSpiderwebLinks(city, VENUE_CATEGORIES_SEO[0]);
+                const primaryLink = links[0]; // Automatically grabs "Banquet Halls in [City]"
+                
+                return (
+                  <Link
+                    key={city}
+                    href={primaryLink.href}
+                    className="text-sm font-semibold text-slate-700 bg-white border border-slate-200 px-5 py-2.5 rounded-full hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 transition-all shadow-sm"
+                    {...generateVoiceProps("Explore", `venues in ${city}`)}
+                  >
+                    {city} Venues
+                  </Link>
+                );
+              })}
             </div>
           </nav>
 
@@ -208,4 +223,4 @@ export default async function BlogPage({ searchParams }: Props) {
       <Footer />
     </>
   );
-}
+        }
