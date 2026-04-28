@@ -2,7 +2,7 @@
 
 // app/actions/blog.ts — Citiviser Omni-Matrix Server Actions
 // ARCHITECTURE: Peak Server-Side Logic (Zero-Trust & Vercel-Safe)
-// OPTIMIZATIONS: Instant Edge Cache Purging, Strict Type Safety, Graceful Degradation
+// OPTIMIZATIONS: Instant Edge Cache Purging, WebSub SEO Pinging, Strict Type Safety
 
 import { adminDb, FieldValue } from "@/lib/firebaseAdmin";
 import { verifyBlog }          from "@/lib/groq";
@@ -10,6 +10,7 @@ import { calcReadTime }        from "@/lib/utils";
 import type { ActionResult, Blog } from "@/types";
 import { z }                   from "zod";
 import { revalidatePath }      from "next/cache";
+import { pingWebSubHub }       from "@/lib/rankEngine"; // 🌟 INJECTED: The SEO Flare Gun
 
 // ── 1. ZERO-TRUST SCHEMA (XSS Prevention & Firebase Billing Protection) ──────
 const BlogSchema = z.object({
@@ -67,7 +68,7 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
       category: data.category,
     });
   } catch (error) {
-    console.error("AI Verification Network Error:", error);
+    console.error("[Blog Engine] AI Verification Network Error:", error);
     // FALLBACK: If Groq fails, lock the post securely instead of crashing the UI
     aiResult = {
       approved:        false,
@@ -78,7 +79,8 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
       scores:          { seo: 0, aeo: 0, geo: 0, eeat: 0, readability: 0, overall: 0 },
     };
   }
-    // C. Metadata & Array Structuring
+
+  // C. Metadata & Array Structuring
   const slug     = generateSecureSlug(data.title);
   const readTime = calcReadTime(data.body);
   const tags     = data.tags ? data.tags.replace(/#/g, "").split(",").map(t => t.trim().toLowerCase()).filter(Boolean) : [];
@@ -113,8 +115,7 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
     createdAt:   now,
     updatedAt:   now,
   };
-
-  try {
+        try {
     // D. Atomic Database Operations (100% ACID Compliance)
     const batch = adminDb.batch();
     
@@ -136,19 +137,24 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
 
     await batch.commit();
 
-    // E. Next.js 15+ Cache Invalidation (Instant Route Purging)
-    // Completely replaces `revalidateTag` to eliminate Vercel signature crashes.
+    // E. Next.js 15+ Cache Invalidation & SEO Triggers
     if (status === "published") {
+      // 1. Flush the visual cache so users see the post instantly
       revalidatePath("/blog", "page");
       revalidatePath("/", "layout"); 
+      
+      // 2. 🌟 FIRE THE SEO FLARE 🌟
+      // Silently triggers the WebSub hub in the background to index the new article
+      pingWebSubHub().catch(err => console.error("[Blog Engine] WebSub Ping Failed:", err));
     }
 
     return { success: true, data: { slug, approved: aiResult.approved } };
   } catch (e: unknown) {
-    console.error("Firestore Write Error:", e);
+    console.error("[Blog Engine] Firestore Write Error:", e);
     return { success: false, error: "Database transaction failed. Please try again." };
   }
 }
+
 // ── 4. SECURE DELETION & CACHE PURGE ALGORITHM ───────────────────────────────
 export async function deleteBlog(slugOrId: string): Promise<ActionResult> {
   // 🔒 CRITICAL SECURITY GATE: Uncomment this when you add NextAuth/Clerk
@@ -164,9 +170,12 @@ export async function deleteBlog(slugOrId: string): Promise<ActionResult> {
     revalidatePath(`/blog/${slugOrId}`, "page");
     revalidatePath("/", "layout");
     
+    // Triggering a ping here is optional, but it helps Google realize the page is gone faster
+    pingWebSubHub().catch(err => console.error("[Blog Engine] WebSub Deletion Ping Failed:", err));
+    
     return { success: true };
   } catch (e: unknown) {
-    console.error("Delete Blog Error:", e);
+    console.error("[Blog Engine] Delete Blog Error:", e);
     return { success: false, error: "Failed to securely delete the record from the database." };
   }
 }
@@ -183,6 +192,6 @@ export async function incrementBlogViews(slugOrId: string): Promise<void> {
     });
   } catch (e: unknown) {
     // Silently catch errors. Analytics failures should NEVER crash the user's reading experience.
-    console.error(`Analytics pipeline failed for ${slugOrId}:`, e);
+    console.error(`[Blog Engine] Analytics pipeline failed for ${slugOrId}:`, e);
   }
 }
