@@ -274,4 +274,47 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
     return { success: false, error: e instanceof Error ? e.message : "Cancellation failed." };
   }
 }
+// Add this to the bottom of app/actions/booking.ts
+
+export async function confirmBooking(formData: FormData) {
+  try {
+    const bookingId = formData.get("bookingId")?.toString();
+    const hostUid = formData.get("hostUid")?.toString(); // Used for security validation
+
+    if (!bookingId || !hostUid) {
+      return { success: false, error: "Missing required security parameters." };
+    }
+
+    // 1. Fetch the booking to validate it exists
+    const bookingRef = adminDb.collection("bookings").doc(bookingId);
+    const bookingSnap = await bookingRef.get();
+
+    if (!bookingSnap.exists) {
+      return { success: false, error: "Ledger entry not found." };
+    }
+
+    const bookingData = bookingSnap.data();
+
+    // 2. Security Check: Ensure only the actual host of this venue can confirm it
+    if (bookingData?.hostUid && bookingData.hostUid !== hostUid) {
+      return { success: false, error: "Unauthorized access. You do not own this ledger entry." };
+    }
+
+    // 3. Update the status to 'confirmed'
+    await bookingRef.update({
+      status: "confirmed",
+      confirmedAt: new Date().toISOString(), // Audit trail
+    });
+
+    // 4. Purge Next.js cache so both Host and Guest dashboards update instantly
+    revalidatePath("/host/bookings");
+    revalidatePath("/guest");
+
+    return { success: true };
+    
+  } catch (error: any) {
+    console.error("Confirmation Error:", error);
+    return { success: false, error: "Failed to process ledger confirmation. Please try again." };
+  }
+}
 
