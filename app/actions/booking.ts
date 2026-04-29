@@ -274,3 +274,4 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
     return { success: false, error: e instanceof Error ? e.message : "Cancellation failed." };
   }
 }
+
