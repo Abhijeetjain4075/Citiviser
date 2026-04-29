@@ -1,9 +1,9 @@
 "use client";
 
 // components/VenuesClient.tsx
-// ARCHITECTURE: Tokenized Multi-Word Search, Stable Multi-Tier Sorting, RankEngine Sync
+// ARCHITECTURE: Synchronous useMemo Engine, Tokenized Search, RankEngine Sync
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import VenueCard from "@/components/VenueCard";
 import type { Venue } from "@/types";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
@@ -30,7 +30,6 @@ interface VenuesClientProps {
   initialParams: { category?: string; city?: string; q?: string };
 }
 export default function VenuesClient({ initialVenues, serverCity, initialParams }: VenuesClientProps) {
-  const [filtered,    setFiltered]    = useState<Venue[]>(initialVenues);
   const [page,        setPage]        = useState(1);
   const [drawerOpen,  setDrawerOpen]  = useState(false);
   
@@ -49,8 +48,8 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
     return () => { document.body.style.overflow = "unset"; };
   }, [drawerOpen]);
 
-  // 🌟 THE LOGICAL CORE: Tokenized Filtering & Stable Sorting
-  const applyFilters = useCallback(() => {
+  // 🌟 THE LOGICAL CORE: Derived State (Eliminates the double-render trap)
+  const filteredVenues = useMemo(() => {
     let list = [...initialVenues];
     
     // 1. Exact Match Filters
@@ -62,7 +61,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
     if (filters.minCap > 0)         list = list.filter(v => (v.maxGuestCapacity || v.capacity || 0) >= filters.minCap);
     if (filters.maxBudget < 500000) list = list.filter(v => (v.price || 0) <= filters.maxBudget);
     
-    // 3. 🌟 PROFESSIONAL UPGRADE: Tokenized Multi-Word Search Engine
+    // 3. Tokenized Multi-Word Search Engine
     if (filters.q.trim()) {
       const searchTokens = filters.q.toLowerCase().split(/\s+/).filter(Boolean);
       list = list.filter(v => {
@@ -71,12 +70,11 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
           .join(" ")
           .toLowerCase();
         
-        // Ensure EVERY word the user typed exists somewhere in the venue's data
         return searchTokens.every(token => venueText.includes(token));
       });
     }
     
-    // 4. 🌟 PROFESSIONAL UPGRADE: Multi-Tier Stable Sorting
+    // 4. Multi-Tier Stable Sorting
     list.sort((a, b) => {
       const priceA = a.price || 0; const priceB = b.price || 0;
       const capA = a.maxGuestCapacity || a.capacity || 0; const capB = b.maxGuestCapacity || b.capacity || 0;
@@ -84,35 +82,39 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
       switch (filters.sort) {
         case "price-asc":  
-          return priceA !== priceB ? priceA - priceB : ratingB - ratingA; // Fallback to rating
+          return priceA !== priceB ? priceA - priceB : ratingB - ratingA; 
         case "price-desc": 
           return priceA !== priceB ? priceB - priceA : ratingB - ratingA;
         case "capacity":   
-          return capA !== capB ? capB - capA : priceA - priceB; // Fallback to cheapest
+          return capA !== capB ? capB - capA : priceA - priceB; 
         case "rating":     
           return ratingA !== ratingB ? ratingB - ratingA : priceA - priceB;
-        default: // "relevance"
-          return 0; // Maintains original Firebase/RankEngine order
+        default: 
+          return 0; 
       }
     });
     
-    setFiltered(list);
-    setPage(1); // Safely resets pagination on new filter
+    return list;
   }, [initialVenues, filters]);
 
-  useEffect(() => { applyFilters(); }, [applyFilters]);
+  // 🌟 SAFE STATE UPDATERS: Automatically reset to page 1 on any filter change
+  const setF = (k: keyof Filters, v: unknown) => {
+    setFilters(f => ({ ...f, [k]: v }));
+    setPage(1);
+  };
 
-  const setF     = (k: keyof Filters, v: unknown) => setFilters(f => ({ ...f, [k]: v }));
-  const clearAll = () => setFilters(DEFAULT_FILTERS);
+  const clearAll = () => {
+    setFilters(DEFAULT_FILTERS);
+    setPage(1);
+  };
 
-  // Safely counts active filters using Boolean conversion
   const activeCount = useMemo(() => [
     filters.city, filters.category, filters.q.trim(),
     filters.aiVerified, filters.minCap > 0, filters.maxBudget < 500000,
   ].filter(Boolean).length, [filters]);
 
-  const paged      = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
-  const totalPages = Math.ceil(filtered.length / PER_PAGE);
+  const paged      = filteredVenues.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const totalPages = Math.ceil(filteredVenues.length / PER_PAGE);
       const FilterPanel = () => (
     <div className="space-y-6">
       <label className="flex items-center gap-3 cursor-pointer group">
@@ -191,7 +193,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         <button
           onClick={clearAll}
           className="w-full py-3 mt-2 border-2 border-red-100 bg-red-50 rounded-xl text-[13px] font-black text-red-600 hover:bg-red-100 transition-all active:scale-95"
-          {...RankEngine.generateVoiceProps("Clear Filters")}
+          {...RankEngine.generateVoiceProps("Clear Filters", "Search Catalog")}
         >
           Clear All Filters
         </button>
@@ -206,7 +208,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
             Explore <span className="text-ember">Citiviser</span>.
           </h1>
           <p className="text-white/80 font-medium text-sm md:text-base mb-8">
-            Showing {filtered.length} verified venues {serverCity !== "India" ? `in ${serverCity}` : "across India"}
+            Showing {filteredVenues.length} verified venues {serverCity !== "India" ? `in ${serverCity}` : "across India"}
           </p>
           <div className="relative max-w-2xl group">
             <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-ember transition-colors" />
@@ -216,7 +218,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
               placeholder="Search farmhouses, banquets, or locations..."
               className="w-full pl-14 pr-5 py-4 bg-white rounded-2xl text-[15px] font-bold text-gray-900 outline-none shadow-2xl border-2 border-white/20 focus:border-ember placeholder:text-gray-400 transition-all"
               aria-label="Search venues"
-              {...RankEngine.generateVoiceProps("Search Venues")}
+              {...RankEngine.generateVoiceProps("Search", "Citiviser Venues")}
             />
           </div>
         </div>
@@ -244,7 +246,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 onClick={() => setDrawerOpen(true)}
                 className="lg:hidden flex items-center gap-2 px-5 py-3 bg-white border border-gray-200 shadow-sm rounded-xl text-[13px] font-black text-gray-900 active:scale-95 transition-transform"
                 aria-label="Open filters"
-                {...RankEngine.generateVoiceProps("Open Filters")}
+                {...RankEngine.generateVoiceProps("Open Filters", "Mobile Catalog")}
               >
                 <SlidersHorizontal className="w-4 h-4 text-ember" />
                 Filters
@@ -325,7 +327,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
             <FilterPanel />
             <div className="sticky bottom-0 bg-white pt-4 pb-2 mt-6 border-t border-gray-100">
               <button onClick={() => setDrawerOpen(false)} className="w-full py-4 bg-blue text-white font-black rounded-2xl shadow-blue active:scale-95 transition-transform text-[15px]">
-                Show {filtered.length} Venues
+                Show {filteredVenues.length} Venues
               </button>
             </div>
           </div>
@@ -333,4 +335,5 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       )}
     </>
   );
-}
+                  }
+          
