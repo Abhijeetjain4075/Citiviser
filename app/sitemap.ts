@@ -13,10 +13,12 @@ import {
 
 // 🌟 CRITICAL CACHE BYPASS: Forces Next.js to fetch fresh DB data on every Google crawl
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 // 🌟 UNIFIED DOMAIN CONFIGURATION
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 // ── 1. STATIC CORE ROUTES (100% Secure & Public Only) ────────────────────────
+// 🔒 SECURITY NOTE: Admin, Dashboard, and Auth routes are mathematically excluded from this array.
 const STATIC_ROUTES: MetadataRoute.Sitemap = [
   { url: `${BASE_URL}/`,          lastModified: new Date(), changeFrequency: "daily",   priority: 1.0 },
   { url: `${BASE_URL}/venues`,    lastModified: new Date(), changeFrequency: "hourly",  priority: 0.9 },
@@ -27,16 +29,14 @@ const STATIC_ROUTES: MetadataRoute.Sitemap = [
   { url: `${BASE_URL}/contact`,   lastModified: new Date(), changeFrequency: "monthly", priority: 0.4 },
   { url: `${BASE_URL}/terms`,     lastModified: new Date(), changeFrequency: "yearly",  priority: 0.2 },
   { url: `${BASE_URL}/privacy`,   lastModified: new Date(), changeFrequency: "yearly",  priority: 0.2 },
-  // 🔒 SECURITY NOTE: Admin, Dashboard, and Auth routes are mathematically excluded from this array.
 ];
 
 // ── 2. HELPER: CRASH-PROOF DATE PARSER ───────────────────────────────────────
-// Ensures corrupted database timestamps never crash the Google crawler
 function parseSafeDate(dateVal: any): Date {
   if (!dateVal) return new Date();
   
   if (typeof dateVal.toDate === 'function') {
-    return dateVal.toDate(); // Firebase Timestamp
+    return dateVal.toDate(); // Handles Firebase Timestamp objects
   }
   
   const d = new Date(dateVal);
@@ -47,8 +47,8 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
   try {
     const snap = await adminDb
       .collection("venues")
-      .where("status", "==", "active")
-      .select("slug", "updatedAt") // Only downloads what is necessary for SEO
+      .where("status", "==", "active") // 🔒 Only fetches public, approved venues
+      .select("slug", "updatedAt") 
       .get();
 
     return snap.docs
@@ -56,7 +56,6 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
         const data = doc.data();
         if (!data.slug || typeof data.slug !== "string") return null;
 
-        // Uses the exact singular "/venue/[slug]" route
         return {
           url:             `${BASE_URL}/venue/${data.slug.trim()}`,
           lastModified:    parseSafeDate(data.updatedAt),
@@ -75,7 +74,7 @@ async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
   try {
     const snap = await adminDb
       .collection("blogs")
-      .where("status", "==", "published")
+      .where("status", "==", "published") // 🔒 Only fetches live blogs
       .select("slug", "updatedAt", "publishedAt")
       .get();
 
@@ -98,43 +97,51 @@ async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
     console.error("[Sitemap] Blogs Fetch Error:", e);
     return [];
   }
-      }
-     // ── 4. PROGRAMMATIC SEO (Spiderweb) GENERATOR ────────────────────────────────
+        }
+// ── 4. PROGRAMMATIC SEO & CITY HUB GENERATOR ─────────────────────────────────
 function getProgrammaticSeoEntries(): MetadataRoute.Sitemap {
-  const spiderLinks: ReturnType<typeof getSpiderwebLinks> = [];
+  const pSeoLinks: MetadataRoute.Sitemap = [];
 
-  // 🌟 EXHAUSTIVE DISCOVERY LOOP
-  // Iterates through EVERY city and the top 3 categories in your Rank Engine automatically
   if (TARGET_CITIES && VENUE_CATEGORIES_SEO) {
     TARGET_CITIES.forEach(city => {
+      // 🌟 THE AUDIT FIX: Generate the direct City Hub page (e.g., /jaipur)
+      const citySlug = city.toLowerCase().replace(/ /g, '-');
+      pSeoLinks.push({
+        url: `${BASE_URL}/${citySlug}`,
+        lastModified: new Date(),
+        changeFrequency: "daily",
+        priority: 0.95, // Extremely high priority for City landing pages
+      });
+
+      // Generate the internal Spiderweb category links (e.g., /venues?city=Jaipur&category=Banquet)
       VENUE_CATEGORIES_SEO.slice(0, 3).forEach(category => {
-        spiderLinks.push(...getSpiderwebLinks(city, category));
+        const links = getSpiderwebLinks(city, category);
+        links.forEach(link => {
+          // Manually escape '&' to '&amp;' to prevent XML crashes, and encode spaces
+          const safeHref = link.href.replace(/&/g, '&amp;').replace(/ /g, '%20');
+          pSeoLinks.push({
+            url: `${BASE_URL}${safeHref.startsWith('/') ? '' : '/'}${safeHref}`,
+            lastModified: new Date(),
+            changeFrequency: "daily",
+            priority: 0.8,
+          });
+        });
       });
     });
   }
 
-  return spiderLinks.map(link => {
-    // Safely encodes spaces to %20 to ensure valid HTTP URLs for Googlebot
-    const safeHref = link.href.replace(/ /g, '%20');
-
-    return {
-      url: `${BASE_URL}${safeHref.startsWith('/') ? '' : '/'}${safeHref}`,
-      lastModified: new Date(),
-      changeFrequency: "daily" as const,
-      priority: 0.9, 
-    };
-  });
+  return pSeoLinks;
 }
 
 // ── 5. MAIN SITEMAP ASSEMBLY ─────────────────────────────────────────────────
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  // Fetch databases in parallel so Vercel Edge functions execute in under 1 second
+  // Fetch databases in parallel so Edge functions execute instantly
   const [venueEntries, blogEntries] = await Promise.all([
     getVenueEntries(),
     getBlogEntries(),
   ]);
 
-  // Assembles every public, high-value URL into the final XML file
+  // Combine every secure, high-value URL into the ultimate XML matrix
   return [
     ...STATIC_ROUTES,
     ...getProgrammaticSeoEntries(), 
