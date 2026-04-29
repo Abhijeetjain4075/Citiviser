@@ -1,5 +1,5 @@
 // types/index.ts — Citiviser Platform-Wide God-Level TypeScript Definitions
-// ARCHITECTURE: Zero-Bypass Edition + Unified Global Schema
+// ARCHITECTURE: Zero-Bypass Edition + Unified Global Schema + AI Sync
 
 // ── GLOBAL ENUMS & STATUSES ──────────────────────────────────────────────────
 export type VenueCategory   = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
@@ -15,7 +15,6 @@ export type CancellationPolicy = "Flexible" | "Moderate" | "Strict" | "Non-Refun
 export type VenueRuleStatus = "Allowed" | "Not Allowed" | "With Permission" | "Paid Extra";
 
 // 🌟 SYSTEM-LOCKED CONSTANTS (Compiler-Enforced Gatekeepers)
-// Mathematically prevents any user or host from bypassing the 20% advance rule.
 export type SystemAdvancePercentage = 20; 
 export type SystemPlatformFee = 0;
 // ── VENUE (Optimized for 1-Read Checkout & AI Context) ───────────────────────
@@ -47,7 +46,7 @@ export interface Venue {
   cancellationPolicy?: CancellationPolicy;
 
   // 🏡 Property Details & Strict Rules
-  capacity?:        number; // 🌟 PERMANENT FIX: Maintained for backward compatibility (Prevents ai-chat crashes)
+  capacity?:        number; // Maintained for backward compatibility
   minGuestCapacity?: number;         
   maxGuestCapacity?: number;         
   bedroomCount?:    number;
@@ -82,7 +81,7 @@ export interface Venue {
   aiScore?:           number | string;
   rating?:            number; 
   reviewCount?:       number;
-  bookingCount?:      number; // 🌟 PERMANENT FIX: Restored to track transactions (Prevents agent-search crashes)
+  bookingCount?:      number; // Restored to track transactions natively
   verifiedByAdminId?: string;       
   seoTitle?:       string;           
   seoDescription?: string;           
@@ -93,7 +92,7 @@ export interface Venue {
   updatedAt?:     any;
   approvedAt?:    any;
   metadata?:      Record<string, unknown>;
-}
+  }
 // ── HOST (Strict Financial Compliance) ───────────────────────────────────────
 export interface Host {
   uid:             string;
@@ -110,7 +109,7 @@ export interface Host {
   kycDocumentUrl?: string;          
   hostBadge?:      "New" | "SuperHost" | "Premium Partner";
   
-  // 🌟 STRICT ROUTING: Active hosts MUST provide a valid UPI ID during onboarding
+  // 🌟 STRICT ROUTING: Active hosts MUST provide a valid UPI ID
   upiId?:              string;
   bankAccountDetails?: {
     accountName:   string;
@@ -142,7 +141,7 @@ export interface Booking {
   ownerEmail:         string; 
   hostName?:          string;
   hostPhone?:         string; 
-  hostUpiId:          string; // 🌟 LOCKED: The exact ID money was sent to (hidden from UI)
+  hostUpiId:          string; // 🌟 LOCKED: The exact ID money was sent to
   
   // 👤 Guest Identity
   guestUid:           string;
@@ -206,7 +205,6 @@ export interface Blog {
   aiScore:      number;
   aiReason:     string;
   
-  // 🌟 PERMANENT FIX: Restored deep AI Analytics tracking required by blog.ts
   aiFeedback?: {
     seo:         number; 
     aeo:         number; 
@@ -243,6 +241,34 @@ export interface Review {
   hostResponse?: string;          
   aiVerified?:   boolean;         
   createdAt?:    any; 
+}
+
+// 🌟 THE FIX: RESTORED AI ENGINE INTERFACES REQUIRED BY GROQ.TS
+export interface BlogAIResult {
+  approved:        boolean;
+  reason:          string;
+  improvedExcerpt: string;
+  seoTitle:        string;
+  seoKeywords:     readonly string[];
+  scores?: {
+    seo:         number; 
+    aeo:         number; 
+    geo:         number;
+    eeat:        number; 
+    readability: number; 
+    overall:     number;
+  };
+}
+
+export interface VenueAIResult {
+  approved?:      boolean;
+  reason?:        string;
+  aiDescription?: string;
+  seoTitle?:      string;
+  seoDescription?: string;
+  seoKeywords?:   readonly string[];
+  score?:         number;
+  error?:         string;
 }
 
 export interface ActionResult<T = void> {
@@ -285,4 +311,4 @@ export interface UserPreferences {
   whatsappNotifs?:     boolean;     
   phone:               string;
   updatedAt?:          any; 
-}
+  }
