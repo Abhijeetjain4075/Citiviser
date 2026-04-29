@@ -1,15 +1,23 @@
 "use client";
 
+// components/VenuesClient.tsx
+// ARCHITECTURE: Tokenized Multi-Word Search, Stable Multi-Tier Sorting, RankEngine Sync
+
 import { useState, useEffect, useCallback, useMemo } from "react";
 import VenueCard from "@/components/VenueCard";
 import type { Venue } from "@/types";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import { generateVoiceProps } from "@/lib/rankEngine";
+import * as RankEngine from "@/lib/rankEngine";
 
 interface Filters {
-  q: string; city: string; category: string;
-  minCap: number; maxBudget: number; aiVerified: boolean; sort: string;
+  q: string; 
+  city: string; 
+  category: string;
+  minCap: number; 
+  maxBudget: number; 
+  aiVerified: boolean; 
+  sort: string;
 }
 
 const DEFAULT_FILTERS: Filters = {
@@ -21,12 +29,12 @@ interface VenuesClientProps {
   serverCity:    string;
   initialParams: { category?: string; city?: string; q?: string };
 }
-
 export default function VenuesClient({ initialVenues, serverCity, initialParams }: VenuesClientProps) {
   const [filtered,    setFiltered]    = useState<Venue[]>(initialVenues);
   const [page,        setPage]        = useState(1);
   const [drawerOpen,  setDrawerOpen]  = useState(false);
-  const [filters,     setFilters]     = useState<Filters>({
+  
+  const [filters, setFilters] = useState<Filters>({
     ...DEFAULT_FILTERS,
     q:        initialParams.q        ?? "",
     city:     initialParams.city     ?? "",
@@ -35,48 +43,84 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
   const PER_PAGE = 12;
 
+  // 🌟 UX PERFECTION: Body Scroll Lock for Mobile Drawers
+  useEffect(() => {
+    document.body.style.overflow = drawerOpen ? "hidden" : "unset";
+    return () => { document.body.style.overflow = "unset"; };
+  }, [drawerOpen]);
+
+  // 🌟 THE LOGICAL CORE: Tokenized Filtering & Stable Sorting
   const applyFilters = useCallback(() => {
     let list = [...initialVenues];
-    if (filters.aiVerified)          list = list.filter(v => v.aiVerified);
-    if (filters.city)                list = list.filter(v => v.city?.toLowerCase() === filters.city.toLowerCase());
-    if (filters.category)            list = list.filter(v => v.category === filters.category);
-    if (filters.minCap > 0)          list = list.filter(v => (v.capacity || 0) >= filters.minCap);
-    if (filters.maxBudget < 500000)  list = list.filter(v => (v.price || 0) <= filters.maxBudget);
-    if (filters.q) {
-      const q = filters.q.toLowerCase();
-      list = list.filter(v =>
-        [v.propertyName, v.location, v.city, v.category].join(" ").toLowerCase().includes(q)
-      );
+    
+    // 1. Exact Match Filters
+    if (filters.aiVerified) list = list.filter(v => v.aiVerified);
+    if (filters.city)       list = list.filter(v => v.city?.toLowerCase() === filters.city.toLowerCase());
+    if (filters.category)   list = list.filter(v => v.category === filters.category);
+    
+    // 2. Mathematical Threshold Filters
+    if (filters.minCap > 0)         list = list.filter(v => (v.maxGuestCapacity || v.capacity || 0) >= filters.minCap);
+    if (filters.maxBudget < 500000) list = list.filter(v => (v.price || 0) <= filters.maxBudget);
+    
+    // 3. 🌟 PROFESSIONAL UPGRADE: Tokenized Multi-Word Search Engine
+    if (filters.q.trim()) {
+      const searchTokens = filters.q.toLowerCase().split(/\s+/).filter(Boolean);
+      list = list.filter(v => {
+        const venueText = [v.propertyName, v.location, v.city, v.category]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        
+        // Ensure EVERY word the user typed exists somewhere in the venue's data
+        return searchTokens.every(token => venueText.includes(token));
+      });
     }
-    if (filters.sort === "price-asc")  list.sort((a, b) => (a.price || 0) - (b.price || 0));
-    if (filters.sort === "price-desc") list.sort((a, b) => (b.price || 0) - (a.price || 0));
-    if (filters.sort === "capacity")   list.sort((a, b) => (b.capacity || 0) - (a.capacity || 0));
-    if (filters.sort === "rating")     list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    
+    // 4. 🌟 PROFESSIONAL UPGRADE: Multi-Tier Stable Sorting
+    list.sort((a, b) => {
+      const priceA = a.price || 0; const priceB = b.price || 0;
+      const capA = a.maxGuestCapacity || a.capacity || 0; const capB = b.maxGuestCapacity || b.capacity || 0;
+      const ratingA = a.rating || 0; const ratingB = b.rating || 0;
+
+      switch (filters.sort) {
+        case "price-asc":  
+          return priceA !== priceB ? priceA - priceB : ratingB - ratingA; // Fallback to rating
+        case "price-desc": 
+          return priceA !== priceB ? priceB - priceA : ratingB - ratingA;
+        case "capacity":   
+          return capA !== capB ? capB - capA : priceA - priceB; // Fallback to cheapest
+        case "rating":     
+          return ratingA !== ratingB ? ratingB - ratingA : priceA - priceB;
+        default: // "relevance"
+          return 0; // Maintains original Firebase/RankEngine order
+      }
+    });
+    
     setFiltered(list);
-    setPage(1);
+    setPage(1); // Safely resets pagination on new filter
   }, [initialVenues, filters]);
 
   useEffect(() => { applyFilters(); }, [applyFilters]);
 
-  const setF    = (k: keyof Filters, v: unknown) => setFilters(f => ({ ...f, [k]: v }));
+  const setF     = (k: keyof Filters, v: unknown) => setFilters(f => ({ ...f, [k]: v }));
   const clearAll = () => setFilters(DEFAULT_FILTERS);
 
+  // Safely counts active filters using Boolean conversion
   const activeCount = useMemo(() => [
-    filters.city, filters.category, filters.q,
+    filters.city, filters.category, filters.q.trim(),
     filters.aiVerified, filters.minCap > 0, filters.maxBudget < 500000,
   ].filter(Boolean).length, [filters]);
 
   const paged      = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const totalPages = Math.ceil(filtered.length / PER_PAGE);
-
-  const FilterPanel = () => (
+      const FilterPanel = () => (
     <div className="space-y-6">
       <label className="flex items-center gap-3 cursor-pointer group">
         <input
           type="checkbox"
           checked={filters.aiVerified}
           onChange={e => setF("aiVerified", e.target.checked)}
-          className="w-5 h-5 rounded-md border-gray-300 text-blue focus:ring-blue"
+          className="w-5 h-5 rounded-md border-gray-300 text-blue focus:ring-blue transition-colors"
           aria-label="Show AI Verified venues only"
         />
         <span className="text-[14px] font-black text-gray-900 group-hover:text-blue transition-colors">
@@ -90,7 +134,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         <select
           value={filters.city}
           onChange={e => setF("city", e.target.value)}
-          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-blue bg-gray-50/50 transition-all"
+          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-blue bg-gray-50/50 transition-all cursor-pointer"
           aria-label="Filter by city"
         >
           <option value="">All Cities</option>
@@ -103,7 +147,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         <select
           value={filters.category}
           onChange={e => setF("category", e.target.value)}
-          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-blue bg-gray-50/50 transition-all"
+          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-blue bg-gray-50/50 transition-all cursor-pointer"
           aria-label="Filter by venue type"
         >
           <option value="">All Types</option>
@@ -122,7 +166,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
           type="range" min={0} max={1000} step={50}
           value={filters.minCap}
           onChange={e => setF("minCap", Number(e.target.value))}
-          className="w-full accent-blue"
+          className="w-full accent-blue cursor-pointer"
           aria-label="Minimum guest capacity"
         />
       </div>
@@ -138,7 +182,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
           type="range" min={5000} max={500000} step={5000}
           value={filters.maxBudget}
           onChange={e => setF("maxBudget", Number(e.target.value))}
-          className="w-full accent-blue"
+          className="w-full accent-blue cursor-pointer"
           aria-label="Maximum budget"
         />
       </div>
@@ -147,16 +191,15 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         <button
           onClick={clearAll}
           className="w-full py-3 mt-2 border-2 border-red-100 bg-red-50 rounded-xl text-[13px] font-black text-red-600 hover:bg-red-100 transition-all active:scale-95"
+          {...RankEngine.generateVoiceProps("Clear Filters")}
         >
           Clear All Filters
         </button>
       )}
     </div>
   );
-
-  return (
+    return (
     <>
-      {/* Header */}
       <header className="bg-gradient-to-b from-blue to-[#083d75] pt-12 pb-8 rounded-b-[2.5rem] shadow-lg">
         <div className="container max-w-7xl mx-auto px-5">
           <h1 className="font-black text-3xl md:text-5xl text-white tracking-tight mb-2">
@@ -173,6 +216,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
               placeholder="Search farmhouses, banquets, or locations..."
               className="w-full pl-14 pr-5 py-4 bg-white rounded-2xl text-[15px] font-bold text-gray-900 outline-none shadow-2xl border-2 border-white/20 focus:border-ember placeholder:text-gray-400 transition-all"
               aria-label="Search venues"
+              {...RankEngine.generateVoiceProps("Search Venues")}
             />
           </div>
         </div>
@@ -180,8 +224,6 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
       <div className="container max-w-7xl mx-auto px-5 py-8 pb-32">
         <div className="flex gap-8 relative">
-
-          {/* Desktop sidebar */}
           <aside className="hidden lg:block w-[300px] flex-shrink-0 sticky top-6 self-start">
             <div className="bg-white rounded-3xl border border-gray-100 p-6 shadow-sm">
               <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
@@ -196,21 +238,17 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
             </div>
           </aside>
 
-          {/* Venue grid */}
           <section className="flex-1 min-w-0" aria-label="Venue search results">
             <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
               <button
                 onClick={() => setDrawerOpen(true)}
                 className="lg:hidden flex items-center gap-2 px-5 py-3 bg-white border border-gray-200 shadow-sm rounded-xl text-[13px] font-black text-gray-900 active:scale-95 transition-transform"
                 aria-label="Open filters"
+                {...RankEngine.generateVoiceProps("Open Filters")}
               >
                 <SlidersHorizontal className="w-4 h-4 text-ember" />
                 Filters
-                {activeCount > 0 && (
-                  <span className="bg-blue text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-                    {activeCount}
-                  </span>
-                )}
+                {activeCount > 0 && <span className="bg-blue text-white text-[10px] font-black px-2 py-0.5 rounded-full">{activeCount}</span>}
               </button>
 
               <select
@@ -242,17 +280,14 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 <p className="text-gray-500 text-sm mb-6 max-w-xs mx-auto">
                   Try adjusting your filters or search for a different city.
                 </p>
-                <button
-                  onClick={clearAll}
-                  className="px-6 py-3 bg-blue text-white text-sm font-black rounded-xl shadow-blue hover:shadow-blue-lg active:scale-95 transition-all"
-                >
+                <button onClick={clearAll} className="px-6 py-3 bg-blue text-white text-sm font-black rounded-xl shadow-blue hover:shadow-blue-lg active:scale-95 transition-all">
                   Clear Filters
                 </button>
               </div>
             )}
 
             {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 mt-10">
+              <nav className="flex items-center justify-center gap-2 mt-10" aria-label="Pagination">
                 <button
                   onClick={() => setPage(p => Math.max(1, p - 1))}
                   disabled={page === 1}
@@ -261,9 +296,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 >
                   ‹ Prev
                 </button>
-                <span className="text-[13px] font-bold text-gray-400 mx-2" aria-live="polite">
-                  Page {page} of {totalPages}
-                </span>
+                <span className="text-[13px] font-bold text-gray-400 mx-2" aria-live="polite">Page {page} of {totalPages}</span>
                 <button
                   onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                   disabled={page === totalPages}
@@ -272,38 +305,26 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 >
                   Next ›
                 </button>
-              </div>
+              </nav>
             )}
           </section>
         </div>
       </div>
 
-      {/* Mobile drawer — FIX: backdrop click now closes the drawer */}
+      {/* Mobile Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" aria-modal="true" role="dialog" aria-label="Filter options">
-          {/* FIX: tap backdrop to close */}
-          <div
-            className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm"
-            onClick={() => setDrawerOpen(false)}
-            aria-hidden="true"
-          />
-          <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2rem] p-6 max-h-[85vh] overflow-y-auto shadow-2xl">
+        <div className="fixed inset-0 z-[100] lg:hidden" aria-modal="true" role="dialog" aria-label="Filter options">
+          <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm transition-opacity" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
+          <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2rem] p-6 max-h-[85vh] overflow-y-auto shadow-2xl transition-transform">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
               <h3 className="font-black text-xl text-gray-900">Filters</h3>
-              <button
-                onClick={() => setDrawerOpen(false)}
-                className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center"
-                aria-label="Close filters"
-              >
+              <button onClick={() => setDrawerOpen(false)} className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center hover:bg-gray-200 transition-colors" aria-label="Close filters">
                 <X className="w-5 h-5 text-gray-900" />
               </button>
             </div>
             <FilterPanel />
             <div className="sticky bottom-0 bg-white pt-4 pb-2 mt-6 border-t border-gray-100">
-              <button
-                onClick={() => setDrawerOpen(false)}
-                className="w-full py-4 bg-blue text-white font-black rounded-2xl shadow-blue active:scale-95 transition-transform text-[15px]"
-              >
+              <button onClick={() => setDrawerOpen(false)} className="w-full py-4 bg-blue text-white font-black rounded-2xl shadow-blue active:scale-95 transition-transform text-[15px]">
                 Show {filtered.length} Venues
               </button>
             </div>
