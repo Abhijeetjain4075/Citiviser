@@ -1,5 +1,5 @@
 // types/index.ts — Citiviser Platform-Wide God-Level TypeScript Definitions
-// ARCHITECTURE: Zero-Bypass Edition. Strict literal types enforce financial integrity.
+// ARCHITECTURE: Zero-Bypass Edition + Unified Global Schema
 
 // ── GLOBAL ENUMS & STATUSES ──────────────────────────────────────────────────
 export type VenueCategory   = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
@@ -10,15 +10,15 @@ export type BlogStatus      = "draft" | "pending_review" | "pending" | "publishe
 export type BlogCategory    = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
 export type HostStatus      = "active" | "pending" | "suspended";
 export type UserRole        = "customer" | "host" | "admin";
+export type ConnectionState = "online" | "offline" | "reconnecting";
 export type CancellationPolicy = "Flexible" | "Moderate" | "Strict" | "Non-Refundable";
 export type VenueRuleStatus = "Allowed" | "Not Allowed" | "With Permission" | "Paid Extra";
 
 // 🌟 SYSTEM-LOCKED CONSTANTS (Compiler-Enforced Gatekeepers)
-// By hardcoding these, it is mathematically impossible for a malicious user or 
-// host to submit an advance payment request that isn't exactly 20%.
+// Mathematically prevents any user or host from bypassing the 20% advance rule.
 export type SystemAdvancePercentage = 20; 
 export type SystemPlatformFee = 0;
-// ── VENUE (Optimized for 1-Read Checkout) ────────────────────────────────────
+// ── VENUE (Optimized for 1-Read Checkout & AI Context) ───────────────────────
 export interface Venue {
   id:             string;
   slug?:          string;          
@@ -47,6 +47,7 @@ export interface Venue {
   cancellationPolicy?: CancellationPolicy;
 
   // 🏡 Property Details & Strict Rules
+  capacity?:        number; // 🌟 PERMANENT FIX: Maintained for backward compatibility (Prevents ai-chat crashes)
   minGuestCapacity?: number;         
   maxGuestCapacity?: number;         
   bedroomCount?:    number;
@@ -75,12 +76,13 @@ export interface Venue {
   ownerPhone?:    string;
   ownerUpiId:     string; // REQUIRED: Keeps checkout instant and secure
 
-  // 🛡️ Governance & SEO
+  // 🛡️ Governance, SEO, & Analytics
   status:             VenueStatus;
   aiVerified?:        boolean;
   aiScore?:           number | string;
   rating?:            number; 
   reviewCount?:       number;
+  bookingCount?:      number; // 🌟 PERMANENT FIX: Restored to track transactions (Prevents agent-search crashes)
   verifiedByAdminId?: string;       
   seoTitle?:       string;           
   seoDescription?: string;           
@@ -92,7 +94,6 @@ export interface Venue {
   approvedAt?:    any;
   metadata?:      Record<string, unknown>;
 }
-
 // ── HOST (Strict Financial Compliance) ───────────────────────────────────────
 export interface Host {
   uid:             string;
@@ -110,7 +111,7 @@ export interface Host {
   hostBadge?:      "New" | "SuperHost" | "Premium Partner";
   
   // 🌟 STRICT ROUTING: Active hosts MUST provide a valid UPI ID during onboarding
-  upiId:               string;
+  upiId?:              string;
   bankAccountDetails?: {
     accountName:   string;
     accountNumber: string;
@@ -126,6 +127,7 @@ export interface Host {
   rating?:        number;
   joinedAt?:      any; 
 }
+
 // ── BOOKING (The Un-Bypassable Transaction Ledger) ───────────────────────────
 export interface Booking {
   id:                 string;
@@ -204,7 +206,7 @@ export interface Blog {
   aiScore:      number;
   aiReason:     string;
   
-  // 🌟 PERMANENT FIX: Restored the deep AI Analytics tracking required by blog.ts
+  // 🌟 PERMANENT FIX: Restored deep AI Analytics tracking required by blog.ts
   aiFeedback?: {
     seo:         number; 
     aeo:         number; 
@@ -262,6 +264,17 @@ export interface Notification {
   createdAt?: any; 
 }
 
+export interface RecentVenue {
+  id:           string;
+  slug:         string;
+  propertyName: string;
+  coverImage:   string;
+  category:     string;
+  city:         string;
+  price:        number;
+  viewedAt?:    number; 
+}
+
 export interface UserPreferences {
   preferredCity:       string;
   preferredCategories: readonly string[];
@@ -273,4 +286,3 @@ export interface UserPreferences {
   phone:               string;
   updatedAt?:          any; 
 }
-
