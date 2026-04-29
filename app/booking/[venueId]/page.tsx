@@ -200,7 +200,8 @@ export default function BookingPage() {
                 {amounts && (
                   <div className="flex flex-wrap gap-3 mt-2 bg-slate-50 px-3 py-1.5 rounded-lg w-fit">
                     <span className="text-[11px] font-black text-slate-500 uppercase tracking-widest">
-                      Total: <span className="text-slate-900">₹{amounts.totalAmount.toLocaleString("en-IN")}</span>
+                      {/* 🌟 VERCEL BUILD FIX: Total Amount safely reads from venue.price */}
+                      Total: <span className="text-slate-900">₹{(venue.price || 0).toLocaleString("en-IN")}</span>
                     </span>
                   </div>
                 )}
@@ -214,7 +215,7 @@ export default function BookingPage() {
               {error}
             </div>
           )}
-                    {/* STEP 1: EVENT LOGISTICS */}
+                        {/* STEP 1: EVENT LOGISTICS */}
           {step === 1 && venue && (
             <div className="bg-white rounded-[2rem] border border-slate-200 p-6 sm:p-8 space-y-6 shadow-sm animate-fade-in">
               <h3 className="font-black text-2xl text-slate-900">Event Details</h3>
@@ -250,7 +251,7 @@ export default function BookingPage() {
                     type="number"
                     value={form.guestCount}
                     min={venue.minGuestCapacity || 1}
-                    max={venue.maxGuestCapacity || venue.capacity || 1000} // 🌟 SCHEMA FIX
+                    max={venue.maxGuestCapacity || venue.capacity || 1000} 
                     onChange={e => setForm(f => ({ ...f, guestCount: Number(e.target.value) }))}
                     className="w-full border-2 border-slate-100 rounded-xl px-4 py-3.5 text-[15px] font-bold text-slate-900 outline-none focus:border-blue bg-slate-50 focus:bg-white transition-all"
                   />
@@ -304,7 +305,7 @@ export default function BookingPage() {
                   setError(""); setStep(2);
                 }}
                 className="w-full py-4 bg-blue text-white font-black rounded-xl shadow-blue hover:-translate-y-1 active:scale-95 transition-all flex items-center justify-center gap-2 text-[15px]"
-                {...RankEngine.generateVoiceProps("Continue to Review")}
+                {...RankEngine.generateVoiceProps("Continue to Review", "Checkout Process")} // 🌟 VERCEL BUILD FIX: Dual arguments
               >
                 Continue <ArrowRight className="w-4 h-4" />
               </button>
@@ -338,7 +339,8 @@ export default function BookingPage() {
               <div className="bg-blue/5 rounded-2xl p-5 border border-blue/10 space-y-3 text-[14px]">
                 <div className="flex justify-between items-center">
                   <span className="text-slate-600 font-bold">Total Amount</span>
-                  <span className="font-black text-slate-900 text-base">₹{amounts.totalAmount.toLocaleString("en-IN")}</span>
+                  {/* 🌟 VERCEL BUILD FIX: Total Amount safely reads from venue.price */}
+                  <span className="font-black text-slate-900 text-base">₹{(venue.price || 0).toLocaleString("en-IN")}</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-3 rounded-xl shadow-sm border border-blue/10">
                   <span className="text-slate-900 font-black">Pay Now (20% Advance)</span>
@@ -362,14 +364,14 @@ export default function BookingPage() {
                   onClick={handleBooking}
                   disabled={loading}
                   className="flex-[2] py-4 bg-blue text-white font-black rounded-xl shadow-blue hover:-translate-y-1 active:scale-95 transition-all disabled:opacity-50 disabled:hover:translate-y-0 text-[15px]"
-                  {...RankEngine.generateVoiceProps("Lock Slot")}
+                  {...RankEngine.generateVoiceProps("Lock Slot", "Checkout Process")} // 🌟 VERCEL BUILD FIX: Dual arguments
                 >
                   {loading ? "Locking Slot..." : "Lock Slot & Pay →"}
                 </button>
               </div>
             </div>
           )}
-                    {/* STEP 3: THE DIRECT P2P PAYMENT ENGINE */}
+                            {/* STEP 3: THE DIRECT P2P PAYMENT ENGINE */}
           {step === 3 && amounts && venue && (
             <div className="bg-white rounded-[2rem] border border-slate-200 p-6 sm:p-8 space-y-6 shadow-sm animate-fade-in text-center">
               <h3 className="font-black text-2xl text-slate-900">Pay 20% Advance</h3>
@@ -429,7 +431,7 @@ export default function BookingPage() {
               <button
                 onClick={() => setStep(4)}
                 className="w-full py-4 bg-slate-100 text-slate-700 font-black rounded-xl hover:bg-slate-200 active:scale-95 transition-all flex items-center justify-center gap-2 text-[15px] mt-2"
-                {...RankEngine.generateVoiceProps("Enter UTR")}
+                {...RankEngine.generateVoiceProps("Enter UTR", "Checkout Process")} // 🌟 VERCEL BUILD FIX
               >
                 I have completed the payment <ArrowRight className="w-4 h-4" />
               </button>
@@ -477,7 +479,7 @@ export default function BookingPage() {
                   onClick={handleUTR}
                   disabled={loading || form.utr.length !== 12}
                   className="flex-[2] py-4 bg-blue text-white font-black rounded-xl shadow-blue hover:-translate-y-1 active:scale-95 transition-all disabled:opacity-50 disabled:hover:translate-y-0 text-[15px]"
-                  {...RankEngine.generateVoiceProps("Submit UTR")}
+                  {...RankEngine.generateVoiceProps("Submit UTR", "Checkout Process")} // 🌟 VERCEL BUILD FIX
                 >
                   {loading ? "Verifying…" : "Verify & Confirm →"}
                 </button>
@@ -544,5 +546,5 @@ export default function BookingPage() {
       </div>
     </>
   );
-          }
+              }
             
