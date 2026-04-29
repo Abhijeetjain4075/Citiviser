@@ -1,28 +1,24 @@
 "use client";
 
 /**
- * CITIVISER | B2B HOST BOOKINGS LEDGER (V3.3 - FINAL PRODUCTION)
- * ─────────────────────────────────────────────────────────────────────────────
- * SEQUENCE: CRO -> VSO -> EEAT -> VEO -> TECHNICAL SEO
- * FIX: Resolved TS role collision and unified all lucide-react imports.
- * ─────────────────────────────────────────────────────────────────────────────
+ * CITIVISER | B2B HOST BOOKINGS LEDGER (V4.0 - P2P VERIFICATION ENGINE)
+ * ARCHITECTURE: Real-Time Modal Sync, Zero-Bypass UTR Validation, RankEngine Sync
  */
 
 import { useState }                          from "react";
 import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
+import { cancelBooking, confirmBooking }     from "@/app/actions/booking"; // 🌟 ADDED ACTIONS
 import type { Booking }                      from "@/types";
 import { formatINR, formatDate }             from "@/lib/utils";
 import LoginModal                            from "@/components/LoginModal";
 
-// 🛠️ ALL REQUIRED ICONS IMPORTED SAFELY
 import { 
   Calendar, Phone, Mail, TrendingUp, ChevronRight, Search, 
-  FileText, CheckCircle2, Clock, XCircle, RefreshCw, AlertCircle 
+  FileText, CheckCircle2, Clock, XCircle, RefreshCw, AlertCircle, ShieldCheck
 } from "lucide-react";
 
-// 🌟 THE RANK ENGINE IMPORTS
-import { generateVoiceProps } from "@/lib/rankEngine";
+import * as RankEngine from "@/lib/rankEngine";
 
 const STATUS_STYLES: Record<string, string> = {
   slot_locked:   "bg-slate-100 text-slate-700 border-slate-200",
@@ -37,7 +33,7 @@ const STATUS_STYLES: Record<string, string> = {
 const STATUS_ICONS: Record<string, React.ReactNode> = {
   slot_locked:   <Clock className="w-3.5 h-3.5" />,
   pending_utr:   <Clock className="w-3.5 h-3.5" />,
-  utr_submitted: <RefreshCw className="w-3.5 h-3.5" />,
+  utr_submitted: <RefreshCw className="w-3.5 h-3.5 animate-spin-slow" />,
   confirmed:     <CheckCircle2 className="w-3.5 h-3.5" />,
   completed:     <CheckCircle2 className="w-3.5 h-3.5" />,
   cancelled:     <XCircle className="w-3.5 h-3.5" />,
@@ -53,16 +49,19 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled:     "Cancelled",
   refunded:      "Refunded",
 };
-
 export default function HostBookingsPage() {
   const { user, loading: authLoading } = useAuth();
   const { bookings, loading }          = useRealtimeBookings(user?.uid ?? null, "host");
-  const [showLogin, setShowLogin] = useState(false);
-  const [filter,    setFilter]    = useState("all");
-  const [selected,  setSelected]  = useState<Booking | null>(null);
+  
+  const [showLogin, setShowLogin]   = useState(false);
+  const [filter, setFilter]         = useState("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null); // 🌟 FIX: Store ID, not object
+  const [processing, setProcessing] = useState<string | null>(null); 
 
   const needsLogin = !authLoading && !user;
-
+  
+  // 🌟 FIX: Dynamic resolution guarantees the modal data is never stale
+  const activeBooking = selectedId ? bookings.find(b => b.id === selectedId) : null;
   const filtered = filter === "all" ? bookings : bookings.filter(b => b.status === filter);
 
   // Financial calculations
@@ -70,10 +69,36 @@ export default function HostBookingsPage() {
   const confirmedCount = bookings.filter(b => b.status === "confirmed").length;
   const pendingCount   = bookings.filter(b => b.status === "utr_submitted").length;
 
+  // ── THE LEDGER ACTION ENGINE ──
+  const handleConfirmUTR = async (id: string) => {
+    if (!user) return;
+    setProcessing(`confirm-${id}`);
+    const fd = new FormData();
+    fd.append("bookingId", id);
+    fd.append("hostUid", user.uid); // Security validation
+    
+    await confirmBooking(fd); 
+    setProcessing(null);
+  };
+
+  const handleRejectUTR = async (id: string) => {
+    if (!user) return;
+    if (!confirm("Are you sure you want to reject this UTR? This will cancel the guest's booking.")) return;
+    
+    setProcessing(`reject-${id}`);
+    const fd = new FormData();
+    fd.append("bookingId", id);
+    fd.append("hostUid", user.uid);
+    
+    await cancelBooking(fd);
+    setProcessing(null);
+    setSelectedId(null);
+  };
+
   if (needsLogin) return (
     <>
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
-      <div className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50">
+      <div className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4">
         <div className="text-center max-w-md mx-auto p-8 bg-white rounded-[2rem] shadow-xl border border-slate-100">
           <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
             <FileText className="w-10 h-10 text-slate-300" />
@@ -83,7 +108,7 @@ export default function HostBookingsPage() {
           <button 
             onClick={() => setShowLogin(true)} 
             className="w-full py-4 bg-[#0A4D92] text-white font-black rounded-xl hover:-translate-y-1 shadow-lg hover:shadow-[#0A4D92]/20 transition-all"
-            {...generateVoiceProps("Sign In", "Access Host Ledger")}
+            {...RankEngine.generateVoiceProps("Sign In", "Access Host Ledger")}
           >
             Authenticate Identity
           </button>
@@ -91,28 +116,27 @@ export default function HostBookingsPage() {
       </div>
     </>
   );
-
-  return (
+    return (
     <main className="min-h-screen bg-slate-50/50 pb-20">
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
 
       {/* ── 1. BOOKING DETAIL MODAL (The Ledger Inspector) ── */}
-      {selected && (
+      {activeBooking && (
         <div 
           className="fixed inset-0 z-50 bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4"
-          onClick={e => { if (e.target === e.currentTarget) setSelected(null); }}
+          onClick={e => { if (e.target === e.currentTarget) setSelectedId(null); }}
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white rounded-[2rem] w-full max-w-lg shadow-2xl animate-fade-up overflow-hidden border border-slate-200">
+          <div className="bg-white rounded-[2rem] w-full max-w-lg shadow-2xl animate-fade-in overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
             
-            <div className="p-6 md:p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+            <div className="p-5 md:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
               <div>
                 <h3 className="font-display font-black text-2xl text-slate-900 tracking-tight">Ledger Entry</h3>
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">ID: {selected.id.slice(0, 8)}...</p>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">ID: {activeBooking.id.slice(0, 8).toUpperCase()}</p>
               </div>
               <button 
-                onClick={() => setSelected(null)} 
+                onClick={() => setSelectedId(null)} 
                 className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-400 hover:text-slate-900 hover:border-slate-300 transition-all"
                 aria-label="Close details"
               >
@@ -120,25 +144,55 @@ export default function HostBookingsPage() {
               </button>
             </div>
 
-            <div className="p-6 md:p-8 space-y-6">
-              
+            <div className="p-5 md:p-6 space-y-6 overflow-y-auto">
               {/* Status Banner */}
-              <div className={`flex items-center justify-between p-4 rounded-xl border ${STATUS_STYLES[selected.status]}`}>
+              <div className={`flex items-center justify-between p-4 rounded-xl border ${STATUS_STYLES[activeBooking.status]}`}>
                 <div className="flex items-center gap-2">
-                  {STATUS_ICONS[selected.status]}
-                  <span className="font-black text-sm uppercase tracking-widest">{STATUS_LABELS[selected.status] ?? selected.status}</span>
+                  {STATUS_ICONS[activeBooking.status]}
+                  <span className="font-black text-sm uppercase tracking-widest">{STATUS_LABELS[activeBooking.status] ?? activeBooking.status}</span>
                 </div>
-                <span className="text-xs font-bold opacity-80">{formatDate(selected.createdAt)}</span>
+                <span className="text-xs font-bold opacity-80">{formatDate(activeBooking.createdAt)}</span>
               </div>
+
+              {/* ACTION REQUIRED MODULE (The Missing P2P Link) */}
+              {activeBooking.status === "utr_submitted" && (
+                <div className="p-5 bg-blue/5 border border-blue/20 rounded-2xl">
+                  <div className="flex gap-3 items-start mb-4">
+                    <ShieldCheck className="w-6 h-6 text-blue shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-base font-black text-slate-900 mb-1">Verify Advance Payment</p>
+                      <p className="text-sm font-medium text-slate-600 leading-relaxed">
+                        The guest claims they sent <span className="font-black text-slate-900">{formatINR(activeBooking.advanceAmount)}</span>. Please open your UPI App and verify if UTR <span className="font-mono font-black bg-slate-200 px-1 rounded text-slate-800">{activeBooking.utr}</span> matches your history.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-3">
+                    <button 
+                      onClick={() => handleRejectUTR(activeBooking.id)}
+                      disabled={!!processing}
+                      className="flex-1 py-3 bg-white border-2 border-red-100 text-red-600 font-black rounded-xl hover:bg-red-50 transition-all active:scale-95 disabled:opacity-50"
+                    >
+                      {processing === `reject-${activeBooking.id}` ? "Processing…" : "Reject & Cancel"}
+                    </button>
+                    <button 
+                      onClick={() => handleConfirmUTR(activeBooking.id)}
+                      disabled={!!processing}
+                      className="flex-[2] py-3 bg-green-500 text-white font-black rounded-xl shadow-[0_8px_20px_rgba(34,197,94,0.3)] hover:-translate-y-0.5 active:scale-95 transition-all disabled:opacity-50"
+                    >
+                      {processing === `confirm-${activeBooking.id}` ? "Verifying…" : "✓ Confirm UTR"}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Data Grid */}
               <div className="bg-slate-50 rounded-2xl p-5 border border-slate-100 space-y-4 text-sm">
                 {[
-                  ["Asset Name",    selected.venueName],
-                  ["Client Name",   selected.guestName],
-                  ["Contact",       `${selected.guestPhone} | ${selected.guestEmail}`],
-                  ["Event Date",    `${selected.eventDate} (${selected.timeSlot})`],
-                  ["Logistics",     `${selected.guestCount} Guests | ${selected.eventType}`],
+                  ["Asset Name",    activeBooking.venueName],
+                  ["Client Name",   activeBooking.guestName],
+                  ["Contact",       `${activeBooking.guestPhone} | ${activeBooking.guestEmail}`],
+                  ["Event Date",    `${activeBooking.eventDate} (${activeBooking.timeSlot})`],
+                  ["Logistics",     `${activeBooking.guestCount} Guests | ${activeBooking.eventType}`],
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between items-start gap-4 py-2 border-b border-slate-200/60 last:border-0 last:pb-0">
                     <span className="text-slate-500 font-bold text-xs uppercase tracking-widest shrink-0 mt-0.5">{label}</span>
@@ -150,52 +204,37 @@ export default function HostBookingsPage() {
               {/* Financials */}
               <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-lg">
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-700 pb-2">Financial Settlement</h4>
-                
                 <div className="space-y-3 mb-4">
                   <div className="flex justify-between text-sm">
                     <span className="text-slate-300">Total Contract Value</span>
-                    <span className="font-bold">{formatINR(selected.totalAmount)}</span>
+                    <span className="font-bold">{formatINR(activeBooking.totalAmount)}</span>
                   </div>
                   <div className="flex justify-between text-sm">
                     <span className="text-slate-300">Advance Received (20%)</span>
-                    <span className="font-bold text-green-400">{formatINR(selected.advanceAmount)}</span>
+                    <span className="font-bold text-green-400">{formatINR(activeBooking.advanceAmount)}</span>
                   </div>
                   <div className="flex justify-between text-sm border-t border-slate-700 pt-3">
                     <span className="font-bold text-white">Balance Due at Venue</span>
-                    <span className="font-black text-amber-400">{formatINR(selected.balanceAmount)}</span>
+                    <span className="font-black text-amber-400">{formatINR(activeBooking.balanceAmount || (activeBooking.totalAmount - activeBooking.advanceAmount))}</span>
                   </div>
                 </div>
-
                 <div className="bg-slate-800 rounded-xl p-3 flex justify-between items-center border border-slate-700">
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Client UTR</span>
-                  <span className="font-mono font-black text-white bg-slate-700 px-2 py-1 rounded">{selected.utr || "PENDING"}</span>
+                  <span className="font-mono font-black text-white bg-slate-700 px-2 py-1 rounded">{activeBooking.utr || "PENDING"}</span>
                 </div>
               </div>
 
-              {selected.specialRequests && (
+              {activeBooking.specialRequests && (
                 <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900">
                   <span className="font-black text-xs uppercase tracking-widest block mb-1 text-amber-700">Client Note:</span>
-                  <p className="font-medium">{selected.specialRequests}</p>
-                </div>
-              )}
-
-              {selected.status === "utr_submitted" && (
-                <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex gap-3 items-start">
-                  <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-bold text-red-800 mb-1">Action Required</p>
-                    <p className="text-xs font-medium text-red-700 leading-relaxed">
-                      Verify UTR <span className="font-mono font-black bg-red-100 px-1 rounded">{selected.utr}</span> in your UPI app. Contact your Citiviser relationship manager to confirm this booking.
-                    </p>
-                  </div>
+                  <p className="font-medium">{activeBooking.specialRequests}</p>
                 </div>
               )}
             </div>
           </div>
         </div>
       )}
-
-      {/* ── 2. SAAS DASHBOARD (The Hub) ── */}
+                        {/* ── 2. SAAS DASHBOARD (The Hub) ── */}
       <div className="bg-[#0b1120] py-16 md:py-20 relative overflow-hidden border-b border-white/10">
         <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>
         <div className="container px-5 mx-auto max-w-7xl relative z-10">
@@ -249,7 +288,7 @@ export default function HostBookingsPage() {
               onClick={() => setFilter(val)}
               aria-selected={filter === val}
               className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${filter === val ? "bg-[#0A4D92] text-white shadow-lg shadow-[#0A4D92]/20" : "bg-white border border-slate-200 text-slate-500 hover:border-[#0A4D92] hover:text-[#0A4D92]"}`}
-              {...generateVoiceProps("Filter", `Filter by ${label}`)}
+              {...RankEngine.generateVoiceProps("Filter", `Filter by ${label}`)}
             >
               {label}
               {val === "utr_submitted" && pendingCount > 0 && (
@@ -293,8 +332,8 @@ export default function HostBookingsPage() {
               <div 
                 key={b.id}
                 className="bg-white rounded-[1.5rem] border border-slate-100 p-6 hover:shadow-xl hover:border-blue/20 transition-all cursor-pointer group flex flex-col md:flex-row gap-6 md:items-center justify-between relative overflow-hidden"
-                onClick={() => setSelected(b)}
-                {...generateVoiceProps("View Booking", `View booking for ${b.guestName}`)}
+                onClick={() => setSelectedId(b.id)} // 🌟 FIX: Storing just the ID
+                {...RankEngine.generateVoiceProps("View Booking", `View booking for ${b.guestName}`)}
               >
                 {/* Vertical Status Accent Line */}
                 <div className={`absolute left-0 top-0 bottom-0 w-1.5 ${STATUS_STYLES[b.status].split(' ')[0]}`} />
@@ -349,4 +388,4 @@ export default function HostBookingsPage() {
       </div>
     </main>
   );
-                    }
+        }
