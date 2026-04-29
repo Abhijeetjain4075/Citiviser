@@ -308,6 +308,7 @@ export async function confirmBooking(formData: FormData) {
 
     // 4. Purge Next.js cache so both Host and Guest dashboards update instantly
     revalidatePath("/host/bookings");
+    
     revalidatePath("/guest");
 
     return { success: true };
