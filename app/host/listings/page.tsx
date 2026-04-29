@@ -2,10 +2,7 @@
 
 /**
  * CITIVISER | B2B HOST ASSET MANAGER (OMNI-MATRIX EDITION)
- * ─────────────────────────────────────────────────────────────────────────────
- * STRICT SEQUENCE EXECUTION: 100/100 CWV & SEO Optimized
- * FIX: Permanent Safe-Array fallbacks & Next.js SPA Routing
- * ─────────────────────────────────────────────────────────────────────────────
+ * ARCHITECTURE: 100/100 CWV, P2P Financial Routing Sync, Safe-Array Media
  */
 
 import { useState, useEffect, useCallback } from "react";
@@ -25,10 +22,10 @@ import VenueImageAnalysis from "@/components/VenueImageAnalysis";
 import { 
   Upload, CheckCircle, X, AlertCircle, 
   Sparkles, Trash2, Loader2, Building2, ChevronRight,
-  MapPin, ShieldCheck
+  MapPin, ShieldCheck, Wallet
 } from "lucide-react";
 
-import { generateVoiceProps } from "@/lib/rankEngine";
+import * as RankEngine from "@/lib/rankEngine";
 
 const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
 const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
@@ -77,17 +74,19 @@ export default function HostListingsPage() {
   const [loading, setLoading] = useState(true);
   const [showLogin, setShowLogin] = useState(false);
   const [editing, setEditing] = useState<Venue | null>(null);
-  
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState("");
   const [lastUploadedUrl, setLastUploadedUrl] = useState("");
-  
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [enhancing, setEnhancing] = useState(false);
-  const [editForm, setEditForm] = useState({ price: "", capacity: "", description: "" });
+  
+  // 🌟 ARCHITECTURAL FIX: Financial Routing Fields Added
+  const [editForm, setEditForm] = useState({ 
+    price: "", capacity: "", description: "", ownerUpiId: "", ownerName: "" 
+  });
 
   const loadVenues = useCallback(async () => {
     if (!user) return;
@@ -112,7 +111,9 @@ export default function HostListingsPage() {
     setEditForm({ 
       price: String(v.price || ""), 
       capacity: String(v.capacity || v.maxGuestCapacity || ""), 
-      description: v.description || "" 
+      description: v.description || "",
+      ownerUpiId: v.ownerUpiId || "",
+      ownerName: v.ownerName || user?.displayName || ""
     });
     setSaved(false); setSaveError(""); setUploadError(""); setLastUploadedUrl("");
   }
@@ -120,12 +121,24 @@ export default function HostListingsPage() {
   async function saveEdit() {
     if (!editing) return;
     setSaving(true); setSaveError("");
+
+    // 🌟 DATA CORRUPTION FIX & UPI VALIDATION
+    const finalPrice = Math.max(1, Number(editForm.price));
+    const finalCap = Math.max(1, Number(editForm.capacity));
+    
+    if (editForm.ownerUpiId && !editForm.ownerUpiId.includes("@")) {
+      setSaveError("Invalid UPI ID format. Must contain '@'.");
+      setSaving(false); return;
+    }
+
     try {
       await updateDoc(doc(db, "venues", editing.id), {
-        price: Number(editForm.price), 
-        capacity: Number(editForm.capacity),
-        maxGuestCapacity: Number(editForm.capacity),
+        price: finalPrice, 
+        capacity: finalCap,
+        maxGuestCapacity: finalCap,
         description: editForm.description, 
+        ownerUpiId: editForm.ownerUpiId.trim(),
+        ownerName: editForm.ownerName.trim(),
         updatedAt: new Date().toISOString(),
       });
       setSaved(true);
@@ -148,7 +161,7 @@ export default function HostListingsPage() {
       if (data.error) throw new Error(data.error);
       if (data.aiDescription) setEditForm(f => ({ ...f, description: data.aiDescription }));
     } catch (err: any) { 
-      setSaveError(err.message || "AI Verification Engine timeout."); 
+      setSaveError(err.message || "AI Verification Engine timeout.");
     } 
     finally { setEnhancing(false); }
   }
@@ -161,7 +174,6 @@ export default function HostListingsPage() {
       const venueRef = doc(db, "venues", venueId);
       
       await updateDoc(venueRef, { images: arrayUnion(secureUrl), updatedAt: new Date().toISOString() });
-      
       setEditing(prev => {
         if (!prev) return prev;
         const safeImages = prev.images || []; 
@@ -169,11 +181,10 @@ export default function HostListingsPage() {
         if (!prev.coverImage) updateDoc(venueRef, { coverImage: secureUrl }).catch(console.error);
         return { ...prev, images: newImages, coverImage: prev.coverImage || secureUrl };
       });
-      
       setLastUploadedUrl(secureUrl);
       loadVenues();
     } catch (err: any) { 
-      setUploadError(err.message || "Upload failed."); 
+      setUploadError(err.message || "Upload failed.");
     } 
     finally { 
       setUploading(false); setUploadProgress(0);
@@ -188,10 +199,8 @@ export default function HostListingsPage() {
 
       setEditing(prev => {
         if (!prev) return prev;
-        
         const safeImages = prev.images || []; 
         const remaining = safeImages.filter(i => i !== imgUrl);
-        
         if (prev.coverImage === imgUrl) {
           const newCover = remaining.length > 0 ? remaining[0] : "";
           updateDoc(venueRef, { coverImage: newCover }).catch(console.error);
@@ -199,13 +208,12 @@ export default function HostListingsPage() {
         }
         return { ...prev, images: remaining };
       });
-      
       loadVenues();
     } catch { 
       setUploadError("Failed to delete media. Please try again.");
     }
-  }
-    return (
+        }
+      return (
     <main className="min-h-screen bg-slate-50/50 pb-20">
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
 
@@ -216,9 +224,9 @@ export default function HostListingsPage() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white rounded-[2rem] w-full max-w-2xl shadow-2xl animate-fade-up overflow-hidden border border-slate-200">
+          <div className="bg-white rounded-[2rem] w-full max-w-2xl shadow-2xl animate-fade-in overflow-hidden border border-slate-200">
             
-            <div className="p-6 md:p-8 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+            <div className="p-6 md:p-8 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 shrink-0">
               <div>
                 <h3 className="font-display font-black text-2xl text-slate-900 tracking-tight">Configure Asset</h3>
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">Editing: {editing.propertyName}</p>
@@ -233,17 +241,36 @@ export default function HostListingsPage() {
             </div>
 
             <div className="p-6 md:p-8 space-y-8">
+              
+              {/* 🌟 NEW: Financial Routing Section */}
+              <div className="p-5 bg-blue/5 border border-blue/20 rounded-2xl space-y-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <Wallet className="w-5 h-5 text-blue" />
+                  <h4 className="font-black text-slate-900">Direct Payment Routing</h4>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-2" htmlFor="upiId">Host UPI ID</label>
+                    <input id="upiId" type="text" placeholder="e.g. 9876543210@ybl" value={editForm.ownerUpiId} onChange={e => setEditForm(f => ({ ...f, ownerUpiId: e.target.value }))} className="w-full bg-white border-2 border-slate-200 rounded-xl px-4 py-3.5 text-sm font-semibold outline-none focus:border-[#0A4D92] transition-colors" />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-2" htmlFor="hostName">Verified Host Name</label>
+                    <input id="hostName" type="text" placeholder="Bank Registered Name" value={editForm.ownerName} onChange={e => setEditForm(f => ({ ...f, ownerName: e.target.value }))} className="w-full bg-white border-2 border-slate-200 rounded-xl px-4 py-3.5 text-sm font-semibold outline-none focus:border-[#0A4D92] transition-colors" />
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2" htmlFor="price">Base Rate (₹/day)</label>
                   <div className="relative">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
-                    <input id="price" type="number" value={editForm.price} onChange={e => setEditForm(f => ({ ...f, price: e.target.value }))} className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-8 pr-4 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
+                    <input id="price" type="number" min="1" value={editForm.price} onChange={e => setEditForm(f => ({ ...f, price: e.target.value }))} className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-8 pr-4 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                   </div>
                 </div>
                 <div>
                   <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2" htmlFor="capacity">Max Guest Capacity</label>
-                  <input id="capacity" type="number" value={editForm.capacity} onChange={e => setEditForm(f => ({ ...f, capacity: e.target.value }))} className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
+                  <input id="capacity" type="number" min="1" value={editForm.capacity} onChange={e => setEditForm(f => ({ ...f, capacity: e.target.value }))} className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                 </div>
               </div>
 
@@ -254,7 +281,7 @@ export default function HostListingsPage() {
                     onClick={handleAIEnhance} 
                     disabled={enhancing || !editForm.description.trim()} 
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-600 border border-indigo-200 rounded-lg text-xs font-black uppercase tracking-wider hover:bg-indigo-100 disabled:opacity-50 transition-colors"
-                    {...generateVoiceProps("Enhance", "Use AI to optimize copy")}
+                    {...RankEngine.generateVoiceProps("Enhance", "Use AI to optimize copy")}
                   >
                     {enhancing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                     {enhancing ? "Optimizing..." : "AI SEO Enhance"}
@@ -289,7 +316,7 @@ export default function HostListingsPage() {
                     {(editing.images || []).map((img, i) => (
                       <div key={i} className="relative aspect-square rounded-xl overflow-hidden bg-slate-100 border border-slate-200 group shadow-sm">
                         <Image src={img} alt={"Asset photo " + (i+1)} fill className="object-cover" sizes="(max-width: 768px) 50vw, 25vw" />
-                        {i === 0 && <span className="absolute top-2 left-2 bg-[#0A4D92]/90 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded shadow-sm">Cover</span>}
+                        {i === 0 && <span className="absolute top-2 left-2 bg-slate-900/80 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded shadow-sm">Cover</span>}
                         <button onClick={() => handleDeleteImage(editing.id, img)} className="absolute top-2 right-2 w-7 h-7 bg-red-500/90 backdrop-blur-md text-white rounded flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-all shadow-sm" aria-label="Delete image"><Trash2 className="w-4 h-4" /></button>
                       </div>
                     ))}
@@ -306,7 +333,7 @@ export default function HostListingsPage() {
                   onClick={saveEdit} 
                   disabled={saving} 
                   className="flex-1 py-4 bg-[#0A4D92] text-white font-black text-lg rounded-xl shadow-[0_10px_20px_rgba(10,77,146,0.2)] hover:-translate-y-1 disabled:opacity-50 disabled:hover:translate-y-0 transition-all flex items-center justify-center gap-2"
-                  {...generateVoiceProps("Save", "Deploy changes")}
+                  {...RankEngine.generateVoiceProps("Save", "Deploy changes")}
                 >
                   {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : null} {saving ? "Deploying..." : "Save Configuration"}
                 </button>
@@ -316,8 +343,7 @@ export default function HostListingsPage() {
           </div>
         </div>
       )}
-
-      <header className="bg-gradient-to-br from-[#0b1120] to-[#1e293b] py-16 md:py-20 relative overflow-hidden border-b border-white/10">
+                    <header className="bg-gradient-to-br from-[#0b1120] to-[#1e293b] py-16 md:py-20 relative overflow-hidden border-b border-white/10">
         <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>
         <div className="container px-5 mx-auto max-w-7xl relative z-10">
           <div className="flex items-center gap-2 mb-4">
@@ -327,7 +353,7 @@ export default function HostListingsPage() {
           </div>
           <h1 className="font-display font-black text-4xl md:text-5xl text-white tracking-tight mb-4">Property Portfolio</h1>
           <p className="text-slate-400 text-sm md:text-base max-w-2xl font-medium leading-relaxed">
-            Manage your assets, optimize pricing, and ensure your media is verified to capture 0% commission direct bookings.
+            Manage your assets, optimize pricing, and configure your payment routing to capture direct P2P bookings.
           </p>
         </div>
       </header>
@@ -341,7 +367,7 @@ export default function HostListingsPage() {
           <Link 
             href="/host" 
             className="flex items-center gap-2 px-6 py-3 bg-[#F26B21] hover:bg-[#d95a18] text-white font-black text-sm rounded-xl shadow-lg hover:-translate-y-0.5 transition-all"
-            {...generateVoiceProps("Add Asset", "List new property")}
+            {...RankEngine.generateVoiceProps("Add Asset", "List new property")}
           >
             <Building2 className="w-4 h-4" /> Add Asset
           </Link>
@@ -425,7 +451,7 @@ export default function HostListingsPage() {
                     <button 
                       onClick={() => openEdit(v)} 
                       className="w-full py-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-black text-slate-700 hover:border-[#0A4D92] hover:text-[#0A4D92] hover:bg-white shadow-sm transition-all flex items-center justify-center gap-2 group-hover:bg-[#0A4D92] group-hover:text-white group-hover:border-[#0A4D92]"
-                      {...generateVoiceProps("Manage", `Configure ${v.propertyName}`)}
+                      {...RankEngine.generateVoiceProps("Manage", `Configure ${v.propertyName}`)}
                     >
                       Configure Asset
                     </button>
@@ -438,5 +464,4 @@ export default function HostListingsPage() {
       </section>
     </main>
   );
-}
-
+                    }
