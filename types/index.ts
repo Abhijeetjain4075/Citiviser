@@ -181,7 +181,7 @@ export interface Booking {
   createdAt?:      any; 
   updatedAt?:      any; 
 }
-// ── BLOG, REVIEWS & NOTIFICATIONS (Unchanged Core Logic) ─────────────────────
+// ── BLOG, REVIEWS & NOTIFICATIONS ────────────────────────────────────────────
 export interface Blog {
   id:           string;
   slug:         string;
@@ -203,6 +203,17 @@ export interface Blog {
   aiApproved:   boolean;
   aiScore:      number;
   aiReason:     string;
+  
+  // 🌟 PERMANENT FIX: Restored the deep AI Analytics tracking required by blog.ts
+  aiFeedback?: {
+    seo:         number; 
+    aeo:         number; 
+    geo:         number;
+    eeat:        number; 
+    readability: number; 
+    overall:     number;
+  };
+  
   views:        number;
   readTime:     number;           
   canonicalUrl?: string;          
@@ -262,3 +273,4 @@ export interface UserPreferences {
   phone:               string;
   updatedAt?:          any; 
 }
+
