@@ -4,13 +4,13 @@ import * as RankEngine from "@/lib/rankEngine";
 import { VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
 
 export default function Footer() {
-  // 🌟 1. DYNAMIC SEO SPIDERWEB ENGINE
+  // DYNAMIC SEO SPIDERWEB ENGINE
   const spiderLinks = INDIAN_CITIES.slice(0, 8).flatMap((city, idx) => {
     const category = VENUE_CATEGORIES[idx % VENUE_CATEGORIES.length];
     return RankEngine.getSpiderwebLinks(city, category);
   });
 
-  // 🌟 2. DYNAMIC EXPLORE ROUTING
+  // DYNAMIC EXPLORE ROUTING
   const exploreLinks = [
     { label: "Browse All Venues", href: "/venues" },
     ...VENUE_CATEGORIES.slice(0, 4).map(category => ({
@@ -21,7 +21,8 @@ export default function Footer() {
   ];
 
   const currentYear = new Date().getFullYear();
-    return (
+
+  return (
     <footer
       className="bg-[#0b1120] text-white mt-20 pb-24 md:pb-8 border-t border-white/5"
       role="contentinfo"
@@ -51,9 +52,10 @@ export default function Footer() {
           <nav className="col-span-1" aria-label="Footer Explore Navigation">
             <h4 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Explore</h4>
             <ul className="space-y-3">
+              {/* RANK ENGINE STRIPPED: Pure Links Only */}
               {exploreLinks.map((link) => (
                 <li key={link.href}>
-                  <Link href={link.href} className="text-sm text-slate-400 hover:text-[#0A4D92] transition-colors" {...RankEngine.generateVoiceProps("Navigate to", link.label)}>
+                  <Link href={link.href} className="text-sm text-slate-400 hover:text-[#0A4D92] transition-colors">
                     {link.label}
                   </Link>
                 </li>
@@ -64,13 +66,14 @@ export default function Footer() {
           <nav className="col-span-1" aria-label="Footer Host Navigation">
             <h4 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Hosts</h4>
             <ul className="space-y-3">
+              {/* RANK ENGINE STRIPPED: Pure Links Only */}
               {[
                 ["List Your Venue",   "/host"],
                 ["Host Dashboard",    "/host/listings"],
                 ["Track Bookings",    "/host/bookings"],
               ].map(([label, href]) => (
                 <li key={href}>
-                  <Link href={href} className="text-sm text-slate-400 hover:text-[#0A4D92] transition-colors" {...RankEngine.generateVoiceProps("Navigate to", label)}>
+                  <Link href={href} className="text-sm text-slate-400 hover:text-[#0A4D92] transition-colors">
                     {label}
                   </Link>
                 </li>
@@ -128,4 +131,4 @@ export default function Footer() {
       </div>
     </footer>
   );
-}
+        }
