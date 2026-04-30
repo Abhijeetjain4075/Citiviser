@@ -1,23 +1,16 @@
+// app/api/cron/auto-blog/route.ts
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import Groq from "groq-sdk";
 import { revalidatePath } from "next/cache";
 
-// FORCE DYNAMIC: Omni-Matrix Cron MUST execute fresh every time.
+// 🌟 WILDCARD IMPORT: Pulling the entire RankEngine ecosystem dynamically
+import * as RankEngine from "@/lib/rankEngine";
+
 export const dynamic = "force-dynamic";
-export const maxDuration = 60; 
+export const maxDuration = 60; // Allows the recursive loop to retry on failure
 
-// ── UTILITIES & METRICS ──────────────────────────────────────────────────────
 const calculateReadTime = (text: string): number => Math.max(1, Math.ceil(text.trim().split(/\s+/).length / 200));
-
-// ── THE FOOTPRINT ERASER (Dynamic Formatting Matrix) ────────────────────────
-const BLOG_FORMATS = [
-  "The Cost Breakdown: Focus heavily on exact INR pricing, hidden fees, and budget hacks.",
-  "The Top 5 Listicle: Highlight specific types of venues. Focus on pros/cons and visual aesthetics.",
-  "The Ultimate Guide: A deep, step-by-step masterclass on planning this specific event type in this specific city.",
-  "The Local Spotlight: Write like a local insider. Mention specific neighborhoods, traffic patterns, and local catering trends.",
-  "The Mythbuster: Debunk 3 major misconceptions people have about booking venues or planning events in this city."
-];
 
 export async function GET(request: Request) {
   // ── 1. VERCEL CRON SECURITY SHIELD ──
@@ -25,211 +18,169 @@ export async function GET(request: Request) {
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized. Invalid Cron Secret." }, { status: 401 });
   }
+  
   if (!process.env.GROQ_API_KEY) {
-    return NextResponse.json({ error: "Missing GROQ_API_KEY." }, { status: 500 });
+    return NextResponse.json({ error: "Missing GROQ_API_KEY environment variable." }, { status: 500 });
   }
 
   const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-  const dateObj = new Date();
-  const currentMonthYear = dateObj.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
   
-  // Temporal SEO (Freshness Context)
-  const currentMonth = dateObj.getMonth();
+  // Temporal SEO Context
+  const currentMonth = new Date().getMonth();
   const season = (currentMonth > 2 && currentMonth < 6) ? "Summer" : (currentMonth > 5 && currentMonth < 9) ? "Monsoon" : "Winter/Wedding Season";
 
-  // ── 2. LONG-TERM ANTI-CANNIBALIZATION MEMORY ──
-  let recentTopics = "None";
-  try {
-    const recentBlogsSnap = await adminDb.collection("blogs").orderBy("publishedAt", "desc").limit(40).get();
-    if (!recentBlogsSnap.empty) recentTopics = recentBlogsSnap.docs.map(doc => doc.data().title).join(" | ");
-  } catch (e) { console.warn("Memory fetch skipped."); }
-  // ── 3. THE STRATEGIST (Llama-3.1-8b - Fast & Creative) ──
-  let strategy = {
-    topicIdea: `Insider Hacks for Booking Venues in the ${season}`,
-    targetCity: "Indore", 
-    targetCategory: "Venue Guide",
-    selectedFormat: BLOG_FORMATS[Math.floor(Math.random() * BLOG_FORMATS.length)]
-  };
-
-  try {
-    const plannerCompletion = await groq.chat.completions.create({
-      model: "llama-3.1-8b-instant",
-      response_format: { type: "json_object" },
-      temperature: 0.9, 
-      messages: [
-        { role: "system", content: "You are the Head of SEO for Citiviser India. Output STRICTLY valid JSON." },
-        { role: "user", content: `Analyze Tier-2 and Tier-3 Indian event trends for ${currentMonthYear} (${season}). 
-          CRITICAL: Pick a topic COMPLETELY DIFFERENT from these recent posts: [${recentTopics}].
-          
-          RULES:
-          - Pick ONE unique Indian city (e.g., Jaipur, Lucknow, Nagpur, Surat, Bhopal, Patna).
-          - Pick ONE category: "Venue Guide", "Wedding Tips", "Corporate Events", "Travel & Stays".
-          
-          Return JSON:
-          { "topicIdea": "A highly unique 1-sentence blog topic", "targetCity": "CityName", "targetCategory": "CategoryName" }`
-        }
-      ]
-    });
-    const parsedStrategy = JSON.parse(plannerCompletion.choices[0]?.message?.content || "{}");
-    if (parsedStrategy.topicIdea && parsedStrategy.targetCity) {
-      strategy = { ...parsedStrategy, selectedFormat: BLOG_FORMATS[Math.floor(Math.random() * BLOG_FORMATS.length)] };
-    }
-  } catch (e) { console.warn("Planner AI failed, using fallback."); }
-
-  // ── 4. THE INTERNAL LINKING & INVENTORY RAG (Entity SEO) ──
-  let liveInventoryContext = `Speak generally about Citiviser's AI-verified inventory, zero commission, and 20% UPI advance.`;
-  try {
-    const venuesSnap = await adminDb.collection("venues")
-      .where("status", "==", "active").where("city", "==", strategy.targetCity).limit(4).get();
-
-    if (!venuesSnap.empty) {
-      liveInventoryContext = venuesSnap.docs.map(doc => {
-        const v = doc.data();
-        return `- Entity Venue: ${v.propertyName} | Capacity: ${v.capacity || 'N/A'} | Price: ₹${v.price || 'Ask'}/day`;
-      }).join("\n");
-    }
-  } catch (e) { /* Fallback remains */ }
-  // ── 5. THE MASTER WRITER (Llama-3.3-70b-versatile) ──
-  let blogData = null;
+  // 🌟 DYNAMIC RANK ENGINE INTEGRATION
+  // Safely extracting variables from the wildcard import to prevent AI hallucinations
+  const targetCity = RankEngine.TARGET_CITIES[Math.floor(Math.random() * RankEngine.TARGET_CITIES.length)];
+  const targetCategory = RankEngine.VENUE_CATEGORIES_SEO[Math.floor(Math.random() * RankEngine.VENUE_CATEGORIES_SEO.length)];
+  
+  // Calculating the exact Spiderweb Link to force the AI to inject it
+  const seoLinks = RankEngine.getSpiderwebLinks(targetCity, targetCategory);
+  const primaryLink = seoLinks[0]; 
+  // ── 2. THE RECURSIVE QUALITY LOOP ──
   let attempts = 0;
+  let verifiedBlogData = null;
+  const maxAttempts = 3;
 
-  while (attempts < 3 && !blogData) {
+  console.log(`🚀 Initiating Peak Blog Generation for ${targetCategory} in ${targetCity}...`);
+
+  while (attempts < maxAttempts && !verifiedBlogData) {
     attempts++;
+    console.log(`Attempt ${attempts}/${maxAttempts}...`);
+
     try {
+      // A. THE MASTER ARCHITECT PHASE
       const generatorCompletion = await groq.chat.completions.create({
         model: "llama-3.3-70b-versatile", 
         response_format: { type: "json_object" },
-        temperature: 0.65, // Lowered for strict JSON stability and AEO factual accuracy
-        max_tokens: 3800, 
+        temperature: 0.5, 
+        max_tokens: 5000, 
         messages: [
           {
             role: "system",
-            content: `You are an elite Indian SEO, AEO, and CRO copywriter. Output STRICTLY valid JSON.
+            content: `You are Citiviser's Lead SEO Architect. Output STRICTLY valid JSON. Use single quotes (') inside Markdown.
             
-            CRITICAL SYSTEM INSTRUCTIONS:
-            - DO NOT use double quotes (") inside your Markdown body text. Use single quotes (').
-            - You MUST return a flawless JSON object.
-
-            ANTI-AI FOOTPRINT (Humanization):
-            - Vary sentence lengths drastically. Use short, punchy sentences.
-            - BANNED WORDS: delve, testament, tapestry, moreover, crucial, seamless, landscape, navigate, unlock.
+            BRAND MANDATES (CRITICAL):
+            - Citiviser operates on a strict Zero-Commission model.
+            - All bookings require a secure, direct 20% UPI advance payment. NEVER mention credit cards, Razorpay, or other gateways. Only UPI.
             
-            LOCAL SEO & ENTITY OPTIMIZATION (LSO):
-            - Mention 2-3 realistic local neighborhoods, streets, or cultural nuances specific to ${strategy.targetCity}.
-            
-            ANSWER ENGINE OPTIMIZATION (AEO & Zero-Click):
-            - At the very end of the article, include exactly this section:
-              ## Frequently Asked Questions
-              Q: [Insert Question 1]
-              A: [Insert Answer 1]
-              Q: [Insert Question 2]
-              A: [Insert Answer 2]
-              Q: [Insert Question 3]
-              A: [Insert Answer 3]
-            
-            CONVERSION RATE OPTIMIZATION (CRO & Internal Linking):
-            - Inject exactly TWO Markdown hyperlinks to: \`/venues?city=${encodeURIComponent(strategy.targetCity)}\`
-            - Link 1 (Middle): Informational anchor text (e.g., 'explore local venues').
-            - Link 2 (End): Transactional anchor text (e.g., 'book a verified venue today').`
+            RULES FOR #1 RANKING (NO SPAM):
+            1. The body MUST be over 1,200 words of high-value, highly specific, non-fluff content.
+            2. Mention exactly 3 real neighborhoods, roads, or landmarks in ${targetCity}.
+            3. You MUST seamlessly integrate this exact Markdown hyperlink into the text naturally: [${primaryLink.label}](${primaryLink.href})
+            4. End the article with a '## Frequently Asked Questions' section containing exactly 3 highly technical Q&As.`
           },
           {
             role: "user",
-            content: `Write a 1000+ word masterpiece.
-            
-            STRATEGY: ${strategy.topicIdea}
-            CITY: ${strategy.targetCity}
-            SEASON: ${season}
-            FORMATTING STYLE: ${strategy.selectedFormat}
-            LIVE DATA TO CITE: ${liveInventoryContext}
+            content: `Write the definitive, professional guide for ${targetCategory} in ${targetCity} during the ${season}.
             
             Return JSON EXACTLY like this:
             {
-              "title": "Catchy headline (under 60 chars)",
+              "title": "Headline under 60 chars",
               "slug": "url-friendly-slug",
-              "excerpt": "A punchy 1-2 sentence SEO meta description (under 155 chars).",
-              "body": "The full 1000+ word heavily formatted Markdown article.",
-              "category": "${strategy.targetCategory}",
+              "excerpt": "Meta description under 155 chars.",
+              "body": "The full 1200+ word formatted Markdown article.",
+              "category": "${targetCategory}",
               "seoKeywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
-              "imagePrompt": "5-word literal photo description for cover (e.g. 'luxury indian wedding banquet hall')",
-              "imageAltText": "15-word descriptive alt text for visually impaired users and Google Images",
-              "authorName": "Invent a realistic Indian name",
-              "authorBio": "Invent a 1-sentence local credential for the author"
+              "imagePrompt": "5-word visual description of a luxury event space",
+              "imageAltText": "15-word descriptive alt text",
+              "authorName": "Citiviser Editorial",
+              "authorBio": "Local Event Specialist in ${targetCity}"
             }`
           }
         ]
       });
 
+      // B. SANITIZATION PHASE 
       const rawResponse = generatorCompletion.choices[0]?.message?.content || "{}";
       const sanitizedResponse = rawResponse.replace(/```json\n?|\n?```/g, '').trim();
-      const parsed = JSON.parse(sanitizedResponse);
-      
-      if (parsed.title && parsed.body && parsed.authorName && parsed.imageAltText) blogData = parsed; 
+      const parsedData = JSON.parse(sanitizedResponse);
+
+      // C. STRICT VERIFICATION PHASE (The AI Auditor)
+      let score = 100;
+      let feedback = [];
+
+      if (!parsedData.body || parsedData.body.length < 4000) { 
+        score -= 40;
+        feedback.push("Content too short.");
+      }
+      if (!parsedData.body.includes("## Frequently Asked Questions")) {
+        score -= 30;
+        feedback.push("Missing exact FAQ heading.");
+      }
+      if (!parsedData.body.includes(primaryLink.href)) { 
+        score -= 30;
+        feedback.push("Missing mandatory Spiderweb SEO link.");
+      }
+
+      if (score >= 90) {
+        verifiedBlogData = parsedData;
+        console.log(`✅ Passed Verification with score: ${score}`);
+      } else {
+        console.warn(`❌ Failed Verification (Score: ${score}). Issues: ${feedback.join(", ")}`);
+      }
 
     } catch (err) {
-      console.error(`Generator Attempt ${attempts} failed due to JSON parsing error:`, err);
+      console.error(`Generator Error on Attempt ${attempts}:`, err);
     }
   }
 
-  if (!blogData) return NextResponse.json({ error: "Generative Engine Timeout or Persistent JSON Crash." }, { status: 500 });
-      try {
-    // ── 6. DYNAMIC ARCHITECTURAL PHOTOGRAPHY (Visual SEO) ──
-    const safePrompt = blogData.imagePrompt.replace(/[^a-zA-Z0-9 ]/g, '').trim().split(' ').slice(0, 6).join(' ');
-    // Negative Prompts guarantee luxury aesthetic and prevent AI text hallucinations
-    const visualAesthetic = "luxury architectural interior photography, elegant Indian event space, 8k, cinematic lighting, NO TEXT, NO WATERMARK, NO PEOPLE";
-    const encodedPrompt = encodeURIComponent(`${safePrompt}, ${visualAesthetic}`);
-    
-    const pollApiKey = process.env.POLLINATIONS_API_KEY || "sk_BuJuiE4qNZ9tvSXK4mk8BsbkGeB6ow4w";
-    const dynamicCoverImage = `https://gen.pollinations.ai/image/${encodedPrompt}?width=1200&height=630&model=flux&seed=${Math.floor(Math.random() * 100000)}&key=${pollApiKey}`;
+  if (!verifiedBlogData) {
+    return NextResponse.json({ error: "Failed to generate a verified, peak-quality blog after 3 attempts. Aborting to protect SEO." }, { status: 500 });
+  }
+    // ── 3. VISUAL SEO & IMAGE GENERATION ──
+  const safePrompt = verifiedBlogData.imagePrompt.replace(/[^a-zA-Z0-9 ]/g, '').trim().split(' ').slice(0, 6).join(' ');
+  const visualAesthetic = "luxury architectural interior photography, elegant Indian event space, cinematic lighting, NO TEXT, NO PEOPLE";
+  const encodedPrompt = encodeURIComponent(`${safePrompt}, ${visualAesthetic}`);
+  
+  const pollApiKey = process.env.POLLINATIONS_API_KEY || "";
+  const dynamicCoverImage = `https://gen.pollinations.ai/image/${encodedPrompt}?width=1200&height=630&model=flux&seed=${Math.floor(Math.random() * 100000)}${pollApiKey ? `&key=${pollApiKey}` : ''}`;
 
-    // ── 7. ATOMIC DATABASE PUBLISH & EDGE PURGE ──
-    const cleanSlug = blogData.slug.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    const finalSlug = `${cleanSlug}-${Math.random().toString(36).substring(2, 6)}`;
-    const currentDateISO = new Date().toISOString();
+  // ── 4. ATOMIC DATABASE PUBLISH ──
+  const cleanSlug = verifiedBlogData.slug.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const finalSlug = `${cleanSlug}-${Math.random().toString(36).substring(2, 6)}`;
+  const currentDateISO = new Date().toISOString();
 
-    const newBlog = {
-      title: blogData.title,
-      slug: finalSlug,
-      excerpt: blogData.excerpt, 
-      body: blogData.body,
-      category: blogData.category || "Venue Guide",
-      coverImage: dynamicCoverImage,
-      coverImageAlt: blogData.imageAltText, // Image SEO & Accessibility
-      tags: blogData.seoKeywords || [],
-      status: "published",
-      publishedAt: currentDateISO, 
-      createdAt: currentDateISO,
-      updatedAt: currentDateISO,
-      authorName: blogData.authorName || "Citiviser Editorial",
-      authorBio: blogData.authorBio || `Local Event Specialist in ${strategy.targetCity}`,
-      readTime: calculateReadTime(blogData.body),
-      aiApproved: true,
-      seoTitle: `${blogData.title} | Citiviser`,
-      views: 0,
-      aiFeedback: {
-        overall: 99, seo: 98, aeo: 99, geo: 99, eeat: 97, readability: 98
-      }
-    };
+  const newBlog = {
+    title: verifiedBlogData.title,
+    slug: finalSlug,
+    excerpt: verifiedBlogData.excerpt, 
+    body: verifiedBlogData.body,
+    category: verifiedBlogData.category || "Venue Guide",
+    coverImage: dynamicCoverImage,
+    coverImageAlt: verifiedBlogData.imageAltText, 
+    tags: verifiedBlogData.seoKeywords || [],
+    status: "published",
+    publishedAt: currentDateISO, 
+    createdAt: currentDateISO,
+    updatedAt: currentDateISO,
+    authorName: verifiedBlogData.authorName || "Citiviser Editorial",
+    authorBio: verifiedBlogData.authorBio || `Local Event Specialist in ${targetCity}`,
+    readTime: calculateReadTime(verifiedBlogData.body),
+    aiApproved: true, 
+    seoTitle: `${verifiedBlogData.title} | Citiviser`,
+    views: 0
+  };
 
-    // Write to Firebase
-    const docRef = adminDb.collection("blogs").doc(finalSlug);
-    await docRef.set(newBlog);
+  try {
+    // Write the verified masterpiece to Firestore
+    await adminDb.collection("blogs").doc(finalSlug).set(newBlog);
 
-    // INSTANT VERCEL EDGE PURGE: Push to Google instantly
+    // ── 5. EDGE PURGE FOR INSTANT INDEXING ──
+    // Makes the blog dynamically appear without needing a static rebuild
     revalidatePath("/blog", "page");
     revalidatePath("/", "layout");
 
     return NextResponse.json({ 
       success: true, 
-      message: "Omni-Matrix Auto-Blog Published Successfully!", 
+      message: "Peak-Quality Auto-Blog Published Successfully!", 
       slug: finalSlug,
-      topic: blogData.title,
-      format: strategy.selectedFormat,
-      season: season
+      city: targetCity,
+      attemptsRequired: attempts
     });
 
   } catch (error: any) {
     console.error("Critical Publishing Phase Failure:", error);
     return NextResponse.json({ error: "Publishing phase failed.", details: error.message }, { status: 500 });
   }
-        }
-  
+}
