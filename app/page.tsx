@@ -1,6 +1,6 @@
 /**
  * app/page.tsx — Citiviser Enterprise Homepage (100% Dynamic SSR)
- * ARCHITECTURE: Native HTML5 Omni-Search, Triple JSON-LD, GSC Verification, Zero-JS Routing
+ * ARCHITECTURE: Native HTML5 Omni-Search (Unrestricted), Triple JSON-LD, GSC Verification
  */
 
 import { Suspense, cache } from "react";
@@ -12,7 +12,6 @@ import type { Venue, Blog } from "@/types";
 import VenueCard, { VenueCardSkeleton } from "@/components/VenueCard";
 import BlogCard      from "@/components/BlogCard";
 import PWAInstallBanner from "@/components/PWAInstallBanner";
-import Footer        from "@/components/Footer";
 import SiloRedirector from "@/components/SiloRedirector"; 
 
 import { MapPin, Calendar, Users, Search, ShieldCheck, Zap, Wallet } from "lucide-react"; 
@@ -114,7 +113,6 @@ async function BlogTeaser() {
 
 // ── 5. SPIDERWEB INTERNAL LINKING DIRECTORY ─────────────────────────────────
 function SpiderwebDirectory() {
-  // 🌟 Using Rank Engine Constants Safely
   const topCities = (RankEngine.TARGET_CITIES || INDIAN_CITIES).slice(0, 6);
   const primaryCategory = RankEngine.VENUE_CATEGORIES_SEO?.[0] || "Banquet Hall";
   
@@ -140,10 +138,9 @@ function SpiderwebDirectory() {
       </div>
     </section>
   );
-    }
+}
 // ── 6. OMNI-PAGE HOMEPAGE ASSEMBLY ──────────────────────────────────────────
 export default async function HomePage() {
-  // 🌟 GENERATING THE TRIPLE-LAYER KNOWLEDGE GRAPH SCHEMAS
   const websiteSchema = RankEngine.generateGodLevelSchema("website");
   const orgSchema = RankEngine.generateOrganizationSchema ? RankEngine.generateOrganizationSchema() : RankEngine.generateGodLevelSchema({ type: "Organization", title: "Citiviser", urlPath: "/" });
   
@@ -156,7 +153,6 @@ export default async function HomePage() {
 
   return (
     <>
-      {/* INJECTING TRIPLE SCHEMAS FOR GOOGLE KNOWLEDGE PANEL */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
@@ -184,17 +180,26 @@ export default async function HomePage() {
               </p>
             </div>
 
-            {/* 🌟 NATIVE HTML OMNI-SEARCH (100% SEO Friendly, Zero JS Required) */}
+            {/* 🌟 NATIVE HTML UNRESTRICTED SEARCH */}
             <form action="/venues" method="GET" className="bg-white p-2 rounded-2xl md:rounded-full shadow-2xl flex flex-col md:flex-row items-center gap-2 max-w-4xl mx-auto border-4 border-white/20">
               
               <div className="flex-1 w-full flex items-center gap-3 px-6 py-3 md:py-4 hover:bg-slate-50 rounded-full transition-colors border-b md:border-b-0 md:border-r border-slate-100">
                 <MapPin className="w-5 h-5 text-[#0A4D92] flex-shrink-0" />
                 <div className="flex flex-col w-full">
                   <label htmlFor="search-city" className="text-[10px] font-black uppercase tracking-widest text-slate-400">Where</label>
-                  <select id="search-city" name="city" className="w-full bg-transparent text-sm font-bold text-slate-900 outline-none cursor-pointer appearance-none">
-                    <option value="">Any City</option>
-                    {INDIAN_CITIES.map(city => <option key={city} value={city}>{city}</option>)}
-                  </select>
+                  
+                  {/* 🌟 FIX: Open Text Input with Native Suggestions */}
+                  <input 
+                    id="search-city" 
+                    type="text" 
+                    name="city" 
+                    placeholder="Enter city or state..."
+                    list="city-suggestions"
+                    className="w-full bg-transparent text-sm font-bold text-slate-900 outline-none placeholder:font-medium placeholder:text-slate-300" 
+                  />
+                  <datalist id="city-suggestions">
+                    {(INDIAN_CITIES || []).map(city => <option key={city} value={city} />)}
+                  </datalist>
                 </div>
               </div>
 
@@ -224,8 +229,7 @@ export default async function HomePage() {
             </form>
           </div>
         </section>
-
-        {/* 🌟 VALUE PROPOSITION SECTION */}
+                {/* 🌟 VALUE PROPOSITION SECTION */}
         <section className="py-24 px-5 bg-white">
           <div className="container mx-auto max-w-6xl">
             <div className="text-center mb-16">
@@ -309,8 +313,6 @@ export default async function HomePage() {
           <BlogTeaser />
         </Suspense>
       </main>
-
-      <Footer />
     </>
   );
-      }
+}
