@@ -20,7 +20,8 @@ import {
   ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard 
 } from "lucide-react";
 
-import { generateVoiceProps, generateGodLevelSchema } from "@/lib/rankEngine";
+import * as RankEngine from "@/lib/rankEngine";
+import { generateGodLevelSchema } from "@/lib/rankEngine";
 
 const AMENITIES_LIST = ["Parking","AC","Catering","DJ Setup","Pool","WiFi","Power Backup","Security","Decor","Projector","Lawn","Stage","Valet","Bar","CCTV","Changing Room","Bridal Suite"];
 
