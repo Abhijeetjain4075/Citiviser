@@ -2,7 +2,7 @@
 
 /**
  * CITIVISER | B2B HOST ASSET MANAGER (OMNI-MATRIX EDITION)
- * ARCHITECTURE: 100/100 CWV, P2P Financial Routing Sync, Safe-Array Media
+ * ARCHITECTURE: 100/100 CWV, HTML5 Native Compression, 10-Photo Hard Limit
  */
 
 import { useState, useEffect, useCallback } from "react";
@@ -35,8 +35,6 @@ interface UploadResult { secureUrl: string }
 function uploadToCloudinary(file: File, folder: string, onProgress: (pct: number) => void): Promise<UploadResult> {
   return new Promise((resolve, reject) => {
     if (!CLOUD_NAME || !UPLOAD_PRESET) return reject(new Error("Cloud Storage not configured."));
-    if (file.size > 5 * 1024 * 1024) return reject(new Error("Media exceeds 5MB limit. Optimize before upload."));
-    if (!file.type.startsWith("image/")) return reject(new Error("Invalid format. Images only."));
 
     const fd = new FormData();
     fd.append("file", file);
@@ -62,28 +60,77 @@ function uploadToCloudinary(file: File, folder: string, onProgress: (pct: number
   });
 }
 
+// 🌟 HTML5 NATIVE COMPRESSOR: Visually Lossless 1080p Engine
+const compressImage = (file: File): Promise<File> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (e) => {
+      const img = new window.Image();
+      img.src = e.target?.result as string;
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const MAX_WIDTH = 1920;  // Standard HD width
+        const MAX_HEIGHT = 1080; // Standard HD height
+        let width = img.width;
+        let height = img.height;
+
+        // Preserve Aspect Ratio while scaling down
+        if (width > height && width > MAX_WIDTH) {
+          height *= MAX_WIDTH / width;
+          width = MAX_WIDTH;
+        } else if (height > width && height > MAX_HEIGHT) {
+          width *= MAX_HEIGHT / height;
+          height = MAX_HEIGHT;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(img, 0, 0, width, height);
+        
+        // 0.85 = 85% Quality (Visually lossless, massive file size reduction)
+        canvas.toBlob((blob) => {
+          if (blob) {
+            resolve(new File([blob], file.name.replace(/\.[^/.]+$/, "") + ".jpeg", { 
+              type: "image/jpeg", 
+              lastModified: Date.now() 
+            }));
+          } else {
+            reject(new Error("Compression engine failed."));
+          }
+        }, "image/jpeg", 0.85); 
+      };
+      img.onerror = () => reject(new Error("Invalid image format."));
+    };
+    reader.onerror = () => reject(new Error("Failed to read device file."));
+  });
+};
+
 const STATUS_BADGE: Record<string, string> = {
   active: "bg-green-50 text-green-700 border border-green-200",
   pending: "bg-amber-50 text-amber-700 border border-amber-200",
   rejected: "bg-red-50 text-red-600 border border-red-200",
   inactive: "bg-slate-100 text-slate-600 border border-slate-200",
 };
-export default function HostListingsPage() {
+          export default function HostListingsPage() {
   const { user, loading: authLoading } = useAuth();
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
   const [showLogin, setShowLogin] = useState(false);
   const [editing, setEditing] = useState<Venue | null>(null);
+
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState("");
   const [lastUploadedUrl, setLastUploadedUrl] = useState("");
+
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [enhancing, setEnhancing] = useState(false);
-  
-  // 🌟 ARCHITECTURAL FIX: Financial Routing Fields Added
+
+  // 🌟 ARCHITECTURAL FIX: Financial Routing Fields
   const [editForm, setEditForm] = useState({ 
     price: "", capacity: "", description: "", ownerUpiId: "", ownerName: "" 
   });
@@ -122,7 +169,6 @@ export default function HostListingsPage() {
     if (!editing) return;
     setSaving(true); setSaveError("");
 
-    // 🌟 DATA CORRUPTION FIX & UPI VALIDATION
     const finalPrice = Math.max(1, Number(editForm.price));
     const finalCap = Math.max(1, Number(editForm.capacity));
     
@@ -167,10 +213,21 @@ export default function HostListingsPage() {
   }
 
   async function handleImagePick(venueId: string, file: File) {
+    // 🌟 ARCHITECTURAL GUARD: Strict 10 Photo Limit
+    const currentPhotos = editing?.images || [];
+    if (currentPhotos.length >= 10) {
+      setUploadError("Maximum limit of 10 high-res photos reached.");
+      return;
+    }
+
     setUploading(true);
     setUploadProgress(0); setUploadError(""); setSaved(false);
+    
     try {
-      const { secureUrl } = await uploadToCloudinary(file, `citiviser/venues/${venueId}`, setUploadProgress);
+      // 🌟 THE INTERCEPTION: Compress the file BEFORE it leaves the device
+      const compressedFile = await compressImage(file);
+      
+      const { secureUrl } = await uploadToCloudinary(compressedFile, `citiviser/venues/${venueId}`, setUploadProgress);
       const venueRef = doc(db, "venues", venueId);
       
       await updateDoc(venueRef, { images: arrayUnion(secureUrl), updatedAt: new Date().toISOString() });
@@ -213,7 +270,7 @@ export default function HostListingsPage() {
       setUploadError("Failed to delete media. Please try again.");
     }
         }
-      return (
+                                   return (
     <main className="min-h-screen bg-slate-50/50 pb-20">
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
 
@@ -242,7 +299,6 @@ export default function HostListingsPage() {
 
             <div className="p-6 md:p-8 space-y-8">
               
-              {/* 🌟 NEW: Financial Routing Section */}
               <div className="p-5 bg-blue/5 border border-blue/20 rounded-2xl space-y-4">
                 <div className="flex items-center gap-2 mb-2">
                   <Wallet className="w-5 h-5 text-blue" />
@@ -291,13 +347,26 @@ export default function HostListingsPage() {
               </div>
 
               <div className="pt-6 border-t border-slate-100">
-                <label className="text-xs font-black text-slate-900 uppercase tracking-widest block mb-4">Media Assets</label>
+                <div className="flex items-center justify-between mb-4">
+                  <label className="text-xs font-black text-slate-900 uppercase tracking-widest">Media Assets</label>
+                  <span className={`text-[10px] font-black px-2.5 py-1 rounded-md uppercase tracking-widest ${(editing.images?.length || 0) >= 10 ? 'bg-red-100 text-red-700' : 'bg-blue/10 text-blue'}`}>
+                    {(editing.images?.length || 0)} / 10 Slots Used
+                  </span>
+                </div>
                 
-                <label className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-8 transition-all ${uploading ? "border-[#0A4D92] bg-[#0A4D92]/5 cursor-not-allowed" : "border-slate-300 bg-slate-50 cursor-pointer hover:border-[#0A4D92] hover:bg-[#0A4D92]/5"}`}>
-                  <Upload className={`w-8 h-8 mb-3 ${uploading ? "text-[#0A4D92] animate-bounce" : "text-slate-400"}`} />
-                  <span className="text-sm font-bold text-slate-700">{uploading ? "Uploading Securely..." : "Upload High-Res Photo"}</span>
-                  <span className="text-xs font-medium text-slate-400 mt-1">JPEG, PNG under 5MB</span>
-                  <input type="file" accept="image/*" className="hidden" disabled={uploading} onChange={e => { if (e.target.files?.[0]) handleImagePick(editing.id, e.target.files[0]); e.target.value = ""; }} />
+                <label className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-8 transition-all ${(editing.images?.length || 0) >= 10 ? "border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed" : uploading ? "border-[#0A4D92] bg-[#0A4D92]/5 cursor-not-allowed" : "border-slate-300 bg-slate-50 cursor-pointer hover:border-[#0A4D92] hover:bg-[#0A4D92]/5"}`}>
+                  <Upload className={`w-8 h-8 mb-3 ${(editing.images?.length || 0) >= 10 ? "text-slate-300" : uploading ? "text-[#0A4D92] animate-bounce" : "text-slate-400"}`} />
+                  <span className="text-sm font-bold text-slate-700">
+                    {(editing.images?.length || 0) >= 10 ? "Gallery Capacity Reached" : uploading ? "Compressing & Uploading..." : "Upload High-Res Photo"}
+                  </span>
+                  <span className="text-xs font-medium text-slate-400 mt-1">Auto-compresses to preserve quality</span>
+                  <input 
+                    type="file" 
+                    accept="image/*" 
+                    className="hidden" 
+                    disabled={uploading || (editing.images?.length || 0) >= 10} 
+                    onChange={e => { if (e.target.files?.[0]) handleImagePick(editing.id, e.target.files[0]); e.target.value = ""; }} 
+                  />
                 </label>
 
                 {uploading && (
@@ -316,7 +385,7 @@ export default function HostListingsPage() {
                     {(editing.images || []).map((img, i) => (
                       <div key={i} className="relative aspect-square rounded-xl overflow-hidden bg-slate-100 border border-slate-200 group shadow-sm">
                         <Image src={img} alt={"Asset photo " + (i+1)} fill className="object-cover" sizes="(max-width: 768px) 50vw, 25vw" />
-                        {i === 0 && <span className="absolute top-2 left-2 bg-slate-900/80 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded shadow-sm">Cover</span>}
+                        {i === 0 && <span className="absolute top-2 left-2 bg-[#0A4D92]/90 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded shadow-sm">Cover</span>}
                         <button onClick={() => handleDeleteImage(editing.id, img)} className="absolute top-2 right-2 w-7 h-7 bg-red-500/90 backdrop-blur-md text-white rounded flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-all shadow-sm" aria-label="Delete image"><Trash2 className="w-4 h-4" /></button>
                       </div>
                     ))}
@@ -343,7 +412,7 @@ export default function HostListingsPage() {
           </div>
         </div>
       )}
-                    <header className="bg-gradient-to-br from-[#0b1120] to-[#1e293b] py-16 md:py-20 relative overflow-hidden border-b border-white/10">
+                      <header className="bg-gradient-to-br from-[#0b1120] to-[#1e293b] py-16 md:py-20 relative overflow-hidden border-b border-white/10">
         <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>
         <div className="container px-5 mx-auto max-w-7xl relative z-10">
           <div className="flex items-center gap-2 mb-4">
@@ -438,8 +507,8 @@ export default function HostListingsPage() {
                       <span className="text-xs font-bold text-slate-400 ml-1">/{v.priceUnit || 'day'}</span>
                     </div>
                     <div className="text-right">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Conversions</p>
-                      <span className="text-sm font-black text-[#0A4D92] bg-[#0A4D92]/5 px-3 py-1.5 rounded-lg border border-[#0A4D92]/10">{v.bookingCount || 0} Booked</span>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Capacity</p>
+                      <p className="text-sm font-bold text-[#0A4D92] bg-[#0A4D92]/5 px-2 py-1 rounded-lg">Up to {v.capacity || v.maxGuestCapacity || '0'}</p>
                     </div>
                   </div>
                   {v.aiVerified && (
@@ -465,3 +534,4 @@ export default function HostListingsPage() {
     </main>
   );
                     }
+
