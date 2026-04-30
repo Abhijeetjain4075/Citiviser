@@ -55,7 +55,6 @@ function NavbarContent() {
         if (snap.exists() && isMounted) {
           const data = snap.data();
           setRole(data.role || "guest");
-          // Force visual sync if they manually type a host URL
           if (pathname.startsWith("/host")) {
             setActiveMode("host");
           } else {
@@ -108,7 +107,7 @@ function NavbarContent() {
       setSwitching(false);
     }
   };
-      return (
+    return (
     <>
       <header
         className={`sticky top-0 z-50 bg-white/97 backdrop-blur-lg border-b border-slate-200 transition-shadow ${scrolled ? "shadow-md" : ""}`}
@@ -189,14 +188,12 @@ function NavbarContent() {
               </>
             )}
 
-            {/* Mobile Hamburger */}
             <button onClick={() => setOpen(v => !v)} className="md:hidden w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center border border-slate-200">
               {open ? <X className="w-5 h-5 text-slate-600" /> : <Menu className="w-5 h-5 text-slate-600" />}
             </button>
           </div>
         </div>
-
-        {/* DYNAMIC MOBILE MENU */}
+                   {/* DYNAMIC MOBILE MENU */}
         {open && (
           <div className="md:hidden border-t border-slate-200 bg-white p-4 flex flex-col gap-2 shadow-lg animate-fade-in">
             {activeMode === "host" ? (
@@ -237,5 +234,4 @@ export default function Navbar() {
       <NavbarContent />
     </Suspense>
   );
-                }
-            
+}
