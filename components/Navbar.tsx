@@ -4,11 +4,11 @@ import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/AuthProvider";
 import { getInitials } from "@/lib/utils";
-import { Menu, X, ChevronDown, RefreshCw, UserCircle } from "lucide-react";
+import { Menu, X, ChevronDown, UserCircle } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
 import NotificationBell from "@/components/NotificationBell";
 
@@ -21,10 +21,8 @@ function NavbarContent() {
   const [showLogin, setShowLogin] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
 
-  // 🌟 OMNI-MATRIX STATE
+  // 🌟 STRICT SILO ROLE
   const [role, setRole] = useState<"guest" | "host">("guest");
-  const [activeMode, setActiveMode] = useState<"guest" | "host">("guest");
-  const [switching, setSwitching] = useState(false);
 
   useEffect(() => {
     const handler = () => setScrolled(window.scrollY > 8);
@@ -43,7 +41,7 @@ function NavbarContent() {
 
   useEffect(() => { setOpen(false); }, [pathname]);
 
-  // 🌟 FETCH ROLE
+  // 🌟 FETCH STRICT ROLE
   useEffect(() => {
     if (!user) return;
     let isMounted = true;
@@ -51,45 +49,15 @@ function NavbarContent() {
       try {
         const snap = await getDoc(doc(db, "users", user.uid));
         if (snap.exists() && isMounted) {
-          const data = snap.data();
-          setRole(data.role || "guest");
-          if (pathname.startsWith("/host")) {
-            setActiveMode("host");
-          } else {
-            setActiveMode(data.activeMode || "guest");
-          }
+          setRole(snap.data().role || "guest");
         }
       } catch (error) {
-        console.error("Matrix Sync Error:", error);
+        console.error("Role Sync Error:", error);
       }
     };
     fetchUserRole();
     return () => { isMounted = false; };
-  }, [user, pathname]);
-
-  // 🌟 BACKGROUND UPGRADE ENGINE (Zero-Block Routing)
-  const handleUpgradeClick = () => {
-    if (!user) return;
-    // Fires instantly, runs in background. Does NOT block the Next.js Link.
-    setDoc(doc(db, "users", user.uid), { role: "host", activeMode: "host" }, { merge: true })
-      .catch(err => console.warn("Sync:", err));
-    
-    setRole("host");
-    setActiveMode("host");
-    setOpen(false);
-  };
-
-  const toggleMode = () => {
-    if (!user) return;
-    setSwitching(true);
-    const newMode = activeMode === "host" ? "guest" : "host";
-    setActiveMode(newMode);
-    
-    updateDoc(doc(db, "users", user.uid), { activeMode: newMode })
-      .catch(err => console.warn("Mode:", err))
-      .finally(() => setSwitching(false));
-    setOpen(false);
-  };
+  }, [user]);
 
   return (
     <>
@@ -102,15 +70,17 @@ function NavbarContent() {
 
           {/* DYNAMIC DESKTOP NAVIGATION */}
           <nav className="hidden md:flex items-center gap-2" role="navigation">
-            {activeMode === "host" ? (
+            {role === "host" && user ? (
+              // HOST SILO LINKS
               <>
                 <Link href="/host/listings" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname.includes("/listings") ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>Properties</Link>
                 <Link href="/host/bookings" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname.includes("/bookings") ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>Financial Ledger</Link>
               </>
             ) : (
+              // GUEST SILO LINKS
               <>
                 <Link href="/venues" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname.includes("/venues") ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>Explore Venues</Link>
-                <Link href="/guest" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname === "/guest" ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>My Tickets</Link>
+                {user && <Link href="/guest" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname === "/guest" ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>My Tickets</Link>}
               </>
             )}
           </nav>
@@ -123,16 +93,10 @@ function NavbarContent() {
               </>
             ) : (
               <>
-                {role === "host" ? (
-                  <Link href={activeMode === "host" ? "/venues" : "/host/listings"} onClick={toggleMode} className="hidden sm:flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black uppercase tracking-widest rounded-full transition-all">
-                    <RefreshCw className={`w-3.5 h-3.5 ${switching ? "animate-spin" : ""}`} />
-                    Switch to {activeMode === "host" ? "Guest" : "Hosting"}
-                  </Link>
-                ) : (
-                  <Link href="/host/listings" onClick={handleUpgradeClick} className="hidden sm:block text-xs font-black uppercase tracking-widest text-[#0A4D92] hover:bg-[#0A4D92]/10 px-3 py-1.5 rounded-lg transition-colors">
-                    Upgrade to Host
-                  </Link>
-                )}
+                {/* Visual Role Badge */}
+                <span className="hidden sm:flex items-center px-3 py-1 bg-slate-100 border border-slate-200 text-slate-500 text-[10px] font-black uppercase tracking-widest rounded-lg">
+                  {role === "host" ? "Partner Account" : "Guest Account"}
+                </span>
 
                 <NotificationBell />
 
@@ -177,7 +141,7 @@ function NavbarContent() {
         {/* DYNAMIC MOBILE MENU */}
         {open && (
           <div className="md:hidden border-t border-slate-200 bg-white p-4 flex flex-col gap-2 shadow-lg animate-fade-in">
-            {activeMode === "host" ? (
+            {role === "host" && user ? (
               <>
                 <Link href="/host/listings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Properties</Link>
                 <Link href="/host/bookings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Financial Ledger</Link>
@@ -185,20 +149,15 @@ function NavbarContent() {
             ) : (
               <>
                 <Link href="/venues" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Explore Venues</Link>
-                <Link href="/guest" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">My Tickets</Link>
+                {user && <Link href="/guest" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">My Tickets</Link>}
               </>
             )}
             
-            {!user ? (
+            {!user && (
               <>
                 <Link href="/host" onClick={() => setOpen(false)} className="w-full text-left px-4 py-3.5 rounded-xl text-sm font-bold text-[#0A4D92] bg-[#0A4D92]/10 mt-2 block">List My Property — Free</Link>
                 <button type="button" onClick={() => { setShowLogin(true); setOpen(false); }} className="w-full mt-2 px-4 py-3.5 rounded-xl text-sm font-black bg-[#0A4D92] text-white shadow-md text-left">Sign In</button>
               </>
-            ) : (
-              <Link href={role === "host" ? (activeMode === "host" ? "/venues" : "/host/listings") : "/host/listings"} onClick={role === "host" ? toggleMode : handleUpgradeClick} className="w-full text-left px-4 py-3.5 rounded-xl text-sm font-black uppercase tracking-widest text-[#0A4D92] bg-[#0A4D92]/5 mt-2 flex items-center justify-between">
-                {role === "host" ? `Switch to ${activeMode === "host" ? "Guest View" : "Hosting View"}` : "Upgrade to Host Account"}
-                <RefreshCw className={`w-4 h-4 ${switching ? "animate-spin" : ""}`} />
-              </Link>
             )}
           </div>
         )}
@@ -215,5 +174,5 @@ export default function Navbar() {
       <NavbarContent />
     </Suspense>
   );
-      }
-      
+                                                                                                                }
+        
