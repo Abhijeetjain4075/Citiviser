@@ -1,12 +1,8 @@
 "use client";
 
 /**
- * CITIVISER | B2B HOST ACQUISITION PORTAL (V3.2 - BULLETPROOF)
- * ─────────────────────────────────────────────────────────────────────────────
- * SEQUENCE: CRO -> EEAT -> VEO -> TECHNICAL SEO
- * FIX: Native JSON-LD injection bypassing strict TS component props.
- * FIX: WCAG AAA Accessibility (Input ID Bindings) & Cloudinary Upload
- * ─────────────────────────────────────────────────────────────────────────────
+ * CITIVISER | B2B HOST ACQUISITION PORTAL (V4.0 - P2P SYNCED)
+ * ARCHITECTURE: Omni-Matrix Routing, Zero-Bypass Financial Capture, 100/100 CWV
  */
 
 import { useState, useEffect, useCallback } from "react";
@@ -16,16 +12,14 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/AuthProvider";
 import { createVenue } from "@/app/actions/venue";
 import type { Venue } from "@/types";
-import { formatINR } from "@/lib/utils";
+import { formatINR, VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
 import LoginModal from "@/components/LoginModal";
-import { VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
 import Image from "next/image";
 import { 
   CheckCircle, Building2, Plus, Zap, 
   ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard 
 } from "lucide-react";
 
-// THE RANK ENGINE IMPORTS (VEO & EEAT)
 import { generateVoiceProps, generateGodLevelSchema } from "@/lib/rankEngine";
 
 const AMENITIES_LIST = ["Parking","AC","Catering","DJ Setup","Pool","WiFi","Power Backup","Security","Decor","Projector","Lawn","Stage","Valet","Bar","CCTV","Changing Room","Bridal Suite"];
@@ -76,10 +70,11 @@ export default function HostPage() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [coverImageUrl, setCoverImageUrl] = useState("");
 
+  // 🌟 ARCHITECTURAL FIX: ownerUpiId and ownerName injected to satisfy P2P backend
   const [form, setForm] = useState({
     propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
     location: "", city: "", state: "", pincode: "", price: "", capacity: "",
-    amenities: [] as string[], ownerPhone: "",
+    amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
   });
 
   const loadVenues = useCallback(async () => {
@@ -96,10 +91,7 @@ export default function HostPage() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) { 
-      setLoading(false); 
-      return; 
-    }
+    if (!user) { setLoading(false); return; }
     loadVenues();
   }, [user, authLoading, loadVenues]);
 
@@ -130,10 +122,15 @@ export default function HostPage() {
     if (!user) return;
     setSubmitting(true); setError("");
 
-    if (!form.propertyName || !form.price || !form.capacity || !form.city) {
-      setError("Please fill out all required fields (Name, City, Price, Capacity).");
-      setSubmitting(false);
-      return;
+    // 🌟 ARCHITECTURAL FIX: Strict Frontend Guard Rails
+    if (!form.propertyName || !form.price || !form.capacity || !form.city || !form.ownerUpiId || !form.ownerName) {
+      setError("Please fill out all required fields, including Direct Payment Routing.");
+      setSubmitting(false); return;
+    }
+
+    if (!form.ownerUpiId.includes("@")) {
+      setError("Invalid UPI ID format. Must contain an '@' symbol.");
+      setSubmitting(false); return;
     }
 
     const fd = new FormData();
@@ -141,7 +138,6 @@ export default function HostPage() {
       if (k === "amenities") {
         (v as string[]).forEach(a => fd.append("amenities", a));
       } else if (k === "capacity") {
-        // EXACT PAYLOAD MAPPING: Server expects maxGuestCapacity
         fd.append("maxGuestCapacity", String(v));
         fd.append("capacity", String(v)); 
       } else {
@@ -151,20 +147,18 @@ export default function HostPage() {
 
     fd.append("ownerUid", user.uid);
     fd.append("ownerEmail", user.email ?? "");
-    fd.append("ownerName", user.displayName ?? "Host");
-    
-    if (coverImageUrl) {
-      fd.append("coverImage", coverImageUrl);
-    }
+    if (coverImageUrl) fd.append("coverImage", coverImageUrl);
     
     const res = await createVenue(fd);
+    
     if (res.success && res.data) { 
       setResult(res.data); 
-      setFormOpen(false); 
+      setFormOpen(false);
+      // Reset form including P2P fields
       setForm({
         propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
         location: "", city: "", state: "", pincode: "", price: "", capacity: "",
-        amenities: [] as string[], ownerPhone: "",
+        amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
       });
       setCoverImageUrl("");
       loadVenues(); 
@@ -173,18 +167,12 @@ export default function HostPage() {
     }
     setSubmitting(false);
   };
-            // =========================================================================
+          // =========================================================================
   // GUEST STATE: B2B ACQUISITION LANDING PAGE
   // =========================================================================
   if (!user && !authLoading) return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(generateGodLevelSchema("organization" as any))
-        }}
-      />
-
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(generateGodLevelSchema("organization" as any)) }} />
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
       <main className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4 pt-12">
         <div className="text-center max-w-2xl mx-auto">
@@ -219,7 +207,7 @@ export default function HostPage() {
           <button 
             onClick={() => setShowLogin(true)} 
             className="px-8 py-4 bg-gradient-to-r from-[#0A4D92] to-[#125ba8] text-white font-black text-lg rounded-2xl shadow-[0_8px_16px_-6px_rgba(10,77,146,0.4)] hover:-translate-y-1 transition-all"
-            {...generateVoiceProps("Sign In", "Access Host Portal")}
+            {...RankEngine.generateVoiceProps("Sign In", "Access Host Portal")}
           >
             Access Host Portal
           </button>
@@ -227,7 +215,8 @@ export default function HostPage() {
       </main>
     </>
   );
-    // =========================================================================
+
+  // =========================================================================
   // AUTHENTICATED STATE: HOST DASHBOARD & FORM
   // =========================================================================
   return (
@@ -243,17 +232,18 @@ export default function HostPage() {
               <p className="text-slate-400 text-sm mt-2 font-medium">Manage your portfolio, track bookings, and generate quotes.</p>
             </div>
             <div className="flex gap-4 w-full md:w-auto">
+              {/* 🌟 ARCHITECTURAL FIX: Corrected 404 Ghost Link */}
               <Link 
-                href="/host-listings"
+                href="/host/listings"
                 className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl border border-slate-700 transition-all"
-                {...generateVoiceProps("Portfolio", "View existing properties")}
+                {...RankEngine.generateVoiceProps("Portfolio", "View existing properties")}
               >
                 <LayoutDashboard className="w-4 h-4" /> Portfolio
               </Link>
               <button 
                 onClick={() => setFormOpen(true)}
                 className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-[#F26B21] hover:bg-[#d95a18] text-white font-bold rounded-xl shadow-[0_8px_16px_-6px_rgba(242,107,33,0.4)] hover:-translate-y-0.5 transition-all"
-                {...generateVoiceProps("List Property", "Open new venue listing form")}
+                {...RankEngine.generateVoiceProps("List Property", "Open new venue listing form")}
               >
                 <Plus className="w-4 h-4" /> List New
               </button>
@@ -323,7 +313,6 @@ export default function HostPage() {
                   <div className="p-6">
                     <h3 className="font-black text-lg text-slate-900 mb-1 line-clamp-1 group-hover:text-[#0A4D92] transition-colors">{v.propertyName}</h3>
                     <p className="text-xs font-semibold text-slate-500 mb-4 uppercase tracking-wider">📍 {v.city} · {v.category}</p>
-                    
                     <div className="flex items-end justify-between pt-4 border-t border-slate-100">
                       <div>
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Base Price</p>
@@ -352,9 +341,9 @@ export default function HostPage() {
                 </div>
 
                 <form className="p-8 space-y-8" onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
+                  
                   <div className="space-y-6">
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">1. Core Details</h3>
-                    
                     <div>
                       <label htmlFor="propertyName" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Property Name <span className="text-red-500">*</span></label>
                       <input id="propertyName" value={form.propertyName} onChange={e => setForm(f=>({...f,propertyName:e.target.value}))}
@@ -411,9 +400,9 @@ export default function HostPage() {
                       </div>
                     )}
                   </div>
-                                    <div className="space-y-6 pt-6 border-t border-slate-100">
+
+                  <div className="space-y-6 pt-6 border-t border-slate-100">
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">3. Geolocation</h3>
-                    
                     <div>
                       <label htmlFor="location" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Street Address <span className="text-red-500">*</span></label>
                       <input id="location" value={form.location} onChange={e => setForm(f=>({...f,location:e.target.value}))}
@@ -447,13 +436,12 @@ export default function HostPage() {
 
                   <div className="space-y-6 pt-6 border-t border-slate-100">
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">4. Logistics & Pricing</h3>
-                    
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                       <div>
                         <label htmlFor="price" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Base Price (₹) <span className="text-red-500">*</span></label>
                         <div className="relative">
                           <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
-                          <input id="price" type="number" value={form.price} onChange={e => setForm(f=>({...f,price:e.target.value}))}
+                          <input id="price" type="number" min="1" value={form.price} onChange={e => setForm(f=>({...f,price:e.target.value}))}
                             placeholder="50000"
                             className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-9 pr-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                         </div>
@@ -461,7 +449,7 @@ export default function HostPage() {
                       <div>
                         <label htmlFor="capacity" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Max Capacity <span className="text-red-500">*</span></label>
                         <div className="relative">
-                          <input id="capacity" type="number" value={form.capacity} onChange={e => setForm(f=>({...f,capacity:e.target.value}))}
+                          <input id="capacity" type="number" min="1" value={form.capacity} onChange={e => setForm(f=>({...f,capacity:e.target.value}))}
                             placeholder="500"
                             className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                         </div>
@@ -475,8 +463,33 @@ export default function HostPage() {
                     </div>
                   </div>
 
+                  {/* 🌟 ARCHITECTURAL FIX: Direct Payment Routing Input Section */}
+                  <div className="space-y-6 pt-6 border-t border-slate-100">
+                    <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">5. Direct Payment Routing</h3>
+                    <div className="p-5 bg-blue/5 border border-blue/20 rounded-2xl space-y-4">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Wallet className="w-5 h-5 text-blue" />
+                        <h4 className="font-black text-slate-900">100% P2P Payouts</h4>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                          <label htmlFor="ownerUpiId" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Host UPI ID <span className="text-red-500">*</span></label>
+                          <input id="ownerUpiId" type="text" value={form.ownerUpiId} onChange={e => setForm(f=>({...f,ownerUpiId:e.target.value}))}
+                            placeholder="e.g. 9876543210@ybl"
+                            className="w-full bg-white border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:border-[#0A4D92] transition-colors" />
+                        </div>
+                        <div>
+                          <label htmlFor="ownerName" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Bank Registered Name <span className="text-red-500">*</span></label>
+                          <input id="ownerName" type="text" value={form.ownerName} onChange={e => setForm(f=>({...f,ownerName:e.target.value}))}
+                            placeholder="e.g. John Doe"
+                            className="w-full bg-white border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:border-[#0A4D92] transition-colors" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="space-y-4 pt-6 border-t border-slate-100">
-                    <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">5. Features Matrix</h3>
+                    <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">6. Features Matrix</h3>
                     <div className="flex flex-wrap gap-2.5">
                       {AMENITIES_LIST.map(a => (
                         <button key={a} type="button" onClick={() => toggleAmenity(a)}
@@ -497,7 +510,7 @@ export default function HostPage() {
                     <button type="button" onClick={() => setFormOpen(false)} className="px-8 py-4 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-600 transition-colors">Cancel</button>
                     <button type="submit" disabled={submitting || uploadingImage}
                       className="flex-1 py-4 bg-[#0A4D92] hover:bg-[#083d75] text-white font-black text-lg rounded-xl shadow-[0_8px_16px_-6px_rgba(10,77,146,0.4)] hover:-translate-y-1 transition-all disabled:opacity-50 disabled:hover:translate-y-0 flex items-center justify-center gap-2"
-                      {...generateVoiceProps("Submit", "Submit property to network")}
+                      {...RankEngine.generateVoiceProps("Submit", "Submit property to network")}
                     >
                       {submitting ? (
                         <><Loader2 className="w-5 h-5 animate-spin" /> Processing Matrix...</>
@@ -512,4 +525,5 @@ export default function HostPage() {
       </div>
     </>
   );
-}
+                      }
+                          
