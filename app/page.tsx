@@ -13,6 +13,7 @@ import VenueCard, { VenueCardSkeleton } from "@/components/VenueCard";
 import BlogCard      from "@/components/BlogCard";
 import PWAInstallBanner from "@/components/PWAInstallBanner";
 import SiloRedirector from "@/components/SiloRedirector"; 
+import Footer        from "@/components/Footer";
 
 import { MapPin, Calendar, Users, Search, ShieldCheck, Zap, Wallet } from "lucide-react"; 
 import { INDIAN_CITIES } from "@/lib/utils";
@@ -37,7 +38,8 @@ const baseMetadata = RankEngine.generateRankMetadata({
 export const metadata: Metadata = {
   ...baseMetadata,
   verification: {
-    google: "ZYyKZXwTwjVGoNjWJXr8mLIfZN581Uj5jlZZK3ucrQY",
+    // 🌟 NEW GSC VERIFICATION KEY INJECTED HERE
+    google: "4J1IhKHPPOnLCACn4f7X3SXd43Zzy7AIgxXT8WPdOEw",
   },
   other: {
     ...baseMetadata.other,
@@ -187,8 +189,6 @@ export default async function HomePage() {
                 <MapPin className="w-5 h-5 text-[#0A4D92] flex-shrink-0" />
                 <div className="flex flex-col w-full">
                   <label htmlFor="search-city" className="text-[10px] font-black uppercase tracking-widest text-slate-400">Where</label>
-                  
-                  {/* 🌟 FIX: Open Text Input with Native Suggestions */}
                   <input 
                     id="search-city" 
                     type="text" 
@@ -313,6 +313,9 @@ export default async function HomePage() {
           <BlogTeaser />
         </Suspense>
       </main>
+
+      {/* 🌟 FOOTER INTEGRATION SECURED */}
+      <Footer />
     </>
   );
 }
