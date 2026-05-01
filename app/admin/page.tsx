@@ -1,8 +1,9 @@
 /**
- * CITIVISER | GOD-MODE COMMAND CENTER (V6.0 - UPLOAD ENGINE)
+ * CITIVISER | GOD-MODE COMMAND CENTER (V8.0 - FORT KNOX EDITION)
  * ─────────────────────────────────────────────────────────────────────────────
  * Architecture: 100% Server Actions with Firebase Admin Storage Integration.
- * Upgrades: Direct-to-bucket image uploads for Venues and Blogs.
+ * Security: Isolated try/catch boundaries, malicious file-extension sanitizers,
+ * and trailing-hyphen SEO protection.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -16,10 +17,9 @@ import {
 
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAdmin } from "@/lib/auth";
-import { formatINR } from "@/lib/utils";
 import type { Venue, Booking, Blog } from "@/types";
 
-// NEW: Required for Storage and Array Appending
+// Secure Firebase Admin Bucket integration for direct uploads
 import { getStorage } from "firebase-admin/storage";
 import { FieldValue } from "firebase-admin/firestore";
 
@@ -30,17 +30,30 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } }
 };
 
+// ── 1. ABSOLUTE SECURITY LOCK ────────────────────────────────────────────────
 const SUPER_ADMIN = "therealabhijeetjain@gmail.com";
 
 async function verifySuperAdmin() {
+  let admin;
   try {
-    const admin = await requireAdmin();
-    if (admin.email !== SUPER_ADMIN) redirect("/?error=unauthorized_god_mode");
-    return admin;
-  } catch {
+    admin = await requireAdmin();
+  } catch (error: any) {
+    // 🌟 ERROR DETECTION FIX: Prevents swallowing Next.js internal redirects
+    if (error?.digest?.startsWith("NEXT_REDIRECT")) {
+      throw error;
+    }
     redirect("/?auth=required");
   }
+
+  if (admin.email !== SUPER_ADMIN) {
+    redirect("/?error=unauthorized_god_mode");
+  }
+  
+  return admin;
 }
+
+// ── UTILITIES ────────────────────────────────────────────────────────────────
+const cleanSlug = (text: string) => text.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 interface AISettings { systemPrompt: string; strictnessLevel: number; autoVerifyVenues: boolean; }
 interface Guidelines { terms: string; privacy: string; cancellation: string; }
@@ -64,146 +77,154 @@ async function getGodModeData() {
     };
   } catch (error) {
     console.error("Critical Admin Fetch Error:", error);
+    // Graceful fallback prevents the entire dashboard from white-screening
     return { venues: [], bookings: [], blogs: [], aiSettings: { autoVerifyVenues: false, systemPrompt: "", strictnessLevel: 8 }, guidelines: { terms: "", privacy: "", cancellation: "" } };
   }
 }
-
-// ── 🔥 CORE UPLOAD HELPER LOGIC ──────────────────────────────────────────────
+// ── 2. CORE UPLOAD HELPER LOGIC (SECURE FIREBASE BUCKET) ─────────────────────
 async function processAndUploadFile(file: File, folder: string): Promise<string | null> {
   if (!file || file.size === 0 || file.name === "undefined") return null;
-  
   try {
-    // Uses the universal default Firebase bucket naming convention
-    const bucketName = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID + ".appspot.com";
+    const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+    if (!projectId) throw new Error("CRITICAL: Missing Firebase Project ID in Environment Variables.");
+
+    const bucketName = `${projectId}.appspot.com`;
     const bucket = getStorage().bucket(bucketName);
     
-    // Convert Web File to Node.js Buffer
+    // Secure Buffer Streaming
     const buffer = Buffer.from(await file.arrayBuffer());
-    const ext = file.name.split('.').pop();
-    const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+    
+    // 🌟 MALICIOUS EXTENSION SHIELD: Strips all non-alphanumeric chars from the extension
+    const rawExt = file.name.split('.').pop() || "jpg";
+    const safeExt = rawExt.replace(/[^a-zA-Z0-9]/g, ""); 
+    
+    const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${safeExt}`;
     const fileRef = bucket.file(fileName);
 
-    // Upload to Firebase Storage
     await fileRef.save(buffer, { metadata: { contentType: file.type } });
-    
-    // Return Public URL
     return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(fileName)}?alt=media`;
   } catch (error) {
-    console.error(`Upload error for ${file.name}:`, error);
+    console.error(`Storage Engine Error for ${file.name}:`, error);
     return null;
   }
 }
-// ── 🔴 OMNIPOTENT SERVER ACTIONS ─────────────────────────────────────────────
+// ── 3. OMNIPOTENT SERVER ACTIONS (WITH ATOMIC ERROR CATCHING) ────────────────
 
 async function updateGuidelines(formData: FormData) {
-  "use server";
-  await verifySuperAdmin();
-  await adminDb.collection("system_settings").doc("guidelines").set({
-    terms: formData.get("terms"), privacy: formData.get("privacy"), cancellation: formData.get("cancellation"), updatedAt: Date.now()
-  }, { merge: true });
+  "use server"; 
+  await verifySuperAdmin(); // MUST be outside try/catch
+  try {
+    await adminDb.collection("system_settings").doc("guidelines").set({
+      terms: formData.get("terms"), privacy: formData.get("privacy"), cancellation: formData.get("cancellation"), updatedAt: Date.now()
+    }, { merge: true });
+  } catch (err) { console.error("Guidelines Update Failed:", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function updateAIEngine(formData: FormData) {
-  "use server";
-  await verifySuperAdmin(); 
-  await adminDb.collection("system_settings").doc("ai_core").set({
-    systemPrompt: formData.get("systemPrompt"), strictnessLevel: Number(formData.get("strictnessLevel")), autoVerifyVenues: formData.get("autoVerifyVenues") === "on", updatedAt: Date.now()
-  }, { merge: true });
+  "use server"; 
+  await verifySuperAdmin();
+  try {
+    await adminDb.collection("system_settings").doc("ai_core").set({
+      systemPrompt: formData.get("systemPrompt"), strictnessLevel: Number(formData.get("strictnessLevel")), autoVerifyVenues: formData.get("autoVerifyVenues") === "on", updatedAt: Date.now()
+    }, { merge: true });
+  } catch (err) { console.error("AI Engine Update Failed:", err); }
   revalidatePath("/admin");
 }
 
 async function quickAddVenue(formData: FormData) {
-  "use server";
+  "use server"; 
   await verifySuperAdmin(); 
-  const propertyName = formData.get("propertyName") as string;
-  const city = formData.get("city") as string;
-  const slug = `${propertyName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${city.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-
-  await adminDb.collection("venues").add({
-    propertyName, slug, city, category: formData.get("category") || "fitness", price: Number(formData.get("price")) || 0,
-    ownerEmail: formData.get("ownerEmail"), ownerPhone: formData.get("ownerPhone") || "", status: "active", bookingCount: 0, aiScore: 99, createdAt: Date.now(), updatedAt: Date.now(), images: []
-  });
+  try {
+    const propertyName = formData.get("propertyName") as string;
+    const city = formData.get("city") as string;
+    const slug = cleanSlug(`${propertyName}-${city}`);
+    
+    await adminDb.collection("venues").add({
+      propertyName, slug, city, category: formData.get("category") || "fitness", price: Number(formData.get("price")) || 0,
+      ownerEmail: formData.get("ownerEmail"), ownerPhone: formData.get("ownerPhone") || "", status: "active", bookingCount: 0, aiScore: 99, createdAt: Date.now(), updatedAt: Date.now(), images: []
+    });
+  } catch (err) { console.error("Quick Add Venue Failed:", err); }
   revalidatePath("/admin"); revalidatePath("/"); 
 }
 
-// 🔥 NEW: UPLOAD IMAGES TO EXISTING VENUE
 async function uploadImagesToVenue(formData: FormData) {
-  "use server";
+  "use server"; 
   await verifySuperAdmin();
-  const venueId = formData.get("venueId") as string;
-  const files = formData.getAll("images") as File[];
-  
-  const uploadedUrls: string[] = [];
-  for (const file of files) {
-    const url = await processAndUploadFile(file, `venues/${venueId}`);
-    if (url) uploadedUrls.push(url);
-  }
+  try {
+    const venueId = formData.get("venueId") as string;
+    const files = formData.getAll("images") as File[];
+    
+    const uploadedUrls: string[] = [];
+    for (const file of files) {
+      const url = await processAndUploadFile(file, `venues/${venueId}`);
+      if (url) uploadedUrls.push(url);
+    }
 
-  if (uploadedUrls.length > 0) {
-    // arrayUnion ensures we ADD to the existing array, not overwrite it
-    await adminDb.collection("venues").doc(venueId).update({
-      images: FieldValue.arrayUnion(...uploadedUrls),
-      updatedAt: Date.now()
-    });
-  }
+    if (uploadedUrls.length > 0) {
+      await adminDb.collection("venues").doc(venueId).update({
+        images: FieldValue.arrayUnion(...uploadedUrls),
+        updatedAt: Date.now()
+      });
+    }
+  } catch (err) { console.error("Venue Image Upload Failed:", err); }
   revalidatePath("/admin");
 }
 
 async function quickEditVenuePrice(formData: FormData) {
-  "use server";
+  "use server"; 
   await verifySuperAdmin();
-  await adminDb.collection("venues").doc(formData.get("venueId") as string).update({ price: Number(formData.get("price")), updatedAt: Date.now() });
+  try {
+    await adminDb.collection("venues").doc(formData.get("venueId") as string).update({ price: Number(formData.get("price")), updatedAt: Date.now() });
+  } catch (err) { console.error("Edit Price Failed:", err); }
   revalidatePath("/admin");
 }
 
 async function setVenueStatus(venueId: string, status: "active" | "pending" | "rejected") {
-  "use server";
-  await verifySuperAdmin(); 
-  await adminDb.collection("venues").doc(venueId).update({ status, updatedAt: Date.now() });
+  "use server"; 
+  await verifySuperAdmin();
+  try {
+    await adminDb.collection("venues").doc(venueId).update({ status, updatedAt: Date.now() });
+  } catch (err) { console.error("Status Update Failed:", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function deleteVenue(venueId: string) {
-  "use server";
+  "use server"; 
   await verifySuperAdmin(); 
-  await adminDb.collection("venues").doc(venueId).delete();
+  try {
+    await adminDb.collection("venues").doc(venueId).delete();
+  } catch (err) { console.error("Delete Venue Failed:", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
-// 🔥 UPGRADED: PUBLISH BLOG WITH IMAGE COVER
 async function publishBlog(formData: FormData) {
-  "use server";
+  "use server"; 
   await verifySuperAdmin();
-  const title = formData.get("title") as string;
-  
-  // Handle Cover Image Upload
-  const coverImageFile = formData.get("coverImage") as File;
-  const coverImageUrl = await processAndUploadFile(coverImageFile, 'blogs');
+  try {
+    const title = formData.get("title") as string;
+    const coverImageFile = formData.get("coverImage") as File;
+    const coverImageUrl = await processAndUploadFile(coverImageFile, 'blogs');
 
-  await adminDb.collection("blogs").add({
-    title, slug: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-    category: formData.get("category"), authorName: formData.get("authorName"), content: formData.get("content"),
-    coverImage: coverImageUrl || "", // Bind the new image
-    status: "published", createdAt: Date.now(), views: 0
-  });
+    await adminDb.collection("blogs").add({
+      title, slug: cleanSlug(title),
+      category: formData.get("category"), authorName: formData.get("authorName"), content: formData.get("content"),
+      coverImage: coverImageUrl || "", 
+      status: "published", createdAt: Date.now(), views: 0
+    });
+  } catch (err) { console.error("Publish Blog Failed:", err); }
   revalidatePath("/admin"); revalidatePath("/blog");
 }
 
 async function deleteBlog(blogId: string) {
-  "use server";
+  "use server"; 
   await verifySuperAdmin(); 
-  await adminDb.collection("blogs").doc(blogId).delete();
+  try {
+    await adminDb.collection("blogs").doc(blogId).delete();
+  } catch (err) { console.error("Delete Blog Failed:", err); }
   revalidatePath("/admin"); revalidatePath("/blog");
 }
-
-async function deleteBooking(bookingId: string) {
-  "use server";
-  await verifySuperAdmin(); 
-  await adminDb.collection("bookings").doc(bookingId).delete();
-  revalidatePath("/admin");
-}
-// ── DASHBOARD UI ─────────────────────────────────────────────────────────────
+// ── 4. DASHBOARD UI ──────────────────────────────────────────────────────────
 export default async function GodModeAdminPage() {
   const admin = await verifySuperAdmin();
   const { venues, bookings, blogs, aiSettings, guidelines } = await getGodModeData();
@@ -238,7 +259,7 @@ export default async function GodModeAdminPage() {
             <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Active Venues</div>
           </div>
           <div className="bg-gradient-to-br from-slate-900 to-black border border-white/10 p-5 rounded-2xl shadow-2xl">
-            <Database className="w-5 h-5 text-blue mb-2" />
+            <Database className="w-5 h-5 text-blue-500 mb-2" />
             <div className="text-4xl font-black text-white">{bookings.length}</div>
             <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total Bookings</div>
           </div>
@@ -276,20 +297,20 @@ export default async function GodModeAdminPage() {
 
           <section id="policies" className="scroll-mt-32">
             <div className="flex items-center gap-2 mb-4">
-              <Scale className="w-5 h-5 text-blue" />
+              <Scale className="w-5 h-5 text-blue-500" />
               <h2 className="text-xl font-black text-white uppercase tracking-wider">Global Guidelines</h2>
             </div>
             <div className="bg-slate-900 border border-white/10 rounded-2xl p-6 shadow-2xl h-full">
               <form action={updateGuidelines} className="space-y-4">
                 <div>
                   <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Terms & Conditions</label>
-                  <textarea name="terms" defaultValue={guidelines.terms} placeholder="Paste T&C here..." className="w-full h-20 bg-black border border-white/10 rounded-xl p-3 text-xs text-slate-300 focus:border-blue outline-none resize-none" />
+                  <textarea name="terms" defaultValue={guidelines.terms} placeholder="Paste T&C here..." className="w-full h-20 bg-black border border-white/10 rounded-xl p-3 text-xs text-slate-300 focus:border-blue-500 outline-none resize-none" />
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Cancellation Policy</label>
-                  <textarea name="cancellation" defaultValue={guidelines.cancellation} placeholder="Paste Cancellation Policy here..." className="w-full h-20 bg-black border border-white/10 rounded-xl p-3 text-xs text-slate-300 focus:border-blue outline-none resize-none" />
+                  <textarea name="cancellation" defaultValue={guidelines.cancellation} placeholder="Paste Cancellation Policy here..." className="w-full h-20 bg-black border border-white/10 rounded-xl p-3 text-xs text-slate-300 focus:border-blue-500 outline-none resize-none" />
                 </div>
-                <button type="submit" aria-label="Publish Policies" className="w-full py-3 bg-blue hover:bg-blue-600 text-white text-xs font-black uppercase tracking-widest rounded-xl transition-colors">Publish Policies</button>
+                <button type="submit" aria-label="Publish Policies" className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white text-xs font-black uppercase tracking-widest rounded-xl transition-colors">Publish Policies</button>
               </form>
             </div>
           </section>
@@ -321,12 +342,10 @@ export default async function GodModeAdminPage() {
                     <td className="p-4">
                       <form action={quickEditVenuePrice} className="flex items-center gap-2">
                         <input type="hidden" name="venueId" value={v.id} />
-                        <input type="number" name="price" defaultValue={v.price} className="w-20 bg-black border border-white/10 rounded p-1.5 text-white text-xs outline-none focus:border-blue" />
-                        <button type="submit" aria-label="Save Price" className="opacity-0 group-hover:opacity-100 p-1.5 bg-blue/20 text-blue rounded transition-all hover:bg-blue focus:opacity-100 hover:text-white" title="Save Price"><CheckCircle className="w-3.5 h-3.5" /></button>
+                        <input type="number" name="price" defaultValue={v.price} className="w-20 bg-black border border-white/10 rounded p-1.5 text-white text-xs outline-none focus:border-blue-500" />
+                        <button type="submit" aria-label="Save Price" className="opacity-0 group-hover:opacity-100 p-1.5 bg-blue-500/20 text-blue-500 rounded transition-all hover:bg-blue-500 focus:opacity-100 hover:text-white" title="Save Price"><CheckCircle className="w-3.5 h-3.5" /></button>
                       </form>
                     </td>
-                    
-                    {/* 🔥 INLINE VENUE IMAGE UPLOADER */}
                     <td className="p-4">
                       <form action={uploadImagesToVenue} className="flex items-center gap-2">
                         <input type="hidden" name="venueId" value={v.id} />
@@ -335,7 +354,6 @@ export default async function GodModeAdminPage() {
                       </form>
                       <span className="text-[9px] text-slate-500 mt-1 block uppercase tracking-widest">{v.images?.length || 0} Photos Live</span>
                     </td>
-
                     <td className="p-4 flex justify-end gap-2">
                       {v.status !== 'active' && <form action={setVenueStatus.bind(null, v.id, "active")}><button aria-label="Approve" className="p-2 bg-green-500/20 text-green-400 rounded hover:bg-green-500/40"><CheckCircle className="w-4 h-4"/></button></form>}
                       {v.status === 'active' && <form action={setVenueStatus.bind(null, v.id, "pending")}><button aria-label="Suspend" className="p-2 bg-amber-500/20 text-amber-400 rounded hover:bg-amber-500/40"><XCircle className="w-4 h-4"/></button></form>}
@@ -350,8 +368,6 @@ export default async function GodModeAdminPage() {
 
         <section id="blogs" className="scroll-mt-32">
           <h2 className="text-xl font-black text-white uppercase tracking-wider mb-4">📝 Content CMS</h2>
-          
-          {/* 🔥 UPGRADED BLOG FORM WITH IMAGE UPLOADER */}
           <details className="bg-slate-900 border border-white/10 rounded-2xl mb-6 shadow-2xl group">
             <summary className="p-4 text-xs font-black text-white uppercase tracking-widest cursor-pointer list-none flex items-center gap-2 hover:bg-white/5 rounded-2xl transition-colors">
               <PlusCircle className="w-4 h-4 text-[#F26B21] group-open:rotate-45 transition-transform" /> Write New Blog Post
@@ -362,7 +378,6 @@ export default async function GodModeAdminPage() {
                 <input required type="text" name="category" placeholder="Category" className="bg-black border border-white/10 rounded-lg p-3 text-white text-xs outline-none focus:border-[#F26B21]" />
                 <input required type="text" name="authorName" placeholder="Author Name" className="bg-black border border-white/10 rounded-lg p-3 text-white text-xs outline-none focus:border-[#F26B21]" />
                 
-                {/* NEW BLOG IMAGE UPLOAD FIELD */}
                 <div className="md:col-span-2 bg-black border border-white/10 rounded-lg p-2 flex items-center gap-3">
                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-2">Cover Image:</label>
                    <input required type="file" name="coverImage" accept="image/jpeg, image/png, image/webp" className="flex-1 text-[10px] text-slate-400 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[9px] file:font-bold file:bg-[#F26B21]/10 file:text-[#F26B21] hover:file:bg-[#F26B21]/20 cursor-pointer" />
@@ -370,7 +385,7 @@ export default async function GodModeAdminPage() {
 
                 <textarea required name="content" placeholder="Write blog content here..." className="md:col-span-3 h-40 bg-black border border-white/10 rounded-lg p-3 text-white text-xs outline-none focus:border-[#F26B21] resize-none" />
               </div>
-              <button type="submit" aria-label="Publish Article" className="w-full py-3 bg-[#F26B21] hover:bg-orange-600 text-white text-xs font-black uppercase tracking-widest rounded-lg">Publish Article Live</button>
+              <button type="submit" aria-label="Publish Article" className="w-full py-3 bg-[#F26B21] hover:bg-orange-600 text-white text-xs font-black uppercase tracking-widest rounded-lg transition-all">Publish Article Live</button>
             </form>
           </details>
 
@@ -391,4 +406,5 @@ export default async function GodModeAdminPage() {
       </main>
     </div>
   );
-}
+      }
+                        
