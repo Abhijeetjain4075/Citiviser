@@ -3,9 +3,10 @@
 
 // ── GLOBAL ENUMS & STATUSES ──────────────────────────────────────────────────
 export type VenueCategory   = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
-export type VenueStatus     = "pending" | "active" | "rejected" | "inactive";
+export type VenueStatus     = "unclaimed" | "pending" | "active" | "rejected" | "inactive";
 export type ListingType     = "Venue" | "Stay";
 export type BookingStatus   = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
+export type LeadStatus      = "new" | "pinged" | "quoted" | "accepted" | "rejected" | "expired";
 export type BlogStatus      = "draft" | "pending_review" | "pending" | "published" | "rejected";
 export type BlogCategory    = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
 export type HostStatus      = "active" | "pending" | "suspended";
@@ -27,7 +28,8 @@ export interface Venue {
   category:       VenueCategory;
   listingType?:   ListingType;
   
-  // 📍 Geo Data
+  // 📍 Geo Data & Origin
+  dataSource?:    "OSM_unverified" | "user_generated"; // Legal shield for scraped data
   location?:      string;           
   city:           string;
   state?:         string;
@@ -46,7 +48,7 @@ export interface Venue {
   cancellationPolicy?: CancellationPolicy;
 
   // 🏡 Property Details & Strict Rules
-  capacity?:        number; // Maintained for backward compatibility
+  capacity?:        number; 
   minGuestCapacity?: number;         
   maxGuestCapacity?: number;         
   bedroomCount?:    number;
@@ -68,12 +70,12 @@ export interface Venue {
   videoTourUrl?:    string;           
   virtualTour3DUrl?: string;        
 
-  // 👤 Host Identity & 🌟 DENORMALIZED UPI (Prevents backend double-queries)
-  ownerUid:       string;
+  // 👤 Host Identity (Made optional to prevent Scraper crash on unclaimed profiles)
+  ownerUid?:      string;
   ownerEmail?:    string;
   ownerName?:     string;
   ownerPhone?:    string;
-  ownerUpiId:     string; // REQUIRED: Keeps checkout instant and secure
+  ownerUpiId?:    string; // REQUIRED only at UI level when claiming profile
 
   // 🛡️ Governance, SEO, & Analytics
   status:             VenueStatus;
@@ -81,7 +83,7 @@ export interface Venue {
   aiScore?:           number | string;
   rating?:            number; 
   reviewCount?:       number;
-  bookingCount?:      number; // Restored to track transactions natively
+  bookingCount?:      number; 
   verifiedByAdminId?: string;       
   seoTitle?:       string;           
   seoDescription?: string;           
@@ -93,6 +95,45 @@ export interface Venue {
   approvedAt?:    any;
   metadata?:      Record<string, unknown>;
   }
+// ── NEW: LEAD / INQUIRY (The Asymmetric Value Funnel) ───────────────────────
+export interface Lead {
+  id:                 string;
+  venueId:            string;
+  venueName:          string;
+  
+  // 👤 Guest Info (Strictly required as it saves POST-Google Auth)
+  guestUid:           string; 
+  guestName:          string;
+  guestPhone:         string;
+  guestEmail:         string;
+  
+  // 📅 Event Requirements (The Sunk Cost Payload)
+  eventDate:          string;
+  guestCount:         number;
+  eventType:          string;
+  djRequired:         boolean;
+  alcoholServed:      boolean;
+  outsideCatering:    boolean;
+  
+  // 💰 Host Quote & Status
+  status:             LeadStatus;
+  hostQuoteAmount?:   number;
+  expiresAt?:         any; // Triggers the auto-pivot self-healing loop
+  
+  createdAt:          any;
+  updatedAt?:         any;
+}
+
+// ── NEW: DOUBLE-BLIND CHAT MESSAGE ──────────────────────────────────────────
+export interface Message {
+  id:                  string;
+  leadId:              string; 
+  senderId:            string;
+  senderRole:          "host" | "guest" | "admin";
+  content:             string;
+  containsBlockedData: boolean; // Flags if Regex caught a phone/URL
+  createdAt:           any;
+}
 // ── HOST (Strict Financial Compliance) ───────────────────────────────────────
 export interface Host {
   uid:             string;
@@ -109,8 +150,7 @@ export interface Host {
   kycDocumentUrl?: string;          
   hostBadge?:      "New" | "SuperHost" | "Premium Partner";
   
-  // 🌟 STRICT ROUTING: Active hosts MUST provide a valid UPI ID
-  upiId?:              string;
+  upiId?:              string; // Verified during claiming process
   bankAccountDetails?: {
     accountName:   string;
     accountNumber: string;
@@ -182,6 +222,7 @@ export interface Booking {
   createdAt?:      any; 
   updatedAt?:      any; 
 }
+
 // ── BLOG, REVIEWS & NOTIFICATIONS ────────────────────────────────────────────
 export interface Blog {
   id:           string;
@@ -243,7 +284,6 @@ export interface Review {
   createdAt?:    any; 
 }
 
-// 🌟 THE FIX: RESTORED AI ENGINE INTERFACES REQUIRED BY GROQ.TS
 export interface BlogAIResult {
   approved:        boolean;
   reason:          string;
@@ -312,3 +352,4 @@ export interface UserPreferences {
   phone:               string;
   updatedAt?:          any; 
   }
+
