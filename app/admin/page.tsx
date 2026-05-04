@@ -310,6 +310,104 @@ export default async function GodModeAdminPage() {
                 </div>
                 <button type="submit" className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-widest rounded-xl transition-all shadow-md">Publish Policies</button>
               </form>
+            </div>
+          </section>
+        </div>
+                {/* VENUES MATRIX */}
+        <section id="venues" className="scroll-mt-32">
+          <div className="flex items-center gap-2 mb-4 px-2">
+             <h2 className="text-xl font-black text-slate-900 uppercase tracking-wider">🏢 Venue Matrix</h2>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-t-3xl p-6 border-b-0 overflow-x-auto shadow-sm">
+            <form action={quickAddVenue} className="flex flex-wrap gap-3 min-w-[700px]">
+              <input required type="text" name="propertyName" placeholder="Venue Name" className="flex-1 bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-slate-900 text-sm font-semibold focus:border-[#0A4D92] outline-none transition-all" />
+              <input required type="email" name="ownerEmail" placeholder="Owner Email" className="flex-1 bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-slate-900 text-sm font-semibold focus:border-[#0A4D92] outline-none transition-all" />
+              <input required type="text" name="city" placeholder="City" className="w-36 bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-slate-900 text-sm font-semibold focus:border-[#0A4D92] outline-none transition-all" />
+              <input required type="number" name="price" placeholder="Price ₹" className="w-32 bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-slate-900 text-sm font-semibold focus:border-[#0A4D92] outline-none transition-all" />
+              <button type="submit" className="px-6 bg-[#F26B21] hover:bg-orange-600 text-white text-xs font-black uppercase tracking-widest rounded-xl flex items-center gap-2 shadow-md transition-all">
+                <PlusCircle className="w-4 h-4" /> Add
+              </button>
+            </form>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-b-3xl overflow-x-auto shadow-sm">
+            <table className="w-full text-left text-sm min-w-[900px]">
+              <thead className="bg-slate-50 border-b border-slate-200 font-black uppercase text-slate-500 text-[10px] tracking-widest">
+                <tr><th className="p-5">Venue & Owner</th><th className="p-5">Status</th><th className="p-5">Edit Price</th><th className="p-5">Manage Photos</th><th className="p-5 text-right">Actions</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {venues.map(v => (
+                  <tr key={v.id} className="hover:bg-slate-50 transition-colors group">
+                    <td className="p-5 font-bold text-slate-900">{v.propertyName} <br/><span className="text-xs text-slate-500 font-medium">{v.ownerEmail}</span></td>
+                    <td className="p-5">
+                      <span className={`px-3 py-1.5 rounded-lg font-black uppercase text-[10px] tracking-widest ${v.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                        {v.status}
+                      </span>
+                    </td>
+                    <td className="p-5">
+                      <form action={quickEditVenuePrice} className="flex items-center gap-2">
+                        <input type="hidden" name="venueId" value={v.id} />
+                        <input type="number" name="price" defaultValue={v.price} className="w-24 bg-white border border-slate-200 rounded-lg p-2 text-slate-900 text-sm font-bold outline-none focus:border-[#0A4D92]" />
+                        <button type="submit" className="opacity-0 group-hover:opacity-100 p-2 bg-blue-50 text-[#0A4D92] rounded-lg transition-all hover:bg-[#0A4D92] focus:opacity-100 hover:text-white"><CheckCircle className="w-4 h-4" /></button>
+                      </form>
+                    </td>
+                    <td className="p-5">
+                      <form action={uploadImagesToVenue} className="flex items-center gap-2">
+                        <input type="hidden" name="venueId" value={v.id} />
+                        <input type="file" name="images" multiple accept="image/jpeg, image/png, image/webp" className="w-32 text-[10px] text-slate-500 file:mr-2 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-[10px] file:font-bold file:bg-[#0A4D92]/10 file:text-[#0A4D92] hover:file:bg-[#0A4D92]/20 cursor-pointer" />
+                        <button type="submit" className="p-2 bg-[#0A4D92]/10 text-[#0A4D92] rounded-lg hover:bg-[#0A4D92] hover:text-white transition-all"><ImagePlus className="w-4 h-4" /></button>
+                      </form>
+                      <span className="text-[10px] text-slate-400 mt-1.5 block font-bold uppercase tracking-widest">{v.images?.length || 0} Photos Live</span>
+                    </td>
+                    <td className="p-5 flex justify-end gap-2">
+                      {v.status !== 'active' && <form action={setVenueStatus.bind(null, v.id, "active")}><button aria-label="Approve" className="p-2 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 transition-colors"><CheckCircle className="w-4 h-4"/></button></form>}
+                      {v.status === 'active' && <form action={setVenueStatus.bind(null, v.id, "pending")}><button aria-label="Suspend" className="p-2 bg-amber-50 text-amber-600 rounded-lg hover:bg-amber-100 transition-colors"><XCircle className="w-4 h-4"/></button></form>}
+                      <form action={deleteVenue.bind(null, v.id)}><button aria-label="Delete" className="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors"><Trash2 className="w-4 h-4"/></button></form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* CONTENT CMS */}
+        <section id="blogs" className="scroll-mt-32">
+          <div className="flex items-center gap-2 mb-4 px-2">
+            <h2 className="text-xl font-black text-slate-900 uppercase tracking-wider">📝 Content CMS</h2>
+          </div>
+          
+          <details className="bg-white border border-slate-200 rounded-3xl mb-8 shadow-sm group">
+            <summary className="p-6 text-sm font-black text-slate-700 uppercase tracking-widest cursor-pointer list-none flex items-center gap-3 hover:bg-slate-50 rounded-3xl transition-colors">
+              <div className="p-1.5 bg-blue-50 rounded-lg group-open:rotate-45 transition-transform"><PlusCircle className="w-5 h-5 text-[#0A4D92]" /></div> 
+              Write New Blog Post
+            </summary>
+            <form action={publishBlog} className="p-8 border-t border-slate-100 space-y-5 bg-slate-50/50 rounded-b-3xl">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <input required type="text" name="title" placeholder="Blog Title" className="md:col-span-2 bg-white border border-slate-200 rounded-xl p-4 text-slate-900 text-sm font-semibold outline-none focus:border-[#0A4D92]" />
+                <input required type="text" name="category" placeholder="Category" className="bg-white border border-slate-200 rounded-xl p-4 text-slate-900 text-sm font-semibold outline-none focus:border-[#0A4D92]" />
+                <input required type="text" name="authorName" placeholder="Author Name" className="bg-white border border-slate-200 rounded-xl p-4 text-slate-900 text-sm font-semibold outline-none focus:border-[#0A4D92]" />
+                
+                <div className="md:col-span-2 bg-white border border-slate-200 rounded-xl p-3 flex items-center gap-3">
+                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Cover Image:</label>
+                   <input required type="file" name="coverImage" accept="image/jpeg, image/png, image/webp" className="flex-1 text-[10px] text-slate-500 file:mr-2 file:py-1.5 file:px-4 file:rounded-full file:border-0 file:text-[10px] file:font-bold file:bg-blue-50 file:text-[#0A4D92] hover:file:bg-blue-100 cursor-pointer transition-colors" />
+                </div>
+
+                <textarea required name="content" placeholder="Write markdown blog content here..." className="md:col-span-3 h-48 bg-white border border-slate-200 rounded-xl p-4 text-slate-900 text-sm font-medium outline-none focus:border-[#0A4D92] resize-none" />
+              </div>
+              <button type="submit" className="w-full py-4 bg-[#0A4D92] hover:bg-blue-800 text-white text-sm font-black uppercase tracking-widest rounded-xl transition-all shadow-md">Publish Article Live</button>
+            </form>
+          </details>
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            {blogs.map(blog => (
+              <div key={blog.id} className="bg-white border border-slate-200 p-6 rounded-3xl flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow">
+                <div>
+                  <div className="text-[10px] font-black text-[#F26B21] mb-3 uppercase tracking-widest bg-orange-50 w-fit px-2.5 py-1 rounded-md">{blog.category}</div>
+                  <h3 className="font-bold text-slate-900 text-base mb-1 line-clamp-3 leading-snug">{blog.title}</h3>
+                </div>
+                <form action={deleteBlog.bind(null, blog.id)} className="mt-5 pt-5 border-t border-slate-100 flex justify-end">
+                  <button type="submit" aria-label="Delete Blog" className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-red-500 hover:text-red-700 bg-red-50 px-3 py-1.5 rounded-lg transition-colors"><Trash2 className="w-3.5 h-3.5" /> Delete</button>
+                </form>
               </div>
             ))}
           </div>
