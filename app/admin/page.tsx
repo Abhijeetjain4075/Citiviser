@@ -310,11 +310,12 @@ export default async function GodModeAdminPage() {
                 </div>
                 <button type="submit" className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-widest rounded-xl transition-all shadow-md">Publish Policies</button>
               </form>
-            </div>
-             ))}
+              </div>
+            ))}
           </div>
-          </section>
-        </main>
-        </div>
-          );
+        </section>
+
+      </main>
+    </div>
+  );
 }
