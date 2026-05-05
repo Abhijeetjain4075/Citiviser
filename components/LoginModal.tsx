@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { 
   signInWithPopup, GoogleAuthProvider, 
   createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  updateProfile
+  updateProfile, signOut
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
@@ -15,98 +15,102 @@ import Image from "next/image";
 interface LoginModalProps {
   open: boolean;
   onClose: () => void;
+  // 🌟 NEW: Sunk-Cost Protectors. Keeps them on the page they were interacting with.
+  onSuccessCallback?: () => void; 
+  forceType?: "guest" | "host"; 
 }
 
-export default function LoginModal({ open, onClose }: LoginModalProps) {
+export default function LoginModal({ open, onClose, onSuccessCallback, forceType }: LoginModalProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  
   const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   
-  // 🌟 STRICT SILO STATE: Defaulting to guest, but strictly tracking the active tab
-  const [accountType, setAccountType] = useState<"guest" | "host">("guest");
+  // 🌟 CONTEXT-AWARE ROUTING: Reads URL params (Magic Link) or explicit props
+  const defaultType = forceType || (searchParams.get("type") === "host" ? "host" : "guest");
+  const [accountType, setAccountType] = useState<"guest" | "host">(defaultType);
   const [form, setForm] = useState({ name: "", email: "", password: "" });
 
-  // SECURITY: Wipe memory clean when the modal closes to prevent credential leaking
   useEffect(() => {
     if (!open) {
       setForm({ name: "", email: "", password: "" });
       setError("");
       setLoading(false);
+    } else {
+      // Sync state if modal opens via Magic Link
+      setAccountType(defaultType);
     }
-  }, [open]);
+  }, [open, defaultType]);
 
   if (!open) return null;
-    // ── 🛡️ THE ENTERPRISE SILO ENFORCEMENT ENGINE ─────────────────────────────
-  const handleAuthSuccess = async (user: any) => {
+
+  // ── 🛡️ THE ESCROW IDENTITY ENGINE ─────────────────────────────
+  const handleAuthPipeline = async (user: any) => {
     try {
       const userRef = doc(db, "users", user.uid);
       const userSnap = await getDoc(userRef);
 
-      // 1. RACE CONDITION FIX: Detect true new users (Google Sign-Ups)
       const creationTime = new Date(user.metadata.creationTime).getTime();
       const lastSignIn = new Date(user.metadata.lastSignInTime).getTime();
       const isBrandNewGoogleAuth = Math.abs(lastSignIn - creationTime) < 5000;
 
-      // 🌟 PATH A: REGISTRATION FLOW (Or fixing missing documents)
-      // If it's an explicit email signup (!isLogin) OR a brand new Google signup
+      // 🌟 PATH A: REGISTRATION (Locking in the Role)
       if (!isLogin || isBrandNewGoogleAuth || !userSnap.exists()) {
-        
-        // Force-merge their chosen tab role into the database, crushing Ghost Documents
         await setDoc(userRef, {
           uid: user.uid,
           email: user.email,
           displayName: user.displayName || form.name || (accountType === "host" ? "Partner" : "Guest"),
-          role: accountType, 
-          activeMode: accountType, 
+          role: accountType, // Locks them permanently into their silo
           createdAt: new Date().toISOString(),
-        }, { merge: true }); 
-
-        onClose();
-        router.push(accountType === "host" ? "/host/listings" : "/venues");
-        router.refresh();
-        return;
+        }, { merge: true });
       } 
-      
-      // 🌟 PATH B: LOGIN FLOW (Strict Security Verification)
-      const existingData = userSnap.data();
-      let existingRole = existingData.role || "guest";
-
-      // LEGACY NORMALIZATION: Prevent the system from crashing on old 'customer' accounts
-      if (existingRole === "customer") existingRole = "guest";
-
-      // GOD-MODE VAULT BYPASS: Omnipotent Admin Access
-      if (existingRole === "admin") {
-          console.log("God-Mode Protocol: Admin Authorized.");
+      // 🌟 PATH B: LOGIN (Strict Silo Enforcement)
+      else {
+        const existingRole = userSnap.data()?.role || "guest";
+        
+        // God-Mode Bypass
+        if (existingRole === "admin") {
           onClose();
-          router.push("/admin");
-          router.refresh();
-          return; // Instantly unlock the admin portal
+          router.push("/admin/dashboard");
+          return;
+        }
+
+        // Prevent Guests from logging in on the Host tab (and vice versa)
+        const normalizedRole = existingRole === "customer" ? "guest" : existingRole;
+        if (normalizedRole !== accountType) {
+          await signOut(auth);
+          throw new Error(`Account mismatch. This email is registered as a ${normalizedRole.toUpperCase()}. Please switch tabs.`);
+        }
       }
 
-      // STRICT SILO CHECK: Block unauthorized cross-portal access (Guest on Host tab, etc.)
-      if (existingRole !== accountType) {
-        await auth.signOut(); // Sever the connection immediately
-        throw new Error(`Account mismatch. This email is registered as a ${existingRole.toUpperCase()}.`);
-      }
-
-      // Safe Login
+      // 🌟 PATH C: THE SUNK-COST REDIRECT
       onClose();
-      router.push(accountType === "host" ? "/host/listings" : "/venues");
-      router.refresh();
+      
+      // If the page passed a callback (e.g., "Submit Quote" button), fire it instantly!
+      if (onSuccessCallback) {
+        onSuccessCallback();
+      } else {
+        // Fallback to standard routing if no callback was provided
+        router.push(accountType === "host" ? "/host/listings" : "/venues");
+      }
       
     } catch (err: any) {
       console.error("Auth Sync Error:", err);
       setError(err.message || "Failed to authenticate with the network.");
+    } finally {
+      setLoading(false);
     }
   };
-    // ── FIREBASE NETWORK HANDLERS ─────────────────────────────────────────────
+
+  // ── NETWORK HANDLERS ─────────────────────────────────────────────
   const handleGoogleAuth = async () => {
     setLoading(true); setError("");
     try {
       const provider = new GoogleAuthProvider();
       const result = await signInWithPopup(auth, provider);
-      await handleAuthSuccess(result.user);
+      await handleAuthPipeline(result.user);
     } catch (err: any) {
       if (!err.message.includes("closed-by-user")) setError("Google Sign-In failed.");
       setLoading(false);
@@ -119,17 +123,14 @@ export default function LoginModal({ open, onClose }: LoginModalProps) {
     try {
       if (isLogin) {
         const res = await signInWithEmailAndPassword(auth, form.email, form.password);
-        await handleAuthSuccess(res.user);
+        await handleAuthPipeline(res.user);
       } else {
         if (!form.name) throw new Error("Name is required.");
         const res = await createUserWithEmailAndPassword(auth, form.email, form.password);
-        
-        // Wait for profile update to complete before firing the success pipeline
         await updateProfile(res.user, { displayName: form.name });
-        await handleAuthSuccess(res.user);
+        await handleAuthPipeline(res.user);
       }
     } catch (err: any) {
-      // Human-readable error translations
       setError(
         err.message.includes("invalid-credential") ? "Incorrect email or password." : 
         err.message.includes("email-already") ? "Email already in use." : 
@@ -138,7 +139,8 @@ export default function LoginModal({ open, onClose }: LoginModalProps) {
       setLoading(false);
     }
   };
-    // ── UI RENDERING ──────────────────────────────────────────────────────────
+
+  // ── UI RENDERING ──────────────────────────────────────────────────────────
   return (
     <div className="fixed inset-0 z-[900] bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white rounded-[2rem] w-full max-w-md overflow-hidden shadow-2xl animate-fade-in relative border border-slate-200">
@@ -218,5 +220,5 @@ export default function LoginModal({ open, onClose }: LoginModalProps) {
       </div>
     </div>
   );
-                }
-
+    }
+                
