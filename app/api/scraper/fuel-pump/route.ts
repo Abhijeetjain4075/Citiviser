@@ -50,7 +50,7 @@ export async function GET(request: Request) {
     const systemSnap = await systemRef.get();
     
     let currentIndex = 0;
-    if (systemSnap.exists()) {
+    if (systemSnap.exists) {
       currentIndex = systemSnap.data()?.currentIndex || 0;
     }
 
