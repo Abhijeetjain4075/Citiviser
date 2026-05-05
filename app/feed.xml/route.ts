@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebaseAdmin';
 
+// 🌟 FORCE DYNAMIC: Never cache stale data. Always serve real-time DB states.
 export const dynamic = 'force-dynamic';
 
-// ── 1. TYPE DEFINITIONS & UTILITIES ───────────────────────────────────────────
+// ── 1. CORE TYPES & OMEGA SANITIZERS ──────────────────────────────────────────
 
 interface FeedItem {
-  type: 'blog' | 'venue';
   id: string;
   title: string;
   link: string;
@@ -17,10 +17,10 @@ interface FeedItem {
   image: string;
 }
 
-// 🌟 URL Escaper: Strictly for XML Attributes (href, url, guid)
+// 🛡️ XML Attribute Escaper
 function escapeXmlAttribute(unsafeStr: string): string {
   if (!unsafeStr) return '';
-  return unsafeStr.replace(/[<>&'"]/g, function (c) {
+  return unsafeStr.replace(/[<>&'"]/g, (c) => {
     switch (c) {
       case '<': return '&lt;';
       case '>': return '&gt;';
@@ -32,20 +32,28 @@ function escapeXmlAttribute(unsafeStr: string): string {
   });
 }
 
-// 🌟 Robust Date Parser: Handles Firebase Timestamps, strings, or missing dates
-function parseSafeDate(val: any): Date {
-  if (!val) return new Date();
-  if (typeof val.toDate === 'function') return val.toDate(); // Firebase Timestamp
-  const d = new Date(val);
-  return isNaN(d.getTime()) ? new Date() : d; // Fallback to current time if corrupted
+// 🛡️ CDATA Crash Preventer
+function safeCdata(str: string): string {
+  if (!str) return '';
+  // Replaces malicious or accidental CDATA closing tags inside user content
+  return `<![CDATA[${str.replace(/\]\]>/g, ']]]]><![CDATA[>')}]]>`;
 }
 
-// ── 2. THE XML GENERATION ENGINE ──────────────────────────────────────────────
+// 🛡️ Robust Date Parser
+function parseSafeDate(val: any, fallbackDate = new Date()): Date {
+  if (!val) return fallbackDate;
+  if (typeof val.toDate === 'function') return val.toDate(); // Firebase Timestamp
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? fallbackDate : d;
+}
+
+// ── 2. THE OMNI-MATRIX XML GENERATOR ──────────────────────────────────────────
 
 export async function GET() {
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://citiviser.vercel.app';
-  const now = new Date().toUTCString();
+  const now = new Date();
 
+  // 1. Initialize the Base RSS 2.0 Envelope
   let rss = `<?xml version="1.0" encoding="UTF-8" ?>
   <rss version="2.0" 
        xmlns:atom="http://www.w3.org/2005/Atom" 
@@ -54,48 +62,66 @@ export async function GET() {
        xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
        xmlns:content="http://purl.org/rss/1.0/modules/content/">
     <channel>
-      <title><![CDATA[Citiviser | Verified Venues & Journal]]></title>
+      <title>${safeCdata("Citiviser | Verified Venues & Journal")}</title>
       <link>${baseUrl}</link>
-      <description><![CDATA[India's premier marketplace for zero-commission banquet halls, resorts, and corporate event spaces. Get the latest venue listings and booking insights.]]></description>
+      <description>${safeCdata("India's premium marketplace for zero-commission banquet halls, resorts, and corporate event spaces.")}</description>
       <language>en-IN</language>
-      <copyright><![CDATA[© ${new Date().getFullYear()} Citiviser India. All rights reserved.]]></copyright>
-      <managingEditor><![CDATA[citiviser@gmail.com (Citiviser Editorial)]]></managingEditor>
-      <webmaster><![CDATA[citiviser@gmail.com (Citiviser Engineering)]]></webmaster>
-      <pubDate>${now}</pubDate>
-      <lastBuildDate>${now}</lastBuildDate>
-      <category><![CDATA[Real Estate & Event Management]]></category>
+      <copyright>${safeCdata(`© ${now.getFullYear()} Citiviser India. All rights reserved.`)}</copyright>
+      <managingEditor>${safeCdata("citiviser@gmail.com (Citiviser Editorial)")}</managingEditor>
+      <webmaster>${safeCdata("citiviser@gmail.com (Citiviser Engineering)")}</webmaster>
+      <pubDate>${now.toUTCString()}</pubDate>
+      <lastBuildDate>${now.toUTCString()}</lastBuildDate>
+      <category>${safeCdata("Real Estate & Event Management")}</category>
       <generator>Citiviser Omni-Matrix Engine</generator>
       <docs>https://www.rssboard.org/rss-specification</docs>
       <ttl>60</ttl>
-      
       <sy:updatePeriod>hourly</sy:updatePeriod>
       <sy:updateFrequency>1</sy:updateFrequency>
-      
       <atom:link href="${baseUrl}/feed.xml" rel="self" type="application/rss+xml"/>
       <atom:link href="https://pubsubhubbub.appspot.com/" rel="hub"/>
-      
       <image>
         <url>${baseUrl}/logo.png</url>
-        <title><![CDATA[Citiviser]]></title>
+        <title>${safeCdata("Citiviser")}</title>
         <link>${baseUrl}</link>
       </image>`;
 
   try {
-    // ── 3. BYPASS FIREBASE INDEXING ERRORS ────────────────────────────────────
-    // We intentionally omit 'orderBy' here to prevent the Composite Index crash.
-    // We grab the latest active documents and sort them in JavaScript memory.
-    const [blogsSnap, venuesSnap] = await Promise.all([
-      adminDb.collection('blogs').where('status', '==', 'published').limit(50).get(),
-      adminDb.collection('venues').where('status', '==', 'active').limit(50).get()
-    ]);
-
     const feedItems: FeedItem[] = [];
 
-    // Extract Blogs
+    // ── 3. PARALLEL OMNI-FETCH (Bypasses Composite Index Crashes) ─────────────
+    // Fetch Blogs, Venues (Active + Unclaimed Scraped), and System Settings
+    const [blogsSnap, venuesSnap, settingsSnap] = await Promise.all([
+      adminDb.collection('blogs').where('status', '==', 'published').limit(100).get(),
+      adminDb.collection('venues').where('status', 'in', ['active', 'unclaimed']).limit(200).get(),
+      adminDb.collection('system_settings').doc('guidelines').get()
+    ]);
+
+    // ── 4. INJECT STATIC FOUNDATION PAGES ─────────────────────────────────────
+    // We hardcode the architectural core of the site so Google never loses them.
+    const platformLaunchDate = new Date("2024-01-01");
+    const guidelinesData = settingsSnap.exists ? settingsSnap.data() : {};
+    const policiesUpdatedDate = parseSafeDate(guidelinesData?.updatedAt, platformLaunchDate);
+
+    const staticPages = [
+      { id: 'home', title: "Citiviser | Book Event Venues with Zero Commission", link: baseUrl, desc: "Discover and book verified banquet halls, resorts, and party lawns directly with owners.", cat: "Marketplace", date: now },
+      { id: 'about', title: "About Citiviser | Our Mission", link: `${baseUrl}/about`, desc: "Learn how Citiviser is eliminating brokers and bringing transparency to the event booking industry.", cat: "Company", date: platformLaunchDate },
+      { id: 'venues-index', title: "Explore All Verified Venues", link: `${baseUrl}/venues`, desc: "Browse our complete inventory of zero-commission event spaces across India.", cat: "Directory", date: now },
+      { id: 'blog-index', title: "Citiviser Event Journal", link: `${baseUrl}/blog`, desc: "Expert tips, venue guides, and event planning strategies from the Citiviser editorial team.", cat: "Journal", date: now },
+      { id: 'terms', title: "Terms & Conditions", link: `${baseUrl}/terms`, desc: "Official terms of service for Guests and Hosts using the Citiviser platform.", cat: "Legal", date: policiesUpdatedDate },
+      { id: 'privacy', title: "Privacy Policy", link: `${baseUrl}/privacy`, desc: "How Citiviser protects your data and ensures secure, encrypted transactions.", cat: "Legal", date: policiesUpdatedDate },
+    ];
+
+    staticPages.forEach(page => {
+      feedItems.push({
+        id: page.id, title: page.title, link: page.link, date: page.date,
+        author: "Citiviser Core", category: page.cat, description: page.desc, image: `${baseUrl}/logo.png`
+      });
+    });
+
+    // ── 5. INJECT DYNAMIC BLOGS ───────────────────────────────────────────────
     blogsSnap.forEach(doc => {
       const data = doc.data();
       feedItems.push({
-        type: 'blog',
         id: doc.id,
         title: data.seoTitle || data.title || 'Citiviser Journal Update',
         link: `${baseUrl}/blog/${data.slug || doc.id}`,
@@ -103,63 +129,63 @@ export async function GET() {
         author: data.authorName || 'Citiviser Editorial',
         category: data.category || 'Event Planning',
         description: data.excerpt || data.title || '',
-        image: data.coverImage || ''
+        image: data.coverImage || `${baseUrl}/logo.png`
       });
     });
 
-    // Extract Venues
+    // ── 6. INJECT DYNAMIC VENUES (Active & Scraped) ───────────────────────────
     venuesSnap.forEach(doc => {
       const data = doc.data();
       const city = data.city || 'India';
-      const type = data.type || 'Event Venue';
+      const type = data.category || 'Event Venue';
+      const statusStr = data.status === "unclaimed" ? "New Discovered" : "Verified";
       
       feedItems.push({
-        type: 'venue',
         id: doc.id,
-        title: `New Verified ${type} in ${city}: ${data.propertyName || data.title || 'Exclusive Venue'}`,
+        title: `${statusStr} ${type} in ${city}: ${data.propertyName || 'Exclusive Venue'}`,
         link: `${baseUrl}/venue/${data.slug || doc.id}`,
         date: parseSafeDate(data.createdAt),
         author: 'Citiviser Marketplaces',
         category: type,
-        description: `Book ${data.propertyName || data.title}, a verified ${type} in ${city} with zero commission directly on Citiviser. ${data.description?.substring(0, 150) || ''}...`,
+        description: `Book ${data.propertyName || 'this venue'}, a ${type} located in ${city}, with zero commission directly on Citiviser. ${data.description?.substring(0, 150) || ''}...`,
         image: data.images?.[0] || data.coverImage || `${baseUrl}/logo.png`
       });
     });
 
-    // ── 4. JAVASCRIPT MEMORY SORTING & INJECTION ──────────────────────────────
-    // Sort combined feed by Date (Descending - newest first)
+    // ── 7. JAVASCRIPT MEMORY SORTING & XML INJECTION ──────────────────────────
+    // Sort all items by Date (Descending - newest first)
     feedItems.sort((a, b) => b.date.getTime() - a.date.getTime());
     
-    // Take the absolute top 30 freshest items to keep the XML payload lightweight and fast
-    const finalItems = feedItems.slice(0, 30);
+    // We cap at 150 items. This allows maximum indexation without bloating the XML payload past Google's limits.
+    const finalItems = feedItems.slice(0, 150);
 
     finalItems.forEach(item => {
-      // Clean URLs for XML Attributes to prevent "EntityRef" crashes
       const cleanLink = escapeXmlAttribute(item.link);
-      const cleanImage = item.image ? escapeXmlAttribute(item.image) : '';
+      const cleanImage = escapeXmlAttribute(item.image);
 
       rss += `
       <item>
-        <title><![CDATA[${item.title}]]></title>
+        <title>${safeCdata(item.title)}</title>
         <link>${cleanLink}</link>
         <guid isPermaLink="true">${cleanLink}</guid>
         <pubDate>${item.date.toUTCString()}</pubDate>
-        <dc:creator><![CDATA[${item.author}]]></dc:creator>
-        <category><![CDATA[${item.category}]]></category>
-        <description><![CDATA[${item.description}]]></description>
+        <dc:creator>${safeCdata(item.author)}</dc:creator>
+        <category>${safeCdata(item.category)}</category>
+        <description>${safeCdata(item.description)}</description>
         ${cleanImage ? `
         <enclosure url="${cleanImage}" type="image/jpeg" length="0" />
         <media:content url="${cleanImage}" type="image/jpeg" medium="image">
-          <media:title type="html"><![CDATA[${item.title}]]></media:title>
+          <media:title type="html">${safeCdata(item.title)}</media:title>
         </media:content>` : ''}
       </item>`;
     });
 
   } catch (error) {
-    console.error("[feed.xml] RSS Omni-Channel Generation Error:", error);
+    console.error("[feed.xml] Critical Omni-Channel Generation Error:", error);
+    // Silent fail protection: Ensures the feed doesn't completely 500 error if Firebase blips
   }
 
-  // ── 5. CLOSURE & CACHE HEADERS ──────────────────────────────────────────────
+  // ── 8. CLOSURE & PERFORMANCE CACHE HEADERS ────────────────────────────────
   rss += `
     </channel>
   </rss>`;
@@ -168,8 +194,9 @@ export async function GET() {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
       'X-Content-Type-Options': 'nosniff',
-      // Edge caching: caches for 1 hour (3600s), serves stale while revalidating in the background (86400s)
-      'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400', 
+      // EDGE CACHING: Caches the heavy DB query at the CDN level for 30 minutes, 
+      // but revalidates in the background so users/bots never wait for the load.
+      'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=86400', 
     },
   });
-      }
+        }
