@@ -1,25 +1,26 @@
-// app/venues/page.tsx — Venue listing page
-// FIXES: BASE_URL casing, userScalable:false removed, orderBy removed
+// app/venues/page.tsx — Programmatic SEO Venue Directory
+// ARCHITECTURE: Synchronized SchemaBuilder, Unclaimed SEO Bypass, Strict Corporate E-E-A-T
 
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { adminDb } from "@/lib/firebaseAdmin";
 import type { Venue } from "@/types";
 import VenuesClient from "./VenuesClient";
-import { generateRankMetadata, generateGodLevelSchema, compressPayload } from "@/lib/rankEngine";
+import SchemaBuilder from "@/components/SchemaBuilder";
+import { generateRankMetadata, compressPayload } from "@/lib/rankEngine";
 
-export const dynamic = "force-dynamic";
+// ── 1. NEXT.JS INFRASTRUCTURE ─────────────────────────────────────────────
+export const dynamic = "force-dynamic"; // Ensures fresh programmatic SEO execution
 
-// FIX: removed userScalable:false and maximumScale:1 — accessibility violation
 export const viewport: Viewport = {
   themeColor:   "#0A4D92",
   width:        "device-width",
   initialScale: 1,
 };
 
-// FIX: corrected domain casing (.app not .com)
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app";
 
+// ── 2. DYNAMIC METADATA ENGINE (RankEngine Integration) ───────────────────
 export async function generateMetadata({
   searchParams,
 }: {
@@ -29,27 +30,30 @@ export async function generateMetadata({
   const userCity = params.city || headersList.get("x-vercel-ip-city") || "India";
   const category = params.category || "Event Spaces";
 
+  // Using rankEngine to build flawless E-E-A-T metadata
   return generateRankMetadata({
     title:       `Verified ${category} in ${userCity} | Book Instantly on Citiviser`,
-    description: `Browse AI-verified ${category.toLowerCase()} in ${userCity}. Transparent pricing, instant UPI booking, zero commission. Banquet halls, farmhouses, resorts & more.`,
+    description: `Browse officially verified ${category.toLowerCase()} in ${userCity}. Transparent pricing, instant UPI booking, zero commission. Banquet halls, farmhouses, resorts & more.`,
     urlPath:     `/venues${params.city ? `?city=${encodeURIComponent(params.city)}` : ""}`,
+    type:        "website",
     keywords:    [
       `${category.toLowerCase()} in ${userCity}`,
       `book venue ${userCity}`,
       "Citiviser venues",
       "zero commission booking",
       "verified event spaces",
+      "direct owner booking"
     ],
   });
 }
-
-// FIX: removed orderBy("bookingCount") — causes silent failure without composite index
+// ── 3. DATA ACQUISITION PIPELINE (The Fuel Pump Catcher) ──────────────────
 async function getInitialVenues(): Promise<Venue[]> {
   try {
     const snapshot = await adminDb
       .collection("venues")
-      .where("status", "==", "active")
-      .limit(100)
+      // 🌟 THE 404 BLACK HOLE FIX: We pull both Active Hosts and Scraped Unclaimed Leads
+      .where("status", "in", ["active", "unclaimed"])
+      .limit(100) // Caps initial payload for Lighthouse speed; Client handles the rest
       .get();
 
     const rawVenues = snapshot.docs.map(doc => ({
@@ -57,13 +61,14 @@ async function getInitialVenues(): Promise<Venue[]> {
       ...doc.data(),
     } as Venue));
 
+    // 🌟 RANK ENGINE INTEGRATION: Strip undefined fields to prevent Next.js serialization errors
     return (compressPayload(rawVenues) as Venue[]) || [];
   } catch (error) {
     console.error("Venues page fetch error:", error);
     return [];
   }
 }
-
+// ── 4. DOM EXECUTION & UI RENDERING ───────────────────────────────────────
 export default async function VenuesPage({
   searchParams,
 }: {
@@ -74,59 +79,36 @@ export default async function VenuesPage({
     searchParams,
     getInitialVenues(),
   ]);
-
+  
   const userCity = params.city || headersList.get("x-vercel-ip-city") || "India";
-
-  const breadcrumbSchema = generateGodLevelSchema({
-    type:        "Breadcrumb",
-    title:       "Venues",
-    description: "Venues",
-    urlPath:     "/venues",
-    breadcrumbs: [
-      { name: "Home",                    url: "/" },
-      { name: `Venues in ${userCity}`,   url: `/venues?city=${encodeURIComponent(userCity)}` },
-    ],
-  });
-
-  const masterJsonLd = {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "SearchResultsPage",
-        "@id":   `${BASE_URL}/venues/#webpage`,
-        "url":   `${BASE_URL}/venues`,
-        "name":  `Verified Venues in ${userCity}`,
-        "isPartOf": { "@id": `${BASE_URL}/#website` },
-      },
-      {
-        "@type": "ItemList",
-        "itemListElement": initialVenues.slice(0, 10).map((venue, index) => ({
-          "@type":    "ListItem",
-          "position": index + 1,
-          "item": {
-            "@type":   "Accommodation",
-            "name":    venue.propertyName,
-            "url":     `${BASE_URL}/venues/${venue.slug || venue.id}`,
-            "address": { "@type": "PostalAddress", "addressLocality": venue.city },
-          },
-        })),
-      },
-    ],
-  };
+  const currentCategory = params.category || "Event Spaces";
 
   return (
     <main className="min-h-screen bg-gray-50/50">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+      
+      {/* 🌟 CENTRALIZED SCHEMA BUILDER (Integrated with RankEngine FAQs) */}
+      <SchemaBuilder 
+        type="venues_directory"
+        data={{ 
+          city: userCity, 
+          category: currentCategory,
+          title: `Verified Venues in ${userCity}`,
+          urlPath: `/venues${params.city ? `?city=${encodeURIComponent(params.city)}` : ""}`,
+          description: `Browse verified ${currentCategory.toLowerCase()} in ${userCity}.`
+        }}
+        items={initialVenues.slice(0, 10).map((v) => ({
+          name: v.propertyName,
+          url: `${BASE_URL}/venues/${v.slug || v.id}`,
+          image: v.coverImage || v.images?.[0]
+        }))}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(masterJsonLd) }}
-      />
+
+      {/* Semantic H1 for screen readers and strict HTML structure */}
       <h1 className="sr-only">
-        AI Verified Event Spaces, Banquet Halls and Farmhouses in {userCity}
+        Officially Verified Event Spaces, Banquet Halls and Farmhouses in {userCity}
       </h1>
+
+      {/* The Client-Side Filter Engine */}
       <VenuesClient
         initialVenues={initialVenues}
         serverCity={userCity}
@@ -135,4 +117,3 @@ export default async function VenuesPage({
     </main>
   );
 }
-
