@@ -1,27 +1,27 @@
 "use client";
 
 // components/VenuesClient.tsx
-// ARCHITECTURE: Synchronous useMemo Engine, Tokenized Search, RankEngine Sync
+// ARCHITECTURE: Synchronous useMemo Engine, Tokenized Search, Strict Corporate Branding
 
 import { useState, useEffect, useMemo } from "react";
 import VenueCard from "@/components/VenueCard";
 import type { Venue } from "@/types";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal, X, ShieldCheck } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
 
 interface Filters {
-  q: string; 
+  q: string;
   city: string; 
   category: string;
   minCap: number; 
   maxBudget: number; 
-  aiVerified: boolean; 
+  verifiedOnly: boolean; // 🌟 REPLACED "aiVerified" for strict corporate tone
   sort: string;
 }
 
 const DEFAULT_FILTERS: Filters = {
-  q: "", city: "", category: "", minCap: 0, maxBudget: 500000, aiVerified: false, sort: "relevance",
+  q: "", city: "", category: "", minCap: 0, maxBudget: 500000, verifiedOnly: false, sort: "relevance",
 };
 
 interface VenuesClientProps {
@@ -29,14 +29,15 @@ interface VenuesClientProps {
   serverCity:    string;
   initialParams: { category?: string; city?: string; q?: string };
 }
+
 export default function VenuesClient({ initialVenues, serverCity, initialParams }: VenuesClientProps) {
-  const [page,        setPage]        = useState(1);
-  const [drawerOpen,  setDrawerOpen]  = useState(false);
+  const [page, setPage] = useState(1);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   
   const [filters, setFilters] = useState<Filters>({
     ...DEFAULT_FILTERS,
-    q:        initialParams.q        ?? "",
-    city:     initialParams.city     ?? "",
+    q: initialParams.q ?? "",
+    city: initialParams.city ?? "",
     category: initialParams.category ?? "",
   });
 
@@ -48,28 +49,33 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
     return () => { document.body.style.overflow = "unset"; };
   }, [drawerOpen]);
 
-  // 🌟 THE LOGICAL CORE: Derived State (Eliminates the double-render trap)
+  // 🌟 THE LOGICAL CORE: Derived State Matrix
   const filteredVenues = useMemo(() => {
     let list = [...initialVenues];
     
     // 1. Exact Match Filters
-    if (filters.aiVerified) list = list.filter(v => v.aiVerified);
-    if (filters.city)       list = list.filter(v => v.city?.toLowerCase() === filters.city.toLowerCase());
-    if (filters.category)   list = list.filter(v => v.category === filters.category);
+    // Strict Database Check: Only show "active" claimed venues if toggled
+    if (filters.verifiedOnly) list = list.filter(v => v.status === "active");
+    if (filters.city) list = list.filter(v => v.city?.toLowerCase() === filters.city.toLowerCase());
+    if (filters.category) list = list.filter(v => v.category === filters.category);
     
-    // 2. Mathematical Threshold Filters
-    if (filters.minCap > 0)         list = list.filter(v => (v.maxGuestCapacity || v.capacity || 0) >= filters.minCap);
-    if (filters.maxBudget < 500000) list = list.filter(v => (v.price || 0) <= filters.maxBudget);
+    // 2. Mathematical Threshold Filters (Safely handles scraped 0 price data)
+    if (filters.minCap > 0)   
+      list = list.filter(v => (v.maxGuestCapacity || v.capacity || 0) >= filters.minCap);
+    
+    if (filters.maxBudget < 500000) {
+      list = list.filter(v => {
+        // If it's unclaimed (price 0), keep it in the funnel for custom quotes.
+        // If it has a real price, enforce the budget.
+        return v.status === "unclaimed" || (v.price || 0) <= filters.maxBudget;
+      });
+    }
     
     // 3. Tokenized Multi-Word Search Engine
     if (filters.q.trim()) {
       const searchTokens = filters.q.toLowerCase().split(/\s+/).filter(Boolean);
       list = list.filter(v => {
-        const venueText = [v.propertyName, v.location, v.city, v.category]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-        
+        const venueText = [v.propertyName, v.location, v.city, v.category].filter(Boolean).join(" ").toLowerCase();
         return searchTokens.every(token => venueText.includes(token));
       });
     }
@@ -81,23 +87,18 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       const ratingA = a.rating || 0; const ratingB = b.rating || 0;
 
       switch (filters.sort) {
-        case "price-asc":  
-          return priceA !== priceB ? priceA - priceB : ratingB - ratingA; 
-        case "price-desc": 
-          return priceA !== priceB ? priceB - priceA : ratingB - ratingA;
-        case "capacity":   
-          return capA !== capB ? capB - capA : priceA - priceB; 
-        case "rating":     
-          return ratingA !== ratingB ? ratingB - ratingA : priceA - priceB;
-        default: 
-          return 0; 
+        case "price-asc":  return priceA !== priceB ? priceA - priceB : ratingB - ratingA; 
+        case "price-desc": return priceA !== priceB ? priceB - priceA : ratingB - ratingA;
+        case "capacity":   return capA !== capB ? capB - capA : priceA - priceB; 
+        case "rating":     return ratingA !== ratingB ? ratingB - ratingA : priceA - priceB;
+        default: return 0; 
       }
     });
-    
+
     return list;
   }, [initialVenues, filters]);
 
-  // 🌟 SAFE STATE UPDATERS: Automatically reset to page 1 on any filter change
+  // 🌟 SAFE STATE UPDATERS: Auto-reset to page 1 on any filter change
   const setF = (k: keyof Filters, v: unknown) => {
     setFilters(f => ({ ...f, [k]: v }));
     setPage(1);
@@ -110,25 +111,27 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
   const activeCount = useMemo(() => [
     filters.city, filters.category, filters.q.trim(),
-    filters.aiVerified, filters.minCap > 0, filters.maxBudget < 500000,
+    filters.verifiedOnly, filters.minCap > 0, filters.maxBudget < 500000,
   ].filter(Boolean).length, [filters]);
 
-  const paged      = filteredVenues.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const paged = filteredVenues.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const totalPages = Math.ceil(filteredVenues.length / PER_PAGE);
-      const FilterPanel = () => (
+      // ── FILTER PANEL UI ───────────────────────────────────────────────────────
+  const FilterPanel = () => (
     <div className="space-y-6">
-      <label className="flex items-center gap-3 cursor-pointer group">
+      
+      {/* 🌟 CORPORATE TRUST TOGGLE */}
+      <label className="flex items-center gap-3 cursor-pointer group bg-slate-50 border border-slate-200 p-4 rounded-xl hover:border-[#0A4D92] transition-all">
         <input
           type="checkbox"
-          checked={filters.aiVerified}
-          onChange={e => setF("aiVerified", e.target.checked)}
-          className="w-5 h-5 rounded-md border-gray-300 text-blue focus:ring-blue transition-colors"
-          aria-label="Show AI Verified venues only"
+          checked={filters.verifiedOnly}
+          onChange={e => setF("verifiedOnly", e.target.checked)}
+          className="w-5 h-5 rounded-md border-gray-300 text-[#0A4D92] focus:ring-[#0A4D92] transition-colors"
+          aria-label="Show Officially Verified venues only"
         />
-        <span className="text-[14px] font-black text-gray-900 group-hover:text-blue transition-colors">
-          AI Verified Only
+        <span className="text-[14px] font-black text-gray-900 group-hover:text-[#0A4D92] transition-colors flex items-center gap-2">
+          Officially Verified <ShieldCheck className="w-4 h-4 text-green-600" />
         </span>
-        <span className="ml-auto w-2 h-2 rounded-full bg-ember animate-pulse" />
       </label>
 
       <div>
@@ -136,7 +139,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         <select
           value={filters.city}
           onChange={e => setF("city", e.target.value)}
-          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-blue bg-gray-50/50 transition-all cursor-pointer"
+          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-[#0A4D92] bg-gray-50/50 transition-all cursor-pointer"
           aria-label="Filter by city"
         >
           <option value="">All Cities</option>
@@ -149,7 +152,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         <select
           value={filters.category}
           onChange={e => setF("category", e.target.value)}
-          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-blue bg-gray-50/50 transition-all cursor-pointer"
+          className="w-full border-2 border-gray-100 rounded-xl px-4 py-3 text-[14px] font-bold text-gray-800 outline-none focus:border-[#0A4D92] bg-gray-50/50 transition-all cursor-pointer"
           aria-label="Filter by venue type"
         >
           <option value="">All Types</option>
@@ -160,7 +163,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       <div>
         <div className="flex justify-between items-center mb-2">
           <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest">Min Guests</p>
-          <span className="text-[12px] font-black text-blue bg-blue/10 px-2 py-0.5 rounded-md" aria-live="polite">
+          <span className="text-[12px] font-black text-[#0A4D92] bg-[#0A4D92]/10 px-2 py-0.5 rounded-md" aria-live="polite">
             {filters.minCap > 0 ? `${filters.minCap}+` : "Any"}
           </span>
         </div>
@@ -168,7 +171,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
           type="range" min={0} max={1000} step={50}
           value={filters.minCap}
           onChange={e => setF("minCap", Number(e.target.value))}
-          className="w-full accent-blue cursor-pointer"
+          className="w-full accent-[#0A4D92] cursor-pointer"
           aria-label="Minimum guest capacity"
         />
       </div>
@@ -176,7 +179,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       <div>
         <div className="flex justify-between items-center mb-2">
           <p className="text-[11px] font-black text-gray-400 uppercase tracking-widest">Max Budget</p>
-          <span className="text-[12px] font-black text-blue bg-blue/10 px-2 py-0.5 rounded-md" aria-live="polite">
+          <span className="text-[12px] font-black text-[#0A4D92] bg-[#0A4D92]/10 px-2 py-0.5 rounded-md" aria-live="polite">
             {filters.maxBudget >= 500000 ? "Any" : formatINR(filters.maxBudget)}
           </span>
         </div>
@@ -184,7 +187,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
           type="range" min={5000} max={500000} step={5000}
           value={filters.maxBudget}
           onChange={e => setF("maxBudget", Number(e.target.value))}
-          className="w-full accent-blue cursor-pointer"
+          className="w-full accent-[#0A4D92] cursor-pointer"
           aria-label="Maximum budget"
         />
       </div>
@@ -200,23 +203,24 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       )}
     </div>
   );
-    return (
+              // ── MAIN DOM RENDER ───────────────────────────────────────────────────────
+  return (
     <>
-      <header className="bg-gradient-to-b from-blue to-[#083d75] pt-12 pb-8 rounded-b-[2.5rem] shadow-lg">
+      <header className="bg-gradient-to-b from-[#0A4D92] to-[#042850] pt-12 pb-8 rounded-b-[2.5rem] shadow-lg">
         <div className="container max-w-7xl mx-auto px-5">
           <h1 className="font-black text-3xl md:text-5xl text-white tracking-tight mb-2">
-            Explore <span className="text-ember">Citiviser</span>.
+            Explore <span className="text-[#FFD700]">Citiviser</span>.
           </h1>
           <p className="text-white/80 font-medium text-sm md:text-base mb-8">
-            Showing {filteredVenues.length} verified venues {serverCity !== "India" ? `in ${serverCity}` : "across India"}
+            Showing {filteredVenues.length} available venues {serverCity !== "India" ? `in ${serverCity}` : "across India"}
           </p>
           <div className="relative max-w-2xl group">
-            <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-ember transition-colors" />
+            <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-[#FFD700] transition-colors" />
             <input
               value={filters.q}
               onChange={e => setF("q", e.target.value)}
               placeholder="Search farmhouses, banquets, or locations..."
-              className="w-full pl-14 pr-5 py-4 bg-white rounded-2xl text-[15px] font-bold text-gray-900 outline-none shadow-2xl border-2 border-white/20 focus:border-ember placeholder:text-gray-400 transition-all"
+              className="w-full pl-14 pr-5 py-4 bg-white rounded-2xl text-[15px] font-bold text-gray-900 outline-none shadow-2xl border-2 border-white/20 focus:border-[#FFD700] placeholder:text-gray-400 transition-all"
               aria-label="Search venues"
               {...RankEngine.generateVoiceProps("Search", "Citiviser Venues")}
             />
@@ -231,9 +235,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
               <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
                 <h2 className="font-black text-lg text-gray-900">Filters</h2>
                 {activeCount > 0 && (
-                  <span className="bg-blue text-white text-[10px] font-black px-2.5 py-1 rounded-full">
-                    {activeCount}
-                  </span>
+                  <span className="bg-[#0A4D92] text-white text-[10px] font-black px-2.5 py-1 rounded-full">{activeCount}</span>
                 )}
               </div>
               <FilterPanel />
@@ -248,15 +250,14 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 aria-label="Open filters"
                 {...RankEngine.generateVoiceProps("Open Filters", "Mobile Catalog")}
               >
-                <SlidersHorizontal className="w-4 h-4 text-ember" />
-                Filters
-                {activeCount > 0 && <span className="bg-blue text-white text-[10px] font-black px-2 py-0.5 rounded-full">{activeCount}</span>}
+                <SlidersHorizontal className="w-4 h-4 text-[#FFD700]" /> Filters
+                {activeCount > 0 && <span className="bg-[#0A4D92] text-white text-[10px] font-black px-2 py-0.5 rounded-full">{activeCount}</span>}
               </button>
 
               <select
                 value={filters.sort}
                 onChange={e => setF("sort", e.target.value)}
-                className="ml-auto border-2 border-gray-100 rounded-xl px-4 py-2.5 text-[13px] font-bold text-gray-800 outline-none focus:border-blue bg-white cursor-pointer shadow-sm"
+                className="ml-auto border-2 border-gray-100 rounded-xl px-4 py-2.5 text-[13px] font-bold text-gray-800 outline-none focus:border-[#0A4D92] bg-white cursor-pointer shadow-sm"
                 aria-label="Sort venues"
               >
                 <option value="relevance">Most Relevant</option>
@@ -279,10 +280,8 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
               <div className="text-center py-20 bg-white rounded-[2rem] border border-gray-100 shadow-sm">
                 <Search className="w-10 h-10 text-gray-300 mx-auto mb-4" aria-hidden="true" />
                 <h3 className="font-black text-gray-900 text-xl mb-2">No matching venues</h3>
-                <p className="text-gray-500 text-sm mb-6 max-w-xs mx-auto">
-                  Try adjusting your filters or search for a different city.
-                </p>
-                <button onClick={clearAll} className="px-6 py-3 bg-blue text-white text-sm font-black rounded-xl shadow-blue hover:shadow-blue-lg active:scale-95 transition-all">
+                <p className="text-gray-500 text-sm mb-6 max-w-xs mx-auto">Try adjusting your filters or search for a different city.</p>
+                <button onClick={clearAll} className="px-6 py-3 bg-[#0A4D92] text-white text-sm font-black rounded-xl shadow-lg active:scale-95 transition-all">
                   Clear Filters
                 </button>
               </div>
@@ -293,7 +292,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 <button
                   onClick={() => setPage(p => Math.max(1, p - 1))}
                   disabled={page === 1}
-                  className="px-5 py-3 rounded-xl border-2 border-gray-100 text-[13px] font-black disabled:opacity-30 hover:border-blue hover:text-blue transition-all"
+                  className="px-5 py-3 rounded-xl border-2 border-gray-100 text-[13px] font-black disabled:opacity-30 hover:border-[#0A4D92] hover:text-[#0A4D92] transition-all"
                   aria-label="Previous page"
                 >
                   ‹ Prev
@@ -302,7 +301,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 <button
                   onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                   disabled={page === totalPages}
-                  className="px-5 py-3 rounded-xl border-2 border-gray-100 text-[13px] font-black disabled:opacity-30 hover:border-blue hover:text-blue transition-all"
+                  className="px-5 py-3 rounded-xl border-2 border-gray-100 text-[13px] font-black disabled:opacity-30 hover:border-[#0A4D92] hover:text-[#0A4D92] transition-all"
                   aria-label="Next page"
                 >
                   Next ›
@@ -326,7 +325,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
             </div>
             <FilterPanel />
             <div className="sticky bottom-0 bg-white pt-4 pb-2 mt-6 border-t border-gray-100">
-              <button onClick={() => setDrawerOpen(false)} className="w-full py-4 bg-blue text-white font-black rounded-2xl shadow-blue active:scale-95 transition-transform text-[15px]">
+              <button onClick={() => setDrawerOpen(false)} className="w-full py-4 bg-[#0A4D92] text-white font-black rounded-2xl shadow-lg active:scale-95 transition-transform text-[15px]">
                 Show {filteredVenues.length} Venues
               </button>
             </div>
@@ -336,5 +335,3 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
     </>
   );
                   }
-          
-
