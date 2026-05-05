@@ -1,6 +1,12 @@
 import React from 'react';
+import { 
+  generateGodLevelSchema, 
+  generateCityFAQs, 
+  compressPayload,
+  SchemaProps
+} from '@/lib/rankEngine';
 
-// ── 1. DEFINING EVERY POSSIBLE PAGE TYPE ──────────────────────────────────
+// ── 1. EXPANDED PAGE TAXONOMY (Covers 100% of the site) ───────────────────
 type SchemaType = 
   | 'home' 
   | 'venues_directory' 
@@ -9,186 +15,131 @@ type SchemaType =
   | 'blog_single' 
   | 'about' 
   | 'contact'
-  | 'host';
+  | 'host'
+  | 'legal'       // For Privacy Policy, Terms & Conditions
+  | 'profile'     // For Host or Guest public profile pages
+  | 'pseo_hub';   // For targeted pages e.g., "Banquet Halls in Vasant Kunj"
 
-interface SchemaProps {
+interface BuilderProps {
   type: SchemaType;
-  // data is optional because static pages (like Contact) don't need dynamic data
-  data?: Record<string, any>; 
+  data?: Record<string, any>;
+  items?: { name: string; url: string; image?: string; price?: string }[]; // For directories
 }
 
-export default function SchemaBuilder({ type, data }: SchemaProps) {
-  const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://citiviser.vercel.app';
-  let schemaData: any = null;
+export default function SchemaBuilder({ type, data, items }: BuilderProps) {
+  let schemaPayloads: Record<string, unknown>[] = [];
+  const domain = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 
   switch (type) {
-    // ── HOME PAGE (Search Box Schema) ─────────────────────────────────────
-    case 'home':
-      schemaData = {
-        "@context": "https://schema.org",
-        "@type": "WebSite",
-        "url": BASE_URL,
-        "potentialAction": {
-          "@type": "SearchAction",
-          "target": {
-            "@type": "EntryPoint",
-            "urlTemplate": `${BASE_URL}/venues?q={search_term_string}`
-          },
-          "query-input": "required name=search_term_string"
-        }
-      };
-      break;
-
-    // ── VENUES DIRECTORY (/venues) ────────────────────────────────────────
+    // ── DIRECTORIES & PSEO HUBS (ItemList & FAQ Integration) ──────────────
     case 'venues_directory':
-      schemaData = {
-        "@context": "https://schema.org",
-        "@type": "CollectionPage",
-        "name": "All Verified Venues & Stays | Citiviser",
-        "description": "Browse India's top verified banquet halls, farmhouses, and event stays with zero platform fees.",
-        "url": `${BASE_URL}/venues`
-      };
+    case 'pseo_hub':
+      // 1. The ItemList Schema (Helps Google understand listicles)
+      if (items && items.length > 0) {
+        schemaPayloads.push(generateGodLevelSchema({
+          type: "ItemList",
+          items: items
+        } as SchemaProps));
+      }
+      
+      // 2. The GEO/AEO FAQ Schema (Only triggers if city and category are provided)
+      if (data?.city && data?.category) {
+        schemaPayloads.push(generateGodLevelSchema({
+          type: "FAQ",
+          faqs: generateCityFAQs(data.city, data.category)
+        } as SchemaProps));
+      }
+
+      // 3. The WebPage Identity
+      schemaPayloads.push(generateGodLevelSchema({
+        type: "WebPage",
+        title: data?.title || "Citiviser Verified Venues",
+        urlPath: data?.urlPath || "/venues",
+        description: data?.description || "Browse India's top verified venues."
+      } as SchemaProps));
       break;
 
-    // ── SINGLE VENUE PAGE (/venues/[slug]) ────────────────────────────────
+    // ── SINGLE VENUE PAGE (The Transactional Engine) ──────────────────────
     case 'venue_single':
       if (data) {
-        schemaData = {
-          "@context": "https://schema.org",
-          "@type": "EventVenue",
-          "name": data.name || "Citiviser Venue",
-          "description": data.description || "A verified event space on Citiviser.",
-          "image": data.image || `${BASE_URL}/logo.png`,
-          "url": `${BASE_URL}/venues/${data.slug}`,
-          "address": {
-            "@type": "PostalAddress",
-            "addressLocality": data.city || "New Delhi",
-            "addressRegion": "NCR",
-            "addressCountry": "IN"
-          },
-          "offers": {
-            "@type": "Offer",
-            "price": data.priceRange?.replace(/[^0-9.]/g, '') || "0", // Strips symbols for strict schema parsing
-            "priceCurrency": "INR"
-          }
-        };
+        // Anti-Crash Adapter: Strips symbols safely for the original rankEngine regex
+        const safePrice = (data.priceRange && /\d/.test(data.priceRange)) ? data.priceRange : "0"; 
+
+        schemaPayloads.push(generateGodLevelSchema({
+          type: "Venue",
+          title: data.name || data.propertyName || "Citiviser Venue",
+          description: data.description || "A verified event space on Citiviser.",
+          urlPath: `/venue/${data.slug}`,
+          imagePath: data.image || data.images?.[0] || "/logo.png",
+          city: data.city || "India",
+          priceRange: safePrice, 
+          ratingValue: data.aiScore ? (data.aiScore / 20) : undefined, 
+          reviewCount: data.bookingCount > 0 ? data.bookingCount : undefined,
+          availability: data.status === 'booked' ? 'SoldOut' : 'InStock'
+        } as SchemaProps));
       }
       break;
 
-    // ── BLOG DIRECTORY (/blog) ────────────────────────────────────────────
-    case 'blog_directory':
-      schemaData = {
-        "@context": "https://schema.org",
-        "@type": "Blog",
-        "name": "Citiviser Insights & Event Guides",
-        "description": "Expert tips on booking venues, organizing events, and hosting properties in India.",
-        "url": `${BASE_URL}/blog`,
-        "publisher": {
-          "@type": "Organization",
-          "name": "Citiviser",
-          "logo": {
-            "@type": "ImageObject",
-            "url": `${BASE_URL}/logo.png`
-          }
-        }
-      };
-      break;
-
-    // ── SINGLE BLOG POST (/blog/[slug]) ───────────────────────────────────
+    // ── CONTENT & BLOGGING ────────────────────────────────────────────────
     case 'blog_single':
       if (data) {
-        schemaData = {
-          "@context": "https://schema.org",
-          "@type": "BlogPosting",
-          "mainEntityOfPage": {
-            "@type": "WebPage",
-            "@id": `${BASE_URL}/blog/${data.slug}`
-          },
-          "headline": data.title || "Citiviser Guide",
-          "description": data.description || "Event planning insights from Citiviser.",
-          "image": data.image || `${BASE_URL}/logo.png`,
-          "datePublished": data.publishedAt || new Date().toISOString(),
-          "dateModified": data.updatedAt || data.publishedAt || new Date().toISOString(),
-          "author": {
-            "@type": "Person",
-            "name": "Abhijeet Jain",
-            "url": "https://www.linkedin.com/in/citiviser"
-          },
-          "publisher": {
-            "@type": "Organization",
-            "name": "Citiviser",
-            "logo": {
-              "@type": "ImageObject",
-              "url": `${BASE_URL}/logo.png`
-            }
-          }
-        };
+        schemaPayloads.push(generateGodLevelSchema({
+          type: "Article",
+          title: data.title || data.seoTitle || "Citiviser Guide",
+          description: data.description || data.excerpt || "Event planning insights.",
+          urlPath: `/blog/${data.slug}`,
+          imagePath: data.image || data.coverImage || "/logo.png",
+          datePublished: data.publishedAt || data.createdAt || new Date().toISOString(),
+          dateModified: data.updatedAt || data.publishedAt || new Date().toISOString(),
+          authorName: data.authorName || "Citiviser Editorial"
+        } as SchemaProps));
       }
       break;
 
-    // ── ABOUT PAGE (/about) ───────────────────────────────────────────────
+    // ── LEGAL & SYSTEM PAGES ──────────────────────────────────────────────
+    case 'legal':
     case 'about':
-      schemaData = {
-        "@context": "https://schema.org",
-        "@type": "AboutPage",
-        "url": `${BASE_URL}/about`,
-        "name": "About Citiviser",
-        "description": "Learn about Citiviser's mission to decentralize and secure event venue bookings in India.",
-        "mainEntity": {
-          "@type": "Organization",
-          "name": "Citiviser",
-          "founder": { 
-            "@type": "Person", 
-            "name": "Abhijeet Jain",
-            "jobTitle": "Founder & CEO"
-          }
-        }
-      };
-      break;
-
-    // ── CONTACT PAGE (/contact) ───────────────────────────────────────────
     case 'contact':
-      schemaData = {
-        "@context": "https://schema.org",
-        "@type": "ContactPage",
-        "url": `${BASE_URL}/contact`,
-        "name": "Contact Citiviser Support",
-        "description": "Get in touch with the Citiviser team for booking support or hosting inquiries.",
-        "mainEntity": {
-          "@type": "Organization",
-          "contactPoint": {
-            "@type": "ContactPoint",
-            "contactType": "customer support",
-            "areaServed": "IN",
-            "availableLanguage": ["English", "Hindi"]
-          }
-        }
-      };
+    case 'host':
+      schemaPayloads.push(generateGodLevelSchema({
+        type: "WebPage",
+        title: data?.title || "Citiviser Platform Info",
+        urlPath: data?.urlPath || `/${type}`,
+        description: data?.description || "Citiviser platform infrastructure and guidelines."
+      } as SchemaProps));
       break;
 
-    // ── HOST REGISTRATION PAGE (/host) ────────────────────────────────────
-    case 'host':
-      schemaData = {
-        "@context": "https://schema.org",
-        "@type": "WebPage",
-        "url": `${BASE_URL}/host`,
-        "name": "List Your Venue on Citiviser",
-        "description": "Join India's fastest-growing venue marketplace. List your banquet hall or farmhouse for free and get direct UPI bookings.",
-        "audience": {
-          "@type": "Audience",
-          "audienceType": "Property Owners, Venue Managers, Event Hosts"
-        }
-      };
+    // ── USER PROFILES ─────────────────────────────────────────────────────
+    case 'profile':
+      if (data) {
+        schemaPayloads.push(generateGodLevelSchema({
+          type: "ProfilePage",
+          title: `${data.name}'s Profile`,
+          authorName: data.name,
+          urlPath: `/u/${data.slug || data.id}`,
+          imagePath: data.avatar || "/logo.png"
+        } as SchemaProps));
+      }
       break;
   }
 
-  // If no matching type is found, or if a dynamic page is missing data, return nothing
-  if (!schemaData) return null;
+  if (schemaPayloads.length === 0) return null;
 
   return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaData) }}
-    />
+    <>
+      {schemaPayloads.map((payload, index) => {
+        // Compress payload to strip undefined values via rankEngine
+        const cleanPayload = compressPayload(payload);
+        if (!cleanPayload) return null;
+
+        return (
+          <script
+            key={index}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(cleanPayload) }}
+          />
+        );
+      })}
+    </>
   );
-            }
+  }
