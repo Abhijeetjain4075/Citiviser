@@ -1,12 +1,12 @@
 // types/index.ts — Citiviser Platform-Wide God-Level TypeScript Definitions
-// ARCHITECTURE: Zero-Bypass Edition + Unified Global Schema + AI Sync
+// ARCHITECTURE: Zero-Bypass Edition + Unified Global Schema + AI Sync + Soft Deletes
 
 // ── GLOBAL ENUMS & STATUSES ──────────────────────────────────────────────────
 export type VenueCategory   = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
 export type VenueStatus     = "unclaimed" | "pending" | "active" | "rejected" | "inactive";
 export type ListingType     = "Venue" | "Stay";
-export type BookingStatus   = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
-export type LeadStatus      = "new" | "pinged" | "quoted" | "accepted" | "rejected" | "expired";
+export type BookingStatus   = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded" | "failed"; // 🌟 ADDED: 'failed'
+export type LeadStatus      = "new" | "pinged" | "quoted" | "accepted" | "rejected" | "expired" | "archived"; // 🌟 ADDED: 'archived'
 export type BlogStatus      = "draft" | "pending_review" | "pending" | "published" | "rejected";
 export type BlogCategory    = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
 export type HostStatus      = "active" | "pending" | "suspended";
@@ -18,6 +18,7 @@ export type VenueRuleStatus = "Allowed" | "Not Allowed" | "With Permission" | "P
 // 🌟 SYSTEM-LOCKED CONSTANTS (Compiler-Enforced Gatekeepers)
 export type SystemAdvancePercentage = 20; 
 export type SystemPlatformFee = 0;
+
 // ── VENUE (Optimized for 1-Read Checkout & AI Context) ───────────────────────
 export interface Venue {
   id:             string;
@@ -29,7 +30,7 @@ export interface Venue {
   listingType?:   ListingType;
   
   // 📍 Geo Data & Origin
-  dataSource?:    "OSM_unverified" | "user_generated"; // Legal shield for scraped data
+  dataSource?:    "OSM_unverified" | "user_generated"; 
   location?:      string;           
   city:           string;
   state?:         string;
@@ -70,12 +71,13 @@ export interface Venue {
   videoTourUrl?:    string;           
   virtualTour3DUrl?: string;        
 
-  // 👤 Host Identity (Made optional to prevent Scraper crash on unclaimed profiles)
+  // 👤 Host Identity & KYC
   ownerUid?:      string;
   ownerEmail?:    string;
   ownerName?:     string;
   ownerPhone?:    string;
-  ownerUpiId?:    string; // REQUIRED only at UI level when claiming profile
+  ownerUpiId?:    string; 
+  kycDocumentUrl?: string; 
 
   // 🛡️ Governance, SEO, & Analytics
   status:             VenueStatus;
@@ -90,24 +92,28 @@ export interface Venue {
   seoKeywords?:    readonly string[];         
   faqs?: readonly { question: string; answer: string; }[];
 
+  // 🌟 ADDED: Enterprise Operational Tracking & Soft Deletes
+  lastPingedAt?:  any; 
+  isDeleted?:     boolean;
+  deletedAt?:     any;
+
   createdAt?:     any;
   updatedAt?:     any;
   approvedAt?:    any;
   metadata?:      Record<string, unknown>;
-  }
+}
+
 // ── NEW: LEAD / INQUIRY (The Asymmetric Value Funnel) ───────────────────────
 export interface Lead {
   id:                 string;
   venueId:            string;
   venueName:          string;
   
-  // 👤 Guest Info (Strictly required as it saves POST-Google Auth)
   guestUid:           string; 
   guestName:          string;
   guestPhone:         string;
   guestEmail:         string;
   
-  // 📅 Event Requirements (The Sunk Cost Payload)
   eventDate:          string;
   guestCount:         number;
   eventType:          string;
@@ -115,11 +121,17 @@ export interface Lead {
   alcoholServed:      boolean;
   outsideCatering:    boolean;
   
-  // 💰 Host Quote & Status
   status:             LeadStatus;
   hostQuoteAmount?:   number;
-  expiresAt?:         any; // Triggers the auto-pivot self-healing loop
+  expiresAt?:         any; 
   
+  // 🌟 ADDED: Negotiation Logs & Self-Healing Tracking
+  hostNotes?:             string;  // Host can attach a custom message with their quote
+  rejectionReason?:       string;  // Why did the host reject?
+  alternativeVenuesSent?: boolean; // Flag to track if the auto-pivot fired
+
+  isDeleted?:         boolean;
+
   createdAt:          any;
   updatedAt?:         any;
 }
@@ -131,9 +143,10 @@ export interface Message {
   senderId:            string;
   senderRole:          "host" | "guest" | "admin";
   content:             string;
-  containsBlockedData: boolean; // Flags if Regex caught a phone/URL
+  containsBlockedData: boolean; 
   createdAt:           any;
 }
+
 // ── HOST (Strict Financial Compliance) ───────────────────────────────────────
 export interface Host {
   uid:             string;
@@ -150,7 +163,7 @@ export interface Host {
   kycDocumentUrl?: string;          
   hostBadge?:      "New" | "SuperHost" | "Premium Partner";
   
-  upiId?:              string; // Verified during claiming process
+  upiId?:              string; 
   bankAccountDetails?: {
     accountName:   string;
     accountNumber: string;
@@ -164,6 +177,10 @@ export interface Host {
   totalBookings?: number;
   totalEarnings?: number;
   rating?:        number;
+  
+  // 🌟 ADDED: Algorithm Ranking Metric
+  responseTimeScore?: number;
+
   joinedAt?:      any; 
 }
 
@@ -176,21 +193,21 @@ export interface Booking {
   venueCity?:         string;
   venueImage?:        string;
   
-  // 👤 Host Identity
+  // 🌟 ADDED: The Missing Ledger Link
+  leadId?:            string; // Ties the final checkout permanently back to the negotiation Lead
+  
   ownerUid:           string; 
   ownerEmail:         string; 
   hostName?:          string;
   hostPhone?:         string; 
-  hostUpiId:          string; // 🌟 LOCKED: The exact ID money was sent to
+  hostUpiId:          string; 
   
-  // 👤 Guest Identity
   guestUid:           string;
   guestName:          string;
   guestEmail:         string;
   guestPhone:         string;
   guestIdDocumentUrl?: string;      
   
-  // 📅 Logistics
   eventDate:          string; 
   checkoutDate?:      string;         
   timeSlot:           string; 
@@ -198,14 +215,12 @@ export interface Booking {
   eventType:          string;          
   specialRequests?:   string;
   
-  // 💰 THE NON-BYPASSABLE FINANCIALS
   totalAmount:           number;
-  advancePercentage:     SystemAdvancePercentage; // 🔒 LOCKED TO 20
-  advanceAmount:         number;                  // 🔒 MUST EQUAL totalAmount * 0.20
-  balanceAmount:         number;                  // 🔒 MUST EQUAL totalAmount * 0.80
-  platformFee:           SystemPlatformFee;       // 🔒 LOCKED TO 0
+  advancePercentage:     SystemAdvancePercentage; 
+  advanceAmount:         number;                  
+  balanceAmount:         number;                  
+  platformFee:           SystemPlatformFee;       
   
-  // 🧾 Transaction Verification (UPI UTR Tracking)
   utr?:                string;          
   utrSubmittedAt?:     any;
   utrVerified:         boolean;
@@ -217,6 +232,9 @@ export interface Booking {
   cancellationReason?: string;
   refundAmount?:       number;
   
+  // 🌟 ADDED: Soft Deletes
+  isDeleted?:      boolean;
+
   cancelledAt?:    any; 
   confirmedAt?:    any; 
   createdAt?:      any; 
@@ -258,6 +276,10 @@ export interface Blog {
   views:        number;
   readTime:     number;           
   canonicalUrl?: string;          
+  
+  // 🌟 ADDED: Soft Deletes
+  isDeleted?:   boolean;
+
   publishedAt?: any; 
   createdAt?:   any; 
   updatedAt?:   any; 
@@ -351,5 +373,5 @@ export interface UserPreferences {
   whatsappNotifs?:     boolean;     
   phone:               string;
   updatedAt?:          any; 
-  }
+}
 
