@@ -1,5 +1,5 @@
 // app/api/scraper/fuel-pump/route.ts
-// ARCHITECTURE: Multi-Server Rotation, Inner-Parallel AI Pipeline, Top-10 Slicer
+// ARCHITECTURE: Multi-Server Rotation, Polite-Scraper Firewall Bypass, Inner-Parallel AI Pipeline
 
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
@@ -39,7 +39,6 @@ function toTitleCase(str: string): string {
 function calculateConfidenceScore(name: string, tags: any): number {
   const lowerName = name.toLowerCase();
   
-  // THE GUILLOTINE: Hard Kill to save compute and protect the DB
   const junkRegex = /dhaba|mcdonald|kfc|burger|pizza|subway|domino|atm|clinic|hospital|school|college|kirana|store|shop|bakery|gym|salon/i;
   if (junkRegex.test(name)) return 0; 
 
@@ -90,7 +89,7 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
     const { data } = await axios.get(targetUrl, {
       timeout: 3500,
       httpsAgent: new https.Agent({ rejectUnauthorized: false }), 
-      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/6.0", "Accept": "text/html" }
+      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/7.0", "Accept": "text/html" }
     });
 
     const $ = cheerio.load(data);
@@ -116,8 +115,8 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
   } catch (err) {
     return { email: "", phone: "" }; 
   }
-  }
-// ── 4. THE MASTER FUEL PUMP EXECUTION ─────────────────────────────────────
+}
+  // ── 4. THE MASTER FUEL PUMP EXECUTION ─────────────────────────────────────
 export async function GET(request: Request) {
   try {
     if (!CRON_SECRET) return NextResponse.json({ error: "Secret missing." }, { status: 500 });
@@ -136,7 +135,6 @@ export async function GET(request: Request) {
 
     let totalAdded = 0; let totalSkipped = 0;
 
-    // 🌟 PHASE 1: THE DRAGNET WITH MULTI-SERVER ROTATION
     const overpassQuery = `
       [out:json][timeout:25];
       (
@@ -152,11 +150,11 @@ export async function GET(request: Request) {
       out center limit 3000; 
     `;
 
-    // 🌟 PEAK LOGIC: Fast-Fail Server Rotation to beat the 502 Bad Gateway
+    // 🌟 PEAK LOGIC: Using official load-balanced mirrors to prevent IP blocking
     const OSM_ENDPOINTS = [
       "https://overpass-api.de/api/interpreter",
-      "https://overpass.kumi.systems/api/get",
-      "https://overpass.openstreetmap.ru/api/interpreter"
+      "https://lz4.overpass-api.de/api/interpreter",
+      "https://z.overpass-api.de/api/interpreter"
     ];
 
     let elements: any[] = [];
@@ -165,29 +163,39 @@ export async function GET(request: Request) {
     for (const endpoint of OSM_ENDPOINTS) {
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 8000); // Strict 8s limit per server
+        const timeoutId = setTimeout(() => controller.abort(), 10000); 
         
         console.log(`[Fuel Pump] Attempting OSM extraction via: ${endpoint}`);
         
         const response = await fetch(endpoint, {
           method: "POST", 
           body: overpassQuery, 
-          headers: { "Content-Type": "application/x-www-form-urlencoded" }, 
+          // 🌟 THE FIX: "Polite Scraper" Header bypasses the 403/429 Firewall
+          headers: { 
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "CitiviserDataEngine/7.0 (contact@citiviser.com)"
+          }, 
           signal: controller.signal
         });
         
         clearTimeout(timeoutId);
 
+        // Explicit Logging to catch silent errors
         if (response.ok) {
           const data = await response.json();
           elements = data.elements || [];
           if (elements.length > 0) {
+            console.log(`[Fuel Pump] Success! Extracted ${elements.length} nodes from ${endpoint}`);
             successfulFetch = true;
             break; 
+          } else {
+             console.warn(`[Fuel Pump] ${endpoint} returned 0 elements.`);
           }
+        } else {
+          console.warn(`[Fuel Pump] ${endpoint} blocked request. Status: ${response.status} ${response.statusText}`);
         }
-      } catch (err) {
-        console.warn(`[Fuel Pump] ${endpoint} timed out or failed. Switching to fallback.`);
+      } catch (err: any) {
+        console.warn(`[Fuel Pump] ${endpoint} timed out or failed: ${err.message}`);
       }
     }
 
@@ -207,7 +215,7 @@ export async function GET(request: Request) {
     }
 
     const topVenues = scoredVenues.sort((a, b) => b.score - a.score).slice(0, 10);
-            // 🌟 PHASE 3: SEQUENTIAL BATCHING WITH "INNER PARALLELISM"
+              // 🌟 PHASE 3: SEQUENTIAL BATCHING WITH "INNER PARALLELISM"
     const enhancedPayloads: any[] = []; 
     
     for (const venue of topVenues) {
@@ -266,7 +274,7 @@ export async function GET(request: Request) {
     await systemRef.set({ currentIndex: nextIndex, lastRunAt: new Date().toISOString(), lastLocations: [market.name] }, { merge: true });
 
     return NextResponse.json({
-      success: true, message: `Fuel Pump 6.0 Sequence Complete.`,
+      success: true, message: `Fuel Pump 7.0 Sequence Complete.`,
       locationsProcessed: [market.name], venuesAdded: totalAdded, venuesSkipped: totalSkipped, nextPointer: nextIndex
     });
 
@@ -274,5 +282,5 @@ export async function GET(request: Request) {
     console.error("Fuel Pump Error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
-        }
+      }
 
