@@ -5,8 +5,8 @@
 export type VenueCategory   = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
 export type VenueStatus     = "unclaimed" | "pending" | "active" | "rejected" | "inactive";
 export type ListingType     = "Venue" | "Stay";
-export type BookingStatus   = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded" | "failed"; // 🌟 ADDED: 'failed'
-export type LeadStatus      = "new" | "pinged" | "quoted" | "accepted" | "rejected" | "expired" | "archived"; // 🌟 ADDED: 'archived'
+export type BookingStatus   = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded" | "failed"; 
+export type LeadStatus      = "new" | "pinged" | "quoted" | "accepted" | "rejected" | "expired" | "archived"; 
 export type BlogStatus      = "draft" | "pending_review" | "pending" | "published" | "rejected";
 export type BlogCategory    = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
 export type HostStatus      = "active" | "pending" | "suspended";
@@ -26,6 +26,12 @@ export interface Venue {
   propertyName:   string;
   description:    string;
   aiDescription?: string;           
+  
+  // 🌟 NEW: The AI "Potential Matrix" Fields
+  spatialVibe?:   string;
+  capacityTier?:  string;
+  idealFor?:      readonly string[];
+
   category:       VenueCategory;
   listingType?:   ListingType;
   
@@ -373,5 +379,5 @@ export interface UserPreferences {
   whatsappNotifs?:     boolean;     
   phone:               string;
   updatedAt?:          any; 
-}
-
+  }
+  
