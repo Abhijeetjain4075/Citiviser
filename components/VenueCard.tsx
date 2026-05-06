@@ -2,7 +2,7 @@ import Link  from "next/link";
 import Image from "next/image";
 import type { Venue } from "@/types";
 import { formatINR, AMENITY_ICONS, truncate } from "@/lib/utils";
-import { MapPin, Users, Star, Calendar }       from "lucide-react";
+import { MapPin, Users, Star, Calendar, ShieldCheck, Lock } from "lucide-react";
 import { generateVoiceProps } from "@/lib/rankEngine";
 
 interface Props {
@@ -11,10 +11,14 @@ interface Props {
 }
 
 export default function VenueCard({ venue, priority = false }: Props) {
-  const cover    = venue.coverImage || venue.images?.[0] || "";
-  const venueUrl = `/venues/${venue.slug || venue.id}`;
-  const safeRating   = venue.rating       || 0;
+  // Safe Fallbacks
+  const cover        = venue.coverImage || venue.images?.[0] || "";
+  const venueUrl     = `/venues/${venue.slug || venue.id}`;
+  const safeRating   = venue.rating || 0;
   const safeCapacity = venue.maxGuestCapacity || venue.capacity || 0;
+
+  // 🌟 PEAK LOGIC: The State Machine Trigger
+  const isUnclaimed = venue.status === "unclaimed" || !venue.price || venue.price === 0;
 
   return (
     <article
@@ -22,117 +26,91 @@ export default function VenueCard({ venue, priority = false }: Props) {
       itemScope
       itemType="https://schema.org/Accommodation"
     >
-      {/* ── IMAGE — entire image block is the primary click target ── */}
-      <Link
-        href={venueUrl}
-        prefetch={true}
-        className="relative overflow-hidden aspect-[4/3] block focus:outline-none"
-        aria-label={`View ${venue.propertyName} in ${venue.city}`}
-      >
+      {/* ── IMAGE / FALLBACK BLOCK ── */}
+      <Link href={venueUrl} prefetch={true} className="relative overflow-hidden aspect-[4/3] block focus:outline-none bg-[#0A4D92]/5">
         {cover ? (
-          <Image
-            src={cover}
-            alt={`Verified ${venue.category} in ${venue.city}: ${venue.propertyName}`}
-            fill
-            className="object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-            priority={priority}
-            loading={priority ? "eager" : "lazy"}
-            fetchPriority={priority ? "high" : "auto"}
-            itemProp="image"
+          <Image 
+            src={cover} 
+            alt={venue.propertyName} 
+            fill 
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw" 
+            className="object-cover group-hover:scale-105 transition-transform duration-700 ease-out" 
+            priority={priority} 
           />
         ) : (
-          /* FIX: branded placeholder instead of broken-looking "No Photo Available" */
-          <div className="absolute inset-0 bg-navy flex items-center justify-center">
-            <Image src="/logo.png" width={48} height={48} alt="Citiviser" className="opacity-60" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center p-4 text-center">
+            <div className="absolute inset-0 bg-[url('/mesh-pattern.png')] opacity-10 mix-blend-overlay"></div>
+            <ShieldCheck className="w-8 h-8 text-white/80 mb-2" />
+            <span className="text-white font-black tracking-widest uppercase text-[10px]">Location Verified</span>
           </div>
         )}
-
-        {/* AI Verified badge */}
-        {venue.aiVerified && (
-          <div className="absolute top-3 left-3 bg-white/95 backdrop-blur-md px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 shadow-lg border border-white/50 z-10">
-            <span className="w-1.5 h-1.5 rounded-full bg-ember animate-pulse shadow-[0_0_8px_rgba(242,107,33,0.8)]" />
-            <span className="text-[10px] font-black tracking-wide text-gray-900 uppercase">AI Verified</span>
-          </div>
-        )}
-
-        {/* Price badge */}
-        <div className="absolute bottom-3 left-3 bg-gray-900/85 backdrop-blur-sm text-white px-3 py-1.5 rounded-xl shadow-lg border border-white/10 z-10">
-          <span className="text-[14px] font-black" itemProp="priceCurrency" content="INR">₹</span>
-          <span className="text-[14px] font-black tracking-tight" itemProp="price">
-            {venue.price?.toLocaleString("en-IN")}
-          </span>
-          <span className="text-[10px] font-bold text-gray-300 ml-1">/ {venue.priceUnit || "day"}</span>
-        </div>
-      </Link>
-
-      {/* ── CONTENT ── */}
-      <div className="p-5 flex flex-col flex-grow">
-        <div className="flex items-start justify-between gap-3 mb-1.5">
-          <Link href={venueUrl} prefetch={true} className="focus:outline-none min-w-0">
-            <h3
-              className="font-black text-gray-900 text-[16px] leading-snug line-clamp-1 group-hover:text-blue transition-colors"
-              itemProp="name"
-            >
-              {truncate(venue.propertyName, 40)}
-            </h3>
-          </Link>
-
-          {/* FIX: Only show rating if it exists — removed weak "New" badge */}
-          {safeRating > 0 && (
-            <div
-              className="flex items-center gap-1 bg-amber-50 px-2 py-1 rounded-md border border-amber-100 flex-shrink-0"
-              itemProp="aggregateRating"
-              itemScope
-              itemType="https://schema.org/AggregateRating"
-            >
-              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-              <span className="text-[12px] font-black text-amber-700" itemProp="ratingValue">
-                {safeRating.toFixed(1)}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Location */}
-        <p
-          className="flex items-center gap-1.5 text-[13px] text-gray-500 font-semibold mb-3"
-          itemProp="address"
-          itemScope
-          itemType="https://schema.org/PostalAddress"
-        >
-          <MapPin className="w-3.5 h-3.5 text-blue flex-shrink-0" />
-          <span itemProp="addressLocality">{venue.city}</span>
-          {venue.state && <span className="sr-only" itemProp="addressRegion">{venue.state}</span>}
-        </p>
-
-        {/* Chips */}
-        <div className="flex flex-wrap gap-1.5 mb-5">
-          <span className="bg-blue/10 text-blue text-[10px] font-black px-2.5 py-1 rounded-md uppercase tracking-wider">
+        
+        {/* Badges */}
+        <div className="absolute top-4 left-4 right-4 flex justify-between items-start">
+          <span className="bg-white/90 backdrop-blur-md text-[#0A4D92] text-[10px] font-black px-3 py-1.5 rounded-lg uppercase tracking-widest shadow-sm">
             {venue.category}
           </span>
-          {safeCapacity > 0 && (
-            <span className="bg-gray-100 text-gray-600 text-[11px] font-bold px-2.5 py-1 rounded-md flex items-center gap-1">
-              <Users className="w-3 h-3" /> Up to {safeCapacity}
+          {safeRating > 0 && (
+            <span className="bg-gray-900/90 backdrop-blur-md text-white text-xs font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm">
+              <Star className="w-3.5 h-3.5 text-[#F26B21] fill-current" /> {safeRating}
             </span>
           )}
-          {Array.isArray(venue.amenities) && venue.amenities.slice(0, 2).map(a => (
-            <span key={a} className="bg-gray-100 text-gray-600 text-[11px] font-bold px-2.5 py-1 rounded-md">
+        </div>
+      </Link>
+            {/* ── CARD BODY ── */}
+      <div className="p-5 flex flex-col flex-grow">
+        <div className="flex justify-between items-start gap-4 mb-1">
+          <h2 className="text-lg font-black text-gray-900 tracking-tight leading-tight group-hover:text-[#0A4D92] transition-colors line-clamp-1" itemProp="name">
+            {venue.propertyName}
+          </h2>
+        </div>
+        
+        <div className="flex items-center gap-1.5 text-sm font-bold text-gray-500 mb-4">
+          <MapPin className="w-4 h-4 text-[#F26B21]" />
+          <span className="truncate" itemProp="addressLocality">{venue.city}</span>
+        </div>
+
+        <div className="flex flex-wrap gap-2 mb-5">
+          {safeCapacity > 0 && (
+            <span className="flex items-center gap-1.5 text-xs font-bold text-gray-700 bg-gray-50 px-2.5 py-1.5 rounded-lg border border-gray-100">
+              <Users className="w-3.5 h-3.5 text-[#0A4D92]" /> Up to {safeCapacity}
+            </span>
+          )}
+          {venue.amenities?.slice(0, 2).map((a) => (
+            <span key={a} className="flex items-center gap-1.5 text-xs font-bold text-gray-700 bg-gray-50 px-2.5 py-1.5 rounded-lg border border-gray-100">
               {AMENITY_ICONS?.[a as keyof typeof AMENITY_ICONS] ?? "✓"} {a}
             </span>
           ))}
+          
+          {/* 🌟 STATE MACHINE: The Locked Badge */}
+          {isUnclaimed && (
+            <span className="flex items-center gap-1.5 text-xs font-bold text-gray-500 bg-gray-100 px-2.5 py-1.5 rounded-lg border border-gray-200">
+              <Lock className="w-3 h-3"/> Pending
+            </span>
+          )}
         </div>
-
-        {/* FIX: Single CTA — removed redundant "Details" button. Card image+title handle navigation. */}
-        <div className="mt-auto">
+                {/* ── 🌟 PEAK LOGIC: Pricing & CTA Guard ── */}
+        <div className="mt-auto pt-4 border-t border-gray-50 flex items-center justify-between gap-3">
+          <div className="flex-shrink-0">
+            {isUnclaimed ? (
+              <span className="text-[14px] font-black text-gray-900">Price on Request</span>
+            ) : (
+              <span className="text-[15px] font-black text-gray-900">₹{venue.price?.toLocaleString("en-IN")} <span className="text-xs font-bold text-gray-500">/ day</span></span>
+            )}
+          </div>
+          
           <Link
-            href={`/booking/${venue.id}`}
+            href={isUnclaimed ? venueUrl : `/booking/${venue.id}`}
             prefetch={true}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-blue text-white text-[13px] font-black hover:bg-blue-light hover:shadow-lg hover:shadow-blue/30 active:scale-95 transition-all"
-            {...generateVoiceProps("Book via UPI", venue.propertyName, venue.price)}
+            className={`flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all whitespace-nowrap ${
+              isUnclaimed 
+                ? "bg-slate-100 text-slate-700 hover:bg-slate-200" 
+                : "bg-[#0A4D92] text-white hover:bg-[#083d75] shadow-md shadow-[#0A4D92]/20"
+            }`}
+            {...generateVoiceProps(isUnclaimed ? "Check Details" : "Book via UPI", venue.propertyName, venue.price || 0)}
           >
-            <Calendar className="w-4 h-4" />
-            Book via UPI
+            {!isUnclaimed && <Calendar className="w-3.5 h-3.5" />}
+            {isUnclaimed ? "Check Availability" : "Book via UPI"}
           </Link>
         </div>
       </div>
@@ -140,19 +118,22 @@ export default function VenueCard({ venue, priority = false }: Props) {
   );
 }
 
-// Skeleton loader
+// ── SKELETON LOADER (Preserved for layout stability) ──
 export function VenueCardSkeleton() {
   return (
     <div className="bg-white rounded-[1.5rem] border border-gray-100 overflow-hidden flex flex-col h-full" aria-hidden="true">
-      <div className="aspect-[4/3] skeleton" />
+      <div className="aspect-[4/3] bg-slate-100 animate-pulse" />
       <div className="p-5 flex flex-col gap-3 flex-grow">
-        <div className="skeleton h-5 w-3/4 rounded-lg" />
-        <div className="skeleton h-4 w-1/2 rounded-lg" />
-        <div className="flex gap-2 mt-1">
-          <div className="skeleton h-6 w-20 rounded-md" />
-          <div className="skeleton h-6 w-16 rounded-md" />
+        <div className="h-5 bg-slate-100 rounded-lg w-3/4 animate-pulse" />
+        <div className="h-4 bg-slate-100 rounded-lg w-1/2 animate-pulse" />
+        <div className="flex gap-2 mt-1 mb-4">
+          <div className="h-6 w-16 bg-slate-100 rounded-md animate-pulse" />
+          <div className="h-6 w-20 bg-slate-100 rounded-md animate-pulse" />
         </div>
-        <div className="skeleton h-10 w-full rounded-xl mt-auto" />
+        <div className="mt-auto pt-4 border-t border-slate-50 flex justify-between items-center">
+          <div className="h-5 w-24 bg-slate-100 rounded-md animate-pulse" />
+          <div className="h-9 w-28 bg-slate-100 rounded-xl animate-pulse" />
+        </div>
       </div>
     </div>
   );
