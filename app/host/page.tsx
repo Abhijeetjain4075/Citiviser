@@ -5,9 +5,10 @@
  * ARCHITECTURE: Omni-Matrix Routing, Zero-Bypass Financial Capture, 100/100 CWV
  */
 
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
-import { collection, query, where, getDocs } from "firebase/firestore";
+import { useSearchParams, useRouter } from "next/navigation";
+import { collection, query, where, getDocs, doc, getDoc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/AuthProvider";
 import { createVenue } from "@/app/actions/venue";
@@ -19,7 +20,6 @@ import {
   CheckCircle, Building2, Plus, Zap, 
   ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard 
 } from "lucide-react";
-
 import * as RankEngine from "@/lib/rankEngine";
 import { generateGodLevelSchema } from "@/lib/rankEngine";
 
@@ -41,6 +41,7 @@ function uploadToCloudinary(file: File, folder: string, onProgress: (pct: number
     fd.append("folder", folder);
 
     const xhr = new XMLHttpRequest();
+    
     xhr.upload.addEventListener("progress", (e) => {
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
     });
@@ -56,8 +57,21 @@ function uploadToCloudinary(file: File, folder: string, onProgress: (pct: number
     xhr.send(fd);
   });
 }
+
+// 🌟 PEAK LOGIC: Safe Suspense Wrapper to prevent Next.js build crash
 export default function HostPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#0A4D92]" /></div>}>
+      <HostAcquisitionPortal />
+    </Suspense>
+  );
+}
+function HostAcquisitionPortal() {
   const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const claimId = searchParams.get("claimId");
+
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -66,12 +80,14 @@ export default function HostPage() {
   const [error, setError] = useState("");
   const [showLogin, setShowLogin] = useState(false);
 
+  // 🌟 THE STATE MACHINE TOGGLE
+  const [isClaimMode, setIsClaimMode] = useState(false);
+
   // CLOUDINARY UPLOAD STATE
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [coverImageUrl, setCoverImageUrl] = useState("");
 
-  // 🌟 ARCHITECTURAL FIX: ownerUpiId and ownerName injected to satisfy P2P backend
   const [form, setForm] = useState({
     propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
     location: "", city: "", state: "", pincode: "", price: "", capacity: "",
@@ -86,8 +102,7 @@ export default function HostPage() {
       setVenues(snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue)));
     } catch (e) { 
       console.error(e); 
-    }
-    finally { setLoading(false); }
+    } finally { setLoading(false); }
   }, [user]);
 
   useEffect(() => {
@@ -96,14 +111,41 @@ export default function HostPage() {
     loadVenues();
   }, [user, authLoading, loadVenues]);
 
+  // 🌟 PEAK LOGIC: The Claim Interceptor
+  useEffect(() => {
+    async function checkClaimId() {
+      if (!claimId) return;
+      try {
+        const venueRef = doc(db, "venues", claimId);
+        const venueSnap = await getDoc(venueRef);
+        if (venueSnap.exists()) {
+          const data = venueSnap.data();
+          if (data.status === "unclaimed") {
+            setIsClaimMode(true);
+            setFormOpen(true);
+            setForm(f => ({
+              ...f,
+              propertyName: data.propertyName || "",
+              category: data.category || "Banquet Hall",
+              city: data.city || "New Delhi",
+              location: data.location || "",
+            }));
+          }
+        }
+      } catch (e) {
+        console.error("Error fetching claim data:", e);
+      }
+    }
+    checkClaimId();
+  }, [claimId]);
+
   const toggleAmenity = (a: string) => {
     setForm(f => ({
       ...f,
       amenities: f.amenities.includes(a) ? f.amenities.filter(x => x !== a) : [...f.amenities, a],
     }));
   };
-
-  const handleImageUpload = async (file: File) => {
+    const handleImageUpload = async (file: File) => {
     if (!user) return;
     setUploadingImage(true);
     setError("");
@@ -123,7 +165,6 @@ export default function HostPage() {
     if (!user) return;
     setSubmitting(true); setError("");
 
-    // 🌟 ARCHITECTURAL FIX: Strict Frontend Guard Rails
     if (!form.propertyName || !form.price || !form.capacity || !form.city || !form.ownerUpiId || !form.ownerName) {
       setError("Please fill out all required fields, including Direct Payment Routing.");
       setSubmitting(false); return;
@@ -134,6 +175,44 @@ export default function HostPage() {
       setSubmitting(false); return;
     }
 
+    // 🌟 PEAK LOGIC: The Dual-Pump Database Strategy
+    if (isClaimMode && claimId) {
+      try {
+        await updateDoc(doc(db, "venues", claimId), {
+          ownerUid: user.uid,
+          ownerName: form.ownerName,
+          ownerEmail: user.email || "",
+          ownerPhone: form.ownerPhone,
+          ownerUpiId: form.ownerUpiId,
+          propertyName: form.propertyName,
+          description: form.description,
+          category: form.category,
+          listingType: form.listingType,
+          location: form.location,
+          city: form.city,
+          state: form.state,
+          pincode: form.pincode,
+          price: Number(form.price),
+          capacity: Number(form.capacity),
+          maxGuestCapacity: Number(form.capacity),
+          amenities: form.amenities,
+          coverImage: coverImageUrl || "",
+          status: "pending", // Routes to Admin for final UTR/KYC setup
+          updatedAt: Date.now()
+        });
+        
+        setResult({ venueId: claimId });
+        setFormOpen(false);
+        resetForm();
+        loadVenues();
+      } catch (err: any) {
+        setError(err.message || "Claim validation failed.");
+      }
+      setSubmitting(false);
+      return;
+    }
+
+    // ORIGINAL ORGANIC PUMP (FormData Creation)
     const fd = new FormData();
     Object.entries(form).forEach(([k, v]) => {
       if (k === "amenities") {
@@ -145,30 +224,31 @@ export default function HostPage() {
         fd.append(k, String(v));
       }
     });
-
     fd.append("ownerUid", user.uid);
     fd.append("ownerEmail", user.email ?? "");
     if (coverImageUrl) fd.append("coverImage", coverImageUrl);
     
     const res = await createVenue(fd);
-    
     if (res.success && res.data) { 
       setResult(res.data); 
       setFormOpen(false);
-      // Reset form including P2P fields
-      setForm({
-        propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
-        location: "", city: "", state: "", pincode: "", price: "", capacity: "",
-        amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
-      });
-      setCoverImageUrl("");
+      resetForm();
       loadVenues(); 
     } else {
       setError(res.error ?? "Submission failed.");
     }
     setSubmitting(false);
   };
-          // =========================================================================
+
+  const resetForm = () => {
+    setForm({
+      propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
+      location: "", city: "", state: "", pincode: "", price: "", capacity: "",
+      amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
+    });
+    setCoverImageUrl("");
+  };
+        // =========================================================================
   // GUEST STATE: B2B ACQUISITION LANDING PAGE
   // =========================================================================
   if (!user && !authLoading) return (
@@ -233,7 +313,6 @@ export default function HostPage() {
               <p className="text-slate-400 text-sm mt-2 font-medium">Manage your portfolio, track bookings, and generate quotes.</p>
             </div>
             <div className="flex gap-4 w-full md:w-auto">
-              {/* 🌟 ARCHITECTURAL FIX: Corrected 404 Ghost Link */}
               <Link 
                 href="/host/listings"
                 className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl border border-slate-700 transition-all"
@@ -287,10 +366,7 @@ export default function HostPage() {
               </div>
               <h3 className="text-xl font-black text-slate-900 mb-2">Your Portfolio is Empty</h3>
               <p className="text-sm text-slate-500 max-w-sm mb-8 leading-relaxed">List your first property today and start receiving zero-commission bookings directly via UPI.</p>
-              <button 
-                onClick={() => setFormOpen(true)} 
-                className="px-8 py-4 bg-[#0A4D92] text-white font-black rounded-xl shadow-lg hover:-translate-y-1 transition-all"
-              >
+              <button onClick={() => setFormOpen(true)} className="px-8 py-4 bg-[#0A4D92] text-white font-black rounded-xl shadow-lg hover:-translate-y-1 transition-all">
                 + Create Your First Listing
               </button>
             </div>
@@ -326,7 +402,7 @@ export default function HostPage() {
                     </div>
                   </div>
                 </article>
-               ))}
+              ))}
             </div>
           )}
                     {/* LISTING FORM MODAL */}
@@ -335,8 +411,12 @@ export default function HostPage() {
               <div className="bg-white rounded-[2.5rem] w-full max-w-3xl shadow-2xl animate-fade-up overflow-hidden">
                 <div className="p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                   <div>
-                    <h2 className="font-display font-black text-2xl text-slate-900 tracking-tight">List Property</h2>
-                    <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">Network Entry Form</p>
+                    <h2 className="font-display font-black text-2xl text-slate-900 tracking-tight">
+                      {isClaimMode ? "Claim & Verify Ownership" : "List Property"}
+                    </h2>
+                    <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">
+                      {isClaimMode ? "Unlock 0% commission bookings" : "Network Entry Form"}
+                    </p>
                   </div>
                   <button onClick={() => setFormOpen(false)} aria-label="Close modal" className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-400 hover:text-slate-900 hover:border-slate-300 hover:shadow-sm transition-all">✕</button>
                 </div>
@@ -464,7 +544,6 @@ export default function HostPage() {
                     </div>
                   </div>
 
-                  {/* 🌟 ARCHITECTURAL FIX: Direct Payment Routing Input Section */}
                   <div className="space-y-6 pt-6 border-t border-slate-100">
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">5. Direct Payment Routing</h3>
                     <div className="p-5 bg-blue/5 border border-blue/20 rounded-2xl space-y-4">
@@ -515,7 +594,9 @@ export default function HostPage() {
                     >
                       {submitting ? (
                         <><Loader2 className="w-5 h-5 animate-spin" /> Processing Matrix...</>
-                      ) : "Submit to Network →"}
+                      ) : (
+                        <>{isClaimMode ? "Verify & Claim Profile →" : "Submit to Network →"}</>
+                      )}
                     </button>
                   </div>
                 </form>
@@ -526,5 +607,5 @@ export default function HostPage() {
       </div>
     </>
   );
-                      }
-                          
+              }
+                      
