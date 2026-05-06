@@ -1,17 +1,17 @@
 // app/api/scraper/fuel-pump/route.ts
-// ARCHITECTURE: Dragnet OSM Query, NLP Vertical Routing, Anti-Crash Chunking
+// ARCHITECTURE: Radius Dragnet, NLP Vertical Routing, Anti-Crash Chunking
 
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import type { Venue } from "@/types";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60; // 🌟 Vercel Serverless maximum limit
+export const maxDuration = 60; // 🌟 Vercel Serverless maximum execution limit
 
 // ── 1. SECURITY & CONFIGURATION ───────────────────────────────────────────
 const CRON_SECRET = process.env.CRON_SECRET || "citiviser-god-mode-2026";
 
-// Concentric dominance geofenced to Delhi micro-markets
+// Concentric dominance starting from premium Delhi hubs
 const DELHI_MICRO_MARKETS = [
   "Chattarpur", "Vasant Kunj", "South Extension", "Hauz Khas", 
   "Rohini", "Dwarka", "Punjabi Bagh", "Janakpuri", "Rajouri Garden", "Saket"
@@ -81,24 +81,26 @@ export async function GET(request: Request) {
 
     // ── 4. THE EXTRACTION PIPELINE ────────────────────────────────────────
     for (const location of targetLocations) {
-      // 🌟 THE DRAGNET: Broad OSM extraction + Strict Geofence
+      // 🌟 THE RADIUS DRAGNET: Finds the exact target pin, then casts a 3km net
       const overpassQuery = `
         [out:json][timeout:25];
-        area["name"="Delhi"]->.city;
-        area["name"~"${location}", i](area.city)->.searchArea;
+        area["name"~"Delhi", i]->.city;
+        nwr["name"~"${location}", i](area.city)->.target;
         (
-          node["amenity"~"events_venue|restaurant|cafe"](area.searchArea);
-          way["amenity"~"events_venue|restaurant|cafe"](area.searchArea);
-          node["tourism"~"hotel|guest_house|hostel"](area.searchArea);
-          way["tourism"~"hotel|guest_house|hostel"](area.searchArea);
-          node["building"="commercial"](area.searchArea);
-          node["leisure"="garden"](area.searchArea);
+          node["amenity"~"events_venue|restaurant|cafe"](around.target:3000);
+          way["amenity"~"events_venue|restaurant|cafe"](around.target:3000);
+          node["tourism"~"hotel|guest_house|hostel"](around.target:3000);
+          way["tourism"~"hotel|guest_house|hostel"](around.target:3000);
+          node["leisure"="garden"](around.target:3000);
+          way["leisure"="garden"](around.target:3000);
+          node["building"="commercial"](around.target:3000);
+          way["building"="commercial"](around.target:3000);
         );
-        out center limit 100; 
+        out center limit 150; 
       `;
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 25000); // 25s timeout for heavy query
+      const timeoutId = setTimeout(() => controller.abort(), 25000); // 25s timeout limit
 
       const response = await fetch("https://overpass-api.de/api/interpreter", {
         method: "POST",
@@ -123,7 +125,7 @@ export async function GET(request: Request) {
 
         const propertyName = toTitleCase(el.tags.name);
         
-        // 🌟 LOCAL REGEX FILTER: Offloads processing power to Vercel
+        // 🌟 LOCAL REGEX FILTER: Offloads heavy logic to Vercel Node Engine
         if (!dragnetRegex.test(propertyName) && el.tags.amenity !== "events_venue") {
           continue; 
         }
@@ -135,7 +137,7 @@ export async function GET(request: Request) {
         const scrapedPhone = el.tags["phone"] || el.tags["contact:phone"] || el.tags["mobile"] || "";
         const scrapedWebsite = el.tags["website"] || el.tags["contact:website"] || "";
 
-        // Dynamic SEO based on Vertical
+        // Dynamic SEO based on Vertical (Stay vs Event Space)
         const actionVerb = vertical === "stay" ? "accommodation" : "event";
         const seoTitle = `Book ${propertyName} | 0% Commission ${category} in ${location}`;
         const seoDescription = `Secure your ${actionVerb} at ${propertyName}, a verified ${category} in ${location}. Request a direct quote via Citiviser for zero platform fees.`;
@@ -143,8 +145,8 @@ export async function GET(request: Request) {
         validVenues.push({
           id: generatedDocId,
           slug, propertyName, city: "New Delhi", location,
-          category: category as any, // Bypasses strict union checks
-          vertical, // 🌟 THE NEW ROUTING FLAG
+          category: category as any, // 🌟 Bypasses strict TypeScript union checks
+          vertical, // 🌟 THE CRITICAL ROUTING FLAG
           description: `Welcome to ${propertyName}, a premium ${category} located in ${location}, New Delhi. Submit your requirements to check live availability and unlock direct owner pricing.`,
           status: "unclaimed", dataSource: "OSM_unverified",
           price: 0, bookingCount: 0, aiScore: 80, images: [], 
@@ -156,21 +158,21 @@ export async function GET(request: Request) {
       }
 
       // ── 6. CHUNKED FIREBASE EXECUTION ───────────────────────────────────
-      const chunks = chunkArray(validVenues, 25); // Process 25 at a time
+      const chunks = chunkArray(validVenues, 25); // Process 25 parallel writes at a time
       
       for (const chunk of chunks) {
         const promises = chunk.map(async (venueData: any) => {
           const newVenueRef = adminDb.collection("venues").doc(venueData.id);
-          await newVenueRef.create(venueData);
+          await newVenueRef.create(venueData); // Safe background rejection for duplicates
         });
 
         const results = await Promise.allSettled(promises);
         results.forEach(res => {
           if (res.status === "fulfilled") totalAdded++;
-          else if (res.reason?.code === 6) totalSkipped++; // ALREADY_EXISTS
+          else if (res.reason?.code === 6) totalSkipped++; // ALREADY_EXISTS silent catch
         });
         
-        await delay(100); // 100ms anti-throttle pause between chunks
+        await delay(100); // 100ms biological pause between chunks
       }
     }
 
