@@ -157,7 +157,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 </div>
                 
                 {/* The Configuration Matrix (Safely guarded) */}
-                {(venue.idealFor?.length > 0 || venue.capacityTier) && (
+                {(venue.idealFor? && length > 0 || venue.capacityTier) && (
                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 shadow-sm">
                     <h3 className="text-lg font-black text-slate-900 mb-6 uppercase tracking-widest">Configuration Matrix</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
