@@ -1,5 +1,5 @@
 // app/api/scraper/fuel-pump/route.ts
-// ARCHITECTURE: Multi-Server Rotation, Polite-Scraper Firewall Bypass, Inner-Parallel AI Pipeline
+// ARCHITECTURE: Multi-Server Rotation, URL-Encoded Payload, Inner-Parallel AI, Top-10 Slicer
 
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
@@ -30,6 +30,7 @@ const DELHI_MICRO_MARKETS = [
   { name: "Rajouri Garden", lat: 28.6470, lon: 77.1180 },
   { name: "Saket", lat: 28.5240, lon: 77.2060 }
 ];
+
 // ── 2. SCORING ENGINE & TAXONOMY (Local Vercel Node Processing) ───────────
 function toTitleCase(str: string): string {
   if (!str) return "";
@@ -89,7 +90,7 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
     const { data } = await axios.get(targetUrl, {
       timeout: 3500,
       httpsAgent: new https.Agent({ rejectUnauthorized: false }), 
-      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/7.0", "Accept": "text/html" }
+      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/8.0", "Accept": "text/html" }
     });
 
     const $ = cheerio.load(data);
@@ -150,7 +151,10 @@ export async function GET(request: Request) {
       out center limit 3000; 
     `;
 
-    // 🌟 PEAK LOGIC: Using official load-balanced mirrors to prevent IP blocking
+    // 🌟 PEAK LOGIC: Properly minifying and URL-encoding the payload to prevent 400 Bad Request
+    const cleanQuery = overpassQuery.replace(/\s+/g, ' ').trim();
+    const encodedPayload = "data=" + encodeURIComponent(cleanQuery);
+
     const OSM_ENDPOINTS = [
       "https://overpass-api.de/api/interpreter",
       "https://lz4.overpass-api.de/api/interpreter",
@@ -169,18 +173,16 @@ export async function GET(request: Request) {
         
         const response = await fetch(endpoint, {
           method: "POST", 
-          body: overpassQuery, 
-          // 🌟 THE FIX: "Polite Scraper" Header bypasses the 403/429 Firewall
+          body: encodedPayload, // 🌟 THE FIX: Perfectly formatted URL-encoded payload
           headers: { 
             "Content-Type": "application/x-www-form-urlencoded",
-            "User-Agent": "CitiviserDataEngine/7.0 (contact@citiviser.com)"
+            "User-Agent": "CitiviserDataEngine/8.0 (contact@citiviser.com)"
           }, 
           signal: controller.signal
         });
         
         clearTimeout(timeoutId);
 
-        // Explicit Logging to catch silent errors
         if (response.ok) {
           const data = await response.json();
           elements = data.elements || [];
@@ -215,7 +217,7 @@ export async function GET(request: Request) {
     }
 
     const topVenues = scoredVenues.sort((a, b) => b.score - a.score).slice(0, 10);
-              // 🌟 PHASE 3: SEQUENTIAL BATCHING WITH "INNER PARALLELISM"
+        // 🌟 PHASE 3: SEQUENTIAL BATCHING WITH "INNER PARALLELISM"
     const enhancedPayloads: any[] = []; 
     
     for (const venue of topVenues) {
@@ -241,6 +243,10 @@ export async function GET(request: Request) {
       const finalName = aiResult.approved ? aiResult.refinedName : propertyName;
       const slug = `${finalName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${market.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
+      // 🌟 SAFEGUARD: Ensure geometry exists so Firebase doesn't crash on null coordinates
+      const lat = el.lat || el.center?.lat || market.lat;
+      const lon = el.lon || el.center?.lon || market.lon;
+
       enhancedPayloads.push({
         id: generatedDocId,
         slug, propertyName: finalName, city: "New Delhi", location: market.name,
@@ -248,7 +254,7 @@ export async function GET(request: Request) {
         description: aiResult.aiDescription,
         status: "unclaimed", dataSource: "OSM_AI_Enriched",
         price: 0, bookingCount: 0, aiScore: score, images: [], 
-        geoCoordinates: { latitude: el.lat || el.center?.lat || 0, longitude: el.lon || el.center?.lon || 0 },
+        geoCoordinates: { latitude: lat, longitude: lon },
         seoTitle: aiResult.seoTitle, seoDescription: aiResult.seoDescription,
         metadata: { scrapedPhone: phone, scrapedEmail: email, scrapedWebsite: osmWebsite || "", osmId: el.id, inferredCapacity: aiResult.inferredCapacity },
         createdAt: Date.now(), updatedAt: Date.now(),
@@ -274,7 +280,7 @@ export async function GET(request: Request) {
     await systemRef.set({ currentIndex: nextIndex, lastRunAt: new Date().toISOString(), lastLocations: [market.name] }, { merge: true });
 
     return NextResponse.json({
-      success: true, message: `Fuel Pump 7.0 Sequence Complete.`,
+      success: true, message: `Fuel Pump 8.0 Sequence Complete.`,
       locationsProcessed: [market.name], venuesAdded: totalAdded, venuesSkipped: totalSkipped, nextPointer: nextIndex
     });
 
@@ -282,5 +288,4 @@ export async function GET(request: Request) {
     console.error("Fuel Pump Error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
-      }
-
+  }
