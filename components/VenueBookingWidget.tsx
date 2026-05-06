@@ -194,3 +194,4 @@ export default function VenueBookingWidget({ venue }: { venue: any }) {
     </>
   );
       }
+
