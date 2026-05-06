@@ -1,5 +1,5 @@
 // app/api/scraper/fuel-pump/route.ts
-// ARCHITECTURE: Inner-Parallel AI Pipeline, Top-10 Slicer, Strict TypeScript
+// ARCHITECTURE: Multi-Server Rotation, Inner-Parallel AI Pipeline, Top-10 Slicer
 
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
@@ -86,12 +86,11 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
   if (!url) return { email: "", phone: "" };
   let targetUrl = url.startsWith("http") ? url : `https://${url}`;
   
-  // 🌟 FAILING FAST: Strict 3500ms timeout prevents Serverless memory hangs
   try {
     const { data } = await axios.get(targetUrl, {
       timeout: 3500,
       httpsAgent: new https.Agent({ rejectUnauthorized: false }), 
-      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/5.0", "Accept": "text/html" }
+      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/6.0", "Accept": "text/html" }
     });
 
     const $ = cheerio.load(data);
@@ -115,10 +114,10 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
 
     return { email, phone };
   } catch (err) {
-    return { email: "", phone: "" }; // Silent catch, prioritize speed
+    return { email: "", phone: "" }; 
   }
-    }
-            // ── 4. THE MASTER FUEL PUMP EXECUTION ─────────────────────────────────────
+  }
+// ── 4. THE MASTER FUEL PUMP EXECUTION ─────────────────────────────────────
 export async function GET(request: Request) {
   try {
     if (!CRON_SECRET) return NextResponse.json({ error: "Secret missing." }, { status: 500 });
@@ -137,7 +136,7 @@ export async function GET(request: Request) {
 
     let totalAdded = 0; let totalSkipped = 0;
 
-    // 🌟 PHASE 1: THE DRAGNET
+    // 🌟 PHASE 1: THE DRAGNET WITH MULTI-SERVER ROTATION
     const overpassQuery = `
       [out:json][timeout:25];
       (
@@ -153,16 +152,48 @@ export async function GET(request: Request) {
       out center limit 3000; 
     `;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 25000); 
-    const response = await fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST", body: overpassQuery, headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: controller.signal
-    });
-    clearTimeout(timeoutId);
+    // 🌟 PEAK LOGIC: Fast-Fail Server Rotation to beat the 502 Bad Gateway
+    const OSM_ENDPOINTS = [
+      "https://overpass-api.de/api/interpreter",
+      "https://overpass.kumi.systems/api/get",
+      "https://overpass.openstreetmap.ru/api/interpreter"
+    ];
 
-    if (!response.ok) return NextResponse.json({ error: "OSM API Failure" }, { status: 502 });
-    const data = await response.json();
-    const elements = data.elements || [];
+    let elements: any[] = [];
+    let successfulFetch = false;
+
+    for (const endpoint of OSM_ENDPOINTS) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8000); // Strict 8s limit per server
+        
+        console.log(`[Fuel Pump] Attempting OSM extraction via: ${endpoint}`);
+        
+        const response = await fetch(endpoint, {
+          method: "POST", 
+          body: overpassQuery, 
+          headers: { "Content-Type": "application/x-www-form-urlencoded" }, 
+          signal: controller.signal
+        });
+        
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          const data = await response.json();
+          elements = data.elements || [];
+          if (elements.length > 0) {
+            successfulFetch = true;
+            break; 
+          }
+        }
+      } catch (err) {
+        console.warn(`[Fuel Pump] ${endpoint} timed out or failed. Switching to fallback.`);
+      }
+    }
+
+    if (!successfulFetch || elements.length === 0) {
+      return NextResponse.json({ error: "All OSM Endpoints Failed or Blocked" }, { status: 502 });
+    }
 
     // 🌟 PHASE 2: LOCAL SCORING & THE "TOP-10" SLICER
     const scoredVenues = [];
@@ -176,8 +207,7 @@ export async function GET(request: Request) {
     }
 
     const topVenues = scoredVenues.sort((a, b) => b.score - a.score).slice(0, 10);
-        // 🌟 PHASE 3: SEQUENTIAL BATCHING WITH "INNER PARALLELISM"
-    // 🛠️ FIX 1: Explicitly typed any[] to pass strict Vercel Build checks
+            // 🌟 PHASE 3: SEQUENTIAL BATCHING WITH "INNER PARALLELISM"
     const enhancedPayloads: any[] = []; 
     
     for (const venue of topVenues) {
@@ -189,9 +219,7 @@ export async function GET(request: Request) {
       let phone = el.tags["phone"] || el.tags["contact:phone"] || el.tags["mobile"] || "";
       let email = el.tags["email"] || el.tags["contact:email"] || "";
 
-      // 🌟 FIX 2: INNER PARALLELISM
-      // Fires the website scraper AND the Groq AI simultaneously per venue.
-      // This halves the execution time, fully preventing 60s Serverless crashes!
+      // 🌟 PEAK LOGIC: Inner Parallelism halves execution time
       const [scrapedContact, aiResult] = await Promise.all([
         (!phone && osmWebsite) ? fastContactScraper(osmWebsite) : Promise.resolve({ phone: "", email: "" }),
         verifyAndEnrichScrapedVenue({
@@ -230,7 +258,7 @@ export async function GET(request: Request) {
       const results = await Promise.allSettled(promises);
       results.forEach(res => {
         if (res.status === "fulfilled") totalAdded++;
-        else if (res.reason?.code === 6) totalSkipped++; // Silent catch for duplicates
+        else if (res.reason?.code === 6) totalSkipped++; 
       });
     }
 
@@ -238,7 +266,7 @@ export async function GET(request: Request) {
     await systemRef.set({ currentIndex: nextIndex, lastRunAt: new Date().toISOString(), lastLocations: [market.name] }, { merge: true });
 
     return NextResponse.json({
-      success: true, message: `Fuel Pump 5.0 Sequence Complete.`,
+      success: true, message: `Fuel Pump 6.0 Sequence Complete.`,
       locationsProcessed: [market.name], venuesAdded: totalAdded, venuesSkipped: totalSkipped, nextPointer: nextIndex
     });
 
@@ -247,4 +275,4 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
         }
-                                                                                                                   
+
