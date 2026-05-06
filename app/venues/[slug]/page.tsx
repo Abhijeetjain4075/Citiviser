@@ -12,7 +12,7 @@ import { MapPin, Users, Star, ShieldCheck, Calendar, CheckCircle2, AlertTriangle
 import RecentlyViewedTracker from "@/components/RecentlyViewedTracker";
 import SchemaBuilder from "@/components/SchemaBuilder";
 import * as RankEngine from "@/lib/rankEngine";
-import VenueBookingWidget from "@/components/VenueBookingWidget"; // 🌟 NEW: The Inquiry Modal Component
+import VenueBookingWidget from "@/components/VenueBookingWidget"; 
 
 export const revalidate = 60;
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app";
@@ -130,7 +130,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           </div>
         </section>
       )}
-            {/* ── 5. SEMANTIC CONTENT & FINANCIAL TRAP ─────────────────────────── */}
+                    {/* ── 5. SEMANTIC CONTENT & FINANCIAL TRAP ─────────────────────────── */}
       <div className="container max-w-7xl mx-auto px-5 py-8 md:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-12">
 
@@ -156,8 +156,8 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                   </p>
                 </div>
                 
-                {/* The Configuration Matrix (Safely guarded) */}
-                {((venue.idealFor? && .length > 0 || venue.capacityTier) && (
+                {/* 🌟 PEAK LOGIC FIX: TypeScript Strict Mode Array Length Check */}
+                {((venue.idealFor && venue.idealFor.length > 0) || venue.capacityTier) && (
                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 shadow-sm">
                     <h3 className="text-lg font-black text-slate-900 mb-6 uppercase tracking-widest">Configuration Matrix</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
@@ -232,7 +232,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               </div>
             )}
           </div>
-                       <aside className="hidden lg:block lg:col-span-1">
+                          <aside className="hidden lg:block lg:col-span-1">
             <div className="sticky top-28 bg-white rounded-[2rem] border border-gray-200 p-8 shadow-2xl">
               {isUnclaimed ? (
                 <>
@@ -286,5 +286,4 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       </div>
     </article>
   );
-}
-
+          }
