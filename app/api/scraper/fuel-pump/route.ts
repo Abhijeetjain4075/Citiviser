@@ -1,17 +1,23 @@
 // app/api/scraper/fuel-pump/route.ts
-// ARCHITECTURE: Coordinate Radius Dragnet, NLP Vertical Routing, Anti-Crash Chunking
+// ARCHITECTURE: Coordinate Dragnet, Deep Contact Scraper, Sequential Groq AI Enrichment, Top-10 Slicer
 
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
-import type { Venue } from "@/types";
+import axios from "axios";
+import * as cheerio from "cheerio";
+import https from "https";
+import { verifyAndEnrichScrapedVenue } from "@/lib/groq";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60; // 🌟 Vercel Serverless maximum execution limit
+export const maxDuration = 60; // 🌟 Vercel Strict Serverless Limit
 
-// ── 1. SECURITY & TARGET MATRIX ───────────────────────────────────────────
-const CRON_SECRET = process.env.CRON_SECRET || "citiviser-god-mode-2026";
+// ── 1. STRICT SECURITY & TARGET MATRIX ────────────────────────────────────
+const CRON_SECRET = process.env.CRON_SECRET;
 
-// 🌟 THE COORDINATE MATRIX: Bypasses OSM text-search failures entirely
+if (!CRON_SECRET) {
+  console.error("FATAL: CRON_SECRET environment variable is missing.");
+}
+
 const DELHI_MICRO_MARKETS = [
   { name: "Chattarpur", lat: 28.4900, lon: 77.1700 },
   { name: "Vasant Kunj", lat: 28.5290, lon: 77.1540 },
@@ -25,19 +31,37 @@ const DELHI_MICRO_MARKETS = [
   { name: "Saket", lat: 28.5240, lon: 77.2060 }
 ];
 
-// ── 2. DATA SANITIZATION & NLP ENGINE ─────────────────────────────────────
+// ── 2. SCORING ENGINE & TAXONOMY (Local Vercel Node Processing) ───────────
 function toTitleCase(str: string): string {
   if (!str) return "";
   return str.toLowerCase().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ').trim();
 }
 
-// 🌟 THE NLP FUNNEL: Maps raw OSM tags to exact Citiviser Taxonomies
+function calculateConfidenceScore(name: string, tags: any): number {
+  const lowerName = name.toLowerCase();
+  
+  // THE GUILLOTINE: Hard Kill to save compute and protect the DB
+  const junkRegex = /dhaba|mcdonald|kfc|burger|pizza|subway|domino|atm|clinic|hospital|school|college|kirana|store|shop|bakery|gym|salon/i;
+  if (junkRegex.test(name)) return 0; 
+
+  let score = 0;
+  if (tags.amenity === "events_venue" || tags.tourism === "hotel" || tags.tourism === "resort") score += 50;
+  if (tags.tourism === "guest_house" || tags.tourism === "hostel") score += 30;
+  if (tags.amenity === "restaurant" || tags.amenity === "cafe" || tags.leisure === "garden" || tags.building === "commercial") score += 10;
+
+  const premiumRegex = /banquet|resort|palace|grand|mahal|court|estate|club|villa|retreat|farm|orchard|lounge/i;
+  if (premiumRegex.test(name)) score += 40;
+
+  if (lowerName.startsWith("the ") || lowerName.includes("royal") || lowerName.includes("imperial") || lowerName.includes("sapphire") || lowerName.includes("premium")) score += 30;
+
+  return score;
+}
+
 function categorizeVenue(tags: any, name: string): { category: string; vertical: "event_space" | "stay" } {
   const lowerName = name.toLowerCase();
   const isHotelTag = tags.tourism === "hotel" || tags.tourism === "guest_house";
   const isEventTag = tags.amenity === "events_venue" || tags.building === "commercial";
 
-  // --- STAYS ROUTING ---
   if (lowerName.includes("resort") || lowerName.includes("retreat")) return { category: "Resorts", vertical: "stay" };
   if (lowerName.includes("homestay") || lowerName.includes("b&b")) return { category: "Homestays", vertical: "stay" };
   if (lowerName.includes("camp") || lowerName.includes("tent") || lowerName.includes("glamp")) return { category: "Camps/Glamping", vertical: "stay" };
@@ -47,169 +71,177 @@ function categorizeVenue(tags: any, name: string): { category: string; vertical:
   if (lowerName.includes("villa") && isHotelTag) return { category: "Villas", vertical: "stay" };
   if (isHotelTag && !isEventTag && !lowerName.includes("banquet")) return { category: "Hotels", vertical: "stay" };
 
-  // --- EVENT SPACES ROUTING ---
   if (lowerName.includes("meeting") || lowerName.includes("conference") || lowerName.includes("convention")) return { category: "Conference & Meeting Rooms", vertical: "event_space" };
   if (lowerName.includes("lawn") || lowerName.includes("garden") || lowerName.includes("meadow") || lowerName.includes("orchard")) return { category: "Lawns & Open Gardens", vertical: "event_space" };
   if (lowerName.includes("studio") || lowerName.includes("gallery") || lowerName.includes("rooftop") || lowerName.includes("lounge")) return { category: "Unique / Experience Spaces", vertical: "event_space" };
   if (lowerName.includes("hotel") && isEventTag) return { category: "Hotel Event Spaces", vertical: "event_space" };
-  if ((lowerName.includes("farm") || lowerName.includes("villa")) && !isHotelTag) return { category: "Farmhouses & Villas", vertical: "event_space" };
-  if ((tags.amenity === "restaurant" || tags.amenity === "cafe") && (lowerName.includes("party") || lowerName.includes("banquet"))) return { category: "Restaurants & Cafes (Event Booking)", vertical: "event_space" };
-  if (lowerName.includes("banquet") || lowerName.includes("palace") || lowerName.includes("grand")) return { category: "Banquet Halls", vertical: "event_space" };
+  if ((lowerName.includes("farm") || lowerName.includes("villa") || lowerName.includes("estate")) && !isHotelTag) return { category: "Farmhouses & Villas", vertical: "event_space" };
+  if ((tags.amenity === "restaurant" || tags.amenity === "cafe") && (lowerName.includes("party") || lowerName.includes("banquet") || lowerName.includes("club"))) return { category: "Restaurants & Cafes (Event Booking)", vertical: "event_space" };
+  if (lowerName.includes("banquet") || lowerName.includes("palace") || lowerName.includes("grand") || lowerName.includes("mahal") || lowerName.includes("court")) return { category: "Banquet Halls", vertical: "event_space" };
 
-  // FALLBACK
   return { category: "Party Halls / Celebration Spaces", vertical: "event_space" };
+      }
+// ── 3. ASYNC CONTACT HUNTER (Serverless Optimized) ────────────────────────
+async function fastContactScraper(url: string | null): Promise<{ email: string; phone: string }> {
+  if (!url) return { email: "", phone: "" };
+  let targetUrl = url.startsWith("http") ? url : `https://${url}`;
+  
+  // 🌟 FAILING FAST: Strict 3500ms timeout prevents Serverless memory hangs
+  try {
+    const { data } = await axios.get(targetUrl, {
+      timeout: 3500,
+      httpsAgent: new https.Agent({ rejectUnauthorized: false }), 
+      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/5.0", "Accept": "text/html" }
+    });
+
+    const $ = cheerio.load(data);
+    const bodyText = $('body').text();
+    let email = "", phone = "";
+
+    $('a[href^="mailto:"]').each((_, el) => { if (!email) email = $(el).attr('href')?.replace('mailto:', '').split('?')[0].trim() || ""; });
+    $('a[href^="tel:"]').each((_, el) => { if (!phone) phone = $(el).attr('href')?.replace('tel:', '').trim() || ""; });
+    
+    if (!phone) {
+      $('a[href*="wa.me/"], a[href*="api.whatsapp.com/send"]').each((_, el) => {
+        const waMatch = $(el).attr('href')?.match(/\d{10,12}/);
+        if (waMatch) phone = waMatch[0];
+      });
+    }
+
+    if (!phone) {
+      const indianPhoneMatch = bodyText.match(/(?:(?:\+|0{0,2})91[\-\s]?)?[6789]\d{9}/);
+      if (indianPhoneMatch) phone = indianPhoneMatch[0].trim();
+    }
+
+    return { email, phone };
+  } catch (err) {
+    return { email: "", phone: "" }; // Silent catch, prioritize speed
+  }
 }
-
-// Utility to chunk arrays to prevent Firebase throttling
-const chunkArray = <T>(arr: T[], size: number): T[][] => 
-  Array.from({ length: Math.ceil(arr.length / size) }, (v, i) => arr.slice(i * size, i * size + size));
-
-const delay = (ms: number) => new Promise(res => setTimeout(res, ms));
-  // ── 3. THE FUEL PUMP EXECUTION ────────────────────────────────────────────
+// ── 4. THE MASTER FUEL PUMP EXECUTION ─────────────────────────────────────
 export async function GET(request: Request) {
   try {
+    if (!CRON_SECRET) return NextResponse.json({ error: "Secret missing." }, { status: 500 });
+
     const { searchParams } = new URL(request.url);
     if (searchParams.get("key") !== CRON_SECRET && request.headers.get("authorization") !== `Bearer ${CRON_SECRET}`) {
-      return NextResponse.json({ error: "Unauthorized access to Fuel Pump" }, { status: 401 });
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const systemRef = adminDb.collection("system").doc("scraper_state");
     const systemSnap = await systemRef.get();
     const currentIndex = systemSnap.exists ? (systemSnap.data()?.currentIndex || 0) : 0;
 
-    // Pick 2 target locations mathematically based on carousel state
-    const targetLocations = [
-      DELHI_MICRO_MARKETS[currentIndex % DELHI_MICRO_MARKETS.length],
-      DELHI_MICRO_MARKETS[(currentIndex + 1) % DELHI_MICRO_MARKETS.length]
-    ];
-    const nextIndex = (currentIndex + 2) % DELHI_MICRO_MARKETS.length;
+    const market = DELHI_MICRO_MARKETS[currentIndex % DELHI_MICRO_MARKETS.length];
+    const nextIndex = (currentIndex + 1) % DELHI_MICRO_MARKETS.length;
 
-    let totalAdded = 0;
-    let totalSkipped = 0;
+    let totalAdded = 0; let totalSkipped = 0;
 
-    // ── 4. THE EXTRACTION PIPELINE ────────────────────────────────────────
-    for (const market of targetLocations) {
-      const locationName = market.name;
-      const lat = market.lat;
-      const lon = market.lon;
+    // 🌟 PHASE 1: THE DRAGNET
+    const overpassQuery = `
+      [out:json][timeout:25];
+      (
+        node["amenity"~"events_venue|restaurant|cafe"](around:3000, ${market.lat}, ${market.lon});
+        way["amenity"~"events_venue|restaurant|cafe"](around:3000, ${market.lat}, ${market.lon});
+        node["tourism"~"hotel|guest_house|hostel"](around:3000, ${market.lat}, ${market.lon});
+        way["tourism"~"hotel|guest_house|hostel"](around:3000, ${market.lat}, ${market.lon});
+        node["leisure"="garden"](around:3000, ${market.lat}, ${market.lon});
+        way["leisure"="garden"](around:3000, ${market.lat}, ${market.lon});
+        node["building"="commercial"](around:3000, ${market.lat}, ${market.lon});
+        way["building"="commercial"](around:3000, ${market.lat}, ${market.lon});
+      );
+      out center limit 3000; 
+    `;
 
-      // 🌟 THE COORDINATE DRAGNET: Casts a 3km net directly over the GPS coordinates
-      const overpassQuery = `
-        [out:json][timeout:25];
-        (
-          node["amenity"~"events_venue|restaurant|cafe"](around:3000, ${lat}, ${lon});
-          way["amenity"~"events_venue|restaurant|cafe"](around:3000, ${lat}, ${lon});
-          node["tourism"~"hotel|guest_house|hostel"](around:3000, ${lat}, ${lon});
-          way["tourism"~"hotel|guest_house|hostel"](around:3000, ${lat}, ${lon});
-          node["leisure"="garden"](around:3000, ${lat}, ${lon});
-          way["leisure"="garden"](around:3000, ${lat}, ${lon});
-          node["building"="commercial"](around:3000, ${lat}, ${lon});
-          way["building"="commercial"](around:3000, ${lat}, ${lon});
-        );
-        out center limit 150; 
-      `;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000); 
+    const response = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST", body: overpassQuery, headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: controller.signal
+    });
+    clearTimeout(timeoutId);
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 25000); 
+    if (!response.ok) return NextResponse.json({ error: "OSM API Failure" }, { status: 502 });
+    const data = await response.json();
+    const elements = data.elements || [];
 
-      const response = await fetch("https://overpass-api.de/api/interpreter", {
-        method: "POST",
-        body: overpassQuery,
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        signal: controller.signal
-      });
-
-      clearTimeout(timeoutId);
-
-      // 🌟 FATAL ERROR SHIELD: Prevents JSON crash if OSM sends HTML rate limit page
-      if (!response.ok) {
-        console.warn(`OSM API Rejected request for ${locationName}. Status: ${response.status}`);
-        continue;
-      }
-
-      const data = await response.json();
-      const elements = data.elements || [];
-      if (elements.length === 0) continue;
-            // ── 5. LOCAL REGEX & PAYLOAD GENERATION ─────────────────────────────
-      const validVenues = [];
-      const dragnetRegex = /banquet|farm|resort|convention|party|lawn|studio|gallery|lounge|homestay|villa|camp|retreat|hotel|palace/i;
-
-      for (const el of elements) {
-        // 🌟 NULL ID SHIELD: Prevents Firebase crashes if OSM provides corrupted geometry
-        if (!el.id || !el.tags || !el.tags.name) continue;
-
-        const propertyName = toTitleCase(el.tags.name);
-        
-        // 🌟 VERCEL NODE FILTERING: Offloads Regex processing from OSM to your server
-        if (!dragnetRegex.test(propertyName) && el.tags.amenity !== "events_venue") {
-          continue; 
-        }
-
-        const { category, vertical } = categorizeVenue(el.tags, propertyName);
-        const slug = `${propertyName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${locationName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-        const generatedDocId = `osm_${el.id}`;
-        
-        const scrapedPhone = el.tags["phone"] || el.tags["contact:phone"] || el.tags["mobile"] || "";
-        const scrapedWebsite = el.tags["website"] || el.tags["contact:website"] || "";
-
-        const actionVerb = vertical === "stay" ? "accommodation" : "event";
-        const seoTitle = `Book ${propertyName} | 0% Commission ${category} in ${locationName}`;
-        const seoDescription = `Secure your ${actionVerb} at ${propertyName}, a verified ${category} in ${locationName}. Request a direct quote via Citiviser for zero platform fees.`;
-
-        validVenues.push({
-          id: generatedDocId,
-          slug, propertyName, city: "New Delhi", location: locationName,
-          category: category as any, // 🌟 BYPASSES STRICT TYPESCRIPT UNION CHECKS
-          vertical, // 🌟 SEPARATES STAYS VS EVENT SPACES FOR UI ROUTING
-          description: `Welcome to ${propertyName}, a premium ${category} located in ${locationName}, New Delhi. Submit your requirements to check live availability and unlock direct owner pricing.`,
-          status: "unclaimed", dataSource: "OSM_unverified",
-          price: 0, bookingCount: 0, aiScore: 80, images: [], 
-          geoCoordinates: { latitude: el.lat || el.center?.lat || 0, longitude: el.lon || el.center?.lon || 0 },
-          seoTitle, seoDescription,
-          metadata: { scrapedPhone, scrapedWebsite, exactStreet: el.tags["addr:street"] || "", osmId: el.id },
-          createdAt: Date.now(), updatedAt: Date.now(),
-        });
-      }
-
-      // ── 6. CHUNKED FIREBASE EXECUTION ───────────────────────────────────
-      // Protects Firebase from rate limits by batching network writes
-      const chunks = chunkArray(validVenues, 25); 
-      
-      for (const chunk of chunks) {
-        const promises = chunk.map(async (venueData: any) => {
-          const newVenueRef = adminDb.collection("venues").doc(venueData.id);
-          // Fails silently in the background if the Document ID already exists
-          await newVenueRef.create(venueData); 
-        });
-
-        const results = await Promise.allSettled(promises);
-        results.forEach(res => {
-          if (res.status === "fulfilled") totalAdded++;
-          else if (res.reason?.code === 6) totalSkipped++; // ALREADY_EXISTS Firebase Code
-        });
-        
-        await delay(100); 
+    // 🌟 PHASE 2: LOCAL SCORING & THE "TOP-10" SLICER
+    const scoredVenues = [];
+    for (const el of elements) {
+      if (!el.id || !el.tags || !el.tags.name) continue;
+      const propertyName = toTitleCase(el.tags.name);
+      const score = calculateConfidenceScore(propertyName, el.tags);
+      if (score >= 30) {
+        scoredVenues.push({ el, propertyName, score });
       }
     }
 
-    // ── 7. ADVANCE THE STATE CAROUSEL ─────────────────────────────────────
-    const nextLocationsList = targetLocations.map(loc => loc.name);
-    await systemRef.set({ 
-      currentIndex: nextIndex, 
-      lastRunAt: new Date().toISOString(), 
-      lastLocations: nextLocationsList 
-    }, { merge: true });
+    // Sort by elite quality and slice ONLY Top 10 to protect Groq Rate Limits
+    const topVenues = scoredVenues.sort((a, b) => b.score - a.score).slice(0, 10);
+        // 🌟 PHASE 3: SEQUENTIAL AI ENRICHMENT (Protects Groq from 429 Rate Limits)
+    const enhancedPayloads = [];
+    
+    for (const venue of topVenues) {
+      const { el, propertyName, score } = venue;
+      const generatedDocId = `osm_${el.id}`;
+      const { category, vertical } = categorizeVenue(el.tags, propertyName);
+      
+      const osmWebsite = el.tags["website"] || el.tags["contact:website"] || null;
+      let phone = el.tags["phone"] || el.tags["contact:phone"] || el.tags["mobile"] || "";
+      let email = el.tags["email"] || el.tags["contact:email"] || "";
+
+      if (!phone && osmWebsite) {
+        const scrapedContact = await fastContactScraper(osmWebsite);
+        phone = scrapedContact.phone;
+        email = scrapedContact.email || email;
+      }
+
+      // 🧠 GROQ AI INJECTION: Processed sequentially to respect TPM limits
+      const aiResult = await verifyAndEnrichScrapedVenue({
+        rawName: propertyName, tags: el.tags, location: market.name, city: "New Delhi", category
+      });
+
+      const finalName = aiResult.approved ? aiResult.refinedName : propertyName;
+      const slug = `${finalName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${market.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
+      enhancedPayloads.push({
+        id: generatedDocId,
+        slug, propertyName: finalName, city: "New Delhi", location: market.name,
+        category: category as any, vertical, 
+        description: aiResult.aiDescription,
+        status: "unclaimed", dataSource: "OSM_AI_Enriched",
+        price: 0, bookingCount: 0, aiScore: score, images: [], 
+        geoCoordinates: { latitude: el.lat || el.center?.lat || 0, longitude: el.lon || el.center?.lon || 0 },
+        seoTitle: aiResult.seoTitle, seoDescription: aiResult.seoDescription,
+        metadata: { scrapedPhone: phone, scrapedEmail: email, scrapedWebsite: osmWebsite || "", osmId: el.id, inferredCapacity: aiResult.inferredCapacity },
+        createdAt: Date.now(), updatedAt: Date.now(),
+      });
+    }
+
+    // 🌟 PHASE 4: FIREBASE CHUNKED INGESTION
+    const chunks = Array.from({ length: Math.ceil(enhancedPayloads.length / 5) }, (v, i) => enhancedPayloads.slice(i * 5, i * 5 + 5));
+    
+    for (const chunk of chunks) {
+      const promises = chunk.map(async (venueData: any) => {
+        const newVenueRef = adminDb.collection("venues").doc(venueData.id);
+        await newVenueRef.create(venueData); 
+      });
+      const results = await Promise.allSettled(promises);
+      results.forEach(res => {
+        if (res.status === "fulfilled") totalAdded++;
+        else if (res.reason?.code === 6) totalSkipped++; // Silent catch for duplicates
+      });
+    }
+
+    // Advance State
+    await systemRef.set({ currentIndex: nextIndex, lastRunAt: new Date().toISOString(), lastLocations: [market.name] }, { merge: true });
 
     return NextResponse.json({
-      success: true, message: `Fuel Pump cycle complete.`,
-      locationsProcessed: nextLocationsList,
-      venuesAdded: totalAdded, venuesSkipped: totalSkipped,
-      nextPointer: nextIndex
+      success: true, message: `Fuel Pump 5.0 Sequence Complete.`,
+      locationsProcessed: [market.name], venuesAdded: totalAdded, venuesSkipped: totalSkipped, nextPointer: nextIndex
     });
 
   } catch (error: any) {
     console.error("Fuel Pump Error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
-    }
-          
+}
