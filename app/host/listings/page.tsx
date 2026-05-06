@@ -334,7 +334,7 @@ function HostAssetManager() {
                   </div>
                 )}
               </div>
-                            {/* RIGHT COLUMN: Financials & Routing */}
+                                          {/* RIGHT COLUMN: Financials & Routing */}
               <div className="space-y-8 border-t lg:border-t-0 lg:border-l border-slate-100 pt-8 lg:pt-0 lg:pl-8 flex flex-col justify-between">
                 
                 <div className="space-y-8">
