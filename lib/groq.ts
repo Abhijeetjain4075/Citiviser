@@ -548,16 +548,22 @@ Return JSON: {"status": "accepted|counter_offer|rejected", "finalPrice": 45000, 
   }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// 7. AUTOMATED INTAKE — The Fuel Pump Scrape Enricher
+// 7. AUTOMATED INTAKE — The Fuel Pump Scrape Enricher (V4 IMMERSIVE UPGRADE)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export interface ScrapedVenueAIResult {
+  // Original baseline fields (Preserved for backwards compatibility)
   approved: boolean;
   refinedName: string;
   inferredCapacity: string;
   aiDescription: string;
   seoTitle: string;
   seoDescription: string;
+  
+  // 🌟 NEW: The "Potential Matrix" & "Exclusive Concierge" Fields
+  spatialVibe: string;
+  capacityTier: string;
+  idealFor: string[];
 }
 
 export async function verifyAndEnrichScrapedVenue(params: {
@@ -567,8 +573,8 @@ export async function verifyAndEnrichScrapedVenue(params: {
   city: string;
   category: string;
 }): Promise<ScrapedVenueAIResult> {
-  const prompt = `You are Citiviser's elite Data Ingestion Architect. We just scraped a raw venue from OpenStreetMap. 
-Your job is to clean the data, estimate capacity based on category, and write highly persuasive, SEO-optimized copy.
+  const prompt = `You are Citiviser's elite Data Ingestion Architect and Concierge AI. We just scraped a raw venue from OpenStreetMap. 
+Your job is to clean the data and generate a "Potential Matrix" that sells the experience WITHOUT inventing fake amenities.
 
 Raw Data:
 Name: ${params.rawName}
@@ -576,27 +582,33 @@ Category: ${params.category}
 Location: ${params.location}, ${params.city}
 OSM Tags: ${JSON.stringify(params.tags)}
 
-RULES:
+STRICT RULES & LOGIC:
 1. Normalize the name (remove ALL CAPS, fix spacing).
-2. Infer a realistic guest capacity range string (e.g., "50-200" for a cafe, "500-1500" for a banquet) based on the category.
-3. Write a 150-word sales description. DO NOT invent specific amenities (like pools or wifi) unless present in the tags. Focus on sensory, premium language regarding the ambiance in ${params.location}.
-4. Generate an SEO title (max 60 chars) and meta description (max 150 chars).
+2. 'inferredCapacity': Estimate a realistic guest capacity range based on the category (e.g., "50-200").
+3. 'capacityTier': Classify strictly as one of: "Intimate (Up to 50)", "Mid-Size (50-200)", or "Grand (200+)".
+4. 'aiDescription': Write a 100-word premium sales description based on the location.
+5. 'spatialVibe': Write a highly atmospheric 2-sentence description of the vibe. NEGATIVE CONSTRAINT: You are STRICTLY FORBIDDEN from inventing or mentioning specific amenities (No WiFi, AC, Pools, Valet, or DJ). Focus ONLY on the architectural canvas and neighborhood energy.
+6. 'idealFor': Generate an array of 3-4 suitable event types based purely on the category (e.g., ["Corporate Offsites", "Pre-Wedding Shoots", "Intimate Receptions"]).
+7. SEO: Generate an SEO title (max 60 chars) and meta description (max 150 chars).
 
 Respond ONLY with valid JSON:
 {
   "approved": true,
   "refinedName": "Cleaned Title Case Name",
   "inferredCapacity": "100-300",
-  "aiDescription": "150-word elegant description...",
+  "aiDescription": "100-word premium description...",
   "seoTitle": "...",
-  "seoDescription": "..."
+  "seoDescription": "...",
+  "spatialVibe": "Atmospheric 2-sentence description focusing on space and location.",
+  "capacityTier": "Mid-Size (50-200)",
+  "idealFor": ["Corporate Gatherings", "Private Parties", "Receptions"]
 }`;
 
   try {
     const response = await groq.chat.completions.create({
-      model: MODEL_FAST,
-      max_tokens: 600,
-      temperature: 0.2,
+      model: MODEL_FAST, // llama-3.1-8b-instant handles JSON schemas flawlessly
+      max_tokens: 800,
+      temperature: 0.2, // Low temperature for high logical consistency
       response_format: { type: "json_object" },
       messages: [{ role: "user", content: prompt }],
     });
@@ -605,17 +617,20 @@ Respond ONLY with valid JSON:
     return JSON.parse(raw) as ScrapedVenueAIResult;
   } catch (error) {
     console.error("verifyAndEnrichScrapedVenue AI Error:", error);
+    // 🌟 PEAK LOGIC: Failsafe fallback ensures Firebase never crashes on missing data
     return {
       approved: true,
       refinedName: params.rawName,
-      inferredCapacity: "Contact for capacity",
+      inferredCapacity: "Contact for exact capacity",
       aiDescription: `Welcome to ${params.rawName}, a premium ${params.category} located in ${params.location}, ${params.city}. Submit your requirements to check live availability.`,
       seoTitle: `Book ${params.rawName} | ${params.category} in ${params.location}`,
       seoDescription: `Secure your event at ${params.rawName}, a verified ${params.category} in ${params.location}, ${params.city}. Request a direct quote via Citiviser.`,
+      spatialVibe: `A versatile ${params.category} situated in the heart of ${params.location}, offering a blank canvas for your custom event.`,
+      capacityTier: "Mid-Size (50-200)",
+      idealFor: ["Corporate Events", "Social Gatherings", "Private Celebrations"]
     };
   }
 }
-
 // ═══════════════════════════════════════════════════════════════════════════════
 // 8. INBOUND MODERATOR — Vendor Self-Listing Bouncer
 // ═══════════════════════════════════════════════════════════════════════════════
