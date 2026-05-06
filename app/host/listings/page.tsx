@@ -341,18 +341,32 @@ function HostAssetManager() {
                   <div>
                     <h3 className="font-black text-lg text-slate-900 mb-6">Financial Configuration</h3>
                     
-                    <div className="space-y-5">
+                                        <div className="space-y-5">
                       <div>
                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Base Price (per day) <span className="text-red-500">*</span></label>
                         <div className="relative">
                           <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-black">₹</span>
-                          <input type="number" min="1" value={editForm.price} onChange={e => setEditForm(f => ({...f, price: e.target.value}))} className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-4 py-3.5 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-[#0A4D92] outline-none transition-all" />
+                          {/* 🌟 FIX: Wrapped e.target.value in Number() */}
+                          <input 
+                            type="number" 
+                            min="1" 
+                            value={editForm.price || ""} 
+                            onChange={e => setEditForm(f => ({...f, price: Number(e.target.value)}))} 
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-4 py-3.5 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-[#0A4D92] outline-none transition-all" 
+                          />
                         </div>
                       </div>
 
                       <div>
                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Scale (Max Guests) <span className="text-red-500">*</span></label>
-                        <input type="number" min="1" value={editForm.capacity} onChange={e => setEditForm(f => ({...f, capacity: e.target.value}))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-[#0A4D92] outline-none transition-all" />
+                        {/* 🌟 FIX: Wrapped e.target.value in Number() */}
+                        <input 
+                          type="number" 
+                          min="1" 
+                          value={editForm.capacity || ""} 
+                          onChange={e => setEditForm(f => ({...f, capacity: Number(e.target.value)}))} 
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-[#0A4D92] outline-none transition-all" 
+                        />
                       </div>
                     </div>
                   </div>
