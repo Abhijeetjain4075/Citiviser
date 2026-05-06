@@ -1,5 +1,5 @@
 // app/api/scraper/fuel-pump/route.ts
-// ARCHITECTURE: Multi-Server Rotation, URL-Encoded Payload, Inner-Parallel AI, Top-10 Slicer
+// ARCHITECTURE: Multi-Server Rotation, Perfect Payload Encoding, Inner-Parallel AI, Top-10 Slicer
 
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
@@ -40,6 +40,7 @@ function toTitleCase(str: string): string {
 function calculateConfidenceScore(name: string, tags: any): number {
   const lowerName = name.toLowerCase();
   
+  // THE GUILLOTINE: Hard Kill to save compute and protect the DB
   const junkRegex = /dhaba|mcdonald|kfc|burger|pizza|subway|domino|atm|clinic|hospital|school|college|kirana|store|shop|bakery|gym|salon/i;
   if (junkRegex.test(name)) return 0; 
 
@@ -90,7 +91,7 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
     const { data } = await axios.get(targetUrl, {
       timeout: 3500,
       httpsAgent: new https.Agent({ rejectUnauthorized: false }), 
-      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/8.0", "Accept": "text/html" }
+      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/8.2", "Accept": "text/html" }
     });
 
     const $ = cheerio.load(data);
@@ -116,8 +117,8 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
   } catch (err) {
     return { email: "", phone: "" }; 
   }
-}
-  // ── 4. THE MASTER FUEL PUMP EXECUTION ─────────────────────────────────────
+  }
+// ── 4. THE MASTER FUEL PUMP EXECUTION ─────────────────────────────────────
 export async function GET(request: Request) {
   try {
     if (!CRON_SECRET) return NextResponse.json({ error: "Secret missing." }, { status: 500 });
@@ -136,8 +137,10 @@ export async function GET(request: Request) {
 
     let totalAdded = 0; let totalSkipped = 0;
 
+    // 🌟 PEAK LOGIC: Timeout synchronized to exactly 10s to prevent Phantom Load bans
+    // 🌟 PEAK LOGIC: "limit" removed from "out center 3000" to prevent 400 Syntax Errors
     const overpassQuery = `
-      [out:json][timeout:25];
+      [out:json][timeout:10];
       (
         node["amenity"~"events_venue|restaurant|cafe"](around:3000, ${market.lat}, ${market.lon});
         way["amenity"~"events_venue|restaurant|cafe"](around:3000, ${market.lat}, ${market.lon});
@@ -148,12 +151,12 @@ export async function GET(request: Request) {
         node["building"="commercial"](around:3000, ${market.lat}, ${market.lon});
         way["building"="commercial"](around:3000, ${market.lat}, ${market.lon});
       );
-      out center limit 3000; 
+      out center 3000; 
     `;
 
-    // 🌟 PEAK LOGIC: Properly minifying and URL-encoding the payload to prevent 400 Bad Request
+    // 🌟 PEAK LOGIC: Native URLSearchParams guarantees flawless form-urlencoded packaging
     const cleanQuery = overpassQuery.replace(/\s+/g, ' ').trim();
-    const encodedPayload = "data=" + encodeURIComponent(cleanQuery);
+    const encodedPayload = new URLSearchParams({ data: cleanQuery }).toString();
 
     const OSM_ENDPOINTS = [
       "https://overpass-api.de/api/interpreter",
@@ -173,10 +176,10 @@ export async function GET(request: Request) {
         
         const response = await fetch(endpoint, {
           method: "POST", 
-          body: encodedPayload, // 🌟 THE FIX: Perfectly formatted URL-encoded payload
+          body: encodedPayload, 
           headers: { 
             "Content-Type": "application/x-www-form-urlencoded",
-            "User-Agent": "CitiviserDataEngine/8.0 (contact@citiviser.com)"
+            "User-Agent": "CitiviserDataEngine/8.2 (contact@citiviser.com)"
           }, 
           signal: controller.signal
         });
@@ -229,7 +232,7 @@ export async function GET(request: Request) {
       let phone = el.tags["phone"] || el.tags["contact:phone"] || el.tags["mobile"] || "";
       let email = el.tags["email"] || el.tags["contact:email"] || "";
 
-      // 🌟 PEAK LOGIC: Inner Parallelism halves execution time
+      // 🌟 PEAK LOGIC: Execute Groq and Axios synchronously per-venue to crush execution time
       const [scrapedContact, aiResult] = await Promise.all([
         (!phone && osmWebsite) ? fastContactScraper(osmWebsite) : Promise.resolve({ phone: "", email: "" }),
         verifyAndEnrichScrapedVenue({
@@ -243,7 +246,6 @@ export async function GET(request: Request) {
       const finalName = aiResult.approved ? aiResult.refinedName : propertyName;
       const slug = `${finalName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${market.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
-      // 🌟 SAFEGUARD: Ensure geometry exists so Firebase doesn't crash on null coordinates
       const lat = el.lat || el.center?.lat || market.lat;
       const lon = el.lon || el.center?.lon || market.lon;
 
@@ -280,7 +282,7 @@ export async function GET(request: Request) {
     await systemRef.set({ currentIndex: nextIndex, lastRunAt: new Date().toISOString(), lastLocations: [market.name] }, { merge: true });
 
     return NextResponse.json({
-      success: true, message: `Fuel Pump 8.0 Sequence Complete.`,
+      success: true, message: `Fuel Pump 8.2 Sequence Complete.`,
       locationsProcessed: [market.name], venuesAdded: totalAdded, venuesSkipped: totalSkipped, nextPointer: nextIndex
     });
 
@@ -288,4 +290,4 @@ export async function GET(request: Request) {
     console.error("Fuel Pump Error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
-  }
+        }
