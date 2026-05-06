@@ -547,3 +547,177 @@ Return JSON: {"status": "accepted|counter_offer|rejected", "finalPrice": 45000, 
   }
   }
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// 7. AUTOMATED INTAKE — The Fuel Pump Scrape Enricher
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export interface ScrapedVenueAIResult {
+  approved: boolean;
+  refinedName: string;
+  inferredCapacity: string;
+  aiDescription: string;
+  seoTitle: string;
+  seoDescription: string;
+}
+
+export async function verifyAndEnrichScrapedVenue(params: {
+  rawName: string;
+  tags: any;
+  location: string;
+  city: string;
+  category: string;
+}): Promise<ScrapedVenueAIResult> {
+  const prompt = `You are Citiviser's elite Data Ingestion Architect. We just scraped a raw venue from OpenStreetMap. 
+Your job is to clean the data, estimate capacity based on category, and write highly persuasive, SEO-optimized copy.
+
+Raw Data:
+Name: ${params.rawName}
+Category: ${params.category}
+Location: ${params.location}, ${params.city}
+OSM Tags: ${JSON.stringify(params.tags)}
+
+RULES:
+1. Normalize the name (remove ALL CAPS, fix spacing).
+2. Infer a realistic guest capacity range string (e.g., "50-200" for a cafe, "500-1500" for a banquet) based on the category.
+3. Write a 150-word sales description. DO NOT invent specific amenities (like pools or wifi) unless present in the tags. Focus on sensory, premium language regarding the ambiance in ${params.location}.
+4. Generate an SEO title (max 60 chars) and meta description (max 150 chars).
+
+Respond ONLY with valid JSON:
+{
+  "approved": true,
+  "refinedName": "Cleaned Title Case Name",
+  "inferredCapacity": "100-300",
+  "aiDescription": "150-word elegant description...",
+  "seoTitle": "...",
+  "seoDescription": "..."
+}`;
+
+  try {
+    const response = await groq.chat.completions.create({
+      model: MODEL_FAST,
+      max_tokens: 600,
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+      messages: [{ role: "user", content: prompt }],
+    });
+
+    const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
+    return JSON.parse(raw) as ScrapedVenueAIResult;
+  } catch (error) {
+    console.error("verifyAndEnrichScrapedVenue AI Error:", error);
+    return {
+      approved: true,
+      refinedName: params.rawName,
+      inferredCapacity: "Contact for capacity",
+      aiDescription: `Welcome to ${params.rawName}, a premium ${params.category} located in ${params.location}, ${params.city}. Submit your requirements to check live availability.`,
+      seoTitle: `Book ${params.rawName} | ${params.category} in ${params.location}`,
+      seoDescription: `Secure your event at ${params.rawName}, a verified ${params.category} in ${params.location}, ${params.city}. Request a direct quote via Citiviser.`,
+    };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// 8. INBOUND MODERATOR — Vendor Self-Listing Bouncer
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export interface VendorModerationResult {
+  approved: boolean;
+  spamDetected: boolean;
+  cleanedName: string;
+  cleanedDescription: string;
+  reason: string;
+}
+
+export async function moderateVendorSubmission(params: {
+  vendorName: string;
+  description: string;
+}): Promise<VendorModerationResult> {
+  const prompt = `You are the strict Quality Control Editor for Citiviser. A vendor has submitted a new listing.
+  
+Vendor Name: ${params.vendorName}
+Submitted Description: ${params.description}
+
+RULES:
+1. Detect SPAM: Reject if it contains adult content, irrelevant services, or aggressive keyword stuffing.
+2. Strip External Links: Remove any URLs or mentions of third-party payment gateways (Razorpay, Paytm links, etc.) as we operate on a Direct UPI model.
+3. Clean Formatting: Fix ALL CAPS. Ensure proper Title Case for the venue name.
+4. Enhance: If the description is too short (under 30 words), expand it professionally without inventing facts.
+
+Respond ONLY with valid JSON:
+{
+  "approved": true,
+  "spamDetected": false,
+  "cleanedName": "Normalized Name",
+  "cleanedDescription": "Professionally formatted and expanded description without external links.",
+  "reason": "Passed checks and expanded description."
+}`;
+
+  try {
+    const response = await groq.chat.completions.create({
+      model: MODEL_FAST,
+      max_tokens: 500,
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+      messages: [{ role: "user", content: prompt }],
+    });
+
+    const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
+    return JSON.parse(raw) as VendorModerationResult;
+  } catch (error) {
+    console.error("moderateVendorSubmission AI Error:", error);
+    return {
+      approved: true,
+      spamDetected: false,
+      cleanedName: params.vendorName,
+      cleanedDescription: params.description,
+      reason: "Fallback: Auto-approved.",
+    };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// 9. GROWTH ENGINE — Automated WhatsApp Pitch Generator
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function draftVendorOutreachMessage(params: {
+  venueName: string;
+  category: string;
+  city: string;
+}): Promise<{ message: string }> {
+  const prompt = `You are an elite Growth Hacker for Citiviser. We just automatically listed a venue on our platform.
+Write a highly personalized, 2-sentence WhatsApp pitch to the venue owner.
+
+Venue Details:
+Name: ${params.venueName}
+Category: ${params.category}
+City: ${params.city}
+
+RULES:
+- Maximum 2 sentences.
+- Tone: Extremely professional, highly valuable, and concise. No emojis.
+- Key Value Proposition: Mention "0% commission" and "direct leads".
+- Do not sound like a bot.
+
+Respond ONLY with valid JSON:
+{
+  "message": "The exact 2-sentence WhatsApp text."
+}`;
+
+  try {
+    const response = await groq.chat.completions.create({
+      model: MODEL_FAST,
+      max_tokens: 100,
+      temperature: 0.3,
+      response_format: { type: "json_object" },
+      messages: [{ role: "user", content: prompt }],
+    });
+
+    const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
+    return JSON.parse(raw) as { message: string };
+  } catch (error) {
+    console.error("draftVendorOutreach AI Error:", error);
+    return {
+      message: `Hi team at ${params.venueName}, we've added your property to Citiviser's premium directory in ${params.city}. Reply to this message to claim your listing and receive direct booking leads at 0% commission.`,
+    };
+  }
+}
