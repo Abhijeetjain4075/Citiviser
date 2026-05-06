@@ -12,6 +12,11 @@ export interface Venue {
   city: string;
   scrapedPhoneFallback: string | null; // Hidden from frontend
   
+  // 🌟 NEW: The AI "Potential Matrix" Fields
+  spatialVibe?: string;
+  capacityTier?: string;
+  idealFor?: string[];
+
   // Host Uploaded Data
   images: string[]; // Cloudinary URLs
   upiId: string | null;
@@ -77,4 +82,3 @@ export interface User {
   savedVenues: string[]; // Array of Venue IDs
   createdAt: number;
 }
-
