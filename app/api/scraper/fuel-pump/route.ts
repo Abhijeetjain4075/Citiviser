@@ -1,5 +1,5 @@
 // app/api/scraper/fuel-pump/route.ts
-// ARCHITECTURE: Multi-Server Rotation, Perfect Payload Encoding, Inner-Parallel AI, Top-10 Slicer
+// ARCHITECTURE: Fully Parallel AI Matrix, Perfect Payload Encoding, Serverless Optimized
 
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
@@ -19,6 +19,7 @@ if (!CRON_SECRET) {
 }
 
 const DELHI_MICRO_MARKETS = [
+  { name: "Ghitorni", lat: 28.4921, lon: 77.1207 },
   { name: "Chattarpur", lat: 28.4900, lon: 77.1700 },
   { name: "Vasant Kunj", lat: 28.5290, lon: 77.1540 },
   { name: "South Extension", lat: 28.5670, lon: 77.2200 },
@@ -30,7 +31,6 @@ const DELHI_MICRO_MARKETS = [
   { name: "Rajouri Garden", lat: 28.6470, lon: 77.1180 },
   { name: "Saket", lat: 28.5240, lon: 77.2060 }
 ];
-
 // ── 2. SCORING ENGINE & TAXONOMY (Local Vercel Node Processing) ───────────
 function toTitleCase(str: string): string {
   if (!str) return "";
@@ -89,7 +89,7 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
   
   try {
     const { data } = await axios.get(targetUrl, {
-      timeout: 3500,
+      timeout: 3500, // Hard kill external fetches to protect Vercel limits
       httpsAgent: new https.Agent({ rejectUnauthorized: false }), 
       headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/8.2", "Accept": "text/html" }
     });
@@ -117,8 +117,8 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
   } catch (err) {
     return { email: "", phone: "" }; 
   }
-  }
-// ── 4. THE MASTER FUEL PUMP EXECUTION ─────────────────────────────────────
+                         }
+  // ── 4. THE MASTER FUEL PUMP EXECUTION ─────────────────────────────────────
 export async function GET(request: Request) {
   try {
     if (!CRON_SECRET) return NextResponse.json({ error: "Secret missing." }, { status: 500 });
@@ -137,8 +137,6 @@ export async function GET(request: Request) {
 
     let totalAdded = 0; let totalSkipped = 0;
 
-    // 🌟 PEAK LOGIC: Timeout synchronized to exactly 10s to prevent Phantom Load bans
-    // 🌟 PEAK LOGIC: "limit" removed from "out center 3000" to prevent 400 Syntax Errors
     const overpassQuery = `
       [out:json][timeout:10];
       (
@@ -154,7 +152,6 @@ export async function GET(request: Request) {
       out center 3000; 
     `;
 
-    // 🌟 PEAK LOGIC: Native URLSearchParams guarantees flawless form-urlencoded packaging
     const cleanQuery = overpassQuery.replace(/\s+/g, ' ').trim();
     const encodedPayload = new URLSearchParams({ data: cleanQuery }).toString();
 
@@ -207,8 +204,7 @@ export async function GET(request: Request) {
     if (!successfulFetch || elements.length === 0) {
       return NextResponse.json({ error: "All OSM Endpoints Failed or Blocked" }, { status: 502 });
     }
-
-    // 🌟 PHASE 2: LOCAL SCORING & THE "TOP-10" SLICER
+        // 🌟 PHASE 2: LOCAL SCORING & THE "TOP-10" SLICER
     const scoredVenues = [];
     for (const el of elements) {
       if (!el.id || !el.tags || !el.tags.name) continue;
@@ -220,61 +216,85 @@ export async function GET(request: Request) {
     }
 
     const topVenues = scoredVenues.sort((a, b) => b.score - a.score).slice(0, 10);
-        // 🌟 PHASE 3: SEQUENTIAL BATCHING WITH "INNER PARALLELISM"
-    const enhancedPayloads: any[] = []; 
     
-    for (const venue of topVenues) {
-      const { el, propertyName, score } = venue;
-      const generatedDocId = `osm_${el.id}`;
-      const { category, vertical } = categorizeVenue(el.tags, propertyName);
-      
-      const osmWebsite = el.tags["website"] || el.tags["contact:website"] || null;
-      let phone = el.tags["phone"] || el.tags["contact:phone"] || el.tags["mobile"] || "";
-      let email = el.tags["email"] || el.tags["contact:email"] || "";
+    // 🌟 PHASE 3: FULLY PARALLEL AI PROCESSING (The 60s Timeout Fix)
+    // Runs all 10 venues concurrently. Total execution time drops from ~40s to ~5s.
+    const payloadPromises = topVenues.map(async (venue) => {
+      try {
+        const { el, propertyName, score } = venue;
+        const generatedDocId = `osm_${el.id}`;
+        const { category, vertical } = categorizeVenue(el.tags, propertyName);
+        
+        const osmWebsite = el.tags["website"] || el.tags["contact:website"] || null;
+        let phone = el.tags["phone"] || el.tags["contact:phone"] || el.tags["mobile"] || "";
+        let email = el.tags["email"] || el.tags["contact:email"] || "";
 
-      // 🌟 PEAK LOGIC: Execute Groq and Axios synchronously per-venue to crush execution time
-      const [scrapedContact, aiResult] = await Promise.all([
-        (!phone && osmWebsite) ? fastContactScraper(osmWebsite) : Promise.resolve({ phone: "", email: "" }),
-        verifyAndEnrichScrapedVenue({
-          rawName: propertyName, tags: el.tags, location: market.name, city: "New Delhi", category
-        })
-      ]);
+        // Inner-Parallel execution of Axios and Groq
+        const [scrapedContact, aiResult] = await Promise.all([
+          (!phone && osmWebsite) ? fastContactScraper(osmWebsite) : Promise.resolve({ phone: "", email: "" }),
+          verifyAndEnrichScrapedVenue({
+            rawName: propertyName, tags: el.tags, location: market.name, city: "New Delhi", category
+          })
+        ]);
 
-      if (scrapedContact.phone) phone = scrapedContact.phone;
-      if (scrapedContact.email) email = scrapedContact.email;
+        if (scrapedContact.phone) phone = scrapedContact.phone;
+        if (scrapedContact.email) email = scrapedContact.email;
 
-      const finalName = aiResult.approved ? aiResult.refinedName : propertyName;
-      const slug = `${finalName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${market.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+        const finalName = aiResult.approved ? aiResult.refinedName : propertyName;
+        const slug = `${finalName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${market.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
-      const lat = el.lat || el.center?.lat || market.lat;
-      const lon = el.lon || el.center?.lon || market.lon;
+        const lat = el.lat || el.center?.lat || market.lat;
+        const lon = el.lon || el.center?.lon || market.lon;
 
-      enhancedPayloads.push({
-        id: generatedDocId,
-        slug, propertyName: finalName, city: "New Delhi", location: market.name,
-        category: category as any, vertical, 
-        description: aiResult.aiDescription,
-        status: "unclaimed", dataSource: "OSM_AI_Enriched",
-        price: 0, bookingCount: 0, aiScore: score, images: [], 
-        geoCoordinates: { latitude: lat, longitude: lon },
-        seoTitle: aiResult.seoTitle, seoDescription: aiResult.seoDescription,
-        metadata: { scrapedPhone: phone, scrapedEmail: email, scrapedWebsite: osmWebsite || "", osmId: el.id, inferredCapacity: aiResult.inferredCapacity },
-        createdAt: Date.now(), updatedAt: Date.now(),
-      });
-    }
+        // Ensure payload strictly matches the TypeScript schema
+        return {
+          id: generatedDocId,
+          slug, propertyName: finalName, city: "New Delhi", location: market.name,
+          category: category as any, vertical, 
+          description: aiResult.aiDescription || "",
+          
+          // 🌟 THE AI POTENTIAL MATRIX
+          spatialVibe: aiResult.spatialVibe || "",
+          capacityTier: aiResult.capacityTier || "",
+          idealFor: aiResult.idealFor || [],
+          
+          status: "unclaimed", dataSource: "OSM_AI_Enriched",
+          price: 0, priceUnit: "day", bookingCount: 0, aiScore: score, images: [], 
+          geoCoordinates: { latitude: lat, longitude: lon },
+          seoTitle: aiResult.seoTitle || "", seoDescription: aiResult.seoDescription || "",
+          metadata: { scrapedPhone: phone, scrapedEmail: email, scrapedWebsite: osmWebsite || "", osmId: el.id, inferredCapacity: aiResult.inferredCapacity || 0 },
+          createdAt: Date.now(), updatedAt: Date.now(),
+        };
+      } catch (err) {
+        // Silent catch prevents a single bad venue from crashing the entire batch
+        console.warn(`[Fuel Pump] Skipping venue ${venue.propertyName} due to processing error.`);
+        return null; 
+      }
+    });
+
+    // Wait for all 10 parallel processes to finish, then filter out any that failed
+    const resolvedPayloads = await Promise.all(payloadPromises);
+    const enhancedPayloads = resolvedPayloads.filter((p) => p !== null);
 
     // 🌟 PHASE 4: FIREBASE CHUNKED INGESTION
+    // Batched into chunks of 5 to protect Firebase write limits
     const chunks = Array.from({ length: Math.ceil(enhancedPayloads.length / 5) }, (v, i) => enhancedPayloads.slice(i * 5, i * 5 + 5));
     
     for (const chunk of chunks) {
       const promises = chunk.map(async (venueData: any) => {
         const newVenueRef = adminDb.collection("venues").doc(venueData.id);
-        await newVenueRef.create(venueData); 
+        await newVenueRef.create(venueData); // .create naturally fails if doc already exists, protecting claimed venues
       });
+      
       const results = await Promise.allSettled(promises);
       results.forEach(res => {
-        if (res.status === "fulfilled") totalAdded++;
-        else if (res.reason?.code === 6) totalSkipped++; 
+        if (res.status === "fulfilled") {
+          totalAdded++;
+        } else if (res.reason?.code === 6) {
+          totalSkipped++; // Code 6 is gRPC ALREADY_EXISTS (Venue is already in DB)
+        } else {
+          console.warn(`[Fuel Pump] Firestore Write Error:`, res.reason);
+        }
       });
     }
 
@@ -290,5 +310,5 @@ export async function GET(request: Request) {
     console.error("Fuel Pump Error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
-        }
+                                                             }
 
