@@ -219,10 +219,12 @@ function HostAcquisitionPortal() {
         (v as string[]).forEach(a => fd.append("amenities", a));
       } else if (k === "capacity") {
         fd.append("maxGuestCapacity", String(v));
-        fd.append("capacity", String(v)); 
-      } else {
-        fd.append(k, String(v));
-      }
+        fd.append("capacity", String(v));
+      } else if (k === "ownerUpiId") {
+  fd.append("upiId", String(v));
+} else {
+  fd.append(k, String(v));
+} 
     });
     fd.append("ownerUid", user.uid);
     fd.append("ownerEmail", user.email ?? "");
