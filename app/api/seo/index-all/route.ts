@@ -1,8 +1,7 @@
 // app/api/seo/index-all/route.ts
 import { NextResponse } from "next/server";
 import { submitBulkIndexNow } from "@/lib/indexnow";
-import { collection, getDocs } from "firebase/firestore";
-import { db } from "@/lib/firebase"; // 👈 Ensure this points to your Firebase config file
+import { adminDb } from "@/lib/firebaseAdmin"; // 👈 Ensure this points to your Firebase config file
 
 export async function GET(req: Request) {
   
@@ -31,9 +30,9 @@ export async function GET(req: Request) {
     // 2. THE REAL DB SWEEP: Parallel fetching from Firestore
     // This fetches all documents from these collections at the exact same time
     const [venuesSnapshot, blogsSnapshot, citiesSnapshot] = await Promise.all([
-      getDocs(collection(db, "venues")),
-      getDocs(collection(db, "blogs")),
-      getDocs(collection(db, "cities"))
+      adminDb.collection("venues").get(),
+      adminDb.collection("blogs").get(),
+      adminDb.collection("cities").get()
     ]);
 
     // 3. THE ASSEMBLY: Map the live Firebase data to URLs

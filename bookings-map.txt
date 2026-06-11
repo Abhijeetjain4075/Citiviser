@@ -1,0 +1,11 @@
+app/actions/booking.ts:73:      const conflictQuery = adminDb.collection("bookings")
+app/actions/booking.ts:83:      const expiredQuery = adminDb.collection("bookings")
+app/actions/booking.ts:113:      const newRef = adminDb.collection("bookings").doc();
+app/actions/booking.ts:187:      const bookingRef  = adminDb.collection("bookings").doc(bookingId);
+app/actions/booking.ts:195:      const utrQuery = adminDb.collection("bookings").where("utr", "==", utr);
+app/actions/booking.ts:251:      const ref  = adminDb.collection("bookings").doc(bookingId);
+app/actions/booking.ts:309:    const bookingRef = adminDb.collection("bookings").doc(bookingId);
+app/admin/page.tsx:62:      adminDb.collection("bookings").orderBy("createdAt", "desc").limit(500).get(),
+app/api/ai-chat/route.ts:135:        const snap = await adminDb.collection("bookings")
+app/page.tsx:94:      adminDb.collection("bookings").where("status", "==", "confirmed").count().get(),
+app/terms/page.tsx:16:      id: "bookings",

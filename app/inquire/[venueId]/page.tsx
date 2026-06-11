@@ -1,14 +1,16 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
 import { Calendar, Users, ArrowRight, ShieldCheck, Loader2, MapPin, Phone, User } from "lucide-react";
 import { auth, db } from "@/lib/firebase"; 
 import { signInAnonymously, onAuthStateChanged } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp, Timestamp } from "firebase/firestore";
 
-export default function InquiryPage({ params }: { params: { venueId: string } }) {
+export default function InquiryPage() {
   const router = useRouter();
+  const params = useParams<{ venueId: string }>();
+  const venueId = params?.venueId ?? "";
   
   // ── 1. FORM STATE (Explicit contact capture to eliminate Ghost Leads) ────────
   const [guestName, setGuestName] = useState("");
@@ -30,7 +32,7 @@ export default function InquiryPage({ params }: { params: { venueId: string } })
   useEffect(() => {
     const fetchVenueContext = async () => {
       try {
-        const venueRef = doc(db, "venues", params.venueId);
+        const venueRef = doc(db, "venues", venueId);
         const venueSnap = await getDoc(venueRef);
         if (venueSnap.exists()) {
           const data = venueSnap.data();
@@ -55,7 +57,7 @@ export default function InquiryPage({ params }: { params: { venueId: string } })
     });
 
     return () => unsubscribe();
-  }, [params.venueId]);
+  }, [venueId]);
     // ── 4. ZERO-FRICTION DATABASE COMMIT ──────────────────────────────────────
   const handleFinalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +88,7 @@ export default function InquiryPage({ params }: { params: { venueId: string } })
 
       const newLead = {
         id: leadId,
-        venueId: params.venueId,
+        venueId: venueId,
         venueName: venueName,
         guestUid: currentUser.uid,
         guestName: guestName.trim(),       // 🌟 Verified Name captured

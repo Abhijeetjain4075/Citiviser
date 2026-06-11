@@ -1,0 +1,9 @@
+app/admin/leads/page.tsx:50:      const q = query(collection(db, "leads"), orderBy("createdAt", "desc"));
+app/admin/leads/page.tsx:82:      await updateDoc(doc(db, "leads", lead.id), {
+app/booking/[venueId]/page.tsx:61:          getDoc(doc(db, "leads", leadId))
+app/host/quote/[leadId]/page.tsx:54:        const leadRef = doc(db, "leads", leadId);
+app/host/quote/[leadId]/page.tsx:159:      await updateDoc(doc(db, "leads", lead.id), {
+app/inquire/[venueId]/page.tsx:108:      await setDoc(doc(db, "leads", leadId), newLead);
+app/inquire/[venueId]/page.tsx.bak:106:      await setDoc(doc(db, "leads", leadId), newLead);
+app/track/[leadId]/page.tsx:40:    const unsubscribe = onSnapshot(doc(db, "leads", leadId), 
+components/VenueBookingWidget.tsx:90:      await setDoc(doc(db, "leads", leadId), newLead);

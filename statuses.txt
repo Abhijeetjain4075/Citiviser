@@ -1,0 +1,71 @@
+app/actions/booking.ts:92:          status: "cancelled", 
+app/actions/booking.ts:142:        status:      "slot_locked",
+app/actions/booking.ts:204:        status:         "confirmed", // Automatically confirmed by the system
+app/actions/booking.ts:268:        status:             "cancelled",
+app/actions/booking.ts:325:      status: "confirmed",
+app/actions/venue.ts:121:      status:           "pending",
+app/actions/venue.ts:144:          status:      "pending",
+app/admin/add-venue/page.tsx:68:      status: "active", 
+app/admin/leads/page.tsx:83:        status: "pinged",
+app/admin/leads/page.tsx:87:      setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: "pinged" } : l));
+app/admin/leads/page.tsx:111:  const getStatusBadge = (status: string) => {
+app/admin/page.tsx:128:      status: "active", bookingCount: 0, aiScore: 99, createdAt: Date.now(), updatedAt: Date.now(), images: []
+app/admin/page.tsx:157:async function setVenueStatus(venueId: string, status: "active" | "pending" | "rejected") {
+app/admin/page.tsx:176:      coverImage: coverImageUrl || "", status: "published", createdAt: Date.now(), views: 0
+app/admin/press-desk/page.tsx:120:        status: "published", 
+app/api/agent-search/route.ts:32:      return NextResponse.json({ error: "Search query required." }, { status: 400 });
+app/api/agent-search/route.ts:114:    return NextResponse.json({ error: message }, { status: 500 });
+app/api/ai-chat/route.ts:199:      return new Response(JSON.stringify({ error: "No messages provided" }), { status: 400 });
+app/api/ai-chat/route.ts:332:    return new Response(JSON.stringify({ error: "Internal Server Error" }), { status: 500 });
+app/api/analyze-image/route.ts:32:      return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
+app/api/analyze-image/route.ts:39:      return NextResponse.json({ error: "Invalid or expired session token." }, { status: 401 });
+app/api/analyze-image/route.ts:47:      return NextResponse.json({ error: "Valid imageUrl is required." }, { status: 400 });
+app/api/analyze-image/route.ts:55:      return NextResponse.json({ error: "Malformed image URL." }, { status: 400 }); 
+app/api/analyze-image/route.ts:62:      }, { status: 403 });
+app/api/analyze-image/route.ts:74:          return NextResponse.json({ error: "URL does not point to a valid image file." }, { status: 400 });
+app/api/analyze-image/route.ts:80:          }, { status: 400 });
+app/api/analyze-image/route.ts:95:    return NextResponse.json({ error: message }, { status: 500 });
+app/api/contact/route.ts:9:      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+app/api/contact/route.ts:46:      return NextResponse.json({ error: "Email failed" }, { status: 500 });
+app/api/contact/route.ts:52:    return NextResponse.json({ error: "Server error" }, { status: 500 });
+app/api/cron/auto-blog/route.ts:4://      status: "published" after only an internal length/link check — bypassing
+app/api/cron/auto-blog/route.ts:25:    return NextResponse.json({ error: "Unauthorized. Invalid Cron Secret." }, { status: 401 });
+app/api/cron/auto-blog/route.ts:29:    return NextResponse.json({ error: "Missing GROQ_API_KEY environment variable." }, { status: 500 });
+app/api/cron/auto-blog/route.ts:134:    return NextResponse.json({ error: "Failed to generate a verified, peak-quality blog after 3 attempts. Aborting to protect SEO." }, { status: 500 });
+app/api/cron/auto-blog/route.ts:185:    status:      finalStatus,
+app/api/cron/auto-blog/route.ts:214:      status:           finalStatus,
+app/api/cron/auto-blog/route.ts:223:    return NextResponse.json({ error: "Publishing phase failed.", details: error.message }, { status: 500 });
+app/api/cron/runPipeline/route.ts:13:      return new NextResponse('Unauthorized', { status: 401 });
+app/api/cron/runPipeline/route.ts:65:      return NextResponse.json({ status: "No Venues Found", neighborhoods: shuffledNeighborhoods });
+app/api/cron/runPipeline/route.ts:119:      status: "Cluster Bomb Pipeline Executed", 
+app/api/cron/runPipeline/route.ts:127:    return NextResponse.json({ error: "Pipeline Crashed", details: error.message }, { status: 500 });
+app/api/enhance-listing/route.ts:22:        { status: 400 }
+app/api/enhance-listing/route.ts:36:        { status: 500 }
+app/api/enhance-listing/route.ts:43:        status: 200,
+app/api/enhance-listing/route.ts:54:      { status: 500 }
+app/api/log-error/route.ts:30:    return NextResponse.json({ ok: false }, { status: 200 });
+app/api/scraper/fuel-pump/route.ts:124:    if (!CRON_SECRET) return NextResponse.json({ error: "Secret missing." }, { status: 500 });
+app/api/scraper/fuel-pump/route.ts:128:      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+app/api/scraper/fuel-pump/route.ts:205:      return NextResponse.json({ error: "All OSM Endpoints Failed or Blocked" }, { status: 502 });
+app/api/scraper/fuel-pump/route.ts:261:          status: "unclaimed", dataSource: "OSM_AI_Enriched",
+app/api/scraper/fuel-pump/route.ts:311:    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+app/api/seo/index-all/route.ts:11:    return NextResponse.json({ error: "Unauthorized access. Cron secret required." }, { status: 401 });
+app/api/seo/index-all/route.ts:72:    return NextResponse.json({ error: "Failed to compile and submit live DB URL list" }, { status: 500 });
+app/api/seo/index-all/route.ts.bak:12:    return NextResponse.json({ error: "Unauthorized access. Cron secret required." }, { status: 401 });
+app/api/seo/index-all/route.ts.bak:73:    return NextResponse.json({ error: "Failed to compile and submit live DB URL list" }, { status: 500 });
+app/api/verify-blog/route.ts:36:        { status: 400 } // Bad Request
+app/api/verify-blog/route.ts:52:      return NextResponse.json(aiResult, { status: 200 });
+app/api/verify-blog/route.ts:67:      }, { status: 200 }); // Return 200 so the frontend fetch doesn't throw a network error
+app/api/verify-blog/route.ts:77:      { status: 500 }
+app/blog/write/page.tsx:159:        tags: cleanTags, body, status: "pending_ai", authorName: authorName.trim(), authorBio: authorBio.trim(),
+app/host/page.tsx:200:          status: "pending", // Routes to Admin for final UTR/KYC setup
+app/host/quote/[leadId]/page.tsx:72:          if (fetchedLead.status !== "expired") await updateDoc(leadRef, { status: "expired" });
+app/host/quote/[leadId]/page.tsx:160:        status: "quoted",
+app/host/quote/[leadId]/page.tsx:168:        status: targetStatus,
+app/inquire/[venueId]/page.tsx:103:        status: "new",
+app/inquire/[venueId]/page.tsx.bak:101:        status: "new",
+app/track/[leadId]/page.tsx:78:  const getProgressLevel = (status: string) => {
+lib/groq.ts:589:  status: "accepted" | "counter_offer" | "rejected";
+lib/groq.ts:617:      status: "counter_offer",
+lib/groq.ts:636:      status: "counter_offer",
+components/VenueBookingWidget.tsx:85:        status: "new",

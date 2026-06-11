@@ -13,7 +13,7 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/AuthProvider";
 import { createVenue } from "@/app/actions/venue";
 import type { Venue } from "@/types";
-import { formatINR, VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
+import { formatINR, VENUE_CATEGORIES } from "@/lib/utils";
 import LoginModal from "@/components/LoginModal";
 import Image from "next/image";
 import { 
@@ -493,14 +493,26 @@ function HostAcquisitionPortal() {
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                       <div>
-                        <label htmlFor="city" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">City <span className="text-red-500">*</span></label>
-                        <select id="city" value={form.city} onChange={e => setForm(f=>({...f,city:e.target.value}))}
-                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors appearance-none">
-                          <option value="">Select City</option>
-                          {INDIAN_CITIES.map(c => <option key={c}>{c}</option>)}
-                        </select>
-                      </div>
-                      <div>
+<label
+  htmlFor="city"
+  className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2"
+>
+  City <span className="text-red-500">*</span>
+</label>
+
+<input
+  id="city"
+  type="text"
+  placeholder="Enter your city"
+  value={form.city}
+  onChange={(e) =>
+    setForm((f) => ({
+      ...f,
+      city: e.target.value,
+    }))
+  }
+  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#0A4D92]"
+/>
                         <label htmlFor="state" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">State <span className="text-red-500">*</span></label>
                         <input id="state" value={form.state} onChange={e => setForm(f=>({...f,state:e.target.value}))}
                           placeholder="e.g. Punjab"

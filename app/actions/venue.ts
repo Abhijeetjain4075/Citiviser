@@ -118,6 +118,7 @@ export async function createVenue(
       ownerEmail:       data.ownerEmail,
       ownerName:        data.ownerName,
       ownerPhone:       data.ownerPhone,
+      ownerUpiId:       data.upiId,
       status:           "pending",
       aiVerified:       false,
       rating:           0,
@@ -197,4 +198,3 @@ export async function createVenue(
     };
   }
         }
-  
