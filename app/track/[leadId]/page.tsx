@@ -39,7 +39,7 @@ export default function GuestTrackingPortal() {
 
     // Real-time listener
     const unsubscribe = onSnapshot(doc(db, "leads", leadId), 
-      (docSnap) => {
+      async (docSnap) => {
         if (!isSubscribed) return;
 
         if (!docSnap.exists()) {
