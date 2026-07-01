@@ -8,6 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 import type { Lead } from "@/types";
 import { Loader2, ShieldCheck, Clock, CheckCircle2, ArrowRight, AlertTriangle, FileText, XCircle, Search } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
+import { linkAnonLeadToRealUser } from "@/app/actions/booking";
 
 export default function GuestTrackingPortal() {
   const params = useParams<{ leadId: string }>();
@@ -50,12 +51,34 @@ export default function GuestTrackingPortal() {
 
         const fetchedLead = { id: docSnap.id, ...docSnap.data() } as Lead;
 
-        // 🚨 FIREWALL: Prevent Cross-Account Memory Leaks
+        // FIX #5: Anonymous UID → Real UID migration
+        // If the lead's stored guestUid differs from the logged-in user's UID,
+        // it likely means the guest submitted the form anonymously and then
+        // logged in with Google. We attempt to silently migrate the lead to
+        // their real account. If migration fails (e.g. the lead genuinely
+        // belongs to a different user) we show the Unauthorized error.
         if (fetchedLead.guestUid !== user.uid) {
-          setError("Unauthorized. You do not have permission to view this tracking page.");
-          setLoading(false);
-          unsubscribe(); // 🚨 KILL SWITCH: Sever socket for hackers
-          return;
+          try {
+            const fd = new FormData();
+            fd.append("leadId",  leadId);
+            fd.append("anonUid", fetchedLead.guestUid);
+            fd.append("realUid", user.uid);
+            if (user.phoneNumber) fd.append("phone", user.phoneNumber);
+            const result = await linkAnonLeadToRealUser(fd);
+            if (!result.success) {
+              setError("Unauthorized. You do not have permission to view this tracking page.");
+              setLoading(false);
+              unsubscribe();
+              return;
+            }
+            // Migration succeeded — the onSnapshot will re-fire with updated guestUid
+            return;
+          } catch {
+            setError("Unauthorized. You do not have permission to view this tracking page.");
+            setLoading(false);
+            unsubscribe();
+            return;
+          }
         }
 
         setLead(fetchedLead);

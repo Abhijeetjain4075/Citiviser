@@ -6,6 +6,7 @@ import { Calendar, Users, ArrowRight, Loader2, Phone, User, PartyPopper } from "
 import { auth, db } from "@/lib/firebase"; 
 import { signInAnonymously, onAuthStateChanged } from "firebase/auth";
 import { doc, setDoc, serverTimestamp, Timestamp } from "firebase/firestore";
+import { notifyHostOfNewLead } from "@/app/actions/booking";
 
 export default function VenueBookingWidget({ venue }: { venue: any }) {
   const router = useRouter();
@@ -88,7 +89,20 @@ export default function VenueBookingWidget({ venue }: { venue: any }) {
       };
 
       await setDoc(doc(db, "leads", leadId), newLead);
-      
+
+      // FIX #4: Notify host of new lead (non-blocking — guest navigates regardless)
+      try {
+        const fd = new FormData();
+        fd.append("leadId",    leadId);
+        fd.append("venueId",   venue.id);
+        fd.append("guestName", guestName.trim());
+        fd.append("eventDate", eventDate);
+        fd.append("guestPhone", guestPhone.trim());
+        await notifyHostOfNewLead(fd);
+      } catch (notifErr) {
+        console.error("Host notification failed (non-fatal):", notifErr);
+      }
+
       // Route immediately to the Tracking UI
       router.push(`/track/${leadId}`);
 

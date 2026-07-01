@@ -119,9 +119,10 @@ function BookingPaymentGateway() {
     setLoading(true);
     setError("");
 
-    if (!/^\d{12}$/.test(utr)) {
-      setError("UTR must be exactly 12 digits.");
-      setLoading(false); 
+    // FIX: Accept alphanumeric UTRs (HDFC, ICICI, Axis use letters too)
+    if (!/^[a-zA-Z0-9]{12}$/.test(utr)) {
+      setError("UTR must be exactly 12 characters (digits or letters).");
+      setLoading(false);
       return;
     }
 

@@ -277,7 +277,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                     <div className="flex justify-between text-sm"><span className="text-gray-600 font-semibold">At Venue (80%)</span><span className="font-black text-gray-900">₹{balanceAmount.toLocaleString("en-IN")}</span></div>
                     <div className="flex justify-between text-sm pt-3 border-t border-gray-200"><span className="font-black text-gray-900">Platform Fee</span><span className="font-black text-orange-600">₹{platformFee} — Zero</span></div>
                   </div>
-                  <Link href={`/booking/${venue.id}`} className="w-full flex justify-center py-4 bg-blue-600 text-white font-black rounded-xl shadow-lg hover:-translate-y-1 transition-all">Request to Book</Link>
+                  <Link href={`/inquire/${venue.id}`} className="w-full flex justify-center py-4 bg-blue-600 text-white font-black rounded-xl shadow-lg hover:-translate-y-1 transition-all">Request to Book</Link>
                 </>
               )}
             </div>

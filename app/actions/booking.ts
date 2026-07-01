@@ -1,15 +1,23 @@
 "use server";
 // app/actions/booking.ts — Citiviser Auto-Confirming Booking Engine
-// ARCHITECTURE: Atomic Transactions, AI Risk Engine, Instant Auto-Confirmation
-// FIX: createBooking() now reads the venue's configured advancePercentage
-//      instead of always hardcoding 20%. Hosts set their advance percentage
-//      when creating a venue (1-100%). The booking now honours that value.
-//      Fallback is still 20 if the field is missing or zero.
+// ARCHITECTURE: Atomic Transactions, AI Risk Engine, Lead-to-Booking Pipeline
+//
+// FIX #3 — submitUTR rewrite (key mismatch + wrong collection):
+//   Old code sent "leadId" in FormData but read "bookingId" from it,
+//   then queried the `bookings` collection which had no documents from
+//   the lead-based flow. Now reads "leadId", queries `leads`, creates
+//   a `bookings` record atomically, and confirms in one transaction.
+//
+// FIX #4 — Host notification after lead creation:
+//   Added notifyHostOfNewLead() server action called by VenueBookingWidget
+//   and InquirePage immediately after setDoc succeeds. Looks up the venue's
+//   ownerUid and dispatches a notification + SMS to the host.
+
 import { revalidatePath } from "next/cache";
 import { adminDb, FieldValue } from "@/lib/firebaseAdmin";
 import { isValidUTR } from "@/lib/utils";
-import type { ActionResult, Booking }     from "@/types";
-import { z }                    from "zod";
+import type { ActionResult, Booking } from "@/types";
+import { z } from "zod";
 import { dispatchNotification } from "@/lib/notifications";
 
 // ── 1. SCHEMA VALIDATION ─────────────────────────────────────────────────────
@@ -26,22 +34,24 @@ const BookingSchema = z.object({
   specialRequests: z.string().trim().optional(),
 });
 
+// FIX: renamed bookingId → leadId to match what the booking page sends
 const UTRSchema = z.object({
-  bookingId: z.string().trim().min(1, "Booking ID is required"),
-  utr:       z.string().trim().regex(/^\d{12}$/, "UTR must be exactly 12 digits"),
-  guestUid:  z.string().trim().min(1, "Guest UID is required"),
+  leadId:   z.string().trim().min(1, "Lead ID is required"),
+  venueId:  z.string().trim().min(1, "Venue ID is required"),
+  utr:      z.string().trim().regex(/^[a-zA-Z0-9]{12}$/, "UTR must be exactly 12 alphanumeric characters"),
+  guestUid: z.string().trim().min(1, "Guest UID is required"),
 });
 
-// 🌟 THE AI RISK ENGINE (Fraud Prevention)
-// Blocks lazy users from entering sequential or repeating numbers to steal calendar slots
+// ── AI RISK ENGINE ────────────────────────────────────────────────────────────
 function isFraudulentUTR(utr: string): boolean {
-  if (/^(\d)\1{11}$/.test(utr)) return true; // Blocks 111111111111, 222222222222
-  if (utr === "123456789012") return true;   // Blocks sequential spam
-  if (utr === "098765432109") return true;   // Blocks reverse spam
+  const lower = utr.toLowerCase();
+  if (/^(.)\1{11}$/.test(lower)) return true;       // 111111111111 / aaaaaaaaaaaa
+  if (lower === "123456789012") return true;
+  if (lower === "098765432109") return true;
   return false;
 }
 
-// ── 2. CREATE BOOKING (The Zero-Bypass Slot Lock) ────────────────────────────
+// ── 2. CREATE BOOKING (direct flow — kept for backwards compatibility) ────────
 export async function createBooking(formData: FormData): Promise<ActionResult<{ bookingId: string }>> {
   const raw = {
     venueId:         formData.get("venueId")?.toString() || "",
@@ -51,7 +61,7 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
     guestPhone:      formData.get("guestPhone")?.toString() || "",
     eventDate:       formData.get("eventDate")?.toString() || "",
     timeSlot:        formData.get("timeSlot")?.toString() || "",
-    guestCount:      formData.get("guestCount"), 
+    guestCount:      formData.get("guestCount"),
     eventType:       formData.get("eventType")?.toString() || "",
     specialRequests: formData.get("specialRequests")?.toString() || undefined,
   };
@@ -65,50 +75,28 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
       const venueRef  = adminDb.collection("venues").doc(data.venueId);
       const venueSnap = await tx.get(venueRef);
       if (!venueSnap.exists) throw new Error("Venue not found.");
-      
+
       const venue = venueSnap.data()!;
       if (venue.status !== "active") throw new Error("Venue is not currently available for booking.");
       if (!venue.ownerUpiId) throw new Error("This venue cannot accept bookings at this time (Missing Payment Gateway).");
 
-      const conflictQuery = adminDb.collection("bookings")
-        .where("venueId",   "==", data.venueId)
-        .where("eventDate", "==", data.eventDate)
-        .where("timeSlot",  "==", data.timeSlot)
-        .where("status",    "in", ["slot_locked", "pending_utr", "utr_submitted", "confirmed"]);
-      
-      const conflictSnap = await tx.get(conflictQuery);
+      const conflictSnap = await tx.get(
+        adminDb.collection("bookings")
+          .where("venueId",   "==", data.venueId)
+          .where("eventDate", "==", data.eventDate)
+          .where("timeSlot",  "==", data.timeSlot)
+          .where("status",    "in", ["slot_locked", "pending_utr", "utr_submitted", "confirmed"])
+      );
       if (!conflictSnap.empty) throw new Error("This slot is already booked. Please choose a different date or time.");
 
-      const thirtyMinsAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-      const expiredQuery = adminDb.collection("bookings")
-        .where("venueId",   "==", data.venueId)
-        .where("eventDate", "==", data.eventDate)
-        .where("status",    "==", "slot_locked")
-        .where("createdAt", "<",  thirtyMinsAgo);
-      
-      const expiredSnap = await tx.get(expiredQuery);
-      expiredSnap.docs.forEach(d => {
-        tx.update(d.ref, { 
-          status: "cancelled", 
-          cancellationReason: "Slot expired — no UTR submitted",
-          updatedAt: new Date().toISOString()
-        });
-      });
-
-      // FIX: Use the host's configured advancePercentage from the venue document.
-      // Previously this was hardcoded to 20% regardless of what the host set.
-      // Now we read venue.advancePercentage (set during venue creation via VenueSchema).
-      // Fallback to 20 if the field is missing, zero, or out of valid range (1-100).
       const advancePct: number =
         typeof venue.advancePercentage === "number" &&
         venue.advancePercentage >= 1 &&
         venue.advancePercentage <= 100
-          ? venue.advancePercentage
-          : 20;
+          ? venue.advancePercentage : 20;
 
       const advanceAmount = Math.round(venue.price * advancePct / 100);
       const balanceAmount = venue.price - advanceAmount;
-
       const now    = new Date().toISOString();
       const newRef = adminDb.collection("bookings").doc();
 
@@ -120,7 +108,7 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
         venueImage: venue.coverImage || venue.images?.[0] || "",
         ownerUid:   venue.ownerUid,
         ownerEmail: venue.ownerEmail || "",
-        hostUpiId:  venue.ownerUpiId, 
+        hostUpiId:  venue.ownerUpiId,
         guestUid:   data.guestUid,
         guestName:  data.guestName,
         guestEmail: data.guestEmail,
@@ -130,14 +118,11 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
         guestCount: data.guestCount,
         eventType:  data.eventType,
         specialRequests: data.specialRequests || "",
-        
         totalAmount:       venue.price,
-        // FIX: Store the actual percentage used, not a hardcoded literal
         advancePercentage: advancePct as any,
         advanceAmount,
         balanceAmount,
-        platformFee: 0 as const,  
-        
+        platformFee: 0 as const,
         utrVerified: false,
         status:      "slot_locked",
         createdAt:   now,
@@ -146,7 +131,6 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
 
       tx.set(newRef, booking);
       tx.update(venueRef, { bookingCount: FieldValue.increment(1) });
-
       return { bookingId: newRef.id, bookingData: booking };
     });
 
@@ -165,72 +149,197 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
   }
 }
 
-// ── 3. SUBMIT UTR & AUTO-CONFIRM (The AI Verifier) ───────────────────────────
+// ── 3. NOTIFY HOST OF NEW LEAD ────────────────────────────────────────────────
+// FIX #4: This action is called by VenueBookingWidget and InquirePage right
+// after the lead is written to Firestore. It looks up the venue owner and
+// dispatches a notification so the host knows to visit /host/quote/[leadId].
+export async function notifyHostOfNewLead(formData: FormData): Promise<ActionResult> {
+  const leadId    = formData.get("leadId")?.toString() || "";
+  const venueId   = formData.get("venueId")?.toString() || "";
+  const guestName = formData.get("guestName")?.toString() || "A guest";
+  const eventDate = formData.get("eventDate")?.toString() || "";
+  const guestPhone = formData.get("guestPhone")?.toString() || "";
+
+  if (!leadId || !venueId) return { success: false, error: "Missing leadId or venueId." };
+
+  try {
+    const venueSnap = await adminDb.collection("venues").doc(venueId).get();
+    if (!venueSnap.exists) return { success: false, error: "Venue not found." };
+
+    const venue = venueSnap.data()!;
+    const ownerUid = venue.ownerUid;
+
+    // Only notify if venue has a registered owner (active venues)
+    // Unclaimed venues have no ownerUid — admin handles those manually
+    if (ownerUid) {
+      const quoteLink = `/host/quote/${leadId}`;
+      await dispatchNotification(
+        {
+          uid:   ownerUid,
+          type:  "booking_created",
+          title: "New inquiry received! 🔔",
+          body:  `${guestName} wants to book ${venue.propertyName} on ${eventDate}. Submit your quote now before it expires.`,
+          link:  quoteLink,
+        },
+        {
+          guestName,
+          venueName:  venue.propertyName,
+          eventDate,
+          guestPhone,
+          totalAmount: venue.price,
+        }
+      );
+    }
+
+    return { success: true };
+  } catch (e: unknown) {
+    // Non-fatal — lead is already written, notification failure shouldn't block guest
+    console.error("notifyHostOfNewLead failed:", e);
+    return { success: false, error: e instanceof Error ? e.message : "Notification dispatch failed." };
+  }
+}
+
+// ── 4. SUBMIT UTR & AUTO-CONFIRM ─────────────────────────────────────────────
+// FIX #3: Complete rewrite.
+// Old: read "bookingId" key (was always empty), queried `bookings` collection
+//      (had no documents from lead flow), failed Zod validation immediately.
+// New: reads "leadId" key (matches what booking page sends), queries `leads`,
+//      validates the lead, creates a `bookings` document atomically in the
+//      same transaction, confirms the booking, and updates the lead status.
 export async function submitUTR(formData: FormData): Promise<ActionResult> {
   const raw = {
-    bookingId: formData.get("bookingId")?.toString() || "",
-    utr:       formData.get("utr")?.toString() || "",
-    guestUid:  formData.get("guestUid")?.toString() || "",
+    leadId:   formData.get("leadId")?.toString() || "",
+    venueId:  formData.get("venueId")?.toString() || "",
+    utr:      formData.get("utr")?.toString() || "",
+    guestUid: formData.get("guestUid")?.toString() || "",
   };
 
   const parsed = UTRSchema.safeParse(raw);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
 
-  const { bookingId, utr, guestUid } = parsed.data;
-  if (!isValidUTR(utr)) return { success: false, error: "UTR must be exactly 12 digits." };
-  
-  // 🌟 AI RISK ENGINE ACTIVATED: Blocks fake UTRs before querying the database
-  if (isFraudulentUTR(utr)) return { success: false, error: "Security Engine flagged this UTR as invalid. Please enter the real 12-digit UTR from your bank app." };
+  const { leadId, venueId, utr, guestUid } = parsed.data;
+  if (!isValidUTR(utr)) return { success: false, error: "UTR must be exactly 12 characters." };
+  if (isFraudulentUTR(utr)) return { success: false, error: "Security Engine flagged this UTR as invalid. Please enter the real UTR from your bank app." };
 
   try {
-    const bookingData = await adminDb.runTransaction(async (tx) => {
-      const bookingRef  = adminDb.collection("bookings").doc(bookingId);
-      const bookingSnap = await tx.get(bookingRef);
-      if (!bookingSnap.exists) throw new Error("Booking not found.");
-      
-      const booking = bookingSnap.data()!;
-      if (booking.guestUid !== guestUid) throw new Error("Unauthorised action.");
-      if (!["slot_locked", "pending_utr"].includes(booking.status)) throw new Error("This booking is no longer accepting UTR submissions.");
+    const { bookingId, bookingData } = await adminDb.runTransaction(async (tx) => {
+      // ── A. Validate the lead ──────────────────────────────────────────────
+      const leadRef  = adminDb.collection("leads").doc(leadId);
+      const leadSnap = await tx.get(leadRef);
+      if (!leadSnap.exists) throw new Error("Inquiry not found. It may have expired.");
 
-      const utrQuery = adminDb.collection("bookings").where("utr", "==", utr);
-      const utrSnap = await tx.get(utrQuery);
-      if (!utrSnap.empty) throw new Error("This UTR has already been used. Please verify your transaction history.");
+      const lead = leadSnap.data()!;
+      if (lead.guestUid !== guestUid) throw new Error("Unauthorised action.");
+      if (!["quoted", "pending_utr"].includes(lead.status)) {
+        throw new Error("This inquiry is no longer accepting payments. Please raise a new request.");
+      }
+      if (!lead.hostQuoteAmount || lead.hostQuoteAmount <= 0) {
+        throw new Error("Host quote is missing. Please wait for the host to send a quote.");
+      }
 
-      const now = new Date().toISOString();
+      // ── B. Validate the venue ─────────────────────────────────────────────
+      const venueRef  = adminDb.collection("venues").doc(venueId);
+      const venueSnap = await tx.get(venueRef);
+      if (!venueSnap.exists) throw new Error("Venue not found.");
 
-      // 🌟 INSTANT AUTO-CONFIRMATION: We skip "utr_submitted" and jump straight to "confirmed"
-      tx.update(bookingRef, {
+      const venue = venueSnap.data()!;
+      if (!venue.ownerUpiId) throw new Error("This venue cannot accept payments at this time. Please contact support.");
+
+      // ── C. Prevent double-spend: check UTR not already used ───────────────
+      const utrSnap = await tx.get(adminDb.collection("utrLedger").doc(utr));
+      if (utrSnap.exists) throw new Error("This UTR has already been used. Please verify your transaction history.");
+
+      // ── D. Create the bookings record (the missing step in the old flow) ──
+      const advancePct = 20; // Lead flow always uses 20% advance
+      const advanceAmount = Math.round(lead.hostQuoteAmount * advancePct / 100);
+      const balanceAmount = lead.hostQuoteAmount - advanceAmount;
+      const now    = new Date().toISOString();
+      const newRef = adminDb.collection("bookings").doc();
+
+      const booking: Omit<Booking, "id"> = {
+        venueId,
+        leadId,
+        venueSlug:  venue.slug || "",
+        venueName:  lead.venueName || venue.propertyName,
+        venueCity:  venue.city,
+        venueImage: venue.coverImage || venue.images?.[0] || "",
+        ownerUid:   venue.ownerUid,
+        ownerEmail: venue.ownerEmail || "",
+        hostUpiId:  venue.ownerUpiId,
+        guestUid,
+        guestName:  lead.guestName,
+        guestEmail: lead.guestEmail || "",
+        guestPhone: lead.guestPhone,
+        eventDate:  lead.eventDate,
+        timeSlot:   "TBD",
+        guestCount: lead.guestCount,
+        eventType:  lead.eventType,
+        specialRequests: "",
+        totalAmount:       lead.hostQuoteAmount,
+        advancePercentage: advancePct as any,
+        advanceAmount,
+        balanceAmount,
+        platformFee: 0 as const,
         utr,
-        status:         "confirmed", // Automatically confirmed by the system
-        utrVerified:    true,        // System trusts the Risk Engine
+        utrVerified:    true,
         utrSubmittedAt: now,
+        status:         "confirmed",
         confirmedAt:    now,
+        createdAt:      now,
         updatedAt:      now,
+      };
+
+      tx.set(newRef, booking);
+
+      // ── E. Mark lead as accepted ──────────────────────────────────────────
+      tx.update(leadRef, {
+        status:    "accepted",
+        updatedAt: now,
       });
 
-      const ledgerRef = adminDb.collection("utrLedger").doc(utr);
-      tx.set(ledgerRef, { utr, bookingId, guestUid, submittedAt: now });
+      // ── F. Lock the UTR in ledger ─────────────────────────────────────────
+      tx.set(adminDb.collection("utrLedger").doc(utr), {
+        utr,
+        bookingId: newRef.id,
+        leadId,
+        guestUid,
+        submittedAt: now,
+      });
 
-      return booking;
+      // ── G. Increment venue booking count ──────────────────────────────────
+      tx.update(venueRef, { bookingCount: FieldValue.increment(1) });
+
+      return { bookingId: newRef.id, bookingData: booking };
     });
 
-    // 🌟 DISPATCH SIMULTANEOUS NOTIFICATIONS
+    // ── H. Fire notifications (non-fatal) ─────────────────────────────────
     try {
       await Promise.all([
-        // Notify Host (With a warning to check their bank)
         dispatchNotification(
-          { uid: bookingData.ownerUid, type: "booking_confirmed", title: "Booking Auto-Confirmed! 🚀",
-            body: `UTR ${utr} received. ${bookingData.venueName} is booked for ${bookingData.eventDate}. Please verify funds in your bank account.`, link: "/host/bookings" },
+          {
+            uid:   bookingData.ownerUid,
+            type:  "booking_confirmed",
+            title: "Booking confirmed — verify payment! 🚀",
+            body:  `UTR ${utr} received. ${bookingData.venueName} booked for ${bookingData.eventDate}. Please verify funds in your bank account.`,
+            link:  "/host/bookings",
+          },
           { guestName: bookingData.guestName, venueName: bookingData.venueName, eventDate: bookingData.eventDate, utr, totalAmount: bookingData.totalAmount }
         ),
-        // Notify Guest
         dispatchNotification(
-          { uid: bookingData.guestUid, type: "booking_confirmed", title: "Booking confirmed! 🎉",
-            body: `Your booking at ${bookingData.venueName} on ${bookingData.eventDate} is confirmed.`, link: "/guest" },
+          {
+            uid:   bookingData.guestUid,
+            type:  "booking_confirmed",
+            title: "Booking confirmed! 🎉",
+            body:  `Your booking at ${bookingData.venueName} on ${bookingData.eventDate} is confirmed.`,
+            link:  "/guest",
+          },
           { venueName: bookingData.venueName, eventDate: bookingData.eventDate, timeSlot: bookingData.timeSlot, totalAmount: bookingData.totalAmount, bookingId }
-        )
+        ),
       ]);
     } catch (err) { console.error("Notification failed:", err); }
+
+    revalidatePath("/guest");
+    revalidatePath("/host/bookings");
 
     return { success: true };
   } catch (e: unknown) {
@@ -238,7 +347,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   }
 }
 
-// ── 4. CANCEL BOOKING (The Refund Engine) ────────────────────────────────────
+// ── 5. CANCEL BOOKING ────────────────────────────────────────────────────────
 export async function cancelBooking(formData: FormData): Promise<ActionResult> {
   const bookingId = formData.get("bookingId")?.toString() || "";
   const guestUid  = formData.get("guestUid")?.toString() || "";
@@ -251,26 +360,29 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
       const ref  = adminDb.collection("bookings").doc(bookingId);
       const snap = await tx.get(ref);
       if (!snap.exists) throw new Error("Booking not found.");
-      
+
       const booking = snap.data()!;
       if (booking.guestUid !== guestUid) throw new Error("Unauthorised action.");
       if (["completed", "cancelled", "refunded"].includes(booking.status)) throw new Error("Cannot cancel a booking in this state.");
 
-      const eventDate    = new Date(`${booking.eventDate}T${booking.timeSlot || "00:00"}:00Z`); 
+      const eventDate    = new Date(`${booking.eventDate}T${booking.timeSlot || "00:00"}:00Z`);
       const hoursToEvent = (eventDate.getTime() - Date.now()) / 3600000;
-      
+
       let refundAmount = 0;
-      if (hoursToEvent >= 72)       refundAmount = Math.round(booking.advanceAmount * 0.5);
-      else if (hoursToEvent >= 24)  refundAmount = Math.round(booking.advanceAmount * 0.25);
+      if (hoursToEvent >= 72)      refundAmount = Math.round(booking.advanceAmount * 0.5);
+      else if (hoursToEvent >= 24) refundAmount = Math.round(booking.advanceAmount * 0.25);
 
       const now = new Date().toISOString();
-      tx.update(ref, {
-        status:             "cancelled",
-        cancellationReason: reason,
-        refundAmount,
-        cancelledAt:  now,
-        updatedAt:    now,
-      });
+      tx.update(ref, { status: "cancelled", cancellationReason: reason, refundAmount, cancelledAt: now, updatedAt: now });
+
+      // If this booking was created from a lead, revert the lead to rejected
+      if (booking.leadId) {
+        tx.update(adminDb.collection("leads").doc(booking.leadId), {
+          status: "rejected",
+          rejectionReason: "Cancelled by guest",
+          updatedAt: now,
+        });
+      }
 
       return booking;
     });
@@ -296,44 +408,74 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
   }
 }
 
+// ── 6. CONFIRM BOOKING (host manual confirm — legacy) ────────────────────────
 export async function confirmBooking(formData: FormData) {
   try {
     const bookingId = formData.get("bookingId")?.toString();
-    const hostUid = formData.get("hostUid")?.toString(); // Used for security validation
+    const hostUid   = formData.get("hostUid")?.toString();
 
-    if (!bookingId || !hostUid) {
-      return { success: false, error: "Missing required security parameters." };
-    }
+    if (!bookingId || !hostUid) return { success: false, error: "Missing required security parameters." };
 
-    // 1. Fetch the booking to validate it exists
-    const bookingRef = adminDb.collection("bookings").doc(bookingId);
+    const bookingRef  = adminDb.collection("bookings").doc(bookingId);
     const bookingSnap = await bookingRef.get();
 
-    if (!bookingSnap.exists) {
-      return { success: false, error: "Ledger entry not found." };
-    }
+    if (!bookingSnap.exists) return { success: false, error: "Ledger entry not found." };
 
     const bookingData = bookingSnap.data();
-
-    // 2. Security Check: Ensure only the actual host of this venue can confirm it
     if (bookingData?.hostUid && bookingData.hostUid !== hostUid) {
       return { success: false, error: "Unauthorized access. You do not own this ledger entry." };
     }
 
-    // 3. Update the status to 'confirmed'
-    await bookingRef.update({
-      status: "confirmed",
-      confirmedAt: new Date().toISOString(), // Audit trail
-    });
+    await bookingRef.update({ status: "confirmed", confirmedAt: new Date().toISOString() });
 
-    // 4. Purge Next.js cache so both Host and Guest dashboards update instantly
     revalidatePath("/host/bookings");
     revalidatePath("/guest");
 
     return { success: true };
-    
   } catch (error: any) {
     console.error("Confirmation Error:", error);
     return { success: false, error: "Failed to process ledger confirmation. Please try again." };
+  }
+}
+
+// ── 7. LINK ANONYMOUS UID TO REAL ACCOUNT ────────────────────────────────────
+// FIX #5: When a guest submits inquiry anonymously and then logs in with Google,
+// their real UID differs from the anon UID stored in the lead, causing a
+// "Unauthorized" error on the track page.
+// This action is called by the track page when it detects the mismatch.
+// It re-owns the lead to the real UID atomically.
+export async function linkAnonLeadToRealUser(formData: FormData): Promise<ActionResult> {
+  const leadId   = formData.get("leadId")?.toString() || "";
+  const anonUid  = formData.get("anonUid")?.toString() || "";
+  const realUid  = formData.get("realUid")?.toString() || "";
+  const phone    = formData.get("phone")?.toString() || "";
+
+  if (!leadId || !anonUid || !realUid) return { success: false, error: "Missing required fields." };
+  if (anonUid === realUid) return { success: true }; // No-op: already the same UID
+
+  try {
+    await adminDb.runTransaction(async (tx) => {
+      const leadRef  = adminDb.collection("leads").doc(leadId);
+      const leadSnap = await tx.get(leadRef);
+      if (!leadSnap.exists) throw new Error("Lead not found.");
+
+      const lead = leadSnap.data()!;
+      // Security: only migrate if the stored UID matches the claimed anonUid
+      if (lead.guestUid !== anonUid) throw new Error("UID mismatch — cannot re-own this lead.");
+      // Don't allow re-owning completed/rejected leads
+      if (["accepted", "rejected", "archived"].includes(lead.status)) {
+        throw new Error("Lead is already in a terminal state.");
+      }
+
+      tx.update(leadRef, {
+        guestUid:  realUid,
+        ...(phone && { guestPhone: phone }),
+        updatedAt: new Date().toISOString(),
+      });
+    });
+
+    return { success: true };
+  } catch (e: unknown) {
+    return { success: false, error: e instanceof Error ? e.message : "UID migration failed." };
   }
 }

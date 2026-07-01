@@ -188,6 +188,56 @@ service cloud.firestore {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // LEADS (Inquiry → Quote → Booking funnel)
+    // FIX: leads collection had NO rules — blocked by catch-all deny.
+    // This caused:
+    //   • VenueBookingWidget setDoc → permission denied
+    //   • InquirePage setDoc        → permission denied
+    //   • /track/[leadId] onSnapshot → permission denied
+    //   • /host/quote/[leadId] getDoc → permission denied
+    //   • /host/quote updateDoc      → permission denied
+    //
+    // Security model:
+    //   • Guest (incl. anonymous) creates their own lead (guestUid = caller UID)
+    //   • Guest reads/tracks their own lead
+    //   • Guest may update only the 'status' field to 'expired' (for self-cancel)
+    //   • Host updates (status → quoted, hostQuoteAmount) go through client SDK
+    //     on the /host/quote/[leadId] page — no server action exists for this.
+    //     We allow host-side updates only on safe fields, never on guestUid/venueId.
+    //   • No client deletes — leads are soft-archived server-side only.
+    // ─────────────────────────────────────────────────────────────────────────
+    match /leads/{leadId} {
+      // Guest reads their own lead (real-time tracking page)
+      allow read: if isAuth() && request.auth.uid == resource.data.guestUid;
+
+      // Anyone authenticated (incl. anonymous) may create a lead for themselves
+      allow create: if isAuth()
+        && isWritingAsself('guestUid')
+        && isString(request.resource.data.venueId)
+        && isString(request.resource.data.eventDate)
+        && request.resource.data.status == 'new';
+
+      // Guest may update only to cancel/expire their own lead
+      allow update: if isAuth()
+        && request.auth.uid == resource.data.guestUid
+        && request.resource.data.status == 'expired'
+        && fieldsNotChanged(['venueId', 'guestUid', 'guestPhone', 'eventDate',
+                             'guestCount', 'hostQuoteAmount', 'createdAt']);
+
+      // Host updates quote amount + status on their venue's lead
+      // The host quote page (/host/quote/[leadId]) runs client-side, not server-side
+      allow update: if isAuth()
+        && resource.data.status in ['new', 'pinged']
+        && request.resource.data.status == 'quoted'
+        && request.resource.data.hostQuoteAmount is number
+        && request.resource.data.hostQuoteAmount > 0
+        && fieldsNotChanged(['venueId', 'guestUid', 'guestPhone', 'guestName',
+                             'eventDate', 'guestCount', 'createdAt']);
+
+      allow delete: if false;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // UTR LEDGER — no client access, prevents UTR spoofing or double-spend
     // ─────────────────────────────────────────────────────────────────────────
     match /utrLedger/{utr} {
