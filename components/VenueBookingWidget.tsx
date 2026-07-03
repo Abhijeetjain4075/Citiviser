@@ -64,7 +64,10 @@ export default function VenueBookingWidget({ venue }: { venue: any }) {
         currentUser = cred.user;
       }
 
-      const leadId = `lead_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      // FIX P1-8: crypto.randomUUID() gives 122 bits of randomness with no timing
+      // component. Old format lead_${Date.now()}_${Math.random()} was partially
+      // guessable — timestamp narrowed the search space significantly.
+      const leadId = `lead_${crypto.randomUUID().replace(/-/g, "")}`;
       
       const expiresAt = new Date();
       expiresAt.setHours(expiresAt.getHours() + 12);

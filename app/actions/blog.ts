@@ -40,7 +40,7 @@ const generateSecureSlug = (title: string) => {
 
 // ── 3. SECURE BLOG SUBMISSION ENGINE ─────────────────────────────────────────
 export async function submitBlog(formData: FormData): Promise<ActionResult<{ slug: string; approved: boolean }>> {
-  
+
   // A. Safe Payload Extraction (Prevents Null Pointer Exceptions)
   const raw = {
     title:       formData.get("title")?.toString() || "",
@@ -61,6 +61,27 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
   }
 
   const data = parsed.data;
+
+  // FIX P1-7: Per-author blog rate limit — max 3 submissions per 24 hours.
+  // Without this, a malicious or buggy client could call submitBlog in a loop,
+  // burning Groq AI verification credits on every call and spamming Firestore.
+  try {
+    const oneDayAgo   = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const recentBlogs = await adminDb.collection("blogs")
+      .where("authorUid", "==", data.authorUid)
+      .where("createdAt", ">=", oneDayAgo)
+      .limit(3)
+      .get();
+    if (recentBlogs.size >= 3) {
+      return {
+        success: false,
+        error: "You've submitted 3 blogs in the last 24 hours. Please wait before submitting another.",
+      };
+    }
+  } catch (err) {
+    // Non-fatal: if the count check fails, continue rather than blocking the user
+    console.error("[Blog Engine] Rate limit check failed:", err);
+  }
 
   // B. AI Verification (Groq NLP Engine with Graceful Degradation)
   let aiResult;

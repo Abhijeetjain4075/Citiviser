@@ -218,7 +218,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
 
   const { leadId, venueId, utr, guestUid } = parsed.data;
-  if (!isValidUTR(utr)) return { success: false, error: "UTR must be exactly 12 characters." };
+  if (!isValidUTR(utr)) return { success: false, error: "UTR must be exactly 12 alphanumeric characters." };
   if (isFraudulentUTR(utr)) return { success: false, error: "Security Engine flagged this UTR as invalid. Please enter the real UTR from your bank app." };
 
   try {
@@ -230,11 +230,22 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
 
       const lead = leadSnap.data()!;
       if (lead.guestUid !== guestUid) throw new Error("Unauthorised action.");
-      if (!["quoted", "pending_utr"].includes(lead.status)) {
+      if (!["quoted"].includes(lead.status)) {
         throw new Error("This inquiry is no longer accepting payments. Please raise a new request.");
       }
       if (!lead.hostQuoteAmount || lead.hostQuoteAmount <= 0) {
         throw new Error("Host quote is missing. Please wait for the host to send a quote.");
+      }
+
+      // FIX P1-5: Enforce lead expiry server-side — the old code never checked this.
+      // A lead expired 3 days ago with status "quoted" could still be paid against.
+      if (lead.expiresAt) {
+        const expiresAtMs = lead.expiresAt?.toMillis?.() ?? new Date(lead.expiresAt).getTime();
+        if (Date.now() > expiresAtMs) {
+          // Mark it expired atomically so the UI reflects it immediately
+          tx.update(leadRef, { status: "expired", updatedAt: new Date().toISOString() });
+          throw new Error("This inquiry has expired. Please submit a new request.");
+        }
       }
 
       // ── B. Validate the venue ─────────────────────────────────────────────
@@ -245,12 +256,30 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       const venue = venueSnap.data()!;
       if (!venue.ownerUpiId) throw new Error("This venue cannot accept payments at this time. Please contact support.");
 
+      // FIX P1-4: Double-booking conflict check — missing entirely from old submitUTR.
+      // Without this, two guests could pay for the same venue+date simultaneously
+      // and both get confirmed bookings.
+      const conflictSnap = await tx.get(
+        adminDb.collection("bookings")
+          .where("venueId",   "==", venueId)
+          .where("eventDate", "==", lead.eventDate)
+          .where("status",    "in", ["slot_locked", "pending_utr", "confirmed"])
+          .limit(1) as any
+      );
+      if (!conflictSnap.empty) {
+        throw new Error("This slot was just booked by another guest. Please contact the venue for an alternate date.");
+      }
+
       // ── C. Prevent double-spend: check UTR not already used ───────────────
       const utrSnap = await tx.get(adminDb.collection("utrLedger").doc(utr));
       if (utrSnap.exists) throw new Error("This UTR has already been used. Please verify your transaction history.");
 
-      // ── D. Create the bookings record (the missing step in the old flow) ──
-      const advancePct = 20; // Lead flow always uses 20% advance
+      // ── D. Create booking in pending_utr state (FIX P2-4) ────────────────
+      // Old code: created booking with status "confirmed" immediately (auto-confirm).
+      // New flow: booking goes to "pending_utr" first — host must confirm payment
+      // received before booking is marked "confirmed". This prevents false
+      // confirmations if the guest submits a UTR for a payment they never actually made.
+      const advancePct    = 20;
       const advanceAmount = Math.round(lead.hostQuoteAmount * advancePct / 100);
       const balanceAmount = lead.hostQuoteAmount - advanceAmount;
       const now    = new Date().toISOString();
@@ -259,51 +288,43 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       const booking: Omit<Booking, "id"> = {
         venueId,
         leadId,
-        venueSlug:  venue.slug || "",
-        venueName:  lead.venueName || venue.propertyName,
-        venueCity:  venue.city,
-        venueImage: venue.coverImage || venue.images?.[0] || "",
-        ownerUid:   venue.ownerUid,
-        ownerEmail: venue.ownerEmail || "",
-        hostUpiId:  venue.ownerUpiId,
+        venueSlug:       venue.slug || "",
+        venueName:       lead.venueName || venue.propertyName,
+        venueCity:       venue.city,
+        venueImage:      venue.coverImage || venue.images?.[0] || "",
+        ownerUid:        venue.ownerUid,
+        ownerEmail:      venue.ownerEmail || "",
+        hostUpiId:       venue.ownerUpiId,
         guestUid,
-        guestName:  lead.guestName,
-        guestEmail: lead.guestEmail || "",
-        guestPhone: lead.guestPhone,
-        eventDate:  lead.eventDate,
-        timeSlot:   "TBD",
-        guestCount: lead.guestCount,
-        eventType:  lead.eventType,
+        guestName:       lead.guestName,
+        guestEmail:      lead.guestEmail || "",
+        guestPhone:      lead.guestPhone,
+        eventDate:       lead.eventDate,
+        timeSlot:        "TBD",
+        guestCount:      lead.guestCount,
+        eventType:       lead.eventType,
         specialRequests: "",
-        totalAmount:       lead.hostQuoteAmount,
-        advancePercentage: advancePct as any,
+        totalAmount:        lead.hostQuoteAmount,
+        advancePercentage:  advancePct as any,
         advanceAmount,
         balanceAmount,
-        platformFee: 0 as const,
+        platformFee:     0 as const,
         utr,
-        utrVerified:    true,
-        utrSubmittedAt: now,
-        status:         "confirmed",
-        confirmedAt:    now,
-        createdAt:      now,
-        updatedAt:      now,
+        utrVerified:     false,       // Host must verify; not auto-confirmed
+        utrSubmittedAt:  now,
+        status:          "pending_utr", // FIX P2-4: was "confirmed" — now awaits host
+        createdAt:       now,
+        updatedAt:       now,
       };
 
       tx.set(newRef, booking);
 
-      // ── E. Mark lead as accepted ──────────────────────────────────────────
-      tx.update(leadRef, {
-        status:    "accepted",
-        updatedAt: now,
-      });
+      // ── E. Update lead to pending_utr ─────────────────────────────────────
+      tx.update(leadRef, { status: "pending_utr", updatedAt: now });
 
       // ── F. Lock the UTR in ledger ─────────────────────────────────────────
       tx.set(adminDb.collection("utrLedger").doc(utr), {
-        utr,
-        bookingId: newRef.id,
-        leadId,
-        guestUid,
-        submittedAt: now,
+        utr, bookingId: newRef.id, leadId, guestUid, submittedAt: now,
       });
 
       // ── G. Increment venue booking count ──────────────────────────────────
@@ -312,15 +333,15 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       return { bookingId: newRef.id, bookingData: booking };
     });
 
-    // ── H. Fire notifications (non-fatal) ─────────────────────────────────
+    // ── H. Notify host to verify payment (non-fatal) ──────────────────────
     try {
       await Promise.all([
         dispatchNotification(
           {
             uid:   bookingData.ownerUid,
-            type:  "booking_confirmed",
-            title: "Booking confirmed — verify payment! 🚀",
-            body:  `UTR ${utr} received. ${bookingData.venueName} booked for ${bookingData.eventDate}. Please verify funds in your bank account.`,
+            type:  "booking_created",
+            title: "Payment received — please verify! 💰",
+            body:  `UTR ${utr} submitted by ${bookingData.guestName} for ${bookingData.venueName} on ${bookingData.eventDate}. Check your bank and confirm.`,
             link:  "/host/bookings",
           },
           { guestName: bookingData.guestName, venueName: bookingData.venueName, eventDate: bookingData.eventDate, utr, totalAmount: bookingData.totalAmount }
@@ -328,12 +349,12 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         dispatchNotification(
           {
             uid:   bookingData.guestUid,
-            type:  "booking_confirmed",
-            title: "Booking confirmed! 🎉",
-            body:  `Your booking at ${bookingData.venueName} on ${bookingData.eventDate} is confirmed.`,
+            type:  "booking_created",
+            title: "UTR submitted — awaiting host confirmation ⏳",
+            body:  `Your payment UTR for ${bookingData.venueName} on ${bookingData.eventDate} has been received. The host will confirm within 24 hours.`,
             link:  "/guest",
           },
-          { venueName: bookingData.venueName, eventDate: bookingData.eventDate, timeSlot: bookingData.timeSlot, totalAmount: bookingData.totalAmount, bookingId }
+          { venueName: bookingData.venueName, eventDate: bookingData.eventDate, totalAmount: bookingData.totalAmount, bookingId }
         ),
       ]);
     } catch (err) { console.error("Notification failed:", err); }
@@ -347,7 +368,69 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   }
 }
 
-// ── 5. CANCEL BOOKING ────────────────────────────────────────────────────────
+// ── 5. HOST CONFIRMS PAYMENT RECEIVED ─────────────────────────────────────────
+// FIX P2-4: New action for the manual host verification step.
+// After guest submits UTR, host checks their bank, then clicks "Confirm Payment"
+// in the host bookings dashboard. This transitions booking from pending_utr → confirmed.
+export async function confirmPaymentReceived(formData: FormData): Promise<ActionResult> {
+  const bookingId = formData.get("bookingId")?.toString() || "";
+  const hostUid   = formData.get("hostUid")?.toString() || "";
+
+  if (!bookingId || !hostUid) return { success: false, error: "Missing required fields." };
+
+  try {
+    const bookingData = await adminDb.runTransaction(async (tx) => {
+      const ref  = adminDb.collection("bookings").doc(bookingId);
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new Error("Booking not found.");
+
+      const booking = snap.data()!;
+      if (booking.ownerUid !== hostUid) throw new Error("Unauthorised. You do not own this venue.");
+      if (booking.status !== "pending_utr") {
+        throw new Error(`Cannot confirm a booking in "${booking.status}" state.`);
+      }
+
+      const now = new Date().toISOString();
+      tx.update(ref, {
+        status:        "confirmed",
+        utrVerified:   true,
+        confirmedAt:   now,
+        updatedAt:     now,
+      });
+
+      // Update the originating lead to "accepted"
+      if (booking.leadId) {
+        tx.update(adminDb.collection("leads").doc(booking.leadId), {
+          status:    "accepted",
+          updatedAt: now,
+        });
+      }
+
+      return booking;
+    });
+
+    // Notify guest that booking is confirmed
+    try {
+      await dispatchNotification(
+        {
+          uid:   bookingData.guestUid,
+          type:  "booking_confirmed",
+          title: "Booking confirmed! 🎉",
+          body:  `${bookingData.venueName} is yours on ${bookingData.eventDate}. See you there!`,
+          link:  "/guest",
+        },
+        { venueName: bookingData.venueName, eventDate: bookingData.eventDate, totalAmount: bookingData.totalAmount, bookingId }
+      );
+    } catch (err) { console.error("Notification failed:", err); }
+
+    revalidatePath("/host/bookings");
+    revalidatePath("/guest");
+
+    return { success: true };
+  } catch (e: unknown) {
+    return { success: false, error: e instanceof Error ? e.message : "Confirmation failed." };
+  }
+}
 export async function cancelBooking(formData: FormData): Promise<ActionResult> {
   const bookingId = formData.get("bookingId")?.toString() || "";
   const guestUid  = formData.get("guestUid")?.toString() || "";

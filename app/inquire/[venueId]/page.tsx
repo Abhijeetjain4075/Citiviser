@@ -81,7 +81,8 @@ export default function InquiryPage() {
         currentUser = cred.user;
       }
 
-      const leadId = `lead_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      // FIX P1-8: crypto.randomUUID() — 122 bits of unguessable randomness
+      const leadId = `lead_${crypto.randomUUID().replace(/-/g, "")}`;
       
       // Calculate Expiration precisely for Firestore (12-Hour Urgency Window)
       const expiresAt = new Date();
