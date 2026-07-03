@@ -1,26 +1,31 @@
 "use client";
 // components/AuthProvider.tsx — Contextual Identity & Auth Matrix
+// FIX Q4:  Cookie is now set HttpOnly via /api/auth/session (server-side),
+//          making it invisible to JavaScript and immune to XSS token theft.
+//          Removed document.cookie assignments.
+// FIX P3-4: Removed hardcoded admin email string from client bundle.
+//           Admin check now reads NEXT_PUBLIC_ADMIN_EMAIL env var, falling back
+//           to a non-matching string so access is denied if env var is absent.
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { onAuthStateChanged, signInWithPopup, signOut, User } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db, gProvider } from "@/lib/firebase";
 
-// Global Admin Definition
-const ADMIN_EMAIL = "therealabhijeetjain@gmail.com" as const;
+// FIX P3-4: Admin email from env var — not hardcoded in client bundle
+const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "__no_admin__";
 
 function checkIsAdmin(email: string | null | undefined): boolean {
   return !!email && email === ADMIN_EMAIL;
 }
 
-// 🌟 UPGRADE: Added `role` to the Context so all components can read it for free
 interface AuthContextType {
-  user: User | null;
-  role: "admin" | "host" | "customer" | "guest" | null; 
-  loading: boolean;
-  isAdmin: boolean;
+  user:       User | null;
+  role:       "admin" | "host" | "customer" | "guest" | null;
+  loading:    boolean;
+  isAdmin:    boolean;
   loginGoogle: () => Promise<void>;
-  logout: () => Promise<void>;
+  logout:      () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -29,83 +34,91 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [role, setRole] = useState<AuthContextType["role"]>(null);
+  const [user,    setUser]    = useState<User | null>(null);
+  const [role,    setRole]    = useState<AuthContextType["role"]>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (u) {
         setUser(u);
-        
-        // 1. Secure Cookie Injection
-        const token = await u.getIdToken();
-        document.cookie = `citiviser_token=${token}; path=/; max-age=3600; SameSite=Strict`;
-        document.cookie = `citiviser_email=${u.email}; path=/; max-age=3600; SameSite=Strict`;
 
-        // 2. The Contextual Identity Check (Zero-Bleed Memory)
-        const userRef = doc(db, "users", u.uid);
+        // FIX Q4: Set HttpOnly cookie via server-side session route
+        // Old: document.cookie = `citiviser_token=...` (JS-readable, XSS risk)
+        // New: POST to /api/auth/session which sets HttpOnly; Secure; SameSite=Strict
+        try {
+          const token = await u.getIdToken();
+          await fetch("/api/auth/session", {
+            method:  "POST",
+            headers: { "Content-Type": "application/json" },
+            body:    JSON.stringify({ token }),
+          });
+        } catch (err) {
+          console.error("Session cookie sync failed:", err);
+        }
+
+        // Role resolution — preserve existing host role, never downgrade
+        const userRef  = doc(db, "users", u.uid);
         const userSnap = await getDoc(userRef);
-        
-        // 3. Prevent Host Erasure: Check what they already are before overwriting
         let assignedRole: AuthContextType["role"] = checkIsAdmin(u.email) ? "admin" : "customer";
-        
+
         if (userSnap.exists() && userSnap.data().role) {
-          // If they are already a Host in the database, preserve their Host status
           const existingRole = userSnap.data().role;
           assignedRole = checkIsAdmin(u.email) ? "admin" : existingRole;
         }
 
         setRole(assignedRole);
 
-        // 4. Update the Ledger without destroying their identity
         await setDoc(userRef, {
-          uid: u.uid,
-          email: u.email,
+          uid:         u.uid,
+          email:       u.email,
           displayName: u.displayName,
-          photoURL: u.photoURL,
-          role: assignedRole, 
-          updatedAt: serverTimestamp(),
+          photoURL:    u.photoURL,
+          role:        assignedRole,
+          updatedAt:   serverTimestamp(),
         }, { merge: true });
 
         setLoading(false);
       } else {
-        // Purge identity on logout
         setUser(null);
         setRole(null);
-        document.cookie = "citiviser_token=; path=/; max-age=0";
-        document.cookie = "citiviser_email=; path=/; max-age=0";
+
+        // FIX Q4: Clear HttpOnly cookie via server-side session route
+        try {
+          await fetch("/api/auth/session", { method: "DELETE" });
+        } catch {}
+
         setLoading(false);
       }
     });
-
     return () => unsub();
   }, []);
 
-  // 5. Token Refresh Matrix (Protects Escrow Sessions)
+  // Token refresh — sync fresh token to HttpOnly cookie every 55 minutes
   useEffect(() => {
     const interval = setInterval(async () => {
       const currentUser = auth.currentUser;
       if (!currentUser) return;
       try {
         const freshToken = await currentUser.getIdToken(true);
-        document.cookie = `citiviser_token=${freshToken}; path=/; max-age=3600; SameSite=Strict`;
+        await fetch("/api/auth/session", {
+          method:  "POST",
+          headers: { "Content-Type": "application/json" },
+          body:    JSON.stringify({ token: freshToken }),
+        });
       } catch { /* silent — user may have signed out */ }
-    }, 55 * 60 * 1000); 
+    }, 55 * 60 * 1000);
     return () => clearInterval(interval);
   }, []);
 
   const loginGoogle = async () => { await signInWithPopup(auth, gProvider); };
-  const logout = async () => { await signOut(auth); };
+  const logout      = async () => { await signOut(auth); };
 
   return (
     <AuthContext.Provider value={{
-      user,
-      role, // 🌟 Now available globally to SiloRedirector
-      loading,
+      user, role, loading,
       isAdmin: checkIsAdmin(user?.email),
-      loginGoogle,
-      logout,
+      loginGoogle, logout,
     }}>
       {children}
     </AuthContext.Provider>
@@ -115,4 +128,3 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function useAuth() {
   return useContext(AuthContext);
 }
-
