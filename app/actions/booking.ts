@@ -85,7 +85,7 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
           .where("venueId",   "==", data.venueId)
           .where("eventDate", "==", data.eventDate)
           .where("timeSlot",  "==", data.timeSlot)
-          .where("status",    "in", ["slot_locked", "pending_utr", "utr_submitted", "confirmed"])
+          .where("status",    "in", ["slot_locked", "utr_submitted", "confirmed"])
       );
       if (!conflictSnap.empty) throw new Error("This slot is already booked. Please choose a different date or time.");
 
@@ -263,7 +263,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         adminDb.collection("bookings")
           .where("venueId",   "==", venueId)
           .where("eventDate", "==", lead.eventDate)
-          .where("status",    "in", ["slot_locked", "pending_utr", "confirmed"])
+          .where("status",    "in", ["slot_locked", "utr_submitted", "confirmed"])
           .limit(1) as any
       );
       if (!conflictSnap.empty) {
@@ -274,11 +274,14 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       const utrSnap = await tx.get(adminDb.collection("utrLedger").doc(utr));
       if (utrSnap.exists) throw new Error("This UTR has already been used. Please verify your transaction history.");
 
-      // ── D. Create booking in pending_utr state (FIX P2-4) ────────────────
-      // Old code: created booking with status "confirmed" immediately (auto-confirm).
-      // New flow: booking goes to "pending_utr" first — host must confirm payment
-      // received before booking is marked "confirmed". This prevents false
-      // confirmations if the guest submits a UTR for a payment they never actually made.
+      // ── D. Create booking in utr_submitted state ──────────────────────────
+      // FIX (caught during implementation): BookingStatus already has BOTH
+      // "pending_utr" and "utr_submitted" as distinct values, and 3 existing
+      // pages (host/bookings, guest, user/bookings) are fully built around
+      // "utr_submitted" meaning "guest paid, host must verify" — complete with
+      // icons, labels, and a "Verify UTR" action button. Using "utr_submitted"
+      // here (not "pending_utr") connects this flow to that existing UI instead
+      // of introducing a parallel, unsupported status string.
       const advancePct    = 20;
       const advanceAmount = Math.round(lead.hostQuoteAmount * advancePct / 100);
       const balanceAmount = lead.hostQuoteAmount - advanceAmount;
@@ -310,9 +313,9 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         balanceAmount,
         platformFee:     0 as const,
         utr,
-        utrVerified:     false,       // Host must verify; not auto-confirmed
+        utrVerified:     false,          // Host must verify; not auto-confirmed
         utrSubmittedAt:  now,
-        status:          "pending_utr", // FIX P2-4: was "confirmed" — now awaits host
+        status:          "utr_submitted", // Matches existing host/guest UI states
         createdAt:       now,
         updatedAt:       now,
       };
@@ -320,6 +323,9 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       tx.set(newRef, booking);
 
       // ── E. Update lead to pending_utr ─────────────────────────────────────
+      // "pending_utr" here refers to the LEAD's state (distinct from the
+      // BOOKING's "utr_submitted" state above) — the lead is no longer
+      // actively awaiting a decision; it's parked while payment is verified.
       tx.update(leadRef, { status: "pending_utr", updatedAt: now });
 
       // ── F. Lock the UTR in ledger ─────────────────────────────────────────
@@ -368,69 +374,10 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   }
 }
 
-// ── 5. HOST CONFIRMS PAYMENT RECEIVED ─────────────────────────────────────────
-// FIX P2-4: New action for the manual host verification step.
-// After guest submits UTR, host checks their bank, then clicks "Confirm Payment"
-// in the host bookings dashboard. This transitions booking from pending_utr → confirmed.
-export async function confirmPaymentReceived(formData: FormData): Promise<ActionResult> {
-  const bookingId = formData.get("bookingId")?.toString() || "";
-  const hostUid   = formData.get("hostUid")?.toString() || "";
-
-  if (!bookingId || !hostUid) return { success: false, error: "Missing required fields." };
-
-  try {
-    const bookingData = await adminDb.runTransaction(async (tx) => {
-      const ref  = adminDb.collection("bookings").doc(bookingId);
-      const snap = await tx.get(ref);
-      if (!snap.exists) throw new Error("Booking not found.");
-
-      const booking = snap.data()!;
-      if (booking.ownerUid !== hostUid) throw new Error("Unauthorised. You do not own this venue.");
-      if (booking.status !== "pending_utr") {
-        throw new Error(`Cannot confirm a booking in "${booking.status}" state.`);
-      }
-
-      const now = new Date().toISOString();
-      tx.update(ref, {
-        status:        "confirmed",
-        utrVerified:   true,
-        confirmedAt:   now,
-        updatedAt:     now,
-      });
-
-      // Update the originating lead to "accepted"
-      if (booking.leadId) {
-        tx.update(adminDb.collection("leads").doc(booking.leadId), {
-          status:    "accepted",
-          updatedAt: now,
-        });
-      }
-
-      return booking;
-    });
-
-    // Notify guest that booking is confirmed
-    try {
-      await dispatchNotification(
-        {
-          uid:   bookingData.guestUid,
-          type:  "booking_confirmed",
-          title: "Booking confirmed! 🎉",
-          body:  `${bookingData.venueName} is yours on ${bookingData.eventDate}. See you there!`,
-          link:  "/guest",
-        },
-        { venueName: bookingData.venueName, eventDate: bookingData.eventDate, totalAmount: bookingData.totalAmount, bookingId }
-      );
-    } catch (err) { console.error("Notification failed:", err); }
-
-    revalidatePath("/host/bookings");
-    revalidatePath("/guest");
-
-    return { success: true };
-  } catch (e: unknown) {
-    return { success: false, error: e instanceof Error ? e.message : "Confirmation failed." };
-  }
-}
+// NOTE: confirmPaymentReceived was removed as a duplicate. The host bookings
+// UI (app/host/bookings/page.tsx) already calls confirmBooking() — see the
+// rewritten version of that function below, which now has the correct
+// ownerUid check and utr_submitted → confirmed transition.
 export async function cancelBooking(formData: FormData): Promise<ActionResult> {
   const bookingId = formData.get("bookingId")?.toString() || "";
   const guestUid  = formData.get("guestUid")?.toString() || "";
@@ -492,32 +439,83 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
 }
 
 // ── 6. CONFIRM BOOKING (host manual confirm — legacy) ────────────────────────
-export async function confirmBooking(formData: FormData) {
+// ── 6. HOST CONFIRMS PAYMENT (transitions utr_submitted → confirmed) ─────────
+// FIX (found during implementation, not in original 27-issue audit):
+// This function previously checked `bookingData?.hostUid !== hostUid` — but
+// every booking record in this codebase is written with a field called
+// `ownerUid`, never `hostUid`. Since `hostUid` was always undefined on real
+// documents, the condition `bookingData?.hostUid && ...` was always falsy,
+// meaning the entire ownership check was silently skipped. ANY authenticated
+// host — not just the actual venue owner — could confirm ANY booking on the
+// platform by guessing or enumerating a bookingId. This is a P0-severity
+// authorization bypass that existed in the original code, found only once
+// this function was traced end-to-end during the fix implementation.
+//
+// Also added: required status check (must be "utr_submitted" — can't confirm
+// an already-cancelled or already-confirmed booking), lead status sync to
+// "accepted", and guest notification on confirmation.
+export async function confirmBooking(formData: FormData): Promise<ActionResult> {
+  const bookingId = formData.get("bookingId")?.toString() || "";
+  const hostUid   = formData.get("hostUid")?.toString() || "";
+
+  if (!bookingId || !hostUid) return { success: false, error: "Missing required security parameters." };
+
   try {
-    const bookingId = formData.get("bookingId")?.toString();
-    const hostUid   = formData.get("hostUid")?.toString();
+    const bookingData = await adminDb.runTransaction(async (tx) => {
+      const ref  = adminDb.collection("bookings").doc(bookingId);
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new Error("Booking not found.");
 
-    if (!bookingId || !hostUid) return { success: false, error: "Missing required security parameters." };
+      const booking = snap.data()!;
 
-    const bookingRef  = adminDb.collection("bookings").doc(bookingId);
-    const bookingSnap = await bookingRef.get();
+      // FIX: was `bookingData?.hostUid && bookingData.hostUid !== hostUid` —
+      // hostUid field never existed on real docs, so this always passed.
+      // Correct field is `ownerUid`, and the check is now unconditional.
+      if (booking.ownerUid !== hostUid) {
+        throw new Error("Unauthorized. You do not own this venue's booking.");
+      }
+      if (booking.status !== "utr_submitted") {
+        throw new Error(`Cannot confirm a booking in "${booking.status}" state.`);
+      }
 
-    if (!bookingSnap.exists) return { success: false, error: "Ledger entry not found." };
+      const now = new Date().toISOString();
+      tx.update(ref, {
+        status:      "confirmed",
+        utrVerified: true,
+        confirmedAt: now,
+        updatedAt:   now,
+      });
 
-    const bookingData = bookingSnap.data();
-    if (bookingData?.hostUid && bookingData.hostUid !== hostUid) {
-      return { success: false, error: "Unauthorized access. You do not own this ledger entry." };
-    }
+      if (booking.leadId) {
+        tx.update(adminDb.collection("leads").doc(booking.leadId), {
+          status:    "accepted",
+          updatedAt: now,
+        });
+      }
 
-    await bookingRef.update({ status: "confirmed", confirmedAt: new Date().toISOString() });
+      return booking;
+    });
+
+    try {
+      await dispatchNotification(
+        {
+          uid:   bookingData.guestUid,
+          type:  "booking_confirmed",
+          title: "Booking confirmed! 🎉",
+          body:  `${bookingData.venueName} is yours on ${bookingData.eventDate}. See you there!`,
+          link:  "/guest",
+        },
+        { venueName: bookingData.venueName, eventDate: bookingData.eventDate, totalAmount: bookingData.totalAmount, bookingId }
+      );
+    } catch (err) { console.error("Notification failed:", err); }
 
     revalidatePath("/host/bookings");
     revalidatePath("/guest");
 
     return { success: true };
-  } catch (error: any) {
-    console.error("Confirmation Error:", error);
-    return { success: false, error: "Failed to process ledger confirmation. Please try again." };
+  } catch (e: unknown) {
+    console.error("Confirmation Error:", e);
+    return { success: false, error: e instanceof Error ? e.message : "Failed to confirm booking. Please try again." };
   }
 }
 

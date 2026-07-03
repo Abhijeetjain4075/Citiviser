@@ -125,7 +125,7 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const snap = await adminDb.collection("bookings")
           .where("venueId",   "==", String(args.venueId))
           .where("eventDate", "==", String(args.date))
-          .where("status",    "in", ["slot_locked","pending_utr","confirmed"])
+          .where("status",    "in", ["slot_locked","utr_submitted","confirmed"])
           .get();
         return JSON.stringify({
           available: snap.empty, date: args.date,

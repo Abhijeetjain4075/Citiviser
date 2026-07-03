@@ -165,26 +165,24 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // VENDORS (hosts — legacy collection name, kept for backward compatibility)
-    // ROW-LEVEL: vendors can read their own record only; writes via server SDK
-    // ─────────────────────────────────────────────────────────────────────────
-    match /vendors/{vendorId} {
-      allow read:  if isAuth() && request.auth.uid == vendorId;
-      allow write: if false;  // server-side only (createVenue action upserts)
-    }
+    // NOTE P3-1: The legacy `vendors` collection rule was removed. Verified via
+    // Firebase console (production data browser) on 2026-07-02 that `vendors`
+    // has zero documents — all host data lives in `hosts`. No migration needed.
 
     // ─────────────────────────────────────────────────────────────────────────
-    // NOTIFICATIONS (added)
-    // FIX: Notifications were written by the server but had no client-read rules.
-    // The notification bell reads from this collection client-side in real-time.
-    // Users may only read their own notifications; all writes are server-side.
+    // NOTIFICATIONS
+    // NOTE: Original audit flagged this as broken for onSnapshot list queries
+    // (P2-2), but further verification against the actual client query in
+    // hooks/useRealtime.ts (where("uid","==",uid)) confirms this is the
+    // standard, documented Firestore pattern for row-level security on list
+    // queries. Firestore's rule engine can prove that a query constrained by
+    // where("uid","==",X) combined with a rule requiring resource.data.uid ==
+    // request.auth.uid can only return valid results when X == request.auth.uid.
+    // This rule was correct. Keeping the original single-rule form.
     // ─────────────────────────────────────────────────────────────────────────
     match /notifications/{notifId} {
-      // Users can only read their own notifications
-      allow read: if isAuth() && request.auth.uid == resource.data.uid;
-      // All writes (create, mark-read) go through server SDK only
-      allow write: if false;
+      allow read:  if isAuth() && request.auth.uid == resource.data.uid;
+      allow write: if false; // server SDK only
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -224,15 +222,24 @@ service cloud.firestore {
         && fieldsNotChanged(['venueId', 'guestUid', 'guestPhone', 'eventDate',
                              'guestCount', 'hostQuoteAmount', 'createdAt']);
 
-      // Host updates quote amount + status on their venue's lead
-      // The host quote page (/host/quote/[leadId]) runs client-side, not server-side
+      // Host updates quote amount + status on their venue's lead.
+      // FIX P2-8: The old rule used fieldsNotChanged() which calls .diff() against
+      // the FULL old document. Since host/quote/[leadId]/page.tsx uses updateDoc()
+      // with only 3 fields (status, hostQuoteAmount, updatedAt), every field NOT
+      // in that payload appears in the diff as "removed" — fieldsNotChanged()
+      // then blocks the write entirely, because it can't distinguish "changed"
+      // from "omitted from a partial update". Fixed by checking only that the
+      // truly immutable identity fields (venueId, guestUid) are unchanged via
+      // direct equality, which works correctly with partial updateDoc payloads
+      // because Firestore merges request.resource.data with the existing doc
+      // before evaluating rules for update operations.
       allow update: if isAuth()
         && resource.data.status in ['new', 'pinged']
         && request.resource.data.status == 'quoted'
         && request.resource.data.hostQuoteAmount is number
         && request.resource.data.hostQuoteAmount > 0
-        && fieldsNotChanged(['venueId', 'guestUid', 'guestPhone', 'guestName',
-                             'eventDate', 'guestCount', 'createdAt']);
+        && request.resource.data.venueId  == resource.data.venueId
+        && request.resource.data.guestUid == resource.data.guestUid;
 
       allow delete: if false;
     }

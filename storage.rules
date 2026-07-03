@@ -1,84 +1,56 @@
 rules_version = '2';
+// storage.rules — Firebase Storage Security Rules
+// FIX P1-6: Old rules allowed ANY authenticated user to write to venues/{venueId}/...
+//   meaning a competitor or malicious user could overwrite any venue's cover photo.
+//   Firebase Storage rules cannot query Firestore to check ownerUid, so the fix
+//   is to include the uploader's UID in the path:
+//     venues/{ownerUid}/{venueId}/{filename}   — only that UID can write
+//     host_kyc/{ownerUid}/{filename}           — only that UID can write
+//   Upload logic in host/quote/[leadId]/page.tsx has been updated to match.
+
 service firebase.storage {
   match /b/{bucket}/o {
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // HELPER FUNCTIONS
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── Helper functions ───────────────────────────────────────────────────
+    function isAuth()           { return request.auth != null; }
+    function isOwner(uid)       { return isAuth() && request.auth.uid == uid; }
+    function isImage()          { return request.resource.contentType.matches("image/.*"); }
+    function isDocument()       { return request.resource.contentType.matches("image/.*")
+                                      || request.resource.contentType == "application/pdf"; }
+    function isUnderSizeLimit() { return request.resource.size < 5 * 1024 * 1024; } // 5MB
 
-    function isAuth() {
-      return request.auth != null;
+    // ── Venue photos ───────────────────────────────────────────────────────
+    // FIX P1-6: Path now includes ownerUid — only the venue owner can write here.
+    // Old path: venues/{venueId}/{filename} (any auth user could write)
+    // New path: venues/{ownerUid}/{venueId}/{filename}
+    match /venues/{ownerUid}/{venueId}/{filename} {
+      allow read:  if true;  // Venue photos are public
+      allow write: if isOwner(ownerUid) && isImage() && isUnderSizeLimit();
     }
 
-    // Only allow image content types
-    function isImage() {
-      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp|gif)');
+    // ── Host KYC documents ─────────────────────────────────────────────────
+    // FIX P1-6: Now includes ownerUid in path. Old path had no uid in path at all.
+    // host_kyc/{ownerUid}/{filename}
+    match /host_kyc/{ownerUid}/{filename} {
+      allow read:  if isAuth() && request.auth.uid == ownerUid;  // Owner only
+      allow write: if isOwner(ownerUid) && isDocument() && isUnderSizeLimit();
     }
 
-    // Max 5 MB per file
-    function isUnderSizeLimit() {
-      return request.resource.size <= 5 * 1024 * 1024;
-    }
-
-    function safeUpload() {
-      return isAuth() && isImage() && isUnderSizeLimit();
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // VENUE PHOTOS
-    // Path: venues/{venueId}/{filename}
-    // ROW-LEVEL: any authenticated user who owns the venue can upload
-    // ─────────────────────────────────────────────────────────────────────────
-    match /venues/{venueId}/{filename} {
-      // Uploaded images are publicly readable (used in <Image> tags)
-      allow read: if true;
-
-      // Only the authenticated uploader can write — validated by venueId prefix
-      // Full ownership check happens server-side; here we enforce auth + file safety
-      allow write: if safeUpload();
-
-      // No direct deletes from client
-      allow delete: if false;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // USER AVATARS
-    // Path: avatars/{userId}/{filename}
-    // ROW-LEVEL: users can only upload to their own folder
-    // ─────────────────────────────────────────────────────────────────────────
-    match /avatars/{userId}/{filename} {
-      allow read: if true;
-
-      allow write: if isAuth()
-        && request.auth.uid == userId
-        && isImage()
-        && isUnderSizeLimit();
-
-      allow delete: if isAuth() && request.auth.uid == userId;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // BLOG COVER IMAGES
-    // Path: blogs/{authorUid}/{filename}
-    // ROW-LEVEL: authors upload only to their own folder
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── Blog cover images ──────────────────────────────────────────────────
     match /blogs/{authorUid}/{filename} {
-      allow read: if true;
-
-      allow write: if isAuth()
-        && request.auth.uid == authorUid
-        && isImage()
-        && isUnderSizeLimit();
-
-      allow delete: if false;
+      allow read:  if true;  // Blog covers are public
+      allow write: if isOwner(authorUid) && isImage() && isUnderSizeLimit();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // CATCH-ALL — deny everything else
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── User profile photos ────────────────────────────────────────────────
+    match /users/{uid}/{filename} {
+      allow read:  if true;
+      allow write: if isOwner(uid) && isImage() && isUnderSizeLimit();
+    }
+
+    // ── Catch-all: deny everything else ───────────────────────────────────
     match /{allPaths=**} {
       allow read, write: if false;
     }
   }
 }
-

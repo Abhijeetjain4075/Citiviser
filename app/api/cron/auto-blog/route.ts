@@ -46,10 +46,22 @@ export async function GET(request: Request) {
   let attempts = 0;
   let verifiedBlogData = null;
   const maxAttempts = 3;
+  // FIX P2-9: 3 attempts × (~15s generation + ~10s verification) can exceed
+  // maxDuration=60, causing Vercel to kill the function mid-write. A partial
+  // Firestore write (body written, slug not revalidated) could be left behind
+  // with no cleanup. This wall-clock check exits the loop gracefully with
+  // whatever succeeded so far, rather than letting Vercel's hard kill interrupt
+  // an in-flight Firestore transaction.
+  const loopStartTime = Date.now();
+  const SAFETY_MARGIN_MS = 45_000; // Exit before 45s to leave time for the final write
 
   console.log(`🚀 Initiating Peak Blog Generation for ${targetCategory} in ${targetCity}...`);
 
   while (attempts < maxAttempts && !verifiedBlogData) {
+    if (Date.now() - loopStartTime > SAFETY_MARGIN_MS) {
+      console.warn(`⏱️ Approaching maxDuration limit after ${attempts} attempts — exiting loop gracefully.`);
+      break;
+    }
     attempts++;
     console.log(`Attempt ${attempts}/${maxAttempts}...`);
 

@@ -1,12 +1,18 @@
 // types/index.ts — Citiviser Platform-Wide God-Level TypeScript Definitions
 // ARCHITECTURE: Zero-Bypass Edition + Unified Global Schema + AI Sync + Soft Deletes
+import type { Timestamp } from "firebase/firestore";
 
 // ── GLOBAL ENUMS & STATUSES ──────────────────────────────────────────────────
 export type VenueCategory   = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
 export type VenueStatus     = "unclaimed" | "pending" | "active" | "rejected" | "inactive";
 export type ListingType     = "Venue" | "Stay";
-export type BookingStatus   = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded" | "failed"; 
-export type LeadStatus      = "new" | "pinged" | "quoted" | "accepted" | "rejected" | "expired" | "archived"; 
+// FIX P2-4/P3-2: "pending_utr" added to LeadStatus — was referenced in the audit
+// as already existing but was actually missing. It's the state between "quoted"
+// (host sent a price) and "accepted" (host confirmed payment received) —
+// entered when the guest submits their UTR and is awaiting host verification.
+// "failed" removed from BookingStatus — no code path ever sets this state.
+export type BookingStatus   = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
+export type LeadStatus      = "new" | "pinged" | "quoted" | "pending_utr" | "accepted" | "rejected" | "expired" | "archived";
 export type BlogStatus      = "draft" | "pending_review" | "pending" | "published" | "rejected";
 export type BlogCategory    = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
 export type HostStatus      = "active" | "pending" | "suspended";
@@ -99,7 +105,10 @@ export interface Venue {
   faqs?: readonly { question: string; answer: string; }[];
 
   // 🌟 ADDED: Enterprise Operational Tracking & Soft Deletes
-  lastPingedAt?:  any; 
+  // FIX P3-3: was `any` — no type guarantee on a field used in business logic
+  // (unclaimed venue re-ping cooldown). Firestore SDK writes Timestamp objects;
+  // some legacy docs may have ISO strings from earlier code versions.
+  lastPingedAt?:  Timestamp | string | null; 
   isDeleted?:     boolean;
   deletedAt?:     any;
 

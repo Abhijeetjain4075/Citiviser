@@ -36,18 +36,41 @@ const nextConfig = {
   
   // 4. ENTERPRISE SECURITY HEADERS (Your exact specifications + XSS protection)
   async headers() {
+    // FIX P2-1: Added Content-Security-Policy — previously missing entirely.
+    // Without CSP, any XSS vulnerability (like P0-3) could execute arbitrary JS,
+    // load external scripts, or exfiltrate data without browser-level blocking.
+    // CSP is the primary browser-enforced defense layer against XSS attacks.
+    const cspDirectives = [
+      "default-src 'self'",
+      // Firebase Auth + Firestore + Storage
+      "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebasestorage.googleapis.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
+      // Scripts: self + Firebase client SDK (loaded from CDN in some configs)
+      "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.gstatic.com https://www.google.com https://apis.google.com",
+      // Styles: self + Google Fonts + inline (Tailwind needs this)
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      // Fonts: Google Fonts
+      "font-src 'self' https://fonts.gstatic.com",
+      // Images: self + Firebase Storage + Google profile photos + Unsplash + Pollinations
+      "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://*.firebasestorage.googleapis.com https://images.unsplash.com https://image.pollinations.ai https://lh3.googleusercontent.com",
+      // Frames: Google reCAPTCHA (used by Firebase Phone Auth)
+      "frame-src 'self' https://www.google.com https://accounts.google.com",
+      // Forms: self only
+      "form-action 'self'",
+      // Prevents loading any resources over HTTP when on HTTPS
+      "upgrade-insecure-requests",
+    ].join("; ");
+
     return [
       {
-        // Apply these headers to all routes
-        source: '/(.*)',
+        source: "/(.*)",
         headers: [
-          { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
-          // 🎯 Your updated policy: Enables maps/location and camera uploads!
-          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self)' },
-          { key: "X-XSS-Protection", value: "1; mode=block" }, // Extra layer to stop cross-site scripting
+          { key: "Content-Security-Policy", value: cspDirectives },
+          { key: "X-Frame-Options",          value: "DENY" },
+          { key: "X-Content-Type-Options",   value: "nosniff" },
+          { key: "Referrer-Policy",          value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+          { key: "Permissions-Policy",       value: "camera=(self), microphone=(), geolocation=(self)" },
+          { key: "X-XSS-Protection",         value: "1; mode=block" },
         ],
       },
     ];
