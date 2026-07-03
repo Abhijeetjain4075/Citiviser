@@ -1,4 +1,9 @@
 rules_version = '2';
+// Last deploy trigger: 2026-07-03 — forcing GitHub Actions to run for the
+// first time. No commit since the workflow was added had touched this file,
+// meaning storage.rules and this file's July 3rd changes (P2-8 leads fix,
+// vendors removal, P1-6-adjacent notification indexes) were sitting in
+// GitHub but never actually applied to the live Firestore project.
 service cloud.firestore {
   match /databases/{database}/documents {
 

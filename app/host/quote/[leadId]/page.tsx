@@ -40,6 +40,7 @@ import {
   User,
 } from "firebase/auth";
 import { useAuth } from "@/components/AuthProvider";
+import LoginModal from "@/components/LoginModal";
 import type { Lead, Venue } from "@/types";
 import {
   Loader2, CheckCircle, ShieldAlert, UploadCloud, IndianRupee,
@@ -65,6 +66,13 @@ export default function HostQuoteGateway() {
   const [otpSent,           setOtpSent]           = useState(false);
   const [otpLoading,        setOtpLoading]        = useState(false);
   const [verifiedUser,      setVerifiedUser]      = useState<User | null>(null);
+  // FIX (regression found in "test everything" pass): this page previously
+  // pushed to a route called /login, which does not exist anywhere in this
+  // codebase. Login here works via an inline modal (LoginModal), exactly as
+  // it does on every other page in the app (host/page.tsx, guest/page.tsx,
+  // etc). The button was 404ing for every host trying to log in to quote on
+  // an already-claimed venue since this page shipped.
+  const [showLogin,         setShowLogin]         = useState(false);
   const recaptchaContainerRef = useRef<HTMLDivElement>(null);
   const recaptchaVerifierRef  = useRef<RecaptchaVerifier | null>(null);
 
@@ -308,13 +316,14 @@ export default function HostQuoteGateway() {
   // ── Render: Google login required (claimed venue) ─────────────────────────
   if (authMode === "google_required" && !verifiedUser) return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5">
+      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} forceType="host" />
       <div className="bg-slate-800 p-8 rounded-3xl border border-blue-500/30 text-center max-w-md w-full shadow-2xl">
         <Shield className="w-12 h-12 text-blue-500 mx-auto mb-4" />
         <h2 className="text-xl font-black text-white mb-2">Host Login Required</h2>
         <p className="text-slate-400 text-sm mb-6">This venue is claimed. Please log in with the account registered as the venue owner.</p>
         {error && <p className="text-red-400 text-xs mb-4 bg-red-500/10 p-3 rounded-xl">{error}</p>}
         <button
-          onClick={() => router.push(`/login?redirect=/host/quote/${leadId}`)}
+          onClick={() => setShowLogin(true)}
           className="w-full py-4 bg-blue-600 text-white font-black rounded-xl shadow-lg"
         >
           Login with Google
