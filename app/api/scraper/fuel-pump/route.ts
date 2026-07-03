@@ -90,7 +90,8 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
   try {
     const { data } = await axios.get(targetUrl, {
       timeout: 3500, // Hard kill external fetches to protect Vercel limits
-      httpsAgent: new https.Agent({ rejectUnauthorized: false }), 
+      // FIX P0-4: Removed rejectUnauthorized:false — SSL bypass allowed MITM attacks
+      // on scraped venue data (phone numbers, emails) which could be silently falsified.
       headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/8.2", "Accept": "text/html" }
     });
 
@@ -123,8 +124,10 @@ export async function GET(request: Request) {
   try {
     if (!CRON_SECRET) return NextResponse.json({ error: "Secret missing." }, { status: 500 });
 
-    const { searchParams } = new URL(request.url);
-    if (searchParams.get("key") !== CRON_SECRET && request.headers.get("authorization") !== `Bearer ${CRON_SECRET}`) {
+    // FIX P2-6: Removed query-param (?key=SECRET) auth — URL params are logged
+    // in Vercel logs, browser history, and server access logs, leaking the secret.
+    // Bearer-header-only auth is consistent with runPipeline and auto-blog routes.
+    if (request.headers.get("authorization") !== `Bearer ${CRON_SECRET}`) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

@@ -50,8 +50,11 @@ export function getInitials(name: string): string {
   return name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
 }
 
+// FIX P0-2: Old regex ^\d{12}$ rejected UTRs from HDFC, ICICI, Axis, Kotak,
+// and IDFC banks which include letters (e.g. "HDFC0123456789").
+// RBI UTR format is 12 alphanumeric characters — digits OR letters.
 export function isValidUTR(utr: string): boolean {
-  return /^\d{12}$/.test(utr.trim());
+  return /^[a-zA-Z0-9]{12}$/i.test(utr.trim());
 }
 
 export function calcBookingAmounts(totalAmount: number) {

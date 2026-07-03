@@ -13,6 +13,18 @@ import { agentPlanSearch, agentRankVenues } from "@/lib/groq";
 import type { VenueContext }                from "@/lib/groq";
 import type { Venue }                       from "@/types";
 
+// FIX P1-1: Rate limiting for open AI endpoint (30 searches/hour per IP)
+interface RateLimitRecord { count: number; resetAt: number; }
+const rateLimitStore = new Map<string, RateLimitRecord>();
+function checkRateLimit(key: string, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  const rec = rateLimitStore.get(key);
+  if (!rec || now > rec.resetAt) { rateLimitStore.set(key, { count: 1, resetAt: now + windowMs }); return true; }
+  if (rec.count >= max) return false;
+  rec.count++;
+  return true;
+}
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -24,6 +36,11 @@ type AgentVenue = Venue & {
   capacity?:     number; 
 };
 export async function POST(req: NextRequest) {
+  // FIX P1-1: 30 searches per hour per IP
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+  if (!checkRateLimit(ip, 30, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: "Rate limit reached. Please wait before searching again." }, { status: 429 });
+  }
   try {
     const body = await req.json().catch(() => ({}));
     const query = body.query as string | undefined;
