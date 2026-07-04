@@ -11,24 +11,37 @@ interface Props {
   cityCount?:   number;
 }
 
-function useCountUp(target: number, duration = 1200): number {
-  const [count, setCount] = useState(0);
+function useCountUp(target: number, active: boolean, duration = 1200): number {
+  // FIX (found during live-site audit): previously initialized at 0 and only
+  // requested animating toward the real target once `active` (scroll-visible)
+  // became true — meaning any crawler, bot, or no-JS/slow-JS client that
+  // doesn't execute a full scroll+IntersectionObserver+requestAnimationFrame
+  // cycle would see literal "0" as the permanent, real text content of the
+  // page. Confirmed via direct fetch: the live site showed "0+ Verified
+  // venues" and "0+ Cities targeted" to a non-browser fetch, undermining the
+  // exact trust signal this component was built to provide. Fix: initial
+  // state is now the real target value (correct content from first paint,
+  // no JS required), and the count-up animation is purely a cosmetic replay
+  // that fires only for users who scroll it into view with JS enabled.
+  const [count, setCount] = useState(target);
   const rafRef = useRef<number>(0);
+  const hasAnimated = useRef(false);
 
   useEffect(() => {
-    if (target === 0) return;
-    const start    = performance.now();
-    const tick     = (now: number) => {
-      const elapsed = now - start;
+    if (!active || hasAnimated.current || target === 0) return;
+    hasAnimated.current = true;
+    setCount(0); // cosmetic reset, only after we know JS + visibility are active
+    const start = performance.now();
+    const tick  = (now: number) => {
+      const elapsed  = now - start;
       const progress = Math.min(elapsed / duration, 1);
-      // ease-out cubic
-      const eased = 1 - Math.pow(1 - progress, 3);
+      const eased    = 1 - Math.pow(1 - progress, 3);
       setCount(Math.round(eased * target));
       if (progress < 1) rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [target, duration]);
+  }, [target, duration, active]);
 
   return count;
 }
@@ -36,7 +49,7 @@ function useCountUp(target: number, duration = 1200): number {
 function Stat({ value, label, suffix = "" }: { value: number; label: string; suffix?: string }) {
   const ref       = useRef<HTMLDivElement>(null);
   const [vis, setVis] = useState(false);
-  const count     = useCountUp(vis ? value : 0);
+  const count     = useCountUp(value, vis);
 
   useEffect(() => {
     const obs = new IntersectionObserver(

@@ -69,7 +69,7 @@ export default function SchemaBuilder({ type, data, items }: BuilderProps) {
           type: "Venue",
           title: data.name || data.propertyName || "Citiviser Venue",
           description: data.description || "A verified event space on Citiviser.",
-          urlPath: `/venue/${data.slug}`,
+          urlPath: `/venues/${data.slug}`,
           imagePath: data.image || data.images?.[0] || "/logo.png",
           city: data.city || "India",
           priceRange: safePrice, 

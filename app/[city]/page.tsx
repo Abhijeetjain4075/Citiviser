@@ -171,7 +171,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-16">
             {venues.map((venue) => (
               <Link 
-                href={`/venue/${venue.slug || venue.id}`} 
+                href={`/venues/${venue.slug || venue.id}`} 
                 key={venue.id}
                 className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:border-blue-300 hover:shadow-lg transition-all duration-300 flex flex-col group cursor-pointer"
                 {...generateVoiceProps("View Venue", `View ${venue.propertyName}`)}
