@@ -57,7 +57,7 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
         if (!data.slug || typeof data.slug !== "string") return null;
 
         return {
-          url:             `${BASE_URL}/venue/${data.slug.trim()}`,
+          url:             `${BASE_URL}/venues/${data.slug.trim()}`,
           lastModified:    parseSafeDate(data.updatedAt),
           changeFrequency: "weekly" as const,
           priority:        0.85,

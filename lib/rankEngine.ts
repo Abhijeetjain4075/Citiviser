@@ -165,8 +165,14 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
       "https://en.wikipedia.org/wiki/Event_management"
     ],
     contactPoint: { 
-      "@type": "ContactPoint", telephone: "+91-9999999999", email: "citiviser@gmail.com", 
-      contactType: "customer service", availableLanguage: ["English", "Hindi"], contactOption: ["TollFree", "HearingImpairedSupported"]
+      // FIX (found during rankEngine deep-audit): "+91-9999999999" was a
+      // placeholder that doesn't route to a real number. Structured data
+      // is meant to be a genuine trust signal — a fake phone number that a
+      // customer or Google's own verification can't reach undermines the
+      // exact E-E-A-T goal this schema exists for. Omitted rather than
+      // guessed; add a real support number here once one exists.
+      "@type": "ContactPoint", email: "citiviser@gmail.com", 
+      contactType: "customer service", availableLanguage: ["English", "Hindi"]
     }
   };
 
@@ -200,7 +206,6 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
         ...baseSchema["@graph"],
         {
           "@type": ["EventVenue", "LocalBusiness", "Product"], "@id": `${fullUrl}#venue`,
-          additionalType: ["https://www.wikidata.org/wiki/Q200880"], 
           url: fullUrl, name: `${p.title || "Venue"} in ${p.city || "India"}`,
           description: p.description, image: fullImageUrl, parentOrganization: { "@id": orgId },
           address: { "@type": "PostalAddress", addressLocality: p.city || "India", addressRegion: p.state || "", addressCountry: p.country || "IN" },

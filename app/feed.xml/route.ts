@@ -143,7 +143,7 @@ export async function GET() {
       feedItems.push({
         id: doc.id,
         title: `${statusStr} ${type} in ${city}: ${data.propertyName || 'Exclusive Venue'}`,
-        link: `${baseUrl}/venue/${data.slug || doc.id}`,
+        link: `${baseUrl}/venues/${data.slug || doc.id}`,
         date: parseSafeDate(data.createdAt),
         author: 'Citiviser Marketplaces',
         category: type,

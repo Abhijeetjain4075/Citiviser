@@ -69,14 +69,31 @@ function generateCityFAQs(cityName: string) {
 export async function generateMetadata({ params }: { params: Promise<{ city: string }> }) {
   const { city } = await params;
   const cityName = formatCityName(city);
-  
+
+  // FIX (found during rankEngine deep-audit): this previously always
+  // indexed every target-city page regardless of real inventory, with a
+  // title/description promising "Top Verified Venues" and "Browse exclusive
+  // AI-verified event venues" even when zero venues actually exist for that
+  // city. With ~30 of 31 target cities currently empty, that's ~30 indexable
+  // pages making a promise the page doesn't keep — the core pattern search
+  // engines' thin-content policies target. getCityVenues is already wrapped
+  // in React's cache(), so this costs no extra Firestore read: the page
+  // component's own call below reuses the same deduplicated result.
+  const venues = await getCityVenues(cityName);
+  const hasInventory = venues.length > 0;
+
   return generateRankMetadata({
-    title: `Top Verified Venues & Banquet Halls in ${cityName} | Citiviser`,
-    description: `Browse exclusive, AI-verified event venues and banquet halls in ${cityName}. Direct owner bookings. Zero commission. Secure UPI advance.`,
+    title: hasInventory
+      ? `Top Verified Venues & Banquet Halls in ${cityName} | Citiviser`
+      : `Venues in ${cityName} (Coming Soon) | Citiviser`,
+    description: hasInventory
+      ? `Browse exclusive, AI-verified event venues and banquet halls in ${cityName}. Direct owner bookings. Zero commission. Secure UPI advance.`
+      : `Citiviser is onboarding verified venue hosts in ${cityName}. Check back soon, or list your property to be first.`,
     urlPath: `/${city}`,
     type: "website",
     city: cityName,
     keywords: [`venues in ${cityName}`, `banquet halls in ${cityName}`, `wedding venues ${cityName}`, "zero commission venue"],
+    noIndex: !hasInventory,
   });
 }
 
@@ -106,7 +123,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
     urlPath: `/${citySlug}`,
     items: venues.slice(0, 15).map(v => ({
       name: v.propertyName,
-      url: `${baseUrl}/venue/${v.slug || v.id}`,
+      url: `${baseUrl}/venues/${v.slug || v.id}`,
       image: v.coverImage || (v.images && v.images[0]) || `${baseUrl}/logo.png`,
     }))
   });
@@ -124,7 +141,20 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
       {venues.length > 0 && (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }} />
       )}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
+      {/* FIX (found during rankEngine deep-audit): FAQPage schema previously
+          fired unconditionally, even for target cities with zero real venues.
+          With only a handful of real listings across 31 target cities today,
+          this meant up to ~30 near-identical FAQ schema blocks (same 2
+          questions, city name swapped) shipping on pages with no real
+          inventory behind them — the exact pattern of thin/templated content
+          at scale that search engines' spam policies are designed to catch.
+          The page's honest "coming soon" empty state is fine as human-facing
+          UX; the machine-readable FAQ schema claiming city-specific answers
+          it doesn't actually have data for is now gated the same way the
+          ItemList already was. */}
+      {venues.length > 0 && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
+      )}
 
       <header className="bg-slate-900 pt-24 pb-16 md:py-24 relative overflow-hidden mb-12">
         <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 opacity-90" />
