@@ -42,16 +42,30 @@ const nextConfig = {
     // CSP is the primary browser-enforced defense layer against XSS attacks.
     const cspDirectives = [
       "default-src 'self'",
-      // Firebase Auth + Firestore + Storage
-      "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebasestorage.googleapis.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
+      // Firebase Auth + Firestore + Storage + Cloudinary upload endpoint.
+      // FIX (found during image-audit pass): api.cloudinary.com was missing.
+      // app/host/page.tsx and app/host/listings/page.tsx both POST directly
+      // to https://api.cloudinary.com/v1_1/{cloud}/image/upload via XHR for
+      // venue photo uploads — CSP was silently blocking every upload attempt
+      // since this header shipped. *.googleapis.com already correctly covers
+      // firebasestorage.googleapis.com and storage.googleapis.com (verified:
+      // CSP wildcards match any single-label subdomain, both are 1 label).
+      "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.cloudinary.com",
       // Scripts: self + Firebase client SDK (loaded from CDN in some configs)
       "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.gstatic.com https://www.google.com https://apis.google.com",
       // Styles: self + Google Fonts + inline (Tailwind needs this)
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       // Fonts: Google Fonts
       "font-src 'self' https://fonts.gstatic.com",
-      // Images: self + Firebase Storage + Google profile photos + Unsplash + Pollinations
-      "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://*.firebasestorage.googleapis.com https://images.unsplash.com https://image.pollinations.ai https://lh3.googleusercontent.com",
+      // Images: self + Firebase Storage + Google profile photos + Unsplash +
+      // Cloudinary + Pollinations AI.
+      // FIX (found during image-audit pass): res.cloudinary.com was missing
+      // entirely (blocked every uploaded venue/listing photo from rendering).
+      // image.pollinations.ai was WRONG — next.config.mjs remotePatterns
+      // (same file) actually whitelists gen.pollinations.ai, a different
+      // subdomain that CSP does not treat as equivalent. AI-generated blog
+      // cover images were being silently blocked since this header shipped.
+      "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://images.unsplash.com https://res.cloudinary.com https://gen.pollinations.ai https://www.gstatic.com",
       // Frames: Google reCAPTCHA (used by Firebase Phone Auth)
       "frame-src 'self' https://www.google.com https://accounts.google.com",
       // Forms: self only
