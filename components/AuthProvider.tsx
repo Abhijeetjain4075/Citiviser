@@ -37,6 +37,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user,    setUser]    = useState<User | null>(null);
   const [role,    setRole]    = useState<AuthContextType["role"]>(null);
   const [loading, setLoading] = useState(true);
+  // FIX (multi-admin): tracks the REAL Firebase custom claim (set via
+  // app/actions/admin.ts's setAdminClaim), not just the bootstrap email
+  // match. A newly-promoted admin whose email isn't NEXT_PUBLIC_ADMIN_EMAIL
+  // needs this to see correct admin UI once their token refreshes.
+  const [hasAdminClaim, setHasAdminClaim] = useState(false);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
@@ -47,24 +52,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Old: document.cookie = `citiviser_token=...` (JS-readable, XSS risk)
         // New: POST to /api/auth/session which sets HttpOnly; Secure; SameSite=Strict
         try {
-          const token = await u.getIdToken();
+          const tokenResult = await u.getIdTokenResult();
+          setHasAdminClaim(tokenResult.claims.admin === true);
           await fetch("/api/auth/session", {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
-            body:    JSON.stringify({ token }),
+            body:    JSON.stringify({ token: tokenResult.token }),
           });
         } catch (err) {
           console.error("Session cookie sync failed:", err);
         }
 
+        // FIX (multi-admin, found during audit of the parallel session's
+        // work): hasAdminClaim was being fetched correctly here but was
+        // never actually incorporated into `role` or the exposed `isAdmin`
+        // below (both only ever checked the bootstrap email match). This
+        // meant a custom-claims-promoted admin would have working SERVER
+        // actions (lib/auth.ts's requireAdmin() correctly checks the claim
+        // from the verified session cookie) but would be incorrectly
+        // gated OUT of the client-side admin UI entirely, including
+        // /admin/team itself — the exact page meant to manage this system.
+        const isRealAdmin = checkIsAdmin(u.email) || tokenResult.claims.admin === true;
+
         // Role resolution — preserve existing host role, never downgrade
         const userRef  = doc(db, "users", u.uid);
         const userSnap = await getDoc(userRef);
-        let assignedRole: AuthContextType["role"] = checkIsAdmin(u.email) ? "admin" : "customer";
+        let assignedRole: AuthContextType["role"] = isRealAdmin ? "admin" : "customer";
 
         if (userSnap.exists() && userSnap.data().role) {
           const existingRole = userSnap.data().role;
-          assignedRole = checkIsAdmin(u.email) ? "admin" : existingRole;
+          assignedRole = isRealAdmin ? "admin" : existingRole;
         }
 
         setRole(assignedRole);
@@ -94,17 +111,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => unsub();
   }, []);
 
-  // Token refresh — sync fresh token to HttpOnly cookie every 55 minutes
+  // Token refresh — sync fresh token to HttpOnly cookie every 55 minutes.
+  // FIX (multi-admin): also re-checks the admin custom claim on this same
+  // cycle via getIdTokenResult(true), not just getIdToken(true). Without
+  // this, a newly-promoted admin's client-side isAdmin would only ever
+  // update on a full sign-out/sign-in, even though their underlying
+  // Firebase ID token refreshes automatically every 55 minutes anyway.
   useEffect(() => {
     const interval = setInterval(async () => {
       const currentUser = auth.currentUser;
       if (!currentUser) return;
       try {
-        const freshToken = await currentUser.getIdToken(true);
+        const tokenResult = await currentUser.getIdTokenResult(true);
+        setHasAdminClaim(tokenResult.claims.admin === true);
         await fetch("/api/auth/session", {
           method:  "POST",
           headers: { "Content-Type": "application/json" },
-          body:    JSON.stringify({ token: freshToken }),
+          body:    JSON.stringify({ token: tokenResult.token }),
         });
       } catch { /* silent — user may have signed out */ }
     }, 55 * 60 * 1000);
@@ -117,7 +140,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{
       user, role, loading,
-      isAdmin: checkIsAdmin(user?.email),
+      // FIX: was checkIsAdmin(user?.email) alone -- ignored hasAdminClaim
+      // entirely, meaning a promoted (non-bootstrap-email) admin would
+      // never see isAdmin=true client-side no matter what their real
+      // Firebase custom claim said.
+      isAdmin: checkIsAdmin(user?.email) || hasAdminClaim,
       loginGoogle, logout,
     }}>
       {children}
