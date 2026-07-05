@@ -1,0 +1,7 @@
+# Council Log
+
+Format: [Date] — [Summary]. Real, dated entries only — no retroactive fabrication. See `agents/archivist.md` for why an empty log is preferable to a fabricated one.
+
+---
+
+[July 2026] — First real council session. Ratified `docs/PRD.md`, `docs/TRD.md`, and `docs/DESIGN.md` as the platform's foundational documentation, grounded in an extensive audit of the live codebase and prior work across this project's history. Designed and populated the Arthashastra-based agent system (`agents/`, `knowledge/`) that this log itself belongs to, sourced from R. Shamasastry's 1915 translation — the oldest complete version of the text practically accessible (see `knowledge/arthashastra.md` for full sourcing and the honest limits of that claim). Prior to this session, `agents/`, `council/`, and `knowledge/` existed as empty scaffolding — named files with no content, created with the intent to build this system properly but not yet populated.

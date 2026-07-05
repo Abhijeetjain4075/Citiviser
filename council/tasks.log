@@ -1,0 +1,10 @@
+# Tasks Log
+
+Active and completed tasks tracked here. Real work only.
+
+---
+
+[July 2026] — COMPLETE: PRD/TRD/DESIGN documentation authored and committed to `docs/`.
+[July 2026] — COMPLETE: Arthashastra agent system researched, designed, and populated (`agents/`, `knowledge/`, this council log).
+[July 2026] — COMPLETE: Sitemap made inventory-aware; dead `pending_utr` BookingStatus value removed.
+[July 2026] — IN PROGRESS: Multi-admin custom claims implementation (per `orders.log`).

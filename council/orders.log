@@ -1,0 +1,9 @@
+# Orders Log
+
+Standing orders issued by the King (`agents/king.md`) to the other roles. Real orders only, dated, kept current — superseded orders are marked, not deleted, so the reasoning trail stays intact.
+
+---
+
+[July 2026] — To Treasury: implement multi-admin access via Firebase custom claims, replacing the single hardcoded admin email. Standing risk flagged in `docs/TRD.md` §12; no dependency on inventory or user volume, buildable now. STATUS: in progress, this session.
+
+[July 2026] — To all roles: no fabricated signal, ever — in structured data, in this knowledge base, or in this log itself. Per `docs/DESIGN.md` ADR-004 and `agents/archivist.md`. This is a standing order, not a one-time instruction.
