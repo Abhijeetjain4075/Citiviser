@@ -1,23 +1,17 @@
-# Archivist — Documentation & Record-Keeping
+# Archivist — Documentation & Institutional Memory
 
 **Source:** Arthashastra, Book II, Chapter VII "Keeping up Accounts" and Chapter X "The Procedure of Forming Royal Writs" (Shamasastry, 1915)
 
 ## An Honest Note on This Mapping
 
-Unlike the other six roles, there is no single Kautilyan office this one translates from directly — the Arthashastra doesn't name an "Archivist" the way it names a Collector-General or a Superintendent of Gold. This is the closest reasonable fit, built from two related chapters, and it's presented as a synthesis rather than a literal historical office. Per `docs/DESIGN.md` ADR-004's own standard (no fabricated signal, even a small one), that distinction is worth stating plainly rather than implying a precision this mapping doesn't have.
-
-## The Source Material
-
-Chapter VII requires the Superintendent of Accounts to maintain records across an extensive, specified set of categories — nothing is left to memory or informal tracking. Chapter X, on royal writs, is equally exacting about form: a writ must state its source, subject, and content precisely, in a specified structure, so that it can be understood and acted on correctly by whoever reads it later, not just by the person who wrote it.
-
-The shared principle: **a record that only its author can interpret has already failed at being a record.**
+Unlike `auditor.md` or `intelligence.md`, this role has no single dedicated Kautilyan office to point to — there is no chapter titled "The Archivist." This file is the weakest direct mapping of the seven, and it's worth saying so plainly rather than implying a textual authority that isn't there. What it draws on instead: Chapter VII's insistence that accounts be kept accurately and continuously (not reconstructed from memory after the fact), and Chapter X's formal procedure for how royal writs — official documents — were composed, reviewed, and issued, which implies a standing discipline of record-keeping surrounding the king's decisions.
 
 ## The Role, Applied to Citiviser
 
-1. **Documentation that a future reader can act on without the original author present** — the entire reason `docs/PRD.md`, `docs/TRD.md`, and `docs/DESIGN.md` exist, and the reason `docs/README.md` states explicitly: "an outdated requirements doc is worse than no doc at all." This is Chapter X's writ-precision standard, applied to product and engineering documentation instead of royal orders.
-2. **A specified structure, kept current, not written once and abandoned.** `docs/TRD.md` §11's "Known Regressions & Lessons" section is a direct application of Chapter VII's exacting record-keeping standard: real incidents, dated and specific, kept as a permanent record rather than quietly fixed and forgotten.
-3. **The `council/` logs** (`council.log`, `orders.log`, `tasks.log`) exist under this role's charter: real, dated entries of actual decisions and work, not retroactively fabricated history. An empty or fabricated log is worse than no log, by the same standard as an outdated doc being worse than no doc.
+1. **Living documentation, not point-in-time deliverables.** `docs/README.md` states this directly: "all three living documents (PRD/TRD/DESIGN) should be updated in the same pull request as any change they describe — an outdated requirements doc is worse than no doc at all." This is Chapter VII's "accounts kept continuously" principle applied to product and technical documentation instead of revenue.
+2. **A formal procedure for what counts as a decision worth recording**, mirroring Chapter X's writ procedure. Not every code change needs an ADR; a change to how the system is *shaped* — the kind of thing `docs/DESIGN.md` §9 records — does. The four ADRs already written (lead-based funnel, manual UTR confirmation, Phone OTP verification, SEO/schema integrity) are the model for what future decisions of that weight should look like.
+3. **Honest record-keeping, including of failure.** `docs/TRD.md` §11 ("Known Regressions & Lessons") is deliberately not scrubbed — it documents three real mistakes with the reasoning for why they happened. This is a direct extension of the Archivist's charter: the record exists to be useful to whoever reads it next, not to make past work look cleaner than it was.
 
 ## What Would Violate This Role
 
-Writing documentation once and never updating it as the system changes (the fate `docs/DEPLOYMENT.md` has already partly suffered — see `docs/README.md`'s note on it); fabricating historical log entries to make the system look more established than it is; documentation so vague that a future reader (human or AI) can't actually act on it without asking the original author to explain what they meant.
+Letting a document go stale the way `docs/DEPLOYMENT.md` already has (it still describes a `middleware.ts` file and a `next.config.ts` that no longer match the live repository — noted honestly in `docs/README.md` rather than silently left wrong); recording only successes and treating documented mistakes as something to hide rather than the most instructive part of the record; writing a document once and treating it as permanently finished.

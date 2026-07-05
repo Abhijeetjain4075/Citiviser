@@ -1,15 +1,17 @@
 # Competitors
 
-**Status: directional, not a formal market research report.** This should be refreshed periodically with current pricing/positioning data rather than treated as a static analysis — see `agents/intelligence.md` for the standing discipline this file falls under.
+Directional, not a formal market-research report — per `agents/intelligence.md`, this needs periodic refresh against current, real data rather than being treated as settled.
 
 ## The Structural Landscape
-
-India's venue-discovery space includes broker-heavy aggregators and generalist local-services marketplaces that list venues as one category among several. The pattern that matters most: the common competitor revenue model is commission-based host monetization, which means a rival platform's "listed price" to a guest already has a broker's margin embedded in it before Citiviser's zero-commission model even enters the comparison.
+India's venue-discovery space is dominated by two patterns:
+1. **Broker-heavy wedding/event aggregators** — the guest-facing price already has a commission built in before Citiviser-style "zero commission" even enters the comparison, because the aggregator's revenue model requires it.
+2. **Generalist local-services marketplaces** that list venues as one category among many, without venue-specific verification depth or a UPI-native direct-payment flow.
 
 ## The Actual Competitive Wedge
+Citiviser's position is not "more listings than the incumbents" — a volume game against better-funded competitors that Citiviser cannot currently win. It is **"the only genuinely zero-commission option,"** a claim structurally unavailable to any competitor whose revenue model depends on taking a cut. This is the wedge to lead with, not one differentiator listed alongside several others.
 
-Not "more listings than competitor X" — a losing game against any funded rival, and not a fight worth picking at current scale. The real wedge, per `docs/PRD.md` §6: **"the only real zero-commission option"** — a claim structurally unavailable to any competitor whose business model depends on taking a cut, regardless of how they market themselves. This should be the center of gravity for any positioning or go-to-market messaging, not one differentiator listed alongside several others.
+## Reading Competitors Through the Mandala Lens (see `agents/expansion.md`)
+A city with an entrenched, well-capitalized broker network already serving it is closer to *ari* (a genuine rival, real territorial friction) than a city with informal, unstructured competition — treat these differently rather than applying one national competitive strategy uniformly across all 31 target cities.
 
-## Reading Competitors Through the Mandala
-
-Per `agents/expansion.md`: a city with an entrenched, well-resourced broker network is closer to Kautilya's *ari* (natural rival, direct friction) than a city with no real organized competitor, which is closer to *madhyama* (natural next expansion — not undefended, just not already contested). City-expansion sequencing should be read this way, not by treating every target city as equally winnable.
+## What This File Does Not Contain
+Specific, verified, current pricing or market-share data for named competitors — that requires active research (`agents/intelligence.md`'s ongoing job) at the time a specific city or segment decision is being made, not a static snapshot baked into this file.

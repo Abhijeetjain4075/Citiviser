@@ -1,9 +1,8 @@
 # Orders Log
+# Standing directives currently in force. Superseded orders should be struck through with a date, not deleted — see agents/archivist.md on honest record-keeping.
 
-Standing orders issued by the King (`agents/king.md`) to the other roles. Real orders only, dated, kept current — superseded orders are marked, not deleted, so the reasoning trail stays intact.
-
----
-
-[July 2026] — To Treasury: implement multi-admin access via Firebase custom claims, replacing the single hardcoded admin email. Standing risk flagged in `docs/TRD.md` §12; no dependency on inventory or user volume, buildable now. STATUS: in progress, this session.
-
-[July 2026] — To all roles: no fabricated signal, ever — in structured data, in this knowledge base, or in this log itself. Per `docs/DESIGN.md` ADR-004 and `agents/archivist.md`. This is a standing order, not a one-time instruction.
+[2026-07-05] Host acquisition is the priority metric until inventory reaches double digits per city. Conversion-rate/funnel optimization work is explicitly deferred until then (docs/PRD.md §5).
+[2026-07-05] Depth over breadth: 2-3 anchor cities before pursuing all 31 TARGET_CITIES simultaneously (docs/PRD.md §11, agents/expansion.md).
+[2026-07-05] Zero commission is an architectural constraint, not a pricing decision. Any monetization proposal must be evaluated against whether it structurally reintroduces a commission (agents/treasury.md).
+[2026-07-05] No SEO or structured-data change may fabricate a signal not backed by real data — no ratings without real reviews, no indexing of pages without real inventory (docs/DESIGN.md ADR-004).
+[2026-07-05] docs/PRD.md, docs/TRD.md, docs/DESIGN.md are living documents — update in the same change as whatever they describe.

@@ -1,10 +1,7 @@
 # Tasks Log
+# Open items requiring a founder decision or follow-through. Move to council.log with resolution once closed.
 
-Active and completed tasks tracked here. Real work only.
-
----
-
-[July 2026] — COMPLETE: PRD/TRD/DESIGN documentation authored and committed to `docs/`.
-[July 2026] — COMPLETE: Arthashastra agent system researched, designed, and populated (`agents/`, `knowledge/`, this council log).
-[July 2026] — COMPLETE: Sitemap made inventory-aware; dead `pending_utr` BookingStatus value removed.
-[July 2026] — IN PROGRESS: Multi-admin custom claims implementation (per `orders.log`).
+[2026-07-05] OPEN: Multi-admin support (custom claims) — single hardcoded admin email is a current single point of failure (docs/TRD.md §12). Assigned for build per founder's "build according to you" direction — see docs/DESIGN.md for the resulting ADR once implemented.
+[2026-07-05] OPEN: Sitemap/noindex consistency — resolved. getProgrammaticSeoEntries() now checks real per-city inventory before submitting a URL, matching the noindex behavior already on app/[city]/page.tsx.
+[2026-07-05] OPEN: pending_utr naming overlap between LeadStatus and BookingStatus — resolved. Removed from BookingStatus (confirmed dead there); remains correct as a LeadStatus value.
+[2026-07-05] OPEN: Vercel Speed Insights score investigation — deferred pending founder sharing the actual per-metric (LCP/CLS/INP) breakdown; broad guessing across the codebase was judged a worse use of effort than targeting the real bottleneck once visible.

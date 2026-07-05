@@ -1,20 +1,20 @@
 # Decisions Log
 
-Real architectural and product decisions, dated where known, kept as a permanent record per `agents/archivist.md`'s standard. This is a curated index — full reasoning for each lives in `docs/DESIGN.md`'s Architecture Decisions section (ADRs) where noted.
+Architecture-level decisions are recorded formally as ADRs in `docs/DESIGN.md` §9 — this file indexes them plus decisions made at the strategy/process level that don't rise to a full ADR but are worth a permanent record (per `agents/archivist.md`).
 
-| Decision | Reasoning (Summary) | Full Record |
-|---|---|---|
-| Lead-based inquiry funnel, not instant-book | Venue pricing is context-dependent (date, guest count, catering); a fixed listing price can't honestly represent real cost across all scenarios | `docs/DESIGN.md` ADR-001 |
-| Manual host payment confirmation, not auto-confirm on UTR submission | A submitted UTR is a claim, not proof visible to the platform; auto-confirming would let a fabricated or reused reference lock a booking | `docs/DESIGN.md` ADR-002 |
-| Firebase Phone OTP for unclaimed-venue verification, Google-login-match for claimed venues | Frictionless enough for a host reachable only by phone; free at current volume | `docs/DESIGN.md` ADR-003 |
-| No fabricated SEO/structured data signal, ever | Aggregate ratings, FAQ schema, and search indexing are all gated behind real underlying data — no exceptions for "it would help rankings" | `docs/DESIGN.md` ADR-004 |
-| `pending_utr` removed from `BookingStatus`, kept in `LeadStatus` | Was dead in the booking state machine (only `utr_submitted` is ever actually set); the naming overlap between two different state machines was the actual problem | Session fix, July 2026 |
-| Sitemap made inventory-aware (one query, not 31) | Was submitting all 31 target-city URLs regardless of real listings, inconsistent with the `noindex` already applied to empty cities | Session fix, July 2026 |
-| Multi-admin via Firebase custom claims, replacing the single hardcoded email check | A single point of failure for platform moderation with no path to a second admin without a code change and redeploy | See `docs/TRD.md` §12 for the original risk flag; implementation follows this entry |
-| `agents/`, `council/`, `knowledge/` scaffolding given real content rather than removed | Founder-created, grounded in the Arthashastra specifically (not invented by default) — see `knowledge/arthashastra.md` for full sourcing | This session |
+## Architectural (full ADRs in docs/DESIGN.md §9)
+- **ADR-001:** Lead-based inquiry funnel over instant-book — venue pricing is context-dependent; a fixed listed price can't honestly represent it.
+- **ADR-002:** Manual host payment confirmation over auto-confirm on UTR submission — a submitted UTR is a claim, not proof; only the host's own bank view is genuine verification.
+- **ADR-003:** Firebase Phone OTP for unclaimed-venue host verification — frictionless, free, doesn't require a pre-existing account for exactly the hosts most worth onboarding.
+- **ADR-004:** Structured data and SEO content must reflect real platform state — no fabricated ratings, no indexed thin content, even at the cost of near-term page count.
 
-## Decisions Explicitly Deferred
+## Strategic / Process
+- **Zero-commission is treated as an architectural constraint, not a pricing decision** — meaning any future monetization proposal must be evaluated against whether it structurally reintroduces a commission, not just whether it's separately labeled a "fee." See `agents/treasury.md`.
+- **Host acquisition, not conversion optimization, is the current priority metric** — explicit in `docs/PRD.md` §5: defer funnel-tuning work until inventory exists in double digits per city.
+- **Depth over breadth in city expansion** — 2–3 anchor cities before pursuing all 31 target cities simultaneously (`docs/PRD.md` §11), reasoned through the Mandala/Shadgunya framework in `agents/expansion.md`.
+- **Documentation is a living artifact, updated in the same change as whatever it describes** — not a one-time deliverable. See `agents/archivist.md`.
+- **Regressions are recorded, not scrubbed** — `docs/TRD.md` §11 keeps three real historical mistakes on record because the failure pattern is instructive for future work on this codebase.
 
-- **Any Phase 3 monetization model.** Not yet scoped, deliberately — see `docs/PRD.md` §11 and `agents/treasury.md`'s standing check against quietly reintroducing commission.
-- **Guest review system.** Requires real completed bookings to have any data to show; premature at current inventory (see `docs/PRD.md` FR-403).
-- **Host-response SLA/escalation.** Requires multiple hosts responding at different speeds to be a meaningful pattern; premature at current host count.
+## Open / Not Yet Decided
+- Phase 3 monetization model, if any, beyond the zero-commission core — explicitly unscoped in `docs/PRD.md` §11 pending real usage data.
+- Whether/how to formally staff the `agents/*.md` roles beyond the founder as a single-person operation — see `agents/king.md` on final authority remaining with the founder regardless of future delegation.

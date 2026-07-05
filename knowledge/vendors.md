@@ -1,16 +1,14 @@
-# Vendors — External Dependencies
+# Vendors (External Dependencies)
 
-Kautilya's "vendors," in the classical sense, were merchants and craftsmen operating under state oversight (Book II's Superintendent of Commerce, Ch. 16). Citiviser's real equivalent is its third-party infrastructure — the external services the platform genuinely depends on to function, each chosen specifically because it has a usable free tier (see `docs/DESIGN.md` §2's zero-operating-cost constraint).
+Citiviser has no traditional business vendor relationships yet — no suppliers, no contracted agencies. What exists instead are the third-party technical services the platform depends on, which are the actual "external dependencies" worth tracking in the Kautilyan sense of knowing exactly what you rely on and where its limits are (see `docs/TRD.md` §7 for the authoritative version of this table).
 
-| Vendor | Role | Tier |
-|---|---|---|
-| Firebase (Firestore, Auth, Storage) | Core backend — database, authentication, file storage | Spark (free) |
-| Vercel | Hosting, Server Actions runtime, cron | Free tier |
-| Groq | LLM inference — chat assistant, listing/blog verification, price negotiation | Free tier |
-| Cloudinary | Listing photo hosting | Free tier |
-| Resend | Transactional email (contact form) | Free tier |
-| GitHub Actions | Firebase rules/indexes/storage-rules deployment | Free (included minutes) |
+| Dependency | Role | Cost Tier | Watch For |
+|---|---|---|---|
+| Firebase (Firestore, Auth, Storage) | Core backend | Spark (free) | Read/write quota ceilings as real usage grows |
+| Vercel | Hosting, Server Actions, cron | Free tier | Function execution time limits (already relevant — see `docs/TRD.md` §12 on the `auto-blog` cron's 60-second `maxDuration`) |
+| Groq | AI inference (chat, verification, negotiation) | Free tier | Request-rate limits; already mitigated with per-IP rate limiting on public endpoints |
+| Cloudinary | Listing photo hosting | Free tier | Storage/bandwidth ceilings as listing photo volume grows |
+| Resend | Transactional email | Free tier | Sending volume caps |
+| GitHub Actions | Firebase rules/indexes/storage deployment | Free (included minutes) | This is a *deployment* dependency, not a runtime one — see `docs/DESIGN.md` §7 on why it's a separate deployment target from Vercel and has, in practice, gone silently un-triggered before |
 
-## The Standing Risk
-
-Every one of these is a free tier with a real quota ceiling. None of them are a problem at current scale (`docs/TRD.md` §7 confirms this), but none of them have a funded upgrade path planned either — this is `agents/treasury.md`'s "watching the ceiling" duty applied concretely. The first vendor likely to require a paid tier, in order of probability, is Firebase (Firestore reads/writes) once real host and guest volume exists — worth monitoring before it becomes an incident rather than after.
+**The `agents/treasury.md` charter applies here directly:** none of these currently cost money, which is a deliberate constraint (`docs/DESIGN.md` §2), not an accident. The moment any of these approaches its free-tier ceiling is the moment this file needs a real decision attached to it, not just a note that it happened.
