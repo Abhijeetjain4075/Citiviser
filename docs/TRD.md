@@ -1,0 +1,175 @@
+# Citiviser — Technical Requirements Document (TRD)
+
+| | |
+|---|---|
+| **Status** | Living document — v1.0 |
+| **Companion to** | [PRD.md](./PRD.md) (what/why), [DESIGN.md](./DESIGN.md) (architecture rationale) |
+| **Last Updated** | July 2026 |
+
+> This TRD describes the system as it is actually implemented. Field names, function signatures, and collection names below are taken directly from the live codebase, not idealized versions of them.
+
+---
+
+## 1. Introduction & Scope
+
+This document specifies the technical requirements, data model, and system interfaces for Citiviser's booking marketplace. It covers the guest booking funnel, host onboarding, the AI assistant, the SEO/growth engine, and the security architecture protecting all of the above. It does **not** cover business rationale (see PRD) or architectural trade-off reasoning (see DESIGN).
+
+## 2. System Overview
+
+| Layer | Technology | Notes |
+|---|---|---|
+| Framework | Next.js 16 (App Router) | Server Actions used for all mutations — no separate REST layer for internal writes |
+| UI | React 19, Tailwind CSS | |
+| Database | Firebase Firestore | Document model, security-rules-enforced access control |
+| Auth | Firebase Authentication | Google OAuth (hosts/guests), Anonymous (guest pre-auth), Phone/OTP (unclaimed-venue host verification) |
+| File Storage | Firebase Storage | Owner-UID-scoped paths for venue photos and KYC documents |
+| Hosting | Vercel | Auto-deploy from `main` branch |
+| AI Inference | Groq (Llama 3.3 70B) | Chat assistant, listing/blog verification, price negotiation |
+| Image Hosting (listing photos) | Cloudinary | Client-side signed upload |
+| Email | Resend | Contact form delivery |
+| Rules/Indexes Deployment | GitHub Actions | `firebase deploy --only firestore:rules,firestore:indexes,storage:rules`, triggered on push to files that change them |
+
+## 3. Data Model
+
+Collections as defined in `types/index.ts` and enforced by `firestore.rules`.
+
+### 3.1 `venues`
+| Field | Type | Notes |
+|---|---|---|
+| `status` | `"unclaimed" \| "pending" \| "active" \| "rejected" \| "inactive"` | Gates public visibility |
+| `ownerUid` | `string \| null` | Null for unclaimed venues until a host verifies |
+| `ownerUpiId` | `string` | The actual payout destination — required before a venue can accept bookings |
+| `slug` | `string` | Canonical path segment: **`/venues/{slug}`** (plural — a recurring source of bugs when hardcoded elsewhere, see §12) |
+| `lastPingedAt` | `Timestamp \| string \| null` | Used for unclaimed-venue outreach cooldown |
+| `price`, `category`, `city`, `maxGuestCapacity`, `amenities[]` | — | Core listing attributes |
+
+### 3.2 `leads`
+| Field | Type | Notes |
+|---|---|---|
+| `status` | `"new" \| "pinged" \| "quoted" \| "pending_utr" \| "accepted" \| "rejected" \| "expired" \| "archived"` | The full lead lifecycle |
+| `guestUid` | `string` | Owner of the lead — matched against the authenticated caller for all reads/updates |
+| `venueId` | `string` | |
+| `hostQuoteAmount` | `number` | Set only when status transitions to `quoted` |
+| `expiresAt` | `Timestamp` | Server-enforced in `submitUTR` — a lead past this cannot be paid against |
+
+### 3.3 `bookings`
+| Field | Type | Notes |
+|---|---|---|
+| `status` | `"slot_locked" \| "pending_utr" \| "utr_submitted" \| "confirmed" \| "completed" \| "cancelled" \| "refunded"` | Note: created only at UTR-submission time in the lead-based flow — enters directly at `utr_submitted`, not `slot_locked` (that state is only used by the legacy direct-booking path, `createBooking`) |
+| `leadId` | `string \| undefined` | Present only for bookings originating from the lead funnel |
+| `ownerUid` | `string` | **The correct field for host-ownership checks.** A prior bug checked a nonexistent `hostUid` field, silently bypassing authorization (fixed). |
+| `utr`, `utrVerified`, `utrSubmittedAt` | — | Payment verification trail |
+| `platformFee` | `0` (literal type) | Not a business-logic value — a type-level guarantee of the zero-commission model |
+| `advanceAmount`, `balanceAmount` | `number` | 20%/80% split, computed server-side in `calcBookingAmounts()` |
+
+### 3.4 `utrLedger`
+Keyed by the UTR string itself. Exists purely to prevent the same UTR being submitted twice across different bookings (double-spend / replay prevention). No client access.
+
+### 3.5 Other collections
+`users`, `hosts`, `blogs`, `notifications`, `errorLogs`, `moderation`, `system`. The legacy `vendors` collection referenced in earlier rule iterations was confirmed empty in production and fully removed.
+
+## 4. Server Actions Reference
+
+All mutations run through Next.js Server Actions in `app/actions/*.ts`, executing with Firebase Admin SDK privileges (bypassing client security rules by design, with authorization checks written explicitly in the action itself).
+
+| Action | File | Purpose | Key Guard |
+|---|---|---|---|
+| `createBooking` | `booking.ts` | Legacy direct-booking path (bypasses the lead funnel) | Venue must be `active`; no date conflict |
+| `submitUTR` | `booking.ts` | Guest submits payment proof against a quoted lead | Lead ownership match, expiry check, double-booking check, UTR replay check — all inside one Firestore transaction |
+| `confirmBooking` | `booking.ts` | Host confirms payment was actually received | `booking.ownerUid === hostUid`, status must be `utr_submitted` |
+| `cancelBooking` | `booking.ts` | Guest-initiated cancellation with time-based refund tiers | Ownership match; blocks cancellation of terminal-state bookings |
+| `notifyHostOfNewLead` | `booking.ts` | Dispatches a notification to the venue owner after lead creation | Non-fatal — a notification failure never blocks the guest's flow |
+| `linkAnonLeadToRealUser` | `booking.ts` | Re-owns a lead created under an anonymous UID once the guest logs in properly | Verifies the claimed anonymous UID actually matches the lead before migrating |
+| `submitBlog` | `blog.ts` | Host/editorial blog submission with AI verification | Rate-limited to 3 submissions per author per 24 hours |
+
+## 5. Security Requirements
+
+This section reflects the actual, current security posture — including what was previously broken and has since been corrected.
+
+### 5.1 Authentication & Session
+- Firebase ID tokens are exchanged for an **HttpOnly, Secure, SameSite=Strict** session cookie via a dedicated `/api/auth/session` route. The token is never accessible to client-side JavaScript, closing the token-theft vector that a `document.cookie`-based approach would leave open under any future XSS.
+- Login is handled via an in-page `LoginModal` component, not a dedicated `/login` route — a pattern to preserve consistently in any new authenticated surface.
+
+### 5.2 Authorization
+- Firestore security rules enforce row-level ownership on `leads` (guest can only read/update their own) and controlled host-update paths for quote submission.
+- The Host Quote Gateway (`/host/quote/[leadId]`) requires either Google-login-with-UID-match (claimed venues) or Firebase Phone OTP (unclaimed venues) — this page previously had **no** authentication at all, exposing guest PII and allowing quote forgery. This is now closed.
+- Storage rules scope venue-photo and KYC-document upload paths by owner UID (`venues/{ownerUid}/{venueId}/...`), preventing any authenticated user from overwriting another host's files.
+
+### 5.3 Application-Layer Protections
+- Content-Security-Policy header restricting script/connect/img sources to an explicit allowlist (Firebase, Cloudinary, Groq-adjacent domains, Google reCAPTCHA for phone auth).
+- Rate limiting (in-memory, per-Vercel-instance) on all publicly reachable AI/compute endpoints: contact form (5/15min/IP), AI chat (20/hr/IP, capped message count and length), agent search (30/hr/IP).
+- All user-supplied text is HTML-escaped before interpolation into outbound email (contact form) to prevent stored XSS in the admin's inbox.
+- Cron/scraper endpoints authenticate via `Authorization: Bearer` header only — not URL query parameters, which would leak the secret into logs and browser history.
+
+### 5.4 Data Integrity
+- UTR format validated as 12-character alphanumeric (not digits-only — several major Indian banks issue alphanumeric UTRs).
+- A dedicated ledger collection prevents the same UTR being used to confirm two different bookings.
+- Booking creation checks for a date/venue conflict inside the same transaction that creates the record, not as a separate pre-check (closing a race-condition window between check and write).
+
+## 6. Non-Functional Requirements
+
+| Category | Requirement |
+|---|---|
+| **Performance** | No formal SLA yet at current traffic. Firestore composite indexes exist for the query patterns actually used (venue browse, booking-by-guest, booking-by-owner, lead-by-venue, notification-by-uid) to avoid query-time index errors in production. |
+| **Availability** | Dependent entirely on Vercel/Firebase free-tier SLAs — no redundancy or failover currently designed, consistent with the zero-operating-cost constraint. |
+| **Browser Support** | Modern evergreen browsers; Firebase Phone Auth's invisible reCAPTCHA requires JavaScript. |
+| **Accessibility** | `aria-label`/`aria-expanded` props generated via `generateVoiceProps()` on interactive elements — a baseline, not a full WCAG audit. |
+| **SEO/Crawlability** | Dynamic `sitemap.ts` and `robots.ts`; `noindex` applied to city landing pages with zero real inventory to avoid thin-content indexing at scale. |
+
+## 7. Third-Party Integrations
+
+| Service | Purpose | Cost Tier |
+|---|---|---|
+| Firebase (Firestore, Auth, Storage) | Core backend | Spark (free) |
+| Vercel | Hosting, Server Actions runtime, cron | Free tier |
+| Groq | LLM inference (chat, verification, negotiation) | Free tier |
+| Cloudinary | Listing photo hosting | Free tier |
+| Resend | Transactional email | Free tier |
+| GitHub Actions | Firebase rules/indexes/storage deployment | Free (public/private repo minutes) |
+
+## 8. Infrastructure & Deployment
+
+- **Application code:** Push to `main` → Vercel auto-builds and deploys. No staging environment currently exists — `main` is production.
+- **Firebase rules/indexes/storage rules:** Do **not** auto-deploy via Vercel. A dedicated GitHub Actions workflow (`.github/workflows/firebase-deploy.yml`) triggers only on pushes touching `firestore.rules`, `firestore.indexes.json`, or `storage.rules`, and requires `FIREBASE_SERVICE_ACCOUNT` + `FIREBASE_PROJECT_ID` repository secrets. This is a distinct deployment target from the app itself and was, for a period, silently un-deployed after being added — **verify this workflow's run history in the Actions tab whenever these three files change**, don't assume a green Vercel deploy means rules are live.
+- **Environment variables:** Reference `.env.example` — notably `NEXT_PUBLIC_ADMIN_EMAIL` (client-visible admin-check value) and `FIREBASE_SERVICE_ACCOUNT`/`FIREBASE_PROJECT_ID` (GitHub Actions secrets, not Vercel env vars).
+
+## 9. Testing & QA Strategy
+
+**Current state: no automated test suite exists in this codebase.** All verification to date has been manual re-audit against the live repository. This is an accepted gap given solo-founder resourcing, but should be treated as real technical debt (see §12) rather than a permanent state — at minimum, the booking transaction logic in `submitUTR`/`confirmBooking` (double-booking prevention, UTR replay prevention, ownership checks) is exactly the kind of logic where a regression is expensive and silent, and would benefit most from unit coverage before any further refactor of that file.
+
+## 10. API Rate Limits (Current)
+
+| Endpoint | Limit | Rationale |
+|---|---|---|
+| `/api/contact` | 5 requests / 15 min / IP | Prevent spam relay abuse of the Resend quota |
+| `/api/ai-chat` | 20 requests / hr / IP, 20 messages/2000 chars per request | Prevent Groq credit exhaustion via open, unauthenticated access |
+| `/api/agent-search` | 30 requests / hr / IP | Same rationale, higher ceiling for legitimate browse behavior |
+
+Rate limiting is in-memory and per-Vercel-instance — it resets on redeploy and does not coordinate across instances. Acceptable at current scale; would need a shared store (e.g., Redis, Firestore-backed counter) before it could be relied on at meaningfully higher traffic.
+
+## 11. Known Regressions & Lessons (Historical Record)
+
+Kept deliberately, not scrubbed, because the pattern is instructive for future work on this codebase:
+
+- A CSP header change once silently broke image loading and file uploads platform-wide by omitting domains (`api.cloudinary.com`, `res.cloudinary.com`) that were actively used elsewhere in the same `next.config.mjs` file — the fix existed four lines away (`remotePatterns`) the entire time. **Lesson:** any CSP change must be diffed against the existing `remotePatterns` allowlist in the same file, not written from assumption.
+- A singular/plural routing bug (`/venue/` vs. the real `/venues/`) was introduced and then only partially fixed across multiple passes — a naive grep search missed instances where the bad string sat between two template-literal interpolations rather than next to a quote character. **Lesson:** verify a "fix everything" claim with a broad substring search, not a pattern that assumes formatting.
+- `middleware.ts` was added assuming a `/login` page route existed; it did not — this app's actual auth pattern is an in-page modal. The middleware was correctly deleted rather than patched around a wrong assumption. **Lesson:** verify the target of a redirect exists before writing the redirect.
+
+## 12. Technical Risks & Debt
+
+| Item | Severity | Notes |
+|---|---|---|
+| No automated tests | Medium-High | Especially risky around the booking transaction logic |
+| `pending_utr` exists as both a `LeadStatus` and (separately, unused) a `BookingStatus` value | Low | Naming overlap between two different state machines is a readability trap for future contributors |
+| Sitemap does not filter by real per-city inventory, while the pages themselves now `noindex` when empty | Low | Internally inconsistent signal to search engines — flagged, not yet resolved (would require per-city inventory checks at sitemap-generation time) |
+| `agents/`, `council/`, `knowledge/` directories | Low | Fully scaffolded (named files for a multi-agent "Arthashastra" governance system) but every file is empty — either populate deliberately or remove to avoid confusing future contributors into thinking a system exists that doesn't |
+| Single hardcoded admin email | Medium | No path to a second admin without a code change and redeploy |
+
+## 13. Glossary
+
+See [PRD.md §12](./PRD.md#12-glossary) for product-facing terms. Technical-only terms:
+
+| Term | Meaning |
+|---|---|
+| **Admin SDK** | Firebase's server-side SDK, used in Server Actions — bypasses client security rules; authorization must be checked explicitly in code. |
+| **`cache()`-wrapped** | A data-fetching function wrapped in React's `cache()`, deduplicating identical calls within a single request (used to avoid double Firestore reads between `generateMetadata` and the page component). |
