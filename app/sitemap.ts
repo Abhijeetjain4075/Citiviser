@@ -99,36 +99,60 @@ async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
   }
         }
 // ── 4. PROGRAMMATIC SEO & CITY HUB GENERATOR ─────────────────────────────────
-function getProgrammaticSeoEntries(): MetadataRoute.Sitemap {
+// FIX (per TRD/DESIGN known-inconsistency): app/[city]/page.tsx already sets
+// noIndex on any target city with zero real venues, but this function was
+// still unconditionally submitting all 31 target-city URLs to the sitemap
+// regardless of inventory -- actively asking Google to crawl pages we've
+// separately told it not to index. Fixed with a single query fetching just
+// the `city` field (via select()) for all active venues, building a Set of
+// cities with real inventory, and filtering TARGET_CITIES against it --
+// one Firestore read total, not 31.
+async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
   const pSeoLinks: MetadataRoute.Sitemap = [];
+  if (!TARGET_CITIES || !VENUE_CATEGORIES_SEO) return pSeoLinks;
 
-  if (TARGET_CITIES && VENUE_CATEGORIES_SEO) {
-    TARGET_CITIES.forEach(city => {
-      // 🌟 THE AUDIT FIX: Generate the direct City Hub page (e.g., /jaipur)
-      const citySlug = city.toLowerCase().replace(/ /g, '-');
-      pSeoLinks.push({
-        url: `${BASE_URL}/${citySlug}`,
-        lastModified: new Date(),
-        changeFrequency: "daily",
-        priority: 0.95, // Extremely high priority for City landing pages
-      });
+  let citiesWithInventory = new Set<string>();
+  try {
+    const snap = await adminDb.collection("venues")
+      .where("status", "==", "active")
+      .select("city")
+      .get();
+    citiesWithInventory = new Set(
+      snap.docs.map(d => (d.data().city || "").toString().trim().toLowerCase())
+    );
+  } catch (e) {
+    console.error("[Sitemap] City inventory check failed:", e);
+    // Fail safe: if the inventory check itself fails, submit nothing extra
+    // rather than risk resubmitting known-noindex pages.
+    return pSeoLinks;
+  }
 
-      // Generate the internal Spiderweb category links (e.g., /venues?city=Jaipur&category=Banquet)
-      VENUE_CATEGORIES_SEO.slice(0, 3).forEach(category => {
-        const links = getSpiderwebLinks(city, category);
-        links.forEach(link => {
-          // Manually escape '&' to '&amp;' to prevent XML crashes, and encode spaces
-          const safeHref = link.href.replace(/&/g, '&amp;').replace(/ /g, '%20');
-          pSeoLinks.push({
-            url: `${BASE_URL}${safeHref.startsWith('/') ? '' : '/'}${safeHref}`,
-            lastModified: new Date(),
-            changeFrequency: "daily",
-            priority: 0.8,
-          });
+  TARGET_CITIES.forEach(city => {
+    if (!citiesWithInventory.has(city.trim().toLowerCase())) return;
+
+    const citySlug = city.toLowerCase().replace(/ /g, '-');
+    pSeoLinks.push({
+      url: `${BASE_URL}/${citySlug}`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.95, // Extremely high priority for City landing pages
+    });
+
+    // Generate the internal Spiderweb category links (e.g., /venues?city=Jaipur&category=Banquet)
+    VENUE_CATEGORIES_SEO.slice(0, 3).forEach(category => {
+      const links = getSpiderwebLinks(city, category);
+      links.forEach(link => {
+        // Manually escape '&' to '&amp;' to prevent XML crashes, and encode spaces
+        const safeHref = link.href.replace(/&/g, '&amp;').replace(/ /g, '%20');
+        pSeoLinks.push({
+          url: `${BASE_URL}${safeHref.startsWith('/') ? '' : '/'}${safeHref}`,
+          lastModified: new Date(),
+          changeFrequency: "daily",
+          priority: 0.8,
         });
       });
     });
-  }
+  });
 
   return pSeoLinks;
 }
@@ -136,15 +160,16 @@ function getProgrammaticSeoEntries(): MetadataRoute.Sitemap {
 // ── 5. MAIN SITEMAP ASSEMBLY ─────────────────────────────────────────────────
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Fetch databases in parallel so Edge functions execute instantly
-  const [venueEntries, blogEntries] = await Promise.all([
+  const [venueEntries, blogEntries, pSeoEntries] = await Promise.all([
     getVenueEntries(),
     getBlogEntries(),
+    getProgrammaticSeoEntries(),
   ]);
 
   // Combine every secure, high-value URL into the ultimate XML matrix
   return [
     ...STATIC_ROUTES,
-    ...getProgrammaticSeoEntries(), 
+    ...pSeoEntries, 
     ...venueEntries,
     ...blogEntries,
   ];

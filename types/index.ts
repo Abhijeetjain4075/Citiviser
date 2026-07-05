@@ -11,7 +11,13 @@ export type ListingType     = "Venue" | "Stay";
 // (host sent a price) and "accepted" (host confirmed payment received) —
 // entered when the guest submits their UTR and is awaiting host verification.
 // "failed" removed from BookingStatus — no code path ever sets this state.
-export type BookingStatus   = "slot_locked" | "pending_utr" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
+// FIX (TRD-flagged technical debt): "pending_utr" removed from BookingStatus.
+// It was never set by any code path -- only "utr_submitted" represents this
+// stage for bookings. It remains correct and in use as a LeadStatus value
+// (a lead's state while its booking's UTR is being verified) -- the overlap
+// in name between two different state machines was the actual problem,
+// not the presence of the state itself.
+export type BookingStatus   = "slot_locked" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
 export type LeadStatus      = "new" | "pinged" | "quoted" | "pending_utr" | "accepted" | "rejected" | "expired" | "archived";
 export type BlogStatus      = "draft" | "pending_review" | "pending" | "published" | "rejected";
 export type BlogCategory    = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";

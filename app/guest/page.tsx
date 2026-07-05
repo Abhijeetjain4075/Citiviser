@@ -249,7 +249,7 @@ export default function GuestPage() {
                       </div>
                     </div>
 
-                    {["slot_locked", "pending_utr", "utr_submitted", "confirmed"].includes(b.status) && (
+                    {["slot_locked", "utr_submitted", "confirmed"].includes(b.status) && (
                       <button 
                         onClick={() => handleCancel(b.id)} 
                         disabled={cancelling === b.id}
