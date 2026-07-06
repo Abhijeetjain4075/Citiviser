@@ -71,11 +71,12 @@ export function calcBookingAmounts(totalAmount: number) {
   return { advanceAmount, balanceAmount, platformFee };
 }
 
-export function getRefundAmount(totalAmount: number, hoursBeforeEvent: number): number {
-  if (hoursBeforeEvent >= 72)  return Math.round(totalAmount * 0.20 * 0.50); // 50% of advance
-  if (hoursBeforeEvent >= 24)  return Math.round(totalAmount * 0.20 * 0.25); // 25% of advance
-  return 0;
-}
+// NOTE: getRefundAmount() was removed here — confirmed dead code, never
+// imported anywhere. cancelBooking() in app/actions/booking.ts has its own
+// refund calculation using the actual stored booking.advanceAmount, which
+// is the correct source of truth (this function recomputed from a
+// hardcoded 20% assumption that would have silently diverged from a
+// real per-venue advancePercentage if that field is ever actually varied).
 
 export function timeAgo(date: string | Date): string {
   const seconds = Math.floor((Date.now() - new Date(date).getTime()) / 1000);

@@ -51,9 +51,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // FIX Q4: Set HttpOnly cookie via server-side session route
         // Old: document.cookie = `citiviser_token=...` (JS-readable, XSS risk)
         // New: POST to /api/auth/session which sets HttpOnly; Secure; SameSite=Strict
+        //
+        // FIX (found via tsc during test-suite setup): the previous version
+        // referenced `tokenResult` again below, outside the try block it was
+        // declared in — a real TS2304 scope error that would have failed
+        // Vercel's build. Using the `hasAdminClaim` React state directly
+        // instead would have its own bug: setHasAdminClaim() doesn't apply
+        // synchronously, so reading the state right after setting it would
+        // still show the previous render's stale value. `claimIsAdmin` is a
+        // plain variable, set once inside the try block and read after it,
+        // giving both setHasAdminClaim() and the isRealAdmin computation
+        // below the same fresh value with neither problem.
+        let claimIsAdmin = false;
         try {
           const tokenResult = await u.getIdTokenResult();
-          setHasAdminClaim(tokenResult.claims.admin === true);
+          claimIsAdmin = tokenResult.claims.admin === true;
+          setHasAdminClaim(claimIsAdmin);
           await fetch("/api/auth/session", {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
@@ -72,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // from the verified session cookie) but would be incorrectly
         // gated OUT of the client-side admin UI entirely, including
         // /admin/team itself — the exact page meant to manage this system.
-        const isRealAdmin = checkIsAdmin(u.email) || tokenResult.claims.admin === true;
+        const isRealAdmin = checkIsAdmin(u.email) || claimIsAdmin;
 
         // Role resolution — preserve existing host role, never downgrade
         const userRef  = doc(db, "users", u.uid);
