@@ -136,7 +136,7 @@ Numbered by area, prioritized MoSCoW-style (Must/Should/Could/Won't). ✅ = buil
 | **Free-tier scaling ceilings** | Medium | Firestore Spark tier, Vercel free tier, and Groq free tier all have quotas. Not a problem at current scale; will need a deliberate migration plan before it is. |
 | **Single-admin bottleneck** | Medium | All moderation currently depends on one person with one hardcoded account. |
 | **Host response latency** | Medium | No SLA or escalation exists if a host doesn't respond to a lead — a slow response likely kills a meaningful fraction of otherwise-convertible inquiries. |
-| **No automated test suite** | Medium | Regressions during rapid iteration have already occurred in practice (see TRD §11) and are currently caught by manual re-audit, not CI. |
+| ~~No automated test suite~~ | — | **Resolved** — Vitest suite covers `isValidUTR`, `calcBookingAmounts`, `submitUTR`, and `confirmBooking` (`npm test`). See `docs/TRD.md` §9 for remaining coverage gaps (`cancelBooking` next). |
 
 ## 11. Release Phasing
 

@@ -135,7 +135,14 @@ This section reflects the actual, current security posture — including what wa
 
 ## 9. Testing & QA Strategy
 
-**Current state: no automated test suite exists in this codebase.** All verification to date has been manual re-audit against the live repository. This is an accepted gap given solo-founder resourcing, but should be treated as real technical debt (see §12) rather than a permanent state — at minimum, the booking transaction logic in `submitUTR`/`confirmBooking` (double-booking prevention, UTR replay prevention, ownership checks) is exactly the kind of logic where a regression is expensive and silent, and would benefit most from unit coverage before any further refactor of that file.
+A Vitest suite now exists (`npm test`), scoped deliberately rather than aiming for blanket coverage — per the testing-strategy principle of focusing on business-critical paths, error handling, and security boundaries over framework code:
+
+- **`lib/utils.test.ts`** — `isValidUTR` and `calcBookingAmounts`, both of which have real history of silently regressing in this codebase (a digits-only UTR regex that rejected real bank UTRs; a `platformFee` computed at 10% against a type declaring it must be `0`).
+- **`app/actions/booking.test.ts`** — the full `submitUTR` validation chain (malformed/fraudulent UTR, missing lead, authorization boundary, wrong status, expiry, double-booking conflict, UTR replay) and `confirmBooking`'s ownership/status checks, using a purpose-built Firestore mock rather than a live emulator (no Java/Firebase-CLI dependency, consistent with the Termux-only operating constraint in `docs/DESIGN.md` §2).
+
+**Remaining gap:** `cancelBooking`, `notifyHostOfNewLead`, `linkAnonLeadToRealUser`, and `createBooking` (the legacy direct-booking path) don't yet have coverage. `cancelBooking`'s time-based refund tiers are the next-highest-value target — same category of "silent regression risk" as the functions already covered.
+
+Always run `npm run type-check` before pushing — it caught a real, already-live scope error in `components/AuthProvider.tsx` during this suite's own setup (see §11).
 
 ## 10. API Rate Limits (Current)
 
@@ -154,6 +161,7 @@ Kept deliberately, not scrubbed, because the pattern is instructive for future w
 - A CSP header change once silently broke image loading and file uploads platform-wide by omitting domains (`api.cloudinary.com`, `res.cloudinary.com`) that were actively used elsewhere in the same `next.config.mjs` file — the fix existed four lines away (`remotePatterns`) the entire time. **Lesson:** any CSP change must be diffed against the existing `remotePatterns` allowlist in the same file, not written from assumption.
 - A singular/plural routing bug (`/venue/` vs. the real `/venues/`) was introduced and then only partially fixed across multiple passes — a naive grep search missed instances where the bad string sat between two template-literal interpolations rather than next to a quote character. **Lesson:** verify a "fix everything" claim with a broad substring search, not a pattern that assumes formatting.
 - `middleware.ts` was added assuming a `/login` page route existed; it did not — this app's actual auth pattern is an in-page modal. The middleware was correctly deleted rather than patched around a wrong assumption. **Lesson:** verify the target of a redirect exists before writing the redirect.
+- A multi-admin fix to `components/AuthProvider.tsx` referenced a `const` (`tokenResult`) outside the `try` block it was declared in — a real TypeScript scope error that shipped to `main` and sat there undetected (Vercel's build would have caught it on the next deploy, since `next build` type-checks by default). Found only when `npx tsc --noEmit` was run as part of setting up the test suite. **Lesson:** `npm run type-check` should run before every push, not just when something prompts it — it was already documented as a habit (`docs/README.md`'s own DEPLOYMENT.md notes this) but wasn't actually followed here.
 
 ## 12. Technical Risks & Debt
 
@@ -161,9 +169,9 @@ Kept deliberately, not scrubbed, because the pattern is instructive for future w
 |---|---|---|
 | No automated tests | Medium-High | Especially risky around the booking transaction logic |
 | `pending_utr` exists as both a `LeadStatus` and (separately, unused) a `BookingStatus` value | Low | Naming overlap between two different state machines is a readability trap for future contributors |
-| Sitemap does not filter by real per-city inventory, while the pages themselves now `noindex` when empty | Low | Internally inconsistent signal to search engines — flagged, not yet resolved (would require per-city inventory checks at sitemap-generation time) |
-| `agents/`, `council/`, `knowledge/` directories | Low | Fully scaffolded (named files for a multi-agent "Arthashastra" governance system) but every file is empty — either populate deliberately or remove to avoid confusing future contributors into thinking a system exists that doesn't |
-| Single hardcoded admin email | Medium | No path to a second admin without a code change and redeploy |
+| ~~Sitemap does not filter by real per-city inventory~~ | — | **Resolved** — `getProgrammaticSeoEntries()` now checks real inventory (one query, not 31) before submitting a city URL, matching the `noindex` behavior on the pages themselves. |
+| ~~`agents/`, `council/`, `knowledge/` empty scaffolding~~ | — | **Resolved** — designed and populated per Kautilya's Arthashastra (see `knowledge/arthashastra.md` for full sourcing); no longer empty files. |
+| ~~Single hardcoded admin email~~ | — | **Resolved** — multi-admin via Firebase custom claims (`app/actions/admin.ts`, `/admin/team`), with the original email retained only as a bootstrap fallback. |
 
 ## 13. Glossary
 
