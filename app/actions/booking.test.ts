@@ -86,7 +86,7 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
-const { submitUTR, confirmBooking } = await import("./booking");
+const { submitUTR, confirmBooking, cancelBooking } = await import("./booking");
 
 function resetState() {
   mockState = { leads: {}, venues: {}, utrLedger: {}, bookings: [], bookingIdCounter: 0 };
@@ -242,5 +242,92 @@ describe("confirmBooking", () => {
 
     const bookingUpdate = mockDb.updateCalls.find(c => c.collection === "bookings");
     expect(bookingUpdate!.data.status).toBe("confirmed");
+  });
+});
+
+describe("cancelBooking", () => {
+  beforeEach(resetState);
+
+  function hoursFromNow(hours: number) {
+    const d = new Date(Date.now() + hours * 60 * 60 * 1000);
+    return { eventDate: d.toISOString().slice(0, 10), timeSlot: d.toISOString().slice(11, 16) };
+  }
+
+  function mockBooking(overrides: Partial<{ guestUid: string; status: string; advanceAmount: number; leadId: string | undefined }> & ReturnType<typeof hoursFromNow>) {
+    mockDb.tx.get = async (ref: any) => {
+      if (ref.__collection === "bookings" && ref.id === "B1") {
+        return {
+          exists: true,
+          data: () => ({
+            guestUid: "G1", status: "confirmed", advanceAmount: 10000,
+            venueName: "Test Venue", ownerUid: "H1", guestName: "Test Guest",
+            ...overrides,
+          }),
+        };
+      }
+      if (ref.__collection === "leads" && overrides.leadId) {
+        return { exists: true, data: () => ({ status: "accepted" }) };
+      }
+      return { exists: false, data: () => null };
+    };
+  }
+
+  it("rejects when the booking does not exist", async () => {
+    const result = await cancelBooking(fd({ bookingId: "MISSING", guestUid: "G1" }));
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/not found/i);
+  });
+
+  it("rejects when the caller is not the booking's actual guest (authorization boundary)", async () => {
+    mockBooking({ guestUid: "REAL_GUEST", ...hoursFromNow(100) });
+    const result = await cancelBooking(fd({ bookingId: "B1", guestUid: "ATTACKER" }));
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/unauthorised|unauthorized/i);
+  });
+
+  it("rejects cancelling a booking already in a terminal state", async () => {
+    mockBooking({ status: "completed", ...hoursFromNow(100) });
+    const result = await cancelBooking(fd({ bookingId: "B1", guestUid: "G1" }));
+    expect(result.success).toBe(false);
+  });
+
+  it("refunds 50% of the advance when cancelled 72+ hours before the event", async () => {
+    mockBooking({ advanceAmount: 10000, ...hoursFromNow(100) }); // >72h out
+    const result = await cancelBooking(fd({ bookingId: "B1", guestUid: "G1" }));
+    expect(result.success).toBe(true);
+    const update = mockDb.updateCalls.find(c => c.collection === "bookings");
+    expect(update!.data.refundAmount).toBe(5000);
+  });
+
+  it("refunds 25% of the advance when cancelled 24-72 hours before the event", async () => {
+    mockBooking({ advanceAmount: 10000, ...hoursFromNow(48) }); // between 24 and 72h out
+    const result = await cancelBooking(fd({ bookingId: "B1", guestUid: "G1" }));
+    expect(result.success).toBe(true);
+    const update = mockDb.updateCalls.find(c => c.collection === "bookings");
+    expect(update!.data.refundAmount).toBe(2500);
+  });
+
+  it("refunds nothing when cancelled less than 24 hours before the event", async () => {
+    mockBooking({ advanceAmount: 10000, ...hoursFromNow(5) }); // <24h out
+    const result = await cancelBooking(fd({ bookingId: "B1", guestUid: "G1" }));
+    expect(result.success).toBe(true);
+    const update = mockDb.updateCalls.find(c => c.collection === "bookings");
+    expect(update!.data.refundAmount).toBe(0);
+  });
+
+  it("also reverts the originating lead to 'rejected' when the booking came from the lead funnel", async () => {
+    mockBooking({ leadId: "L1", ...hoursFromNow(100) });
+    const result = await cancelBooking(fd({ bookingId: "B1", guestUid: "G1" }));
+    expect(result.success).toBe(true);
+    const leadUpdate = mockDb.updateCalls.find(c => c.collection === "leads");
+    expect(leadUpdate).toBeDefined();
+    expect(leadUpdate!.data.status).toBe("rejected");
+  });
+
+  it("does not touch a lead when the booking has no leadId (the legacy direct-booking path)", async () => {
+    mockBooking({ leadId: undefined, ...hoursFromNow(100) });
+    await cancelBooking(fd({ bookingId: "B1", guestUid: "G1" }));
+    const leadUpdate = mockDb.updateCalls.find(c => c.collection === "leads");
+    expect(leadUpdate).toBeUndefined();
   });
 });
