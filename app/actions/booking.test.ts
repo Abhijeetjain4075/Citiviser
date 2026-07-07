@@ -86,7 +86,7 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
-const { submitUTR, confirmBooking, cancelBooking } = await import("./booking");
+const { submitUTR, confirmBooking, cancelBooking, linkAnonLeadToRealUser } = await import("./booking");
 
 function resetState() {
   mockState = { leads: {}, venues: {}, utrLedger: {}, bookings: [], bookingIdCounter: 0 };
@@ -329,5 +329,78 @@ describe("cancelBooking", () => {
     await cancelBooking(fd({ bookingId: "B1", guestUid: "G1" }));
     const leadUpdate = mockDb.updateCalls.find(c => c.collection === "leads");
     expect(leadUpdate).toBeUndefined();
+  });
+});
+
+describe("linkAnonLeadToRealUser", () => {
+  beforeEach(resetState);
+
+  it("short-circuits as a no-op success when anonUid already equals realUid", async () => {
+    // Deliberately configure no lead data at all -- if this reached the
+    // transaction it would fail with "Lead not found," so success here
+    // proves the early-return path was actually taken.
+    const result = await linkAnonLeadToRealUser(fd({ leadId: "L1", anonUid: "SAME", realUid: "SAME" }));
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects when the lead does not exist", async () => {
+    const result = await linkAnonLeadToRealUser(fd({ leadId: "MISSING", anonUid: "A1", realUid: "R1" }));
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/not found/i);
+  });
+
+  // The core security boundary: an attacker who knows or guesses a leadId
+  // should not be able to re-own it by simply claiming an arbitrary
+  // anonUid/realUid pair. The claimed anonUid MUST match what's actually
+  // stored on the lead already.
+  it("rejects when the claimed anonUid does not match the lead's actual stored guestUid", async () => {
+    mockDb.tx.get = async (ref: any) => {
+      if (ref.__collection === "leads" && ref.id === "L1") {
+        return { exists: true, data: () => ({ guestUid: "REAL_ANON_UID", status: "new" }) };
+      }
+      return { exists: false, data: () => null };
+    };
+    const result = await linkAnonLeadToRealUser(fd({ leadId: "L1", anonUid: "ATTACKER_GUESS", realUid: "ATTACKER_ACCOUNT" }));
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/mismatch/i);
+  });
+
+  it("rejects re-owning a lead that's already in a terminal state", async () => {
+    mockDb.tx.get = async (ref: any) => {
+      if (ref.__collection === "leads" && ref.id === "L1") {
+        return { exists: true, data: () => ({ guestUid: "A1", status: "accepted" }) };
+      }
+      return { exists: false, data: () => null };
+    };
+    const result = await linkAnonLeadToRealUser(fd({ leadId: "L1", anonUid: "A1", realUid: "R1" }));
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/terminal/i);
+  });
+
+  it("succeeds and updates guestUid (and guestPhone, if provided) when the UID genuinely matches", async () => {
+    mockDb.tx.get = async (ref: any) => {
+      if (ref.__collection === "leads" && ref.id === "L1") {
+        return { exists: true, data: () => ({ guestUid: "A1", status: "new" }) };
+      }
+      return { exists: false, data: () => null };
+    };
+    const result = await linkAnonLeadToRealUser(fd({ leadId: "L1", anonUid: "A1", realUid: "R1", phone: "9999999999" }));
+    expect(result.success).toBe(true);
+    const update = mockDb.updateCalls.find(c => c.collection === "leads");
+    expect(update!.data.guestUid).toBe("R1");
+    expect(update!.data.guestPhone).toBe("9999999999");
+  });
+
+  it("does not overwrite guestPhone when no phone is provided", async () => {
+    mockDb.tx.get = async (ref: any) => {
+      if (ref.__collection === "leads" && ref.id === "L1") {
+        return { exists: true, data: () => ({ guestUid: "A1", status: "new" }) };
+      }
+      return { exists: false, data: () => null };
+    };
+    const result = await linkAnonLeadToRealUser(fd({ leadId: "L1", anonUid: "A1", realUid: "R1" }));
+    expect(result.success).toBe(true);
+    const update = mockDb.updateCalls.find(c => c.collection === "leads");
+    expect(update!.data).not.toHaveProperty("guestPhone");
   });
 });

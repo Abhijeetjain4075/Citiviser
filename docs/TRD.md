@@ -140,7 +140,7 @@ A Vitest suite now exists (`npm test`), scoped deliberately rather than aiming f
 - **`lib/utils.test.ts`** — `isValidUTR` and `calcBookingAmounts`, both of which have real history of silently regressing in this codebase (a digits-only UTR regex that rejected real bank UTRs; a `platformFee` computed at 10% against a type declaring it must be `0`).
 - **`app/actions/booking.test.ts`** — the full `submitUTR` validation chain (malformed/fraudulent UTR, missing lead, authorization boundary, wrong status, expiry, double-booking conflict, UTR replay) and `confirmBooking`'s ownership/status checks, using a purpose-built Firestore mock rather than a live emulator (no Java/Firebase-CLI dependency, consistent with the Termux-only operating constraint in `docs/DESIGN.md` §2).
 
-**Remaining gap:** `cancelBooking`, `notifyHostOfNewLead`, `linkAnonLeadToRealUser`, and `createBooking` (the legacy direct-booking path) don't yet have coverage. `cancelBooking`'s time-based refund tiers are the next-highest-value target — same category of "silent regression risk" as the functions already covered.
+**Remaining gap:** `notifyHostOfNewLead` and `createBooking` (the legacy direct-booking path) don't yet have coverage — both lower-risk than what's covered so far (the first is a non-blocking notification wrapper by design; the second is superseded by the lead-based funnel for all current traffic).
 
 Always run `npm run type-check` before pushing — it caught a real, already-live scope error in `components/AuthProvider.tsx` during this suite's own setup (see §11).
 
