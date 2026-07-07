@@ -206,7 +206,7 @@ graph LR
 | Pricing honesty | Risk of bait-and-switch at payment time | Price is confirmed before any money moves |
 | Host control | None — price is fixed in the listing | Full — host prices each inquiry |
 
-**Consequences:** Conversion depends heavily on host responsiveness, which is currently untracked (see TRD §12, PRD §10 risk). This is the direct cost of the trust benefit and should be monitored once volume justifies it.
+**Consequences:** Conversion depends heavily on host responsiveness, which is currently untracked (see TRD §13, PRD §10 risk). This is the direct cost of the trust benefit and should be monitored once volume justifies it.
 
 ### ADR-002: Manual Host Payment Confirmation Over Auto-Confirm
 
@@ -235,6 +235,15 @@ graph LR
 
 **Consequences:** Fewer pages are indexable today than a "maximize page count" approach would produce. This is intentional — the trade favors durable, policy-compliant ranking over near-term page count, consistent with quality goal #1 (trust integrity) applying to the platform's relationship with search engines, not just with guests and hosts.
 
+### ADR-005: The Arthashastra Operating Framework Is a Documentation System, Not Autonomous Software
+
+**Status:** Accepted
+**Context:** `agents/`, `council/`, and `knowledge/` existed as named-but-empty scaffolding, risking a future contributor (human or AI) assuming a working multi-agent system existed where there was none — the same "signal that isn't backed by anything real" failure mode ADR-004 addresses for search engines, applied internally.
+
+**Decision:** Each of the seven `agents/*.md` files is a decision-making charter — a structured, textually-grounded way to reason about one domain (founder discipline, market intelligence, financial integrity, fraud prevention, infrastructure, expansion strategy, documentation) — not a role for autonomous code to fill. `knowledge/*.md` holds synthesized, honestly-sourced strategic context; `council/*.log` is a real activity record, appended to only for genuine sessions.
+
+**Consequences:** This framework provides no automation on its own. If an actual autonomous multi-agent system is ever built on top of it, that would warrant its own ADR and its own architecture section — this decision explicitly scopes the current system as documentation-and-reasoning-only, to prevent scope creep into implying capability that doesn't exist.
+
 ## 10. Quality Requirements
 
 | Quality Goal | Concrete Manifestation |
@@ -246,8 +255,10 @@ graph LR
 
 ## 11. Risks and Technical Debt
 
-See [TRD.md §12](./TRD.md#12-technical-risks--debt) for the full, current list. The single item worth surfacing at the architecture level specifically: **the `agents/`, `council/`, `knowledge/` directory scaffolding** (a partially-built multi-agent governance concept) exists as empty files in the repository. Architecturally, this is either a real future subsystem worth designing properly (with its own ADR when it's built) or dead scaffolding that should be removed — leaving it as-is risks a future contributor (human or AI) assuming it's a working system and building on top of nothing.
+See [TRD.md §13](./TRD.md#13-technical-risks--debt) for the full, current list. One item worth surfacing at the architecture level specifically: **a `firebase-admin` major version bump remains deliberately deferred.** It would resolve the 12 remaining moderate/low findings from `npm audit` (see `docs/TRD.md` §12), but this SDK underlies every security-critical piece of this architecture — `adminAuth`, `adminDb`, custom claims, all Firestore transaction logic — and a major bump needs deliberate, tested verification against that full surface before shipping, not a reflexive dependency update.
+
+The `agents/`, `council/`, `knowledge/` scaffolding noted as a risk in an earlier version of this document has since been designed and populated rather than removed — see ADR-005 above.
 
 ## 12. Glossary
 
-See [PRD.md §12](./PRD.md#12-glossary) and [TRD.md §13](./TRD.md#13-glossary).
+See [PRD.md §12](./PRD.md#12-glossary) and [TRD.md §14](./TRD.md#14-glossary).

@@ -80,7 +80,7 @@ Citiviser's positioning is not "more listings than X" — a losing game against 
 
 ## 7. Functional Requirements
 
-Numbered by area, prioritized MoSCoW-style (Must/Should/Could/Won't). ✅ = built and verified live. 🔧 = built but has known issues (see TRD §12 for detail). 📋 = planned, not built.
+Numbered by area, prioritized MoSCoW-style (Must/Should/Could/Won't). ✅ = built and verified live. 🔧 = built but has known issues (see TRD §13 for detail). 📋 = planned, not built.
 
 ### 7.1 Discovery & Browse
 - **FR-101 [Must] ✅** Guests can browse active venues filtered by city and category via query parameters (`/venues?city=X&category=Y`).

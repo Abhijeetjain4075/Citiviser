@@ -163,17 +163,27 @@ Kept deliberately, not scrubbed, because the pattern is instructive for future w
 - `middleware.ts` was added assuming a `/login` page route existed; it did not — this app's actual auth pattern is an in-page modal. The middleware was correctly deleted rather than patched around a wrong assumption. **Lesson:** verify the target of a redirect exists before writing the redirect.
 - A multi-admin fix to `components/AuthProvider.tsx` referenced a `const` (`tokenResult`) outside the `try` block it was declared in — a real TypeScript scope error that shipped to `main` and sat there undetected (Vercel's build would have caught it on the next deploy, since `next build` type-checks by default). Found only when `npx tsc --noEmit` was run as part of setting up the test suite. **Lesson:** `npm run type-check` should run before every push, not just when something prompts it — it was already documented as a habit (`docs/README.md`'s own DEPLOYMENT.md notes this) but wasn't actually followed here.
 
-## 12. Technical Risks & Debt
+## 12. Dependency Security
+
+`npm audit` flagged 13 vulnerabilities (2 high) at the time of the test-suite work in §9. Resolved without breaking changes:
+- **Next.js** bumped `16.2.1` → `16.2.10` — a patch-level release within the same minor version, resolving the high-severity Server Components DoS and cache-poisoning advisories. (Two of the advisories in this range — Middleware/Proxy bypass, CSP-nonce XSS — don't apply to this app regardless of version: there is no `middleware.ts`, and the CSP header uses a static directive list, not per-request nonces.)
+- **`nodemailer`** removed entirely — confirmed a direct dependency that was never actually imported anywhere in `app/`, `lib/`, or `components/`. Email delivery goes through Resend's API directly (`app/api/contact/route.ts`); this was leftover from an earlier architecture, not live code. Removing an unused dependency is strictly safer than patching one that isn't reachable.
+- **`quill`** (via `react-quill-new`, used in the blog editor) patched via the non-forced `npm audit fix`.
+
+**Deliberately deferred, not silently ignored:** the remaining 12 vulnerabilities (all moderate/low) trace to a single root cause — an outdated `uuid` version deep in `firebase-admin`'s Google Cloud SDK dependency chain (`teeny-request` → `retry-request` → `@google-cloud/storage` → `firebase-admin`). The only available fix is a `firebase-admin` major version bump (13 → 14), which is a different risk category than the patch-level fixes above — this SDK underlies every security-critical piece of code audited and built this session (`adminAuth`, `adminDb`, custom claims, all Firestore transaction logic). A major bump here needs deliberate, tested verification against that full surface before shipping, not a blind `--force`. Run `npm audit` periodically to check whether a non-breaking path opens up (e.g., if `firebase-admin` backports a fix to its 13.x line).
+
+## 13. Technical Risks & Debt
 
 | Item | Severity | Notes |
 |---|---|---|
-| No automated tests | Medium-High | Especially risky around the booking transaction logic |
+| ~~No automated tests~~ | — | **Resolved** — see §9. 39 tests covering `isValidUTR`, `calcBookingAmounts`, `submitUTR`, `confirmBooking`, `cancelBooking`, and `linkAnonLeadToRealUser`. |
 | `pending_utr` exists as both a `LeadStatus` and (separately, unused) a `BookingStatus` value | Low | Naming overlap between two different state machines is a readability trap for future contributors |
 | ~~Sitemap does not filter by real per-city inventory~~ | — | **Resolved** — `getProgrammaticSeoEntries()` now checks real inventory (one query, not 31) before submitting a city URL, matching the `noindex` behavior on the pages themselves. |
 | ~~`agents/`, `council/`, `knowledge/` empty scaffolding~~ | — | **Resolved** — designed and populated per Kautilya's Arthashastra (see `knowledge/arthashastra.md` for full sourcing); no longer empty files. |
 | ~~Single hardcoded admin email~~ | — | **Resolved** — multi-admin via Firebase custom claims (`app/actions/admin.ts`, `/admin/team`), with the original email retained only as a bootstrap fallback. |
+| `firebase-admin` major version bump deferred (§12) | Low-Medium | Would resolve the remaining 12 moderate/low `npm audit` findings, but needs deliberate testing against the full security-critical surface first |
 
-## 13. Glossary
+## 14. Glossary
 
 See [PRD.md §12](./PRD.md#12-glossary) for product-facing terms. Technical-only terms:
 
