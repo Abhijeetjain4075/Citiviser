@@ -17,6 +17,12 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./"),
+      // "server-only" isn't a real resolvable package outside Next.js's own
+      // bundler (see test/server-only-stub.ts for the full explanation) --
+      // aliased here so any test importing lib/auth.ts, lib/firebaseAdmin.ts,
+      // lib/email.ts, lib/sms.ts, or lib/notifications.ts (all of which
+      // start with `import "server-only"`) resolves instead of failing.
+      "server-only": path.resolve(__dirname, "./test/server-only-stub.ts"),
     },
   },
 });
