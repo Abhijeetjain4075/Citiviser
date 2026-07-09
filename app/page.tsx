@@ -16,6 +16,7 @@ import CategoryTabs  from "@/components/CategoryTabs";
 import VenueCard, { VenueCardSkeleton } from "@/components/VenueCard";
 import BlogCard      from "@/components/BlogCard";
 import PWAInstallBanner from "@/components/PWAInstallBanner";
+import AuthExpiredHandler from "@/components/AuthExpiredHandler";
 import SocialProof     from "@/components/SocialProof";
 import Footer        from "@/components/Footer";
 
@@ -224,6 +225,9 @@ export default async function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
 
       <PWAInstallBanner />
+      <Suspense fallback={null}>
+        <AuthExpiredHandler />
+      </Suspense>
 
       <main id="main-content">
         <h1 className="sr-only">
