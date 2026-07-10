@@ -1,9 +1,13 @@
 rules_version = '2';
-// Last deploy trigger: 2026-07-03 — forcing GitHub Actions to run for the
-// first time. No commit since the workflow was added had touched this file,
-// meaning storage.rules and this file's July 3rd changes (P2-8 leads fix,
-// vendors removal, P1-6-adjacent notification indexes) were sitting in
-// GitHub but never actually applied to the live Firestore project.
+// Last deploy trigger: 2026-07-10 — the first trigger attempt (2026-07-03,
+// commit c33b809) failed with "could not locate firebase.json" because that
+// file didn't exist yet. It was created in commit 9014c6f, but that commit
+// didn't touch this file (or storage.rules/firestore.indexes.json), so it
+// never actually re-triggered the workflow -- confirmed via `git log` on
+// these three files: c33b809 is the last one that touched any of them until
+// now. Every Firestore rules change since c33b809 (including 054e4f2's
+// host-quote-auth rules) has been sitting in GitHub, never deployed to the
+// live Firebase project. This edit forces a second, real attempt.
 service cloud.firestore {
   match /databases/{database}/documents {
 
