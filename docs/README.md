@@ -10,4 +10,6 @@
 
 **Reading order for a new contributor:** PRD → DESIGN → TRD. Start with *why*, then *how it's shaped*, then *the precise specification*.
 
+See also [../SECURITY.md](../SECURITY.md) for the responsible disclosure policy.
+
 All three living documents (PRD/TRD/DESIGN) should be updated in the same pull request as any change they describe — an outdated requirements doc is worse than no doc at all.
