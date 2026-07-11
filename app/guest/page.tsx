@@ -4,6 +4,7 @@
 // ARCHITECTURE: Digital Ticket Vault, Strict Schema Sync, Zero Layout Shift
 
 import { useState } from "react";
+import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { useRealtimeBookings } from "@/hooks/useRealtime";
 import { cancelBooking } from "@/app/actions/booking";
@@ -185,10 +186,10 @@ export default function GuestPage() {
             <div className="bg-white rounded-[2rem] border border-slate-100 text-center py-24 shadow-sm">
               <Ticket className="w-16 h-16 text-slate-200 mx-auto mb-4" />
               <h3 className="font-black text-2xl text-slate-900 mb-2">No tickets found</h3>
-              <p className="text-slate-500 text-sm mb-8 font-medium">You don't have any bookings in this category.</p>
-              <a href="/venues" className="px-8 py-4 bg-blue text-white font-black rounded-xl shadow-blue hover:-translate-y-1 active:scale-95 transition-all">
+              <p className="text-slate-500 text-sm mb-8 font-medium">You don&apos;t have any bookings in this category.</p>
+              <Link href="/venues" className="px-8 py-4 bg-blue text-white font-black rounded-xl shadow-blue hover:-translate-y-1 active:scale-95 transition-all">
                 Explore Venues
-              </a>
+              </Link>
             </div>
             
           ) : (

@@ -261,4 +261,4 @@ The `agents/`, `council/`, `knowledge/` scaffolding noted as a risk in an earlie
 
 ## 12. Glossary
 
-See [PRD.md §12](./PRD.md#12-glossary) and [TRD.md §14](./TRD.md#14-glossary).
+See [PRD.md §12](./PRD.md#12-glossary) and [TRD.md §15](./TRD.md#15-glossary).

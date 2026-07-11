@@ -159,7 +159,7 @@ export default function PersonalizedFeed() {
           </div>
           <h3 className="font-heading font-black text-2xl text-slate-700 mb-2">No venues found</h3>
           <p className="text-slate-500 mb-6 max-w-md mx-auto">
-            We don't have any verified venues matching exactly that criteria yet, but more are added daily!
+            We don&apos;t have any verified venues matching exactly that criteria yet, but more are added daily!
           </p>
           <Link href="/preferences" className="text-blue font-bold hover:underline">
             Try a different city or category →

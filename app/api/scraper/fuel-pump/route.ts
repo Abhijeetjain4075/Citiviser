@@ -85,7 +85,7 @@ function categorizeVenue(tags: any, name: string): { category: string; vertical:
 // ── 3. ASYNC CONTACT HUNTER (Serverless Optimized) ────────────────────────
 async function fastContactScraper(url: string | null): Promise<{ email: string; phone: string }> {
   if (!url) return { email: "", phone: "" };
-  let targetUrl = url.startsWith("http") ? url : `https://${url}`;
+  const targetUrl = url.startsWith("http") ? url : `https://${url}`;
   
   try {
     const { data } = await axios.get(targetUrl, {

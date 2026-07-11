@@ -186,8 +186,17 @@ Kept deliberately, not scrubbed, because the pattern is instructive for future w
 | ~~`agents/`, `council/`, `knowledge/` empty scaffolding~~ | — | **Resolved** — designed and populated per Kautilya's Arthashastra (see `knowledge/arthashastra.md` for full sourcing); no longer empty files. |
 | ~~Single hardcoded admin email~~ | — | **Resolved** — multi-admin via Firebase custom claims (`app/actions/admin.ts`, `/admin/team`), with the original email retained only as a bootstrap fallback. |
 | `firebase-admin` major version bump deferred (§12) | Low-Medium | Would resolve the remaining 12 moderate/low `npm audit` findings, but needs deliberate testing against the full security-critical surface first |
+| 32 `react-hooks/*` lint errors (`set-state-in-effect`, `purity`, `static-components`, `immutability`) | Low-Medium | Newly-stricter rules in modern `eslint-plugin-react-hooks`, surfaced only once `npm run lint` was fixed (see §14) — not newly-introduced bugs, code that predates any standard ever actually checking for this pattern. Each needs individual review (the "correct" fix varies per callsite — derive during render, move to an event handler, etc. — not a mechanical transform). CI's lint step runs `continue-on-error: true` until this is done deliberately. |
 
-## 14. Glossary
+## 14. Tooling Incident: ESLint Never Actually Ran
+
+`npm run lint` (`next lint`) failed outright with an unrelated argument-parsing error on every invocation. Bypassing that wrapper and running `eslint .` directly surfaced the real issue: `TypeError: Converting circular structure to JSON`, crashing inside `@eslint/eslintrc`'s legacy config validator. This is a widely-documented, actively-tracked ESLint/Next.js ecosystem bug (`eslint/eslint#20237`, confirmed by the Next.js team in `vercel/next.js#85244`) — the config's `FlatCompat.extends("next/core-web-vitals", "next/typescript")` transitively pulls in modern flat-config exports from `eslint-plugin-react`, `eslint-plugin-react-hooks`, and `@typescript-eslint` that self-reference their own plugin object; `FlatCompat`'s legacy validation path tries to `JSON.stringify` that structure to produce error messages, which can't serialize a circular reference.
+
+**Practical consequence:** this means ESLint had never successfully completed a run in this repository's history before this was found — every lint finding in §13 (and the 215 remaining `no-explicit-any`/`no-unused-vars` warnings) was genuinely invisible until now, not previously seen and ignored.
+
+**Fix:** `eslint.config.mjs` rebuilt to construct the config natively from each plugin's own flat-config export (`nextPlugin.configs["core-web-vitals"]`, `reactPlugin.configs.flat.recommended`, `reactHooksPlugin.configs.flat.recommended`, `tseslint.configs.recommended`), with zero `FlatCompat` involvement — verified this replicates exactly what `eslint-config-next`'s own `dist/typescript.js` does internally, just reached without the bridge that crashes. 21 of the 53 errors found on the first successful run were safe, mechanical fixes (`prefer-const` via `--fix`, `react/no-unescaped-entities`, `@next/next/no-html-link-for-pages`) and are already resolved; the remaining 32 are the `react-hooks/*` items tracked above.
+
+## 15. Glossary
 
 See [PRD.md §12](./PRD.md#12-glossary) for product-facing terms. Technical-only terms:
 

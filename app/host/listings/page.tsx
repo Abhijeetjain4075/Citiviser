@@ -208,7 +208,7 @@ function HostAssetManager() {
           <div className="text-center py-20 bg-white rounded-3xl border border-slate-200">
             <Building2 className="w-12 h-12 text-slate-300 mx-auto mb-4" />
             <h3 className="text-xl font-black text-slate-900">No Assets Found</h3>
-            <p className="text-slate-500 font-medium">You haven't claimed or listed any properties yet.</p>
+            <p className="text-slate-500 font-medium">You haven&apos;t claimed or listed any properties yet.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">

@@ -64,7 +64,7 @@ export default function Footer() {
               <span className="font-display font-black text-xl tracking-wide text-white">CITIVISER</span>
             </div>
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm mb-5">
-              India's first AI-governed marketplace for verified event venues in Tier-2 and Tier-3 cities. Zero commission. UPI-native. Instant booking.
+              India&apos;s first AI-governed marketplace for verified event venues in Tier-2 and Tier-3 cities. Zero commission. UPI-native. Instant booking.
             </p>
             <a href="mailto:citiviser@gmail.com" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-ember transition-colors">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

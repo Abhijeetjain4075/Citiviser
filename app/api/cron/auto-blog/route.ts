@@ -115,7 +115,7 @@ export async function GET(request: Request) {
 
       // C. STRICT INTERNAL VERIFICATION PHASE (Length + Link structure check)
       let score    = 100;
-      let feedback: string[] = [];
+      const feedback: string[] = [];
 
       if (!parsedData.body || parsedData.body.length < 4000) { 
         score -= 40;

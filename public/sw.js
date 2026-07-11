@@ -1,4 +1,4 @@
-/* eslint-disable no-restricted-globals */
+ 
 const CACHE_NAME = 'citiviser-cache-v2';
 
 self.addEventListener('install', (event) => {

@@ -266,7 +266,7 @@ function HostAcquisitionPortal() {
             Grow Your Venue Business with <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#0A4D92] to-[#F26B21]">Zero Commission</span>
           </h1>
           <p className="text-lg text-slate-500 mb-10 max-w-xl mx-auto">
-            Citiviser isn't just a marketplace. We provide a powerful CRM, direct UPI payouts, and AI-driven lead generation. Join the revolution.
+            Citiviser isn&apos;t just a marketplace. We provide a powerful CRM, direct UPI payouts, and AI-driven lead generation. Join the revolution.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">

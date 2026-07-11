@@ -27,7 +27,7 @@ interface BuilderProps {
 }
 
 export default function SchemaBuilder({ type, data, items }: BuilderProps) {
-  let schemaPayloads: Record<string, unknown>[] = [];
+  const schemaPayloads: Record<string, unknown>[] = [];
   const domain = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 
   switch (type) {

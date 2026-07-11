@@ -6,6 +6,7 @@
  */
 
 import { useState }                          from "react";
+import Link                                  from "next/link";
 import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
 import { cancelBooking, confirmBooking }     from "@/app/actions/booking"; // 🌟 ADDED ACTIONS
@@ -239,7 +240,7 @@ export default function HostBookingsPage() {
         <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>
         <div className="container px-5 mx-auto max-w-7xl relative z-10">
           <div className="flex items-center gap-2 mb-4">
-            <a href="/host" className="text-slate-400 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors">Host Portal</a>
+            <Link href="/host" className="text-slate-400 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors">Host Portal</Link>
             <ChevronRight className="w-3 h-3 text-slate-600" />
             <span className="text-white text-xs font-bold uppercase tracking-widest">Ledger</span>
           </div>

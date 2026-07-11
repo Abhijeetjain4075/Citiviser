@@ -246,7 +246,7 @@ export default async function HomePage() {
 
         {/* Professional Host Acquisition Banner with Voice Props */}
         <section className="bg-slate-900 text-white text-center py-4 px-4" aria-label="Partner Acquisition">
-          <span className="text-sm font-medium text-slate-300">Maximize your property's yield with verified corporate and private bookings. </span>
+          <span className="text-sm font-medium text-slate-300">Maximize your property&apos;s yield with verified corporate and private bookings. </span>
           <Link
             href="/host"
             className="text-sm font-bold text-white hover:text-blue-400 underline underline-offset-4 ml-1 transition-colors"

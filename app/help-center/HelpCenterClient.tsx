@@ -165,7 +165,7 @@ export default function HelpCenterClient() {
         <section ref={faqRef} className="max-w-3xl mx-auto mb-20 scroll-mt-24">
           <div className="text-center mb-10">
             <h2 className="text-3xl md:text-4xl font-black text-slate-900 mb-4">Frequently Asked Questions</h2>
-            <p className="text-slate-600 text-lg">Comprehensive answers to help you navigate India's most trusted AI-governed venue platform.</p>
+            <p className="text-slate-600 text-lg">Comprehensive answers to help you navigate India&apos;s most trusted AI-governed venue platform.</p>
           </div>
           
           <div className="space-y-4">
@@ -193,7 +193,7 @@ export default function HelpCenterClient() {
               <div className="text-center py-16 bg-white rounded-3xl border border-dashed border-slate-300">
                 <Search className="w-12 h-12 text-slate-300 mx-auto mb-4" />
                 <p className="text-slate-800 font-bold text-xl mb-2">No exact matches found</p>
-                <p className="text-slate-500">We couldn't find an answer for "{searchQuery}". Please contact our support team.</p>
+                <p className="text-slate-500">We couldn&apos;t find an answer for &quot;{searchQuery}&quot;. Please contact our support team.</p>
               </div>
             )}
           </div>

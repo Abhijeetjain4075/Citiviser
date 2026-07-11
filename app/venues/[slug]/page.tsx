@@ -125,7 +125,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               Location Mathematically Verified
             </h1>
             <p className="text-blue-100 text-lg md:text-xl font-medium">
-              Secure your dates to unlock the host's complete portfolio and visual assets.
+              Secure your dates to unlock the host&apos;s complete portfolio and visual assets.
             </p>
           </div>
         </section>

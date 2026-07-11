@@ -188,7 +188,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
             </div>
             <h2 className="text-2xl font-bold text-slate-900 tracking-tight mb-3">Demand is rising in {cityName}</h2>
             <p className="text-base text-slate-600 mb-8 max-w-md leading-relaxed">
-              We haven't onboarded AI-verified hosts in {cityName} just yet. Capture the entire market by being the very first verified venue.
+              We haven&apos;t onboarded AI-verified hosts in {cityName} just yet. Capture the entire market by being the very first verified venue.
             </p>
             <Link 
               href="/host" 

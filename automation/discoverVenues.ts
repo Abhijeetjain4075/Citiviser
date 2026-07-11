@@ -7,7 +7,7 @@ const USER_AGENTS = [
 ];
 
 export async function discoverVenuesDynamically(preciseLocation: string, venueType: string) {
-  let venues: any[] = [];
+  const venues: any[] = [];
   const randomUA = USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
 
   // ======================================================================
@@ -28,7 +28,7 @@ export async function discoverVenuesDynamically(preciseLocation: string, venueTy
       const titleElement = $(el).find('h3 a');
       const snippetElement = $(el).find('.compText, .fz-ms');
       
-      let rawUrl = titleElement.attr('href') || "";
+      const rawUrl = titleElement.attr('href') || "";
       let title = titleElement.text().trim();
       const snippet = snippetElement.text().trim();
 

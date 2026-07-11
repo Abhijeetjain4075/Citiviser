@@ -46,7 +46,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
   };
     // 🌟 PEAK LOGIC: The Filter & Sort Engine
   const filteredVenues = useMemo(() => {
-    let filtered = initialVenues.filter((v) => {
+    const filtered = initialVenues.filter((v) => {
       const q = filters.q.toLowerCase();
       const passesSearch =
         !q ||
