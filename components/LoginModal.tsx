@@ -73,7 +73,7 @@ export default function LoginModal({ open, onClose, onSuccessCallback, forceType
         // God-Mode Bypass
         if (existingRole === "admin") {
           onClose();
-          router.push("/admin/dashboard");
+          router.push("/admin");
           return;
         }
 
@@ -109,10 +109,40 @@ export default function LoginModal({ open, onClose, onSuccessCallback, forceType
     setLoading(true); setError("");
     try {
       const provider = new GoogleAuthProvider();
-      const result = await signInWithPopup(auth, provider);
+      // FIX: signInWithPopup's failure can happen INSIDE the popup window's
+      // own internal navigation (it passes through Firebase's authDomain
+      // handler page as an intermediate step, even for the popup flow, not
+      // just signInWithRedirect). If THAT page fails -- most commonly
+      // "Unable to process request due to missing initial state," a long-
+      // standing, widely-documented Firebase issue tied to modern browsers'
+      // storage partitioning, especially common on Android/mobile browsers
+      // -- no JS error is ever thrown back to this promise, because the
+      // failure occurs in a separate window this code can't see into. The
+      // promise can hang indefinitely while the user stares at a broken,
+      // unstyled white page in the popup with no way back to the app and
+      // this modal stuck on "Signing in...". A timeout is the only way to
+      // recover control of the main app's UI when that happens.
+      const POPUP_TIMEOUT_MS = 20000;
+      const result = await Promise.race([
+        signInWithPopup(auth, provider),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("popup-timeout")), POPUP_TIMEOUT_MS)
+        ),
+      ]);
       await handleAuthPipeline(result.user);
     } catch (err: any) {
-      if (!err.message.includes("closed-by-user")) setError("Google Sign-In failed.");
+      const msg = err?.message || "";
+      if (msg.includes("closed-by-user")) {
+        // User deliberately cancelled -- no error message needed.
+      } else if (msg === "popup-timeout" || msg.includes("missing initial state") || msg.includes("web-storage-unsupported")) {
+        // The specific, known failure mode: popup hung or failed internally,
+        // most often due to browser storage partitioning. Point directly at
+        // the working alternative already in this same modal, rather than
+        // a generic "failed" message that leaves the user with no next step.
+        setError("Google Sign-In couldn't complete — this can happen due to your browser's privacy settings. Please use email and password below instead.");
+      } else {
+        setError("Google Sign-In failed. Please try email and password below instead.");
+      }
       setLoading(false);
     }
   };

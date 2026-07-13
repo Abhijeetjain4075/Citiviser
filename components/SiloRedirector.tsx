@@ -54,7 +54,7 @@ export default function SiloRedirector() {
     // 4. THE ADMIN SILO (God Mode)
     if (role === "admin") {
       if (pathname === "/") {
-        router.replace("/admin/dashboard");
+        router.replace("/admin");
       }
       return;
     }

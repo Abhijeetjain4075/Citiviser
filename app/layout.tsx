@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import Script from "next/script";
 import "./globals.css";
 import { Sora, Plus_Jakarta_Sans } from "next/font/google";
@@ -14,6 +15,7 @@ import GlobalErrorBoundary       from "@/components/GlobalErrorBoundary";
 import { RealtimeToastProvider } from "@/components/RealtimeToast";
 import ConnectionBanner          from "@/components/ConnectionBanner";
 import ErrorMonitorInit          from "@/components/ErrorMonitorInit";
+import SiloRedirector            from "@/components/SiloRedirector";
 import AIAssistant               from "@/components/AIAssistant";
 
 // ── Premium Performance & Tracking Tools ───────────────────────────────────────
@@ -126,6 +128,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
               <ConnectionBanner />
               <ErrorMonitorInit />
+              {/* FIX (found investigating the login white-screen report): this
+                  component existed, well-designed, with real host/admin-vs-
+                  guest access-control logic, but was never actually mounted
+                  anywhere in the app -- confirmed via a repo-wide grep. It
+                  ran nowhere. Mounted here as a defense-in-depth layer
+                  alongside each page's own auth checks, not a replacement
+                  for them. */}
+              <Suspense fallback={null}>
+                <SiloRedirector />
+              </Suspense>
 
               <Navbar />
               

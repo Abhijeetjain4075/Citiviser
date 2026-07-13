@@ -8,14 +8,16 @@ import { useAuth } from "@/components/AuthProvider";
 import type { Lead } from "@/types";
 import { Loader2, RefreshCw, Send, MapPin, Calendar, Users, ShieldAlert, CheckCircle, Lock } from "lucide-react";
 
-// 🚨 THE IRONCLAD FIREWALL: Only these exact emails can execute this code.
-// Replace with your actual CEO/Admin email addresses.
-const ALLOWED_ADMIN_EMAILS = [
-  "therealabhijeetjain@gmail.com"
-];
+// FIX (found during login-bug investigation): this hardcoded email array
+// bypassed the multi-admin custom-claims system entirely (see lib/auth.ts,
+// app/actions/admin.ts, /admin/team) -- a newly-promoted admin, correctly
+// authorized everywhere else, would find themselves inexplicably locked out
+// of this one page specifically. useAuth()'s isAdmin already correctly
+// checks both the bootstrap email AND real custom claims (fixed earlier
+// this session -- see components/AuthProvider.tsx). Use that instead.
 
 export default function AdminLeadsDashboard() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, isAdmin } = useAuth();
   const router = useRouter();
 
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -27,8 +29,8 @@ export default function AdminLeadsDashboard() {
   useEffect(() => {
     if (authLoading) return;
 
-    // A. Check if logged in and if email matches the strict array
-    if (!user || !user.email || !ALLOWED_ADMIN_EMAILS.includes(user.email)) {
+    // A. Check via the central isAdmin (bootstrap email OR real custom claim)
+    if (!user || !isAdmin) {
       setIsAuthorized(false);
       setLoading(false);
       
@@ -39,7 +41,7 @@ export default function AdminLeadsDashboard() {
 
     // C. User is strictly verified as the Admin
     setIsAuthorized(true);
-  }, [user, authLoading, router]);
+  }, [user, isAdmin, authLoading, router]);
 
   // ── 2. PROTECTED FETCH PIPELINE ──────────────────────────────────────────
   const fetchLeads = async () => {

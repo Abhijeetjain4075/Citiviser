@@ -12,21 +12,25 @@
  */
 
 import React, { useState, useEffect } from "react";
-import { auth, db } from "@/lib/firebase"; 
+import { db } from "@/lib/firebase"; 
 import { collection, addDoc } from "firebase/firestore"; 
-import { onAuthStateChanged } from "firebase/auth";
+import { useAuth } from "@/components/AuthProvider";
 import { ShieldAlert, Send, Image as ImageIcon, Loader2, CheckCircle2 } from "lucide-react";
 
 // ── 1. SECURE CONFIGURATION (Pulls from Vercel ENVs) ─────────────────────────
-const ADMIN_EMAILS = ["therealabhijeetjain@gmail.com"];
+// FIX (found during login-bug investigation): removed a hardcoded
+// ADMIN_EMAILS = ["therealabhijeetjain@gmail.com"] array that bypassed the
+// multi-admin custom-claims system entirely -- the same class of bug just
+// fixed in app/admin/leads/page.tsx. useAuth()'s isAdmin is the single
+// correct source of truth (bootstrap email OR real custom claim).
 const CLOUDINARY_CLOUD_NAME = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME; 
 const CLOUDINARY_UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
 
 export default function PressDesk() {
-  
+  const { user, isAdmin, loading: authLoading } = useAuth();
+
   // Auth & Security States
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
-  const [user, setUser] = useState<any>(null);
 
   // Form Content States
   const [title, setTitle] = useState("");
@@ -40,16 +44,9 @@ export default function PressDesk() {
 
   // ── 2. THE SECURITY GATE ───────────────────────────────────────────────────
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      if (currentUser && currentUser.email && ADMIN_EMAILS.includes(currentUser.email)) {
-        setIsAuthorized(true);
-        setUser(currentUser);
-      } else {
-        setIsAuthorized(false);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
+    if (authLoading) return;
+    setIsAuthorized(!!user && isAdmin);
+  }, [user, isAdmin, authLoading]);
 
   // ── 3. UNIQUE SLUG GENERATOR ───────────────────────────────────────────────
   const generateSlug = (text: string) => {
@@ -95,6 +92,7 @@ export default function PressDesk() {
   // ── 5. FINAL PUBLISH LOGIC (ANTI-HANG VERSION) ─────────────────────────────
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) return alert("Session expired — please log in again.");
     if (!title || !content || !excerpt) return alert("All text fields are required.");
     
     setIsPublishing(true);
@@ -178,7 +176,7 @@ export default function PressDesk() {
           </div>
           <div className="bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm">
             <p className="text-[0.6rem] font-black text-slate-400 uppercase tracking-tighter">Authorized Admin</p>
-            <p className="text-sm font-black text-slate-800">{user.email}</p>
+            <p className="text-sm font-black text-slate-800">{user?.email}</p>
           </div>
         </div>
 
