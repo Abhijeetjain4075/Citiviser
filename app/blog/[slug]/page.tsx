@@ -14,6 +14,7 @@ import type { Blog }     from "@/types";
 import ReactMarkdown     from "react-markdown";
 import remarkGfm         from "remark-gfm";
 import { formatDate, calcReadTime } from "@/lib/utils";
+import { isLikelyHtml } from "@/lib/content";
 import { Clock, ArrowLeft, ArrowRight, CalendarDays, ShieldCheck, List, CheckCircle2 } from "lucide-react";
 import ShareBar          from "@/components/ShareBar";
 import Footer            from "@/components/Footer";
@@ -63,6 +64,10 @@ const flattenText = (text: any): string => {
 
 const toId = (text: any) => flattenText(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+// isLikelyHtml is now imported from @/lib/content.ts (see that file for the
+// full explanation of the bug it fixes) -- kept there rather than inline
+// here so it's testable without a JSX-aware transform pipeline.
+
 function extractFAQs(body: string) {
   const faqs: { q: string; a: string }[] = [];
   const lines = body.split("\n");
@@ -76,7 +81,7 @@ function extractFAQs(body: string) {
 
 function extractTOC(body: string) {
   const toc: { level: number; text: string; id: string }[] = [];
-  if (/<[a-z][\s\S]*>/i.test(body || "")) return toc; 
+  if (isLikelyHtml(body)) return toc; 
   const lines = body.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const md = lines[i].trim().match(/^(#{2,3})\s+(.+)/);
@@ -269,7 +274,7 @@ export default async function BlogDetailPage({ params }: Props) {
 
               {/* SECURE HYBRID CONTENT RENDERER */}
               <div className="prose prose-slate prose-lg max-w-none prose-headings:font-bold prose-headings:tracking-tight prose-a:text-blue-600 prose-strong:font-bold prose-img:rounded-2xl prose-img:shadow-md" itemProp="articleBody">
-                {/<[a-z][\s\S]*>/i.test(blog.body || "") ? (
+                {isLikelyHtml(blog.body || "") ? (
                   <div dangerouslySetInnerHTML={{ __html: blog.body || "" }} />
                 ) : (
                   <ReactMarkdown 
