@@ -3,7 +3,7 @@
 // ARCHITECTURE: Zod Validation, AI Enhancement, Secure UPI Routing, 
 // Real-Time Cache Revalidation, WebSub SEO Pinging.
 
-import { adminDb, FieldValue }      from "@/lib/firebaseAdmin";
+import { adminDb, adminAuth, FieldValue } from "@/lib/firebaseAdmin";
 import { enhanceVenueListing }      from "@/lib/groq";
 import { makeSlug }                 from "@/lib/utils";
 import type { ActionResult, Venue, Host } from "@/types";
@@ -169,23 +169,38 @@ export async function createVenue(
     pingWebSubHub().catch((err) => console.error("[Venue Engine] WebSub Ping Failed:", err));
 
     // 3. Dispatch Admin Audit Notification
+    // FIX: uid was previously set to data.ownerUid — the VENUE OWNER — so the
+    // admin (the intended recipient per the comment) never received the
+    // "new venue to review" alert in their bell. Look up the admin's UID by
+    // their email so dispatchNotification writes to the right notifications
+    // doc, and only fire if the admin account actually exists.
     const adminEmail = process.env.ADMIN_EMAIL;
     if (adminEmail) {
-      dispatchNotification(
-        {
-          uid:   data.ownerUid,
-          type:  "general" as const,
-          title: "New venue submitted for review",
-          body:  `${data.propertyName} in ${data.city} submitted by ${data.ownerName}.`,
-          link:  "/admin",
-        },
-        {
-          propertyName: data.propertyName,
-          city:         data.city,
-          ownerName:    data.ownerName,
-          ownerEmail:   data.ownerEmail,
-        }
-      ).catch((err) => console.error("[Venue Engine] Admin notification failed:", err));
+      try {
+        const adminUser = await adminAuth.getUserByEmail(adminEmail);
+        dispatchNotification(
+          {
+            uid:   adminUser.uid,
+            type:  "general" as const,
+            title: "New venue submitted for review",
+            body:  `${data.propertyName} in ${data.city} submitted by ${data.ownerName}.`,
+            link:  "/admin",
+          },
+          {
+            propertyName: data.propertyName,
+            city:         data.city,
+            ownerName:    data.ownerName,
+            ownerEmail:   data.ownerEmail,
+          }
+        ).catch((err) => console.error("[Venue Engine] Admin notification failed:", err));
+      } catch (adminLookupErr) {
+        // Admin account not found in Firebase Auth — log and skip; the admin
+        // panel still surfaces the pending venue on its next manual refresh.
+        console.warn(
+          "[Venue Engine] Could not resolve admin UID for venue-review notification:",
+          adminLookupErr
+        );
+      }
     }
 
     // Return instant success to the UI

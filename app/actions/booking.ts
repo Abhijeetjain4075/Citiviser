@@ -80,6 +80,33 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
       if (venue.status !== "active") throw new Error("Venue is not currently available for booking.");
       if (!venue.ownerUpiId) throw new Error("This venue cannot accept bookings at this time (Missing Payment Gateway).");
 
+      // FIX: eventDate was previously never validated as a future date. A guest
+      // could lock a slot for yesterday, the host's bookingCount would still
+      // increment, and the slot would appear "occupied" until the date passed.
+      // Reject past or same-day events (must be at least tomorrow) so the
+      // lead/booking pipeline and host quote turnaround have a real window.
+      const eventDateMs = new Date(`${data.eventDate}T00:00:00Z`).getTime();
+      if (isNaN(eventDateMs)) throw new Error("Invalid event date.");
+      const oneDayFromNow = Date.now() + 24 * 60 * 60 * 1000;
+      if (eventDateMs < oneDayFromNow) {
+        throw new Error("Event date must be at least 1 day in the future.");
+      }
+
+      // FIX: guestCount was previously never checked against the venue's
+      // min/max capacity. A guest could book 10,000 guests at a 50-person venue.
+      // Enforce both bounds; tolerate missing fields on legacy venues.
+      const minCap = typeof venue.minGuestCapacity === "number" ? venue.minGuestCapacity : 0;
+      const maxCap = typeof venue.maxGuestCapacity === "number"
+        ? venue.maxGuestCapacity
+        : typeof venue.capacity === "number" ? venue.capacity : Infinity;
+      if (maxCap !== Infinity && (data.guestCount < minCap || data.guestCount > maxCap)) {
+        throw new Error(
+          minCap === maxCap
+            ? `This venue accommodates exactly ${maxCap} guests. Please adjust your guest count.`
+            : `This venue accommodates ${minCap}–${maxCap} guests. Please adjust your guest count.`
+        );
+      }
+
       const conflictSnap = await tx.get(
         adminDb.collection("bookings")
           .where("venueId",   "==", data.venueId)
@@ -246,6 +273,18 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
           tx.update(leadRef, { status: "expired", updatedAt: new Date().toISOString() });
           throw new Error("This inquiry has expired. Please submit a new request.");
         }
+      }
+
+      // FIX: eventDate from the lead was never validated as a future date.
+      // A lead whose eventDate is in the past could still be paid against,
+      // creating a "confirmed" booking for an event that already happened.
+      // The lead expiry window above is unrelated to event date — a fresh
+      // lead created today can still have a past eventDate (e.g., stale UI
+      // or malicious client). Enforce the same "≥1 day in the future" rule
+      // used in createBooking() for consistency.
+      const eventDateMs = new Date(`${lead.eventDate}T00:00:00Z`).getTime();
+      if (isNaN(eventDateMs) || eventDateMs < Date.now() + 24 * 60 * 60 * 1000) {
+        throw new Error("This inquiry's event date has already passed. Please submit a new request.");
       }
 
       // ── B. Validate the venue ─────────────────────────────────────────────
@@ -552,6 +591,26 @@ export async function linkAnonLeadToRealUser(formData: FormData): Promise<Action
         guestUid:  realUid,
         ...(phone && { guestPhone: phone }),
         updatedAt: new Date().toISOString(),
+      });
+
+      // FIX: previously this only re-owned the lead. If the anon user had
+      // already created a booking under the anon UID (e.g., via createBooking
+      // or submitUTR for this same lead), the booking's guestUid stayed as
+      // the anon UID — so after sign-in, the real user couldn't see their
+      // own bookings in /guest, and /booking/[venueId] would 401 with
+      // "Unauthorized". Atomically re-own any related booking to the real
+      // UID within the same transaction so the two stay in sync.
+      const bookingsSnap = await tx.get(
+        adminDb.collection("bookings")
+          .where("leadId", "==", leadId)
+          .where("guestUid", "==", anonUid)
+      );
+      bookingsSnap.forEach((bookingDoc) => {
+        tx.update(bookingDoc.ref, {
+          guestUid:  realUid,
+          ...(phone && { guestPhone: phone }),
+          updatedAt: new Date().toISOString(),
+        });
       });
     });
 

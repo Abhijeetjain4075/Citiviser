@@ -30,22 +30,28 @@ function buildMockAdminDb(state: MockState) {
   }
 
   function collection(name: string) {
+    // Query builder: any chain of .where() (with or without .limit()) yields a
+    // __isQuery ref. The actual filter behavior isn't simulated — tests that
+    // care about query results inject documents into state.bookings/utrLedger
+    // and override tx.get for that specific case.
+    const makeQuery = (): any => {
+      const q: any = { __isQuery: true, __collection: name, forEach: (cb: any) => state.bookings.forEach((d) => cb({ ref: { __collection: name, id: d.id }, data: () => d })) };
+      q.where = () => makeQuery();
+      q.limit = () => makeQuery();
+      return q;
+    };
     return {
       doc: (id?: string) => docRef(name, id),
-      where: () => ({
-        where: () => ({
-          where: () => ({
-            limit: () => ({ __isConflictQuery: true, __collection: name }),
-          }),
-        }),
-      }),
+      where: () => makeQuery(),
     };
   }
 
   const tx = {
     get: async (ref: any) => {
-      if (ref.__isConflictQuery) {
-        return { empty: state.bookings.length === 0, docs: state.bookings };
+      if (ref.__isQuery) {
+        // Default: query results come from state.bookings, exposed as a
+        // QuerySnapshot-like with forEach + docs + empty.
+        return { empty: state.bookings.length === 0, docs: state.bookings, forEach: (cb: any) => state.bookings.forEach((d) => cb({ ref: { __collection: ref.__collection, id: d.id }, data: () => d })) };
       }
       const { __collection, id } = ref;
       if (__collection === "leads")     return makeSnap(id in state.leads, state.leads[id]);
@@ -382,6 +388,9 @@ describe("linkAnonLeadToRealUser", () => {
       if (ref.__collection === "leads" && ref.id === "L1") {
         return { exists: true, data: () => ({ guestUid: "A1", status: "new" }) };
       }
+      // FIX: linkAnonLeadToRealUser now also re-owns related bookings via a
+      // query. Return an empty QuerySnapshot for any non-lead ref.
+      if (ref.__isQuery) return { empty: true, docs: [], forEach: () => {} };
       return { exists: false, data: () => null };
     };
     const result = await linkAnonLeadToRealUser(fd({ leadId: "L1", anonUid: "A1", realUid: "R1", phone: "9999999999" }));
@@ -396,11 +405,36 @@ describe("linkAnonLeadToRealUser", () => {
       if (ref.__collection === "leads" && ref.id === "L1") {
         return { exists: true, data: () => ({ guestUid: "A1", status: "new" }) };
       }
+      // FIX: same as above — empty QuerySnapshot for the bookings re-own query.
+      if (ref.__isQuery) return { empty: true, docs: [], forEach: () => {} };
       return { exists: false, data: () => null };
     };
     const result = await linkAnonLeadToRealUser(fd({ leadId: "L1", anonUid: "A1", realUid: "R1" }));
     expect(result.success).toBe(true);
     const update = mockDb.updateCalls.find(c => c.collection === "leads");
     expect(update!.data).not.toHaveProperty("guestPhone");
+  });
+
+  it("also re-owns related bookings from the same lead when guest signs in", async () => {
+    // FIX: a guest who booked anonymously and then signed in should see
+    // their pre-sign-in bookings under their real account.
+    mockState.bookings = [
+      { id: "B1", leadId: "L1", guestUid: "A1", venueId: "V1" },
+      { id: "B2", leadId: "L1", guestUid: "A1", venueId: "V1" },
+    ];
+    mockDb.tx.get = async (ref: any) => {
+      if (ref.__collection === "leads" && ref.id === "L1") {
+        return { exists: true, data: () => ({ guestUid: "A1", status: "new" }) };
+      }
+      if (ref.__isQuery) {
+        return { empty: mockState.bookings.length === 0, docs: mockState.bookings, forEach: (cb: any) => mockState.bookings.forEach((d) => cb({ ref: { __collection: ref.__collection, id: d.id }, data: () => d })) };
+      }
+      return { exists: false, data: () => null };
+    };
+    const result = await linkAnonLeadToRealUser(fd({ leadId: "L1", anonUid: "A1", realUid: "R1" }));
+    expect(result.success).toBe(true);
+    const bookingUpdates = mockDb.updateCalls.filter(c => c.collection === "bookings");
+    expect(bookingUpdates).toHaveLength(2);
+    expect(bookingUpdates.every(u => u.data.guestUid === "R1")).toBe(true);
   });
 });
