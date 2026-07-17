@@ -279,7 +279,14 @@ export async function markAllRead(uid: string): Promise<void> {
     const batch = adminDb.batch();
     snap.docs.forEach(d => batch.update(d.ref, { read: true }));
     await batch.commit();
-  } catch { /* non-critical */ }
+  } catch (err) {
+    // FIX: Log the failure instead of swallowing it silently. The previous
+    // behaviour made the (uid, read, createdAt) composite-index requirement
+    // a silent failure mode — if the index was missing or the deploy lagged,
+    // the user would see "all caught up" forever with no signal. A single
+    // server-side log line is enough for ops to diagnose.
+    console.error("[markAllRead] Failed for uid=", uid, err);
+  }
 }
 
 // ── Log client-side errors to Firestore for developer review ──────────────────

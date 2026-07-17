@@ -1,29 +1,31 @@
 import axios from "axios";
 import * as cheerio from "cheerio";
-import https from "https";
 
 const USER_AGENTS = [
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36"
 ];
 
+// FIX P0-4: Rejecting the TLS chain (rejectUnauthorized: false) allowed a MITM
+// attacker anywhere along the network path to substitute the response with
+// arbitrary content. For a scraper that then stores the extracted email/phone
+// in your CRM / lead pipeline, that means an attacker could plant arbitrary
+// contact data into your database. Removed the https.Agent override; rely on
+// the system trust store (and Node's bundled CA bundle) for TLS validation.
 export async function extractContactsDynamically(url: string | null, existingPhone: string) {
   let email = "";
   let phone = existingPhone;
 
-  // 🔓 NO BLOCKS: We only reject it if it's completely empty!
   if (!url || url.trim() === "") {
     return { email, phone };
   }
 
   const targetUrl = url.startsWith("http") ? url : `https://${url}`;
-  const httpsAgent = new https.Agent({ rejectUnauthorized: false });
   const randomUA = USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
 
   try {
     const { data } = await axios.get(targetUrl, {
       timeout: 6000,
-      httpsAgent,
       headers: { "User-Agent": randomUA, "Accept": "text/html" }
     });
 
@@ -82,7 +84,7 @@ export async function extractContactsDynamically(url: string | null, existingPho
 
       if (contactPageUrl) {
         try {
-          const contactData = await axios.get(contactPageUrl, { timeout: 5000, httpsAgent, headers: { "User-Agent": randomUA } });
+          const contactData = await axios.get(contactPageUrl, { timeout: 5000, headers: { "User-Agent": randomUA } });
           scrapePageLogic(contactData.data, cheerio.load(contactData.data));
         } catch (subError) {}
       }
