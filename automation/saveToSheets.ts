@@ -1,7 +1,11 @@
 import axios from "axios";
 
-// Your live, newly deployed Google Apps Script Webhook URL
-const GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbw56AtrGRPvXW_BNlj6luwK6XZnkQlgk0peeFVt26WOOR_bElZ3be4-L6pqbHs1MZTW/exec";
+// FIX: Webhook URL moved from hardcoded source to env var. Hardcoded webhooks
+// in source control are a leak — anyone with repo read access could write
+// leads directly to the production Google Sheet. Now read from
+// GOOGLE_SHEET_WEBHOOK_URL; a missing env var causes an explicit skip rather
+// than a silent 404.
+const WEBHOOK_URL_ENV = process.env.GOOGLE_SHEET_WEBHOOK_URL ?? "";
 
 // 🔒 TypeScript Best Practice: Define exactly what 6 things are allowed in the package
 interface VenueLead {
@@ -18,10 +22,18 @@ interface VenueLead {
  * Includes a robust 3-try auto-retry logic to prevent rate-limiting or dropped rows.
  */
 export async function saveLeadToSheet(venueData: VenueLead, retries = 3): Promise<boolean> {
+  if (!WEBHOOK_URL_ENV) {
+    console.warn(
+      "[saveLeadToSheet] GOOGLE_SHEET_WEBHOOK_URL env var is not set — leads are NOT being saved. " +
+      "Add GOOGLE_SHEET_WEBHOOK_URL to your Vercel environment variables to enable lead capture."
+    );
+    return false;
+  }
+
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       // Attempt to send the payload
-      const response = await axios.post(GOOGLE_SHEET_WEBHOOK_URL, venueData, {
+      const response = await axios.post(WEBHOOK_URL_ENV, venueData, {
         headers: {
           "Content-Type": "application/json",
         },

@@ -43,6 +43,27 @@ export async function getServerUser() {
   }
 }
 
+// FIX: Server-side authentication helper for API routes. Previous code in
+// /api/enhance-listing and /api/verify-blog had ZERO auth — anyone on the
+// internet could POST to either endpoint and burn Groq API credits or trigger
+// expensive AI work. Now both routes (and any future AI-backed route) must
+// pass a valid Firebase ID token via `Authorization: Bearer <token>`. Throws
+// on missing/invalid/expired tokens so callers can return a 401 directly.
+export async function requireApiAuth(authorizationHeader: string | null) {
+  if (!authorizationHeader || !authorizationHeader.startsWith("Bearer ")) {
+    throw new Error("Missing or malformed Authorization header.");
+  }
+  const token = authorizationHeader.split("Bearer ")[1]?.trim();
+  if (!token) {
+    throw new Error("Empty bearer token.");
+  }
+  try {
+    return await adminAuth.verifyIdToken(token);
+  } catch {
+    throw new Error("Invalid or expired session token.");
+  }
+}
+
 export async function requireAdmin() {
   const user = await getServerUser();
   if (!user) throw new Error("Unauthorised: Admin access required.");

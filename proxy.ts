@@ -16,7 +16,11 @@ const applyTechnicalHeaders = (res: NextResponse) => {
   return res;
 };
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "therealabhijeetjain@gmail.com";
+// FIX: Removed hardcoded email fallback. The user has confirmed ADMIN_EMAIL
+// is set in environment variables — if it's ever missing in a future deploy,
+// the proxy now refuses to grant admin access rather than silently falling
+// back to a literal that may not be the actual current admin.
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
 const PROTECTED = ["/admin"];
 const AUTH_REQUIRED = ["/host", "/guest", "/booking"];
 
@@ -48,6 +52,8 @@ function checkIsAdmin(token: string | undefined): boolean {
   // Custom-claim path: set via app/actions/admin.ts → setAdminClaim()
   if (claims.admin === true) return true;
   // Bootstrap path: matches server-only ADMIN_EMAIL env var (never client-supplied)
+  // If ADMIN_EMAIL is unset, this branch never matches — only custom-claim
+  // admins can reach /admin, which is the correct strict behavior.
   return !!ADMIN_EMAIL && !!claims.email && claims.email === ADMIN_EMAIL;
 }
 

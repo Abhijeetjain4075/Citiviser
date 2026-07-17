@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { verifyBlog }                from "@/lib/groq";
+import { requireApiAuth }            from "@/lib/auth";
 import { z }                         from "zod";
 
 // Ensure this route executes dynamically and doesn't cache stale AI responses
@@ -23,6 +24,14 @@ const VerifyPayloadSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    // FIX: AI endpoint auth. Previously anyone could POST here and burn Groq
+    // credits. Now requires a valid Firebase ID token.
+    try {
+      await requireApiAuth(req.headers.get("authorization"));
+    } catch {
+      return NextResponse.json({ error: "Unauthorized. Please log in to verify a blog post." }, { status: 401 });
+    }
+
     // ── A. SAFE PARSING ──
     const rawBody = await req.json().catch(() => ({}));
     const parsed = VerifyPayloadSchema.safeParse(rawBody);

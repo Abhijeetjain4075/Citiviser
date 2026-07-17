@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enhanceVenueListing } from "@/lib/groq";
+import { requireApiAuth }       from "@/lib/auth";
 
 /**
  * CITIVISER | OMNI-MATRIX AI VERIFICATION ENGINE (V4.1)
@@ -14,6 +15,14 @@ import { enhanceVenueListing } from "@/lib/groq";
 
 export async function POST(req: NextRequest) {
   try {
+    // FIX: AI endpoint auth. Previously anyone could POST here and burn Groq
+    // credits. Now requires a valid Firebase ID token.
+    try {
+      await requireApiAuth(req.headers.get("authorization"));
+    } catch {
+      return NextResponse.json({ error: "Unauthorized. Please log in to enhance a listing." }, { status: 401 });
+    }
+
     // 1-11. MATRIX DATA INGESTION (rankEngine -> SSO)
     // Extracts the raw geographical, semantic, authority, and voice signals from the host's frontend payload.
     if (!req.body) {
