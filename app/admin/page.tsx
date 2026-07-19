@@ -35,15 +35,18 @@ export const metadata: Metadata = {
 };
 
 // ── 2. THE FAKE 404 SHIELD ───────────────────────────────────────────────────
-const SUPER_ADMIN = "therealabhijeetjain@gmail.com";
-
+// FIX: Removed the SUPER_ADMIN literal + `admin.email !== SUPER_ADMIN` check.
+// That pattern was a regression — it locked out any admin promoted via the
+// multi-admin setAdminClaim() flow. requireAdmin() (lib/auth.ts) already
+// checks BOTH the Firebase custom claim AND the bootstrap email match
+// (ADMIN_EMAIL env var), which is the correct multi-admin behavior.
 async function verifySuperAdmin() {
   let admin = null;
   try {
     admin = await requireAdmin();
   } catch (error: any) {}
 
-  if (!admin || admin.email !== SUPER_ADMIN) {
+  if (!admin) {
     notFound(); // 🌟 RETURNS A DEAD 404 ERROR.
   }
   return admin;

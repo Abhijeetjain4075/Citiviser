@@ -9,7 +9,7 @@ import { useState }                          from "react";
 import Link                                  from "next/link";
 import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
-import { cancelBooking, confirmBooking }     from "@/app/actions/booking"; // 🌟 ADDED ACTIONS
+import { cancelBooking, confirmBooking, hostRejectBooking } from "@/app/actions/booking"; // 🌟 ADDED ACTIONS
 import type { Booking }                      from "@/types";
 import { formatINR, formatDate }             from "@/lib/utils";
 import LoginModal                            from "@/components/LoginModal";
@@ -85,13 +85,22 @@ export default function HostBookingsPage() {
   const handleRejectUTR = async (id: string) => {
     if (!user) return;
     if (!confirm("Are you sure you want to reject this UTR? This will cancel the guest's booking.")) return;
-    
+
     setProcessing(`reject-${id}`);
     const fd = new FormData();
     fd.append("bookingId", id);
     fd.append("hostUid", user.uid);
-    
-    await cancelBooking(fd);
+
+    // FIX: previously this called cancelBooking(), which verifies the caller
+    // is the *guest* (booking.guestUid === guestUid) — so the reject button
+    // silently failed with "Unauthorised action." every time. hostRejectBooking
+    // is the host-side counterpart: verifies booking.ownerUid === hostUid,
+    // transitions to cancelled, releases the UTR ledger entry, and notifies
+    // the guest.
+    const result = await hostRejectBooking(fd);
+    if (!result.success) {
+      alert(result.error || "Failed to reject UTR.");
+    }
     setProcessing(null);
     setSelectedId(null);
   };

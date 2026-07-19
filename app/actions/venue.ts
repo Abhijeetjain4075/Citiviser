@@ -6,6 +6,7 @@
 import { adminDb, adminAuth, FieldValue } from "@/lib/firebaseAdmin";
 import { enhanceVenueListing }      from "@/lib/groq";
 import { makeSlug }                 from "@/lib/utils";
+import { requireAuth }              from "@/lib/auth";
 import type { ActionResult, Venue, Host } from "@/types";
 import { z }                        from "zod";
 import { dispatchNotification }     from "@/lib/notifications";
@@ -38,6 +39,12 @@ const VenueSchema = z.object({
 export async function createVenue(
   formData: FormData
 ): Promise<ActionResult<{ venueId: string }>> {
+  // FIX: Auth + ownership check. Previously any logged-in user could submit
+  // a form with someone else's ownerUid in FormData and create a venue that
+  // was bound to that other user's account — effectively hijacking their
+  // dashboard. Now the calling user must be authenticated, and the
+  // ownerUid in the form must match the verified session UID.
+  const caller = await requireAuth();
   const amenities = formData.getAll("amenities") as string[];
 
   const raw = {
@@ -67,6 +74,12 @@ export async function createVenue(
   }
 
   const data = parsed.data;
+  // FIX: Enforce that the ownerUid in the form matches the verified caller.
+  // Without this, a malicious client could create a venue owned by someone
+  // else just by passing their UID in the FormData.
+  if (data.ownerUid !== caller.uid) {
+    return { success: false, error: "Unauthorized. ownerUid must match the authenticated user." };
+  }
   const coverImage = formData.get("coverImage")?.toString() || "";
 
   try {

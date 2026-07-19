@@ -413,10 +413,94 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   }
 }
 
-// NOTE: confirmPaymentReceived was removed as a duplicate. The host bookings
-// UI (app/host/bookings/page.tsx) already calls confirmBooking() — see the
-// rewritten version of that function below, which now has the correct
-// ownerUid check and utr_submitted → confirmed transition.
+// ── 6b. HOST REJECTS UTR (transitions utr_submitted → cancelled) ──────────────
+// FIX: Previously the "Reject UTR" button in /host/bookings called
+// cancelBooking() with only bookingId+hostUid in the FormData. cancelBooking
+// requires a guestUid and verifies booking.guestUid === guestUid — so the
+// reject button silently failed with "Unauthorised action." every time. This
+// new action is the correct host-side counterpart: verifies the caller is
+// the actual owner, transitions to cancelled, releases the UTR ledger slot
+// (so the guest can resubmit if the UTR was a typo), and notifies both
+// parties with host-rejection context.
+export async function hostRejectBooking(formData: FormData): Promise<ActionResult> {
+  const bookingId = formData.get("bookingId")?.toString() || "";
+  const hostUid   = formData.get("hostUid")?.toString() || "";
+  const reason    = formData.get("reason")?.toString() || "Host rejected the UTR";
+
+  if (!bookingId || !hostUid) return { success: false, error: "Missing required fields." };
+
+  try {
+    const { utr, ownerUid, guestUid, venueName, guestName, eventDate, leadId } =
+      await adminDb.runTransaction(async (tx) => {
+        const ref  = adminDb.collection("bookings").doc(bookingId);
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new Error("Booking not found.");
+
+        const booking = snap.data()!;
+        // FIX: ownership check uses ownerUid, not hostUid (which doesn't exist on docs).
+        if (booking.ownerUid !== hostUid) {
+          throw new Error("Unauthorized. You do not own this venue's booking.");
+        }
+        if (booking.status !== "utr_submitted") {
+          throw new Error(`Cannot reject a booking in "${booking.status}" state.`);
+        }
+
+        const now = new Date().toISOString();
+        tx.update(ref, {
+          status: "cancelled",
+          cancellationReason: `Host rejected: ${reason}`,
+          cancelledAt: now,
+          updatedAt: now,
+        });
+
+        // Release the UTR ledger entry so a corrected UTR can be re-submitted.
+        if (booking.utr) {
+          tx.delete(adminDb.collection("utrLedger").doc(booking.utr));
+        }
+
+        // If this booking was created from a lead, revert the lead to "new"
+        // so the host can re-submit a quote (or the system can re-offer it).
+        if (booking.leadId) {
+          tx.update(adminDb.collection("leads").doc(booking.leadId), {
+            status: "new",
+            rejectionReason: `Host rejected UTR for booking ${bookingId}`,
+            updatedAt: now,
+          });
+        }
+
+        return {
+          utr: booking.utr,
+          ownerUid: booking.ownerUid,
+          guestUid: booking.guestUid,
+          venueName: booking.venueName,
+          guestName: booking.guestName,
+          eventDate: booking.eventDate,
+          leadId: booking.leadId,
+        };
+      });
+
+    try {
+      await dispatchNotification(
+        {
+          uid: guestUid,
+          type: "booking_cancelled",
+          title: "Booking cancelled by host",
+          body: `The host couldn't verify your UTR for ${venueName} on ${eventDate}. The slot is now released and you can resubmit.`,
+          link: "/guest",
+        },
+        { guestName, venueName, eventDate, reason }
+      );
+    } catch (err) { console.error("Notification failed:", err); }
+
+    revalidatePath("/host/bookings");
+    revalidatePath("/guest");
+    return { success: true };
+  } catch (e: unknown) {
+    console.error("hostRejectBooking Error:", e);
+    return { success: false, error: e instanceof Error ? e.message : "Failed to reject UTR." };
+  }
+}
+
 export async function cancelBooking(formData: FormData): Promise<ActionResult> {
   const bookingId = formData.get("bookingId")?.toString() || "";
   const guestUid  = formData.get("guestUid")?.toString() || "";

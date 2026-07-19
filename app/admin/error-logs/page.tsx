@@ -28,19 +28,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } }
 };
 
-// ── ABSOLUTE SECURITY LOCK ───────────────────────────────────────────────────
-const SUPER_ADMIN = "therealabhijeetjain@gmail.com";
-
+// FIX: Removed the SUPER_ADMIN literal + email check. Same regression as
+// /admin/page.tsx and /admin/add-venue/page.tsx. requireAdmin() now
+// correctly handles both the custom-claim path and the bootstrap email path.
 async function verifySuperAdmin() {
   let admin;
   try {
     admin = await requireAdmin();
   } catch {
     redirect("/?auth=required"); // Safe redirect (outside the catch block)
-  }
-
-  if (admin.email !== SUPER_ADMIN) {
-    redirect("/?error=unauthorized_god_mode");
   }
   return admin;
 }
