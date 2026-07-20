@@ -175,9 +175,15 @@ export async function GET(request: Request) {
   const safePrompt       = verifiedBlogData.imagePrompt.replace(/[^a-zA-Z0-9 ]/g, "").trim().split(" ").slice(0, 6).join(" ");
   const visualAesthetic  = "luxury architectural interior photography, elegant Indian event space, cinematic lighting, NO TEXT, NO PEOPLE";
   const encodedPrompt    = encodeURIComponent(`${safePrompt}, ${visualAesthetic}`);
-  
-  const pollApiKey       = process.env.POLLINATIONS_API_KEY || "";
-  const dynamicCoverImage = `https://gen.pollinations.ai/image/${encodedPrompt}?width=1200&height=630&model=flux&seed=${Math.floor(Math.random() * 100000)}${pollApiKey ? `&key=${pollApiKey}` : ""}`;
+
+  // FIX: The Pollinations API key used to be appended to the public image URL
+  // via &key=… — that puts the key in browser DevTools, the page HTML, every
+  // CDN cache, and any proxy logs. Removed the key embedding entirely; the
+  // endpoint is rate-limited but works without auth for typical use. If the
+  // user needs authenticated Pollinations calls, route through an
+  // authenticated proxy (out of scope for this fix).
+  const seed             = Math.floor(Math.random() * 100000);
+  const dynamicCoverImage = `https://gen.pollinations.ai/image/${encodedPrompt}?width=1200&height=630&model=flux&seed=${seed}`;
 
   // ── 4. ATOMIC DATABASE PUBLISH ──
   const cleanSlug        = verifiedBlogData.slug.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");

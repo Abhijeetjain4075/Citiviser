@@ -7,8 +7,13 @@ import { auth, db } from "@/lib/firebase";
 import { signInAnonymously, onAuthStateChanged } from "firebase/auth";
 import { doc, setDoc, serverTimestamp, Timestamp } from "firebase/firestore";
 import { notifyHostOfNewLead } from "@/app/actions/booking";
+import type { Venue } from "@/types";
 
-export default function VenueBookingWidget({ venue }: { venue: any }) {
+// FIX: Tightened prop type from `any` to `Venue`. The previous `any` let
+// silent type bugs through — e.g. the legacy page could pass a partial
+// object missing `id` or `propertyName` and the component would just render
+// `undefined` instead of failing fast.
+export default function VenueBookingWidget({ venue }: { venue: Venue }) {
   const router = useRouter();
   
   // ── 1. WIDGET & FORM STATE ────────────────────────────────────────────────
