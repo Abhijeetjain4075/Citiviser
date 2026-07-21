@@ -7,7 +7,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { adminDb } from "@/lib/firebaseAdmin";
 import type { Venue, Review } from "@/types";
-import { calcBookingAmounts, AMENITY_ICONS } from "@/lib/utils";
+import { calcBookingAmounts, AMENITY_ICONS, formatINR } from "@/lib/utils";
 import { MapPin, Users, Star, ShieldCheck, Calendar, CheckCircle2, AlertTriangle, ChevronRight, Lock } from "lucide-react";
 import RecentlyViewedTracker from "@/components/RecentlyViewedTracker";
 import SchemaBuilder from "@/components/SchemaBuilder";
@@ -102,9 +102,24 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             <div className="container max-w-7xl mx-auto">
               <div className="flex flex-wrap gap-2 mb-3">
                 <span className="bg-white/20 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
-                <span className="bg-green-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Officially Verified
-                </span>
+                {/* FIX (found investigating the venue-page trust report): this
+                    badge previously rendered unconditionally for every active
+                    venue, regardless of real verification status -- a false
+                    claim on every single listing, undermining the platform's
+                    core "AI-verified marketplace" positioning. Now gated on
+                    venue.aiVerified, matching the same never-fabricate-a-
+                    signal principle already applied to this page's own
+                    SchemaBuilder call below (ratingValue/reviewCount only
+                    render with real data) — see docs/DESIGN.md ADR-004. */}
+                {venue.aiVerified ? (
+                  <span className="bg-green-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
+                    <ShieldCheck className="w-3.5 h-3.5" /> AI-Verified Listing
+                  </span>
+                ) : (
+                  <span className="bg-amber-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-amber-400/50">
+                    <AlertTriangle className="w-3.5 h-3.5" /> Verification Pending
+                  </span>
+                )}
               </div>
               <h1 className="text-3xl md:text-5xl font-black text-white leading-tight drop-shadow-lg">{venue.propertyName}</h1>
               <address className="text-white/90 flex items-center gap-1.5 mt-2 text-sm md:text-base font-semibold not-italic">
@@ -193,7 +208,17 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                   {[
                     { label: "Capacity", value: `Up to ${venue.maxGuestCapacity || venue.capacity || "50+"}`, icon: <Users className="w-6 h-6 text-blue-600" /> },
                     { label: "Type", value: venue.listingType || "Entire Space", icon: <ShieldCheck className="w-6 h-6 text-blue-600" /> },
-                    { label: "Ratings", value: `${venue.reviewCount || venue.bookingCount || 0}`, icon: <Star className="w-6 h-6 text-blue-600" /> },
+                    // FIX: previously showed venue.reviewCount || venue.bookingCount
+                    // under a "Ratings" label -- a booking COUNT displayed as if
+                    // it were a rating score is actively misleading. Now shows a
+                    // real star rating (derived from aiScore the same way
+                    // SchemaBuilder already does) when one exists, and an honest
+                    // "New listing" state rather than a fabricated "0" when it
+                    // doesn't -- consistent with never showing a rating signal
+                    // that isn't backed by real data (ADR-004).
+                    venue.aiScore
+                      ? { label: "Rating", value: `${(Number(venue.aiScore) / 20).toFixed(1)} ★`, icon: <Star className="w-6 h-6 text-blue-600 fill-blue-600" /> }
+                      : { label: "Rating", value: "New listing", icon: <Star className="w-6 h-6 text-blue-600" /> },
                     { label: "City", value: venue.city, icon: <MapPin className="w-6 h-6 text-blue-600" /> },
                   ].map(s => (
                     <div key={s.label} className="bg-white rounded-[1.5rem] border border-gray-100 p-5 flex flex-col items-center text-center shadow-sm hover:border-blue-200 transition-colors">
@@ -211,16 +236,102 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                   </p>
                 </section>
 
+                {/* FIX (found investigating the "not enough detail to book"
+                    report): venue.amenities was fetched and AMENITY_ICONS was
+                    imported, but neither was ever actually rendered anywhere
+                    on this page. Same for pricingBreakdown, houseRules, and
+                    every rule-status field (alcohol/DJ/pets/catering/decor)
+                    -- all present in the real Firestore data, none reaching
+                    a guest deciding whether to book. */}
+                {venue.amenities && venue.amenities.length > 0 && (
+                  <section>
+                    <h2 className="text-2xl font-black text-gray-900 mb-4">What this place offers</h2>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {venue.amenities.map((amenity: string) => (
+                        <div key={amenity} className="flex items-center gap-2.5 bg-white border border-gray-100 rounded-xl px-4 py-3 text-sm font-bold text-gray-700">
+                          <span className="text-lg leading-none">{AMENITY_ICONS[amenity] || "✓"}</span> {amenity}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {venue.pricingBreakdown && (
+                  <section className="bg-white border border-gray-200 rounded-2xl p-6 md:p-8">
+                    <h2 className="text-xl font-black text-gray-900 mb-5">Pricing breakdown</h2>
+                    <div className="space-y-3 text-sm">
+                      <div className="flex justify-between font-bold text-gray-700">
+                        <span>Base venue price</span><span>{formatINR(venue.pricingBreakdown.basePrice)}</span>
+                      </div>
+                      {venue.pricingBreakdown.cleaningFee ? (
+                        <div className="flex justify-between font-bold text-gray-700">
+                          <span>Cleaning fee</span><span>{formatINR(venue.pricingBreakdown.cleaningFee)}</span>
+                        </div>
+                      ) : null}
+                      {venue.pricingBreakdown.securityDeposit ? (
+                        <div className="flex justify-between font-bold text-gray-700 pt-3 border-t border-gray-100">
+                          <span>Refundable security deposit</span><span>{formatINR(venue.pricingBreakdown.securityDeposit)}</span>
+                        </div>
+                      ) : null}
+                    </div>
+                  </section>
+                )}
+
+                {(venue.alcoholPolicy || venue.djMusicPolicy || venue.petPolicy || venue.cateringPolicy || venue.decorPolicy || venue.cancellationPolicy) && (
+                  <section>
+                    <h2 className="text-2xl font-black text-gray-900 mb-4">Venue policies</h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {[
+                        ["Alcohol", venue.alcoholPolicy],
+                        ["DJ / Music", venue.djMusicPolicy],
+                        ["Pets", venue.petPolicy],
+                        ["Outside Catering", venue.cateringPolicy],
+                        ["Outside Decor", venue.decorPolicy],
+                        ["Cancellation", venue.cancellationPolicy],
+                      ].filter(([, v]) => !!v).map(([label, value]) => (
+                        <div key={label as string} className="flex items-center justify-between bg-gray-50 border border-gray-100 rounded-xl px-4 py-3">
+                          <span className="text-sm font-bold text-gray-500">{label}</span>
+                          <span className="text-sm font-black text-gray-900">{value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {venue.houseRules && venue.houseRules.length > 0 && (
+                  <section>
+                    <h2 className="text-2xl font-black text-gray-900 mb-4">House rules</h2>
+                    <ul className="space-y-2">
+                      {venue.houseRules.map((rule: string, i: number) => (
+                        <li key={i} className="flex items-start gap-2.5 text-sm font-medium text-gray-600">
+                          <CheckCircle2 className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" /> {rule}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                {/* FIX: "Citiviser Escrow Protocol" was a materially false claim.
+                    Escrow specifically means a neutral third party holds funds
+                    until conditions are met -- the exact OPPOSITE of this
+                    platform's real, documented architecture (docs/DESIGN.md):
+                    direct P2P UPI, Citiviser never touches or holds guest
+                    funds at any point. This isn't a wording nitpick -- "escrow"
+                    is a specific, often-regulated financial term in India, and
+                    claiming to provide it when the platform architecturally
+                    doesn't is a real misrepresentation risk to guests deciding
+                    whether to trust their payment to this flow. Renamed and
+                    rewritten to accurately describe what's actually true. */}
                 <div className="bg-gray-50 border border-gray-200 rounded-[2rem] p-6 md:p-8">
                   <div className="flex flex-col md:flex-row items-start gap-5">
                     <div className="bg-blue-600 p-4 rounded-2xl shrink-0"><ShieldCheck className="w-8 h-8 text-white" /></div>
                     <div>
-                      <h3 className="text-xl font-black text-gray-900 mb-2">Citiviser Escrow Protocol</h3>
+                      <h3 className="text-xl font-black text-gray-900 mb-2">How Your Payment Is Protected</h3>
                       <p className="text-sm text-gray-600 font-medium mb-4 leading-relaxed">
-                        Every transaction is mathematically secured. Host documentation is verified, locations are confirmed, and your advance payment is routed directly to the property via secure UPI-to-UPI architecture. Zero platform commissions.
+                        Citiviser never holds or touches your money. Your advance goes directly from your UPI app to this host&apos;s own verified UPI ID — no middleman, no delay. The host&apos;s ownership and documentation are verified before the listing goes live, and Citiviser takes zero commission on your booking.
                       </p>
                       <div className="flex flex-wrap gap-3">
-                        {["Verified Documentation", "Direct UPI Processing", "Zero Commission"].map(t => (
+                        {["Owner Documentation Verified", "Direct-to-Host UPI Payment", "Zero Platform Commission"].map(t => (
                           <span key={t} className="flex items-center gap-1.5 text-xs font-black text-gray-900 bg-white px-3 py-1.5 rounded-lg border border-gray-200 shadow-sm">
                             <CheckCircle2 className="w-3.5 h-3.5 text-green-500" /> {t}
                           </span>
@@ -230,6 +341,50 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                   </div>
                 </div>
               </div>
+            )}
+
+            {/* FIX: reviews were fetched from Firestore (getReviews, line ~42)
+                but the result was NEVER RENDERED anywhere on this page -- a
+                guest had zero visibility into real reviews even when they
+                existed. Placed outside the claimed/unclaimed branch above
+                since an unclaimed venue can still have accumulated reviews
+                from before its current listing state. */}
+            {reviews.length > 0 && (
+              <section>
+                <h2 className="text-2xl font-black text-gray-900 mb-6">
+                  What guests say
+                  {venue.aiScore ? <span className="text-gray-400 font-bold text-lg ml-2">· {(Number(venue.aiScore) / 20).toFixed(1)} ★</span> : null}
+                </h2>
+                <div className="space-y-5">
+                  {reviews.map((review) => (
+                    <div key={review.id} className="bg-white border border-gray-100 rounded-2xl p-6">
+                      <div className="flex items-start justify-between mb-3">
+                        <div>
+                          <p className="font-black text-gray-900 text-sm">{review.reviewerName}</p>
+                          <div className="flex items-center gap-1 mt-1">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                              <Star key={i} className={`w-3.5 h-3.5 ${i < review.rating ? "fill-blue-600 text-blue-600" : "text-gray-200"}`} />
+                            ))}
+                          </div>
+                        </div>
+                        {review.aiVerified && (
+                          <span className="flex items-center gap-1 text-[10px] font-black text-green-700 bg-green-50 px-2 py-1 rounded-md uppercase tracking-wide">
+                            <CheckCircle2 className="w-3 h-3" /> Verified stay
+                          </span>
+                        )}
+                      </div>
+                      {review.title && <p className="font-bold text-gray-900 text-sm mb-1.5">{review.title}</p>}
+                      <p className="text-sm text-gray-600 leading-relaxed">{review.body}</p>
+                      {review.hostResponse && (
+                        <div className="mt-4 bg-gray-50 border-l-2 border-blue-600 rounded-r-xl px-4 py-3">
+                          <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest mb-1">Response from host</p>
+                          <p className="text-sm text-gray-600">{review.hostResponse}</p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
             )}
           </div>
                           <aside className="hidden lg:block lg:col-span-1">
