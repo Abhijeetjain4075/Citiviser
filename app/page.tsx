@@ -1,7 +1,23 @@
 /**
- * app/page.tsx — Citiviser Enterprise Homepage (100% Dynamic SSR)
- * ARCHITECTURE: force-dynamic, Triple JSON-LD Injection, React cache() Memoization,
- * Voice Search Optimization (VSO), Spiderweb Internal Linking, Semantic HTML5.
+ * app/page.tsx — Citiviser Homepage
+ * ARCHITECTURE: ISR (60s revalidate), Triple JSON-LD Injection, React cache()
+ * Memoization, Voice Search Optimization (VSO), Spiderweb Internal Linking,
+ * Semantic HTML5.
+ *
+ * FIX (Speed Insights investigation): was force-dynamic, meaning every
+ * single visitor triggered a fresh Firestore round-trip (venues + blogs +
+ * stat counts) before any HTML could be sent -- this directly inflates
+ * TTFB, which LCP is built on top of. The original "100% Dynamic SSR"
+ * framing treated always-fresh as an inherent virtue; it isn't, for this
+ * content shape. With effectively one active venue and a handful of blog
+ * posts (see docs/PRD.md's honest inventory baseline), a guest landing on
+ * the homepage does not need data that's fresher than 60 seconds old --
+ * ISR serves the cached page instantly and regenerates in the background,
+ * so the cost of a Firestore round-trip is paid once per revalidation
+ * window, not once per visitor. host/quote's Google-auth-vs-Phone-OTP
+ * branching and per-guest booking flows remain untouched and fully
+ * request-time-dynamic elsewhere -- this change is scoped to the
+ * homepage's own read-heavy, low-churn content only.
  */
 
 import { Suspense, cache } from "react";
@@ -31,7 +47,7 @@ import {
   generateVoiceProps 
 } from "@/lib/rankEngine";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 // ── 1. NATIVE ANDROID PWA & SEO METADATA ──────────────────────────────────────────────
 export const viewport: Viewport = {
