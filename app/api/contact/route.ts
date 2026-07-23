@@ -8,30 +8,7 @@
 //           var is unset, the route returns 500 so misconfiguration is caught at
 //           deployment time rather than silently mailing a baked-in address.
 import { NextRequest, NextResponse } from "next/server";
-
-// ── Rate limiter (in-memory, per Vercel instance — best-effort protection) ───
-interface RateLimitRecord { count: number; resetAt: number; }
-const rateLimitStore = new Map<string, RateLimitRecord>();
-
-function checkRateLimit(ip: string, max: number, windowMs: number): boolean {
-  const now = Date.now();
-  const rec = rateLimitStore.get(ip);
-  if (!rec || now > rec.resetAt) {
-    rateLimitStore.set(ip, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  if (rec.count >= max) return false;
-  rec.count++;
-  return true;
-}
-
-function getClientIP(req: NextRequest): string {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0].trim() ??
-    req.headers.get("x-real-ip") ??
-    "unknown"
-  );
-}
+import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 
 // ── HTML escaper — prevents XSS in email bodies ───────────────────────────────
 function escapeHtml(str: string): string {
@@ -44,12 +21,17 @@ function escapeHtml(str: string): string {
 }
 
 export async function POST(req: NextRequest) {
-  // ── 1. Rate limiting (5 requests per 15 minutes per IP) ──
+  // ── 1. Distributed rate limiting (5 requests per 15 minutes per IP) ──
+  // FIX MED-5: switched from in-memory Map to the Firestore-backed
+  // checkRateLimit in lib/rateLimit.ts. In-memory is per-Vercel-instance
+  // and could be bypassed by spreading requests; the shared Firestore
+  // counter applies the limit across every instance in the region.
   const ip = getClientIP(req);
-  if (!checkRateLimit(ip, 5, 15 * 60 * 1000)) {
+  const rl = await checkRateLimit({ key: `contact:${ip}`, max: 5, windowMs: 15 * 60 * 1000 });
+  if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many requests. Please wait 15 minutes before trying again." },
-      { status: 429 }
+      { status: 429, headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) } }
     );
   }
 

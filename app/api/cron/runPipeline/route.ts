@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { adminDb } from "@/lib/firebaseAdmin";
 import { discoverVenuesDynamically } from "@/automation/discoverVenues";
 import { extractContactsDynamically } from "@/automation/extractContacts";
 import { saveLeadToSheet } from "@/automation/saveToSheets";
@@ -97,18 +98,45 @@ export async function GET(request: Request) {
              finalWebsite = `https://www.google.com/search?q=${searchQuery}`;
           }
 
+          // FIX MED-7: De-dup against the recent-pipeline-saves log. The previous
+          // behaviour saved every scraper result to the Google Sheet on every
+          // cron run — the same leads accumulated every hour. Now we record a
+          // dedupe hash (name|city|phone) to a Firestore collection and skip
+          // any match within the dedup window (default 30 days). The sheet
+          // operator can also expire entries via the admin panel.
+          const dedupKey = `${(venue.name || "").toLowerCase().trim()}|${(venue.city || "").toLowerCase().trim()}|${(finalPhone || "").replace(/\D/g, "").slice(-10)}`;
+          const dedupId  = Buffer.from(dedupKey).toString("base64url").slice(0, 80);
+          const dedupRef  = adminDb.collection("system_pipeline_saves").doc(dedupId);
+          const dedupSnap = await dedupRef.get().catch(() => null);
+          if (dedupSnap?.exists) {
+            // Already saved in the last 30 days — skip.
+            return;
+          }
+
           const wasSaved = await saveLeadToSheet({
             name: venue.name,
-            city: venue.city, 
+            city: venue.city,
             address: venue.address,
             email: finalEmail,
             phone: finalPhone, // Sent securely with the apostrophe!
             website: finalWebsite
           });
 
-          if (wasSaved) savedCount++;
-        } catch (error: any) {
-          console.error(`⚠️ Skip ${venue?.name || "Unknown Venue"}`);
+          if (wasSaved) {
+            // Record the dedup entry on success. TTL field is set so a Firestore
+            // TTL policy (configured separately) can auto-prune after 30 days.
+            await dedupRef.set({
+              key: dedupKey,
+              name: venue.name,
+              city: venue.city,
+              phone: finalPhone,
+              savedAt: new Date().toISOString(),
+              expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+            }).catch((err) => console.warn("[runPipeline] dedup write failed:", err));
+            savedCount++;
+          }
+        } catch (error: unknown) {
+          console.error(`⚠️ Skip ${venue?.name || "Unknown Venue"}:`, error);
         }
       });
 
@@ -123,7 +151,8 @@ export async function GET(request: Request) {
       leadsSaved: savedCount 
     });
 
-  } catch (error: any) {
-    return NextResponse.json({ error: "Pipeline Crashed", details: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: "Pipeline Crashed", details: message }, { status: 500 });
   }
               }

@@ -167,6 +167,24 @@ export default function HostQuoteGateway() {
       setError("Please enter a valid 10-digit mobile number.");
       return;
     }
+
+    // FIX MED-8: Phone-match check for previously-claimed venues. If the
+    // venue has an ownerPhone on record (from a previous claim that was
+    // then admin-cleared), the entered phone must match — otherwise an
+    // attacker could re-claim a previously-owned venue with any phone
+    // number and intercept its future bookings.
+    if (venue?.ownerPhone) {
+      const storedLast10 = venue.ownerPhone.replace(/\D/g, "").slice(-10);
+      const enteredLast10 = phoneNumber.slice(-10);
+      if (storedLast10 && storedLast10 !== enteredLast10) {
+        setError(
+          `This venue has a registered host number ending in ${storedLast10.slice(-4)}. ` +
+          `Please use the original number or contact support.`
+        );
+        return;
+      }
+    }
+
     setOtpLoading(true);
     setError("");
     try {

@@ -261,12 +261,32 @@ async function dispatchSms(
 
 // ── Mark a single notification read (used by server action) ───────────────────
 export async function markNotificationRead(notifId: string, uid: string): Promise<void> {
+  // FIX LOW-6: defensive read. Previously, a corrupt notification doc
+  // (no `uid` field, or `uid === null`) would slip through the
+  // `snap.data()?.uid !== uid` check because `null !== uid` is true,
+  // and the next call would 200 even for notifs the caller didn't own.
+  // We now reject any doc that's missing the `uid` field, and log
+  // (instead of swallow) failures so ops can see auth drift.
   try {
     const ref  = adminDb.collection("notifications").doc(notifId);
     const snap = await ref.get();
-    if (!snap.exists || snap.data()?.uid !== uid) return;
+    if (!snap.exists) {
+      console.warn(`[markNotificationRead] Notif ${notifId} not found for uid=${uid}`);
+      return;
+    }
+    const data = snap.data();
+    if (!data || typeof data.uid !== "string" || data.uid.length === 0) {
+      console.error(`[markNotificationRead] Orphan/corrupt notif ${notifId} — missing uid field`);
+      return;
+    }
+    if (data.uid !== uid) {
+      console.warn(`[markNotificationRead] Cross-tenant attempt: uid=${uid} tried to read notif owned by ${data.uid}`);
+      return;
+    }
     await ref.update({ read: true });
-  } catch { /* non-critical */ }
+  } catch (err) {
+    console.error(`[markNotificationRead] uid=${uid} notif=${notifId}`, err);
+  }
 }
 
 // ── Mark ALL notifications read for a user ────────────────────────────────────

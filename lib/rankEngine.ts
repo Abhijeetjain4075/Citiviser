@@ -8,12 +8,16 @@ import { Metadata } from "next";
 // ── 1. GLOBAL OMNIVERSAL OS, APP & WEB3 CONSTANTS ────────────────────────────
 const DOMAIN          = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 const BRAND_NAME      = "Citiviser";
-const TWITTER_HANDLE  = "@AbhijeetJain108"; 
-const FB_APP_ID       = process.env.NEXT_PUBLIC_FB_APP_ID || "citiviser_fb_graph"; 
+// FIX LOW-2: brand-specific social handles are now env-configurable.
+// Falls back to the brand defaults below for local dev. Set
+//   NEXT_PUBLIC_TWITTER_HANDLE, NEXT_PUBLIC_FB_APP_ID, NEXT_PUBLIC_ENS_DOMAIN
+// in prod to override per environment.
+const TWITTER_HANDLE  = process.env.NEXT_PUBLIC_TWITTER_HANDLE || "@AbhijeetJain108";
+const FB_APP_ID       = process.env.NEXT_PUBLIC_FB_APP_ID || "citiviser_fb_graph";
 const IOS_APP_ID      = process.env.NEXT_PUBLIC_IOS_APP_ID || "id_citiviser_ios";
 const ANDROID_PKG     = "com.citiviser.app";
 const WINDOWS_APP_ID  = "Citiviser.UniversalApp";
-const ENS_DOMAIN      = "citiviser.eth"; 
+const ENS_DOMAIN      = process.env.NEXT_PUBLIC_ENS_DOMAIN || "citiviser.eth";
 const DEFAULT_LOCALE  = "en_IN"; // 🌟 FIX: OpenGraph strictly requires an underscore
 
 // ── 2. GLOBAL TAXONOMY & NEURAL LSI MATRICES (For pSEO Dominance) ────────────

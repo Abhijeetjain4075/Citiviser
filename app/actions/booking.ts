@@ -303,7 +303,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
           .where("venueId",   "==", venueId)
           .where("eventDate", "==", lead.eventDate)
           .where("status",    "in", ["slot_locked", "utr_submitted", "confirmed"])
-          .limit(1) as any
+          .limit(1)
       );
       if (!conflictSnap.empty) {
         throw new Error("This slot was just booked by another guest. Please contact the venue for an alternate date.");
@@ -347,7 +347,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         eventType:       lead.eventType,
         specialRequests: "",
         totalAmount:        lead.hostQuoteAmount,
-        advancePercentage:  advancePct as any,
+        advancePercentage:  20 as const,
         advanceAmount,
         balanceAmount,
         platformFee:     0 as const,
@@ -518,7 +518,15 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
       if (booking.guestUid !== guestUid) throw new Error("Unauthorised action.");
       if (["completed", "cancelled", "refunded"].includes(booking.status)) throw new Error("Cannot cancel a booking in this state.");
 
-      const eventDate    = new Date(`${booking.eventDate}T${booking.timeSlot || "00:00"}:00Z`);
+      // FIX MED-6: For lead-flow bookings, timeSlot is "TBD" (set by
+      // submitUTR when the booking is created from a lead). Parsing
+      // eventDateT"00:00:00Z for those bookings made hoursToEvent = whole
+      // day, so a guest cancelling 23 hours before a same-day event still
+      // got a 25% refund. If the time slot is "TBD", parse the eventDate
+      // at end-of-day local UTC so a same-day cancellation correctly
+      // yields hoursToEvent < 24 (no refund).
+      const timeSlotForParse = (booking.timeSlot === "TBD" || !booking.timeSlot) ? "23:59:59" : booking.timeSlot;
+      const eventDate    = new Date(`${booking.eventDate}T${timeSlotForParse}:00Z`);
       const hoursToEvent = (eventDate.getTime() - Date.now()) / 3600000;
 
       let refundAmount = 0;

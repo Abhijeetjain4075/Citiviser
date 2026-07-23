@@ -14,6 +14,7 @@ import Navbar                    from "@/components/Navbar";
 import GlobalErrorBoundary       from "@/components/GlobalErrorBoundary";
 import { RealtimeToastProvider } from "@/components/RealtimeToast";
 import ConnectionBanner          from "@/components/ConnectionBanner";
+import { SkipLink }              from "@/components/SkipLink";
 import ErrorMonitorInit          from "@/components/ErrorMonitorInit";
 import SiloRedirector            from "@/components/SiloRedirector";
 import AIAssistant               from "@/components/AIAssistant";
@@ -93,6 +94,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       
       <body className={`min-h-screen flex flex-col bg-white text-[#0d2137] font-sans antialiased selection:bg-[#F26B21] selection:text-white ${sora.variable} ${jakarta.variable}`}>
 
+        {/* ACCESSIBILITY (WCAG 2.4.1): hidden keyboard skip-link */}
+        <SkipLink />
+
         {/* PERFORMANCE SECURED: lazyOnload prevents tracking scripts from blocking the main thread */}
         <Script id="microsoft-clarity" strategy="lazyOnload">
           {`
@@ -141,8 +145,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
               <Navbar />
               
-              {/* ACCESSIBILITY SECURED: id="main-content" allows screen readers to skip navigation */}
-              <main id="main-content" className="flex-1 w-full">
+              {/* ACCESSIBILITY SECURED: id="main" allows screen readers to skip navigation */}
+              <main id="main" className="flex-1 w-full">
                 {children}
               </main>
 

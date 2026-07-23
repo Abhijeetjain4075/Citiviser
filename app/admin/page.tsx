@@ -102,7 +102,7 @@ async function updateGuidelines(formData: FormData) {
     await adminDb.collection("system_settings").doc("guidelines").set({
       terms: formData.get("terms"), privacy: formData.get("privacy"), cancellation: formData.get("cancellation"), updatedAt: Date.now()
     }, { merge: true });
-  } catch (err) {}
+  } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
@@ -112,7 +112,7 @@ async function updateAIEngine(formData: FormData) {
     await adminDb.collection("system_settings").doc("ai_core").set({
       systemPrompt: formData.get("systemPrompt"), strictnessLevel: Number(formData.get("strictnessLevel")), autoVerifyVenues: formData.get("autoVerifyVenues") === "on", updatedAt: Date.now()
     }, { merge: true });
-  } catch (err) {}
+  } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin");
 }
 
@@ -130,7 +130,7 @@ async function quickAddVenue(formData: FormData) {
       ownerEmail: formData.get("ownerEmail"), ownerPhone: formData.get("ownerPhone") || "", 
       status: "active", bookingCount: 0, aiScore: 99, createdAt: Date.now(), updatedAt: Date.now(), images: []
     });
-  } catch (err) {}
+  } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
@@ -147,25 +147,25 @@ async function uploadImagesToVenue(formData: FormData) {
     if (uploadedUrls.length > 0) {
       await adminDb.collection("venues").doc(venueId).update({ images: FieldValue.arrayUnion(...uploadedUrls), updatedAt: Date.now() });
     }
-  } catch (err) {}
+  } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin");
 }
 
 async function quickEditVenuePrice(formData: FormData) {
   "use server"; await verifySuperAdmin();
-  try { await adminDb.collection("venues").doc(formData.get("venueId") as string).update({ price: Number(formData.get("price")), updatedAt: Date.now() }); } catch (err) {}
+  try { await adminDb.collection("venues").doc(formData.get("venueId") as string).update({ price: Number(formData.get("price")), updatedAt: Date.now() }); } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin");
 }
 
 async function setVenueStatus(venueId: string, status: "active" | "pending" | "rejected") {
   "use server"; await verifySuperAdmin();
-  try { await adminDb.collection("venues").doc(venueId).update({ status, updatedAt: Date.now() }); } catch (err) {}
+  try { await adminDb.collection("venues").doc(venueId).update({ status, updatedAt: Date.now() }); } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function deleteVenue(venueId: string) {
   "use server"; await verifySuperAdmin();
-  try { await adminDb.collection("venues").doc(venueId).delete(); } catch (err) {}
+  try { await adminDb.collection("venues").doc(venueId).delete(); } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
@@ -178,13 +178,13 @@ async function publishBlog(formData: FormData) {
       title, slug: cleanSlug(title), category: formData.get("category"), authorName: formData.get("authorName"), content: formData.get("content"),
       coverImage: coverImageUrl || "", status: "published", createdAt: Date.now(), views: 0
     });
-  } catch (err) {}
+  } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/blog");
 }
 
 async function deleteBlog(blogId: string) {
   "use server"; await verifySuperAdmin(); 
-  try { await adminDb.collection("blogs").doc(blogId).delete(); } catch (err) {}
+  try { await adminDb.collection("blogs").doc(blogId).delete(); } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/blog");
     }
     // ── 5. DASHBOARD UI ──────────────────────────────────────────────────────────

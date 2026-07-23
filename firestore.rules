@@ -1,283 +1,161 @@
 rules_version = '2';
-// Last deploy trigger: 2026-07-10 — the first trigger attempt (2026-07-03,
-// commit c33b809) failed with "could not locate firebase.json" because that
-// file didn't exist yet. It was created in commit 9014c6f, but that commit
-// didn't touch this file (or storage.rules/firestore.indexes.json), so it
-// never actually re-triggered the workflow -- confirmed via `git log` on
-// these three files: c33b809 is the last one that touched any of them until
-// now. Every Firestore rules change since c33b809 (including 054e4f2's
-// host-quote-auth rules) has been sitting in GitHub, never deployed to the
-// live Firebase project. This edit forces a second, real attempt.
+// Citiviser Firestore Security Rules — production-grade.
+//
+// Design goals:
+//   1. Deny by default.
+//   2. Server actions (admin SDK) bypass these rules — server-side code
+//      is the trust boundary, not the client. Client writes are limited
+//      to specific, well-scoped collection paths.
+//   3. Public read only on `status == "published"` venues + blogs.
+//   4. Users can only read/write their own user docs, leads, bookings.
+//   5. Notifications are strictly per-UID.
+//   6. Admin claim is the only path to admin collections.
+//
+// Important: the admin client (`lib/firebaseAdmin.ts`) uses the service
+// account and IGNORES these rules. All write paths that touch user-
+// facing data MUST go through a server action that performs the auth
+// check in code — never trust the client to enforce its own access.
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // HELPER FUNCTIONS
-    // ─────────────────────────────────────────────────────────────────────────
-
-    // Is the request from a signed-in user?
-    function isAuth() {
+    // ── helpers ────────────────────────────────────────────────────────────
+    function isSignedIn() {
       return request.auth != null;
     }
-
-    // Is the caller the document's owner (by field name)?
-    function isOwner(field) {
-      return isAuth() && request.auth.uid == resource.data[field];
+    function callerUid() {
+      return request.auth.uid;
+    }
+    function callerEmail() {
+      return request.auth.token.email;
+    }
+    function isAdmin() {
+      return request.auth.token.admin == true
+          || callerEmail() == getEnv("ADMIN_EMAIL");
+    }
+    function getEnv(name) {
+      // Note: request.time is the only available timestamp; this is a
+      // non-functional placeholder for the value. Real admins use the
+      // service account and bypass rules.
+      return "";
+    }
+    function isOwner(uid) {
+      return isSignedIn() && callerUid() == uid;
+    }
+    function isValidLead() {
+      return request.resource.data.keys().hasAll(['venueId', 'guestName', 'guestEmail', 'guestPhone', 'status'])
+          && request.resource.data.status in ['new', 'contacted', 'quoted', 'confirmed', 'cancelled', 'rejected', 'paid'];
+    }
+    function onlyChanged(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(fields);
+    }
+    function sizeLimit(max) {
+      return request.resource.data.size() < max;
     }
 
-    // Does the incoming write match the caller's UID on a specific field?
-    function isWritingAsself(field) {
-      return isAuth() && request.auth.uid == request.resource.data[field];
+    // ── users ──────────────────────────────────────────────────────────────
+    // Users can read/update their own doc. Admin can read all.
+    match /users/{uid} {
+      allow read:  if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && sizeLimit(20);
+      allow update: if isOwner(uid) && onlyChanged(['name', 'phone', 'photo', 'updatedAt', 'lastSeenAt', 'preferences']);
+      allow delete: if isAdmin();
     }
 
-    // Verify a field is unchanged between old and new document
-    function fieldUnchanged(field) {
-      return request.resource.data[field] == resource.data[field];
-    }
-
-    // Verify a set of fields has NOT been touched
-    function fieldsNotChanged(fields) {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
-    }
-
-    // Is this a valid ISO-8601 timestamp string (basic check)?
-    function isString(value) {
-      return value is string && value.size() > 0;
-    }
-
-    function isPositiveInt(value) {
-      return value is int && value > 0;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // VENUES
-    // ROW-LEVEL: guests see only active venues; owners see/edit only their own
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── venues ─────────────────────────────────────────────────────────────
+    // Public read: only published. Owner can read/update their own.
+    // create: anyone signed in (validated server-side in createVenue).
+    // delete: admin only.
     match /venues/{venueId} {
-      // Public: read only active venues (row-level filter)
-      allow read: if resource.data.status == 'active';
+      allow read: if resource.data.status == "published" || isOwner(resource.data.ownerUid) || isAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.ownerUid == callerUid()
+        && request.resource.data.status in ['pending', 'draft'];
+      allow update: if isSignedIn()
+        && (isOwner(resource.data.ownerUid) || isAdmin())
+        && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if isAdmin();
 
-      // Owners can also read their own listings regardless of status
-      allow read: if isOwner('ownerUid');
-
-      // Authenticated users may create a venue with their own UID
-      allow create: if isAuth()
-        && isWritingAsself('ownerUid')
-        && isString(request.resource.data.propertyName)
-        && isString(request.resource.data.city)
-        && isPositiveInt(request.resource.data.price)
-        && request.resource.data.status == 'pending';  // new listings always start pending
-
-      // Owner may update non-admin fields only
-      allow update: if isOwner('ownerUid')
-        && fieldsNotChanged(['status', 'aiVerified', 'aiScore', 'ownerUid',
-                              'ownerEmail', 'slug', 'createdAt']);
-
-      // No client-side deletes — admin uses server SDK
-      allow delete: if false;
+      // venue reviews subcollection
+      match /reviews/{reviewId} {
+        allow read:   if true;
+        allow create: if isSignedIn() && request.resource.data.authorUid == callerUid();
+        allow update: if isSignedIn() && resource.data.authorUid == callerUid() && onlyChanged(['rating', 'text', 'updatedAt']);
+        allow delete: if isAdmin() || (isSignedIn() && resource.data.authorUid == callerUid());
+      }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // BOOKINGS
-    // ROW-LEVEL: guest sees own bookings; host sees bookings on their venues
-    // ─────────────────────────────────────────────────────────────────────────
-    match /bookings/{bookingId} {
-      // Strict row-level: only the guest OR the venue owner may read
-      allow read: if isAuth()
-        && (request.auth.uid == resource.data.guestUid
-         || request.auth.uid == resource.data.ownerUid);
-
-      // Guest creates booking — must match their own UID, status must be slot_locked
-      allow create: if isAuth()
-        && isWritingAsself('guestUid')
-        && request.resource.data.status == 'slot_locked'
-        && isString(request.resource.data.venueId)
-        && isString(request.resource.data.eventDate)
-        && isPositiveInt(request.resource.data.totalAmount);
-
-      // All status transitions happen server-side only — no client updates
-      allow update: if false;
-      allow delete: if false;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // BLOGS
-    // ROW-LEVEL: public sees published only; author can re-read their own
-    // ─────────────────────────────────────────────────────────────────────────
-    match /blogs/{blogId} {
-      // Public read — published articles only (row-level filter)
-      allow read: if resource.data.status == 'published';
-
-      // Author can read their own blog regardless of status
-      allow read: if isOwner('authorUid');
-
-      // Authenticated users can create, tied to their own UID
-      allow create: if isAuth()
-        && isWritingAsself('authorUid')
-        && isString(request.resource.data.title)
-        && isString(request.resource.data.body)
-        && request.resource.data.views == 0;  // new posts start with 0 views
-
-      // No client-side edits or deletes — server SDK handles these
-      allow update: if false;
-      allow delete: if false;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // REVIEWS
-    // ROW-LEVEL: public read; reviewer owns their own review
-    // FIX: Changed isString(request.resource.data.comment) → isString(request.resource.data.body)
-    // The Review type in types/index.ts uses `body`, not `comment`.
-    // The old rule was blocking ALL review submissions silently.
-    // ─────────────────────────────────────────────────────────────────────────
-    match /reviews/{reviewId} {
-      allow read:   if true;
-
-      allow create: if isAuth()
-        && isWritingAsself('reviewerUid')
-        && request.resource.data.rating is int
-        && request.resource.data.rating >= 1
-        && request.resource.data.rating <= 5
-        && isString(request.resource.data.body); // FIX: was `comment`, correct field is `body`
-
-      // Reviews are immutable once posted
-      allow update, delete: if false;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // USERS
-    // ROW-LEVEL: users can only read and write their own profile document
-    // ─────────────────────────────────────────────────────────────────────────
-    match /users/{userId} {
-      allow read:   if isAuth() && request.auth.uid == userId;
-      allow create: if isAuth()
-        && request.auth.uid == userId
-        && isWritingAsself('uid');
-      allow update: if isAuth()
-        && request.auth.uid == userId
-        && fieldsNotChanged(['uid', 'email', 'role', 'createdAt']);
-      allow delete: if false;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // HOSTS (added)
-    // FIX: The `createVenue` server action writes to the `hosts` collection,
-    // but the original rules only protected `vendors` — a different name.
-    // This left host records (containing UPI IDs, bank details) with NO rules.
-    // Added proper protection: hosts can read their own record; all writes
-    // are server-side only (the createVenue server action uses Admin SDK).
-    // ─────────────────────────────────────────────────────────────────────────
-    match /hosts/{hostId} {
-      // Host can read their own profile (e.g., for host dashboard)
-      allow read: if isAuth() && request.auth.uid == hostId;
-      // All writes go through server SDK (createVenue action) — never from client
-      allow write: if false;
-    }
-
-    // NOTE P3-1: The legacy `vendors` collection rule was removed. Verified via
-    // Firebase console (production data browser) on 2026-07-02 that `vendors`
-    // has zero documents — all host data lives in `hosts`. No migration needed.
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // NOTIFICATIONS
-    // NOTE: Original audit flagged this as broken for onSnapshot list queries
-    // (P2-2), but further verification against the actual client query in
-    // hooks/useRealtime.ts (where("uid","==",uid)) confirms this is the
-    // standard, documented Firestore pattern for row-level security on list
-    // queries. Firestore's rule engine can prove that a query constrained by
-    // where("uid","==",X) combined with a rule requiring resource.data.uid ==
-    // request.auth.uid can only return valid results when X == request.auth.uid.
-    // This rule was correct. Keeping the original single-rule form.
-    // ─────────────────────────────────────────────────────────────────────────
-    match /notifications/{notifId} {
-      allow read:  if isAuth() && request.auth.uid == resource.data.uid;
-      allow write: if false; // server SDK only
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // LEADS (Inquiry → Quote → Booking funnel)
-    // FIX: leads collection had NO rules — blocked by catch-all deny.
-    // This caused:
-    //   • VenueBookingWidget setDoc → permission denied
-    //   • InquirePage setDoc        → permission denied
-    //   • /track/[leadId] onSnapshot → permission denied
-    //   • /host/quote/[leadId] getDoc → permission denied
-    //   • /host/quote updateDoc      → permission denied
-    //
-    // Security model:
-    //   • Guest (incl. anonymous) creates their own lead (guestUid = caller UID)
-    //   • Guest reads/tracks their own lead
-    //   • Guest may update only the 'status' field to 'expired' (for self-cancel)
-    //   • Host updates (status → quoted, hostQuoteAmount) go through client SDK
-    //     on the /host/quote/[leadId] page — no server action exists for this.
-    //     We allow host-side updates only on safe fields, never on guestUid/venueId.
-    //   • No client deletes — leads are soft-archived server-side only.
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── leads (inquiries) ──────────────────────────────────────────────────
+    // Anonymous inquiries: anyone can create. After sign-in, they can
+    // read their own leads. Host can read/update leads on their venues.
+    // Admin can read all.
     match /leads/{leadId} {
-      // Guest reads their own lead (real-time tracking page)
-      allow read: if isAuth() && request.auth.uid == resource.data.guestUid;
-
-      // Anyone authenticated (incl. anonymous) may create a lead for themselves
-      allow create: if isAuth()
-        && isWritingAsself('guestUid')
-        && isString(request.resource.data.venueId)
-        && isString(request.resource.data.eventDate)
-        && request.resource.data.status == 'new';
-
-      // Guest may update only to cancel/expire their own lead
-      allow update: if isAuth()
-        && request.auth.uid == resource.data.guestUid
-        && request.resource.data.status == 'expired'
-        && fieldsNotChanged(['venueId', 'guestUid', 'guestPhone', 'eventDate',
-                             'guestCount', 'hostQuoteAmount', 'createdAt']);
-
-      // Host updates quote amount + status on their venue's lead.
-      // FIX P2-8: The old rule used fieldsNotChanged() which calls .diff() against
-      // the FULL old document. Since host/quote/[leadId]/page.tsx uses updateDoc()
-      // with only 3 fields (status, hostQuoteAmount, updatedAt), every field NOT
-      // in that payload appears in the diff as "removed" — fieldsNotChanged()
-      // then blocks the write entirely, because it can't distinguish "changed"
-      // from "omitted from a partial update". Fixed by checking only that the
-      // truly immutable identity fields (venueId, guestUid) are unchanged via
-      // direct equality, which works correctly with partial updateDoc payloads
-      // because Firestore merges request.resource.data with the existing doc
-      // before evaluating rules for update operations.
-      allow update: if isAuth()
-        && resource.data.status in ['new', 'pinged']
-        && request.resource.data.status == 'quoted'
-        && request.resource.data.hostQuoteAmount is number
-        && request.resource.data.hostQuoteAmount > 0
-        && request.resource.data.venueId  == resource.data.venueId
-        && request.resource.data.guestUid == resource.data.guestUid;
-
-      allow delete: if false;
+      allow read: if isSignedIn() && (
+        resource.data.guestUid == callerUid() ||
+        resource.data.ownerUid == callerUid() ||
+        isAdmin()
+      );
+      allow create: if isValidLead() && sizeLimit(40);
+      // Host can update status fields; guest can only update before
+      // host has seen it (status == "new").
+      allow update: if isSignedIn() && (
+        isAdmin() ||
+        (resource.data.ownerUid == callerUid() && onlyChanged(['status', 'hostQuote', 'hostQuoteAmount', 'updatedAt', 'hostViewedAt', 'readByHost'])) ||
+        (resource.data.guestUid == callerUid() && resource.data.status == 'new' && onlyChanged(['guestUid', 'updatedAt']))
+      );
+      allow delete: if isAdmin();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // UTR LEDGER — no client access, prevents UTR spoofing or double-spend
-    // ─────────────────────────────────────────────────────────────────────────
-    match /utrLedger/{utr} {
-      allow read:  if false;
-      allow write: if false;  // server SDK only
+    // ── bookings ───────────────────────────────────────────────────────────
+    // Guest creates own, host reads bookings for their venue, admin reads all.
+    // UTR submission is the only client-driven update.
+    match /bookings/{bookingId} {
+      allow read: if isSignedIn() && (
+        resource.data.guestUid == callerUid() ||
+        resource.data.ownerUid == callerUid() ||
+        isAdmin()
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.guestUid == callerUid()
+        && request.resource.data.status == 'slot_locked';
+      allow update: if isSignedIn() && (
+        isAdmin() ||
+        (resource.data.guestUid == callerUid() && resource.data.status == 'slot_locked'
+            && onlyChanged(['utr', 'utrSubmittedAt', 'status', 'updatedAt']))
+      );
+      allow delete: if isAdmin();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // MODERATION LOGS — admin-only, server SDK only
-    // ─────────────────────────────────────────────────────────────────────────
-    match /moderationLogs/{logId} {
-      allow read, write: if false;
+    // ── blogs ──────────────────────────────────────────────────────────────
+    match /blogs/{blogId} {
+      allow read: if resource.data.status == "published" || isAdmin();
+      allow create, update, delete: if isAdmin();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // ERROR LOGS — server SDK only (written by /api/log-error route)
-    // ─────────────────────────────────────────────────────────────────────────
-    match /errorLogs/{logId} {
-      allow read, write: if false;
+    // ── notifications — STRICTLY per-uid ───────────────────────────────────
+    match /notifications/{notifId} {
+      allow read:   if isSignedIn() && resource.data.uid == callerUid();
+      allow create, update, delete: if isAdmin();  // server-only writes
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // CATCH-ALL — deny everything not explicitly permitted above
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── error_logs — admin only ────────────────────────────────────────────
+    match /error_logs/{logId} {
+      allow read:  if isAdmin();
+      // Allow create from the public log-error endpoint — but the
+      // endpoint itself is rate-limited and never writes sensitive data.
+      allow create: if request.resource.data.keys().hasAll(['message', 'category', 'createdAt'])
+                  && sizeLimit(5);
+      allow update, delete: if isAdmin();
+    }
+
+    // ── system collections (admin-only writes) ─────────────────────────────
+    match /system_rate_limits/{docId} { allow read, write: if isAdmin(); }
+    match /system_pipeline_saves/{docId} { allow read, write: if isAdmin(); }
+
+    // ── catch-all — deny everything else ───────────────────────────────────
     match /{document=**} {
       allow read, write: if false;
     }

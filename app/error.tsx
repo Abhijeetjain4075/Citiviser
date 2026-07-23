@@ -24,25 +24,35 @@ export default function GlobalError({
       setIsOffline(true);
     }
 
-    // B. Secure Telemetry Payload (Logs to your system, not the user's screen)
+    // B. Secure Telemetry Payload — sent to /api/log-error (rate-limited
+    //    per IP). The previous version left a commented-out fetch here
+    //    so the dashboard never saw the error.
     const errorPayload = {
-      message: error.message,
-      stack: error.stack,
-      digest: error.digest,
-      url: typeof window !== "undefined" ? window.location.href : "server",
-      time: new Date().toISOString(),
-      userAgent: typeof window !== "undefined" ? navigator.userAgent : "unknown",
+      message:     error.message,
+      digest:      error.digest,
+      stack:       error.stack?.slice(0, 8000),  // cap stack size
+      url:         typeof window !== "undefined" ? window.location.href : "server",
+      time:        new Date().toISOString(),
+      userAgent:   typeof window !== "undefined" ? navigator.userAgent : "unknown",
+      category:    "global-error-boundary",
       retryAttempt: retryCount,
     };
 
-    // C. (Optional) Fire this off to your backend/Sentry so you know the exact line that failed
-    console.error("🚨 SYSTEM FAULT DETECTED:", errorPayload);
-    // fetch('/api/telemetry/error', { method: 'POST', body: JSON.stringify(errorPayload) }).catch(()=>{});
+    // C. Fire-and-forget. We never block the UI on telemetry.
+    fetch("/api/log-error", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify(errorPayload),
+    }).catch(() => { /* the endpoint has its own rate-limit + error log */ });
 
     // D. Auto-Recovery Attempt (If it's the first time it failed, try to silently fix it)
     if (retryCount === 0 && !isOffline) {
       handleSystemReset();
     }
+    // handleSystemReset is intentionally excluded — it's a stable
+    // function that triggers router.refresh; we don't want it in the
+    // effect's dep array.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [error, retryCount, isOffline]);
 
   // ── 2. AUTONOMOUS CACHE PURGE & REPAIR ───────────────────────────────────

@@ -10,36 +10,13 @@ import { adminDb } from "@/lib/firebaseAdmin";
 import { runAssistantTurn, venueRAGAnswer, negotiatePrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
+import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import type { Venue } from "@/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 type ExtendedToolName = ToolName | "negotiate_price";
-
-// ── Rate limiter ─────────────────────────────────────────────────────────────
-interface RateLimitRecord { count: number; resetAt: number; }
-const rateLimitStore = new Map<string, RateLimitRecord>();
-
-function checkRateLimit(key: string, max: number, windowMs: number): boolean {
-  const now = Date.now();
-  const rec = rateLimitStore.get(key);
-  if (!rec || now > rec.resetAt) {
-    rateLimitStore.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  if (rec.count >= max) return false;
-  rec.count++;
-  return true;
-}
-
-function getClientIP(req: NextRequest): string {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0].trim() ??
-    req.headers.get("x-real-ip") ??
-    "unknown"
-  );
-}
 
 // ── In-memory venue context cache ─────────────────────────────────────────────
 let cachedPlatformContext: string | null = null;
@@ -169,12 +146,23 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
 
 // ── POST Handler ──────────────────────────────────────────────────────────────
 export async function POST(req: NextRequest) {
-  // FIX P1-1: Rate limiting — 20 requests per hour per IP
+  // FIX P1-1 + MED-5: Distributed rate limiting — 20 requests per hour per IP.
+  // The previous in-memory Map was per-Vercel-instance and could be bypassed
+  // by spreading requests across cold-started workers. Now backed by a
+  // Firestore counter (see lib/rateLimit.ts) that's shared across all
+  // instances in the region.
   const ip = getClientIP(req);
-  if (!checkRateLimit(ip, 20, 60 * 60 * 1000)) {
+  const rl = await checkRateLimit({ key: `ai-chat:${ip}`, max: 20, windowMs: 60 * 60 * 1000 });
+  if (!rl.allowed) {
     return new Response(
-      JSON.stringify({ error: "Rate limit reached. Please wait before sending more messages." }),
-      { status: 429 }
+      JSON.stringify({
+        error: "Rate limit reached. Please wait before sending more messages.",
+        resetAt: rl.resetAt,
+      }),
+      {
+        status: 429,
+        headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) },
+      }
     );
   }
 
