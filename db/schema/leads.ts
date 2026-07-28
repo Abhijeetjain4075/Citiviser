@@ -1,0 +1,145 @@
+// db/schema/leads.ts — Leads (guest inquiries) + bookings
+//
+// Leads and bookings are separate tables because they have different
+// lifecycles: a lead is a pre-quote inquiry, a booking is a confirmed
+// reservation. The bookings.lead_id column is a nullable FK so lead-
+// flow bookings can link back to the originating inquiry.
+
+import {
+  pgTable,
+  text,
+  timestamp,
+  integer,
+  boolean,
+  numeric,
+  index,
+  pgEnum,
+} from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { users } from "./users";
+import { venues } from "./venues";
+
+export const leadStatusEnum = pgEnum("lead_status", [
+  "new", "pinged", "quoted", "pending_utr", "accepted",
+  "rejected", "expired", "archived", "cancelled", "paid",
+]);
+
+export const leads = pgTable(
+  "leads",
+  {
+    id:        text("id").primaryKey(),
+
+    venueId:   text("venue_id").notNull().references(() => venues.id, { onDelete: "cascade" }),
+    ownerUid:  text("owner_uid").references(() => users.id, { onDelete: "set null" }),
+    guestUid:  text("guest_uid").references(() => users.id, { onDelete: "set null" }),
+
+    // Guest info
+    guestName:  text("guest_name").notNull(),
+    guestEmail: text("guest_email").notNull(),
+    guestPhone: text("guest_phone").notNull(),
+
+    // Event details
+    eventDate:    text("event_date").notNull(),         // YYYY-MM-DD
+    guestCount:   integer("guest_count").notNull(),
+    eventType:    text("event_type").notNull(),
+    message:      text("message"),
+    timeSlot:     text("time_slot"),
+
+    // Host quote
+    hostQuote:        text("host_quote"),
+    hostQuoteAmount:  numeric("host_quote_amount", { precision: 12, scale: 2 }),
+    hostViewedAt:     timestamp("host_viewed_at", { withTimezone: true }),
+    readByHost:       boolean("read_by_host").notNull().default(false),
+
+    // Status
+    status:      leadStatusEnum("status").notNull().default("new"),
+    expiresAt:   timestamp("expires_at", { withTimezone: true }),
+
+    // Audit
+    createdAt:   timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:   timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt:   timestamp("deleted_at", { withTimezone: true }),
+    schemaVersion: integer("schema_version").notNull().default(2),
+  },
+  (t) => ({
+    venueIdx:  index("leads_venue_idx").on(t.venueId, t.status, t.createdAt.desc()),
+    ownerIdx:  index("leads_owner_idx").on(t.ownerUid, t.status, t.createdAt.desc()),
+    guestIdx:  index("leads_guest_idx").on(t.guestUid, t.status, t.createdAt.desc()),
+    expiresIdx: index("leads_expires_idx").on(t.expiresAt),
+  })
+);
+
+export const bookingStatusEnum = pgEnum("booking_status", [
+  "slot_locked", "utr_submitted", "confirmed", "completed", "cancelled", "refunded",
+]);
+
+export const bookings = pgTable(
+  "bookings",
+  {
+    id:         text("id").primaryKey(),
+
+    // Venue + host
+    venueId:    text("venue_id").notNull().references(() => venues.id, { onDelete: "restrict" }),
+    venueSlug:  text("venue_slug"),
+    venueName:  text("venue_name").notNull(),     // denormalized for guest UI
+    venueCity:  text("venue_city"),
+    venueImage: text("venue_image"),
+    leadId:     text("lead_id").references(() => leads.id, { onDelete: "set null" }),
+
+    // Host
+    ownerUid:   text("owner_uid").notNull().references(() => users.id, { onDelete: "restrict" }),
+    ownerEmail: text("owner_email").notNull(),
+    hostName:   text("host_name"),
+    hostPhone:  text("host_phone"),
+    hostUpiId:  text("host_upi_id").notNull(),
+
+    // Guest
+    guestUid:   text("guest_uid").notNull().references(() => users.id, { onDelete: "restrict" }),
+    guestName:  text("guest_name").notNull(),
+    guestEmail: text("guest_email").notNull(),
+    guestPhone: text("guest_phone").notNull(),
+    guestIdDocumentUrl: text("guest_id_document_url"),
+
+    // Event
+    eventDate:        text("event_date").notNull(),     // YYYY-MM-DD
+    checkoutDate:     text("checkout_date"),            // YYYY-MM-DD for stays
+    timeSlot:         text("time_slot").notNull(),      // "HH:MM" or "TBD" for lead-flow
+    guestCount:       integer("guest_count").notNull(),
+    eventType:        text("event_type").notNull(),
+    specialRequests:  text("special_requests"),
+
+    // Money
+    totalAmount:       numeric("total_amount",      { precision: 12, scale: 2 }).notNull(),
+    advancePercentage: integer("advance_percentage").notNull().default(20),
+    advanceAmount:     numeric("advance_amount",    { precision: 12, scale: 2 }).notNull(),
+    balanceAmount:     numeric("balance_amount",    { precision: 12, scale: 2 }).notNull(),
+    platformFee:       integer("platform_fee").notNull().default(0),
+
+    // UTR
+    utr:               text("utr"),
+    utrSubmittedAt:    timestamp("utr_submitted_at", { withTimezone: true }),
+    utrVerified:       boolean("utr_verified").notNull().default(false),
+    utrVerifiedAt:     timestamp("utr_verified_at",   { withTimezone: true }),
+    utrRejectedReason: text("utr_rejected_reason"),
+
+    // Status
+    status:     bookingStatusEnum("status").notNull().default("slot_locked"),
+
+    // Audit
+    createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:  timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt:  timestamp("deleted_at", { withTimezone: true }),
+    schemaVersion: integer("schema_version").notNull().default(2),
+  },
+  (t) => ({
+    ownerIdx:    index("bookings_owner_idx").on(t.ownerUid, t.status, t.eventDate),
+    guestIdx:    index("bookings_guest_idx").on(t.guestUid, t.status, t.eventDate.desc()),
+    conflictIdx: index("bookings_conflict_idx").on(t.venueId, t.eventDate, t.status),
+    leadIdx:     index("bookings_lead_idx").on(t.leadId).where(sql`${t.leadId} IS NOT NULL`),
+  })
+);
+
+export type Lead = typeof leads.$inferSelect;
+export type NewLead = typeof leads.$inferInsert;
+export type Booking = typeof bookings.$inferSelect;
+export type NewBooking = typeof bookings.$inferInsert;

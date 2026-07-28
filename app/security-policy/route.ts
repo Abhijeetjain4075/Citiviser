@@ -24,7 +24,7 @@ export async function GET() {
     return new NextResponse(content, {
       headers: { "Content-Type": "text/markdown; charset=utf-8" },
     });
-  } catch (err) {
+  } catch (err: any) {
     console.error("Failed to read SECURITY.md:", err);
     return new NextResponse("Security policy temporarily unavailable.", { status: 500 });
   }

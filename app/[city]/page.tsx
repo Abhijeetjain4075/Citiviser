@@ -7,8 +7,8 @@
 import { cache }    from "react";
 import Image        from "next/image";
 import Link         from "next/link";
-import { notFound } from "next/navigation"; 
-import { adminDb }  from "@/lib/firebaseAdmin"; // 🌟 Strict Server-Side DB
+import { notFound } from "next/navigation";
+import { listVenues } from "@/db/repo/venues";
 import type { Venue } from "@/types";
 import { formatINR }  from "@/lib/utils";
 import { MapPin, Star, ShieldCheck, Building2, ArrowRight, CheckCircle2, TrendingUp, HelpCircle } from "lucide-react";
@@ -36,13 +36,9 @@ function formatCityName(slug: string) {
 // ── SECURE DATA FETCHING (Memoized Edge Resolution) ───────────────────────────
 const getCityVenues = cache(async (cityName: string): Promise<Venue[]> => {
   try {
-    const snap = await adminDb.collection("venues")
-      .where("city", "==", cityName)
-      .where("status", "==", "active")
-      .get();
-      
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue));
-  } catch (error) {
+    const rows = await listVenues({ city: cityName, status: "published", limit: 100 });
+    return rows.map((v: any) => ({ ...v, id: v.id, status: v.status as Venue["status"] } as unknown as Venue));
+  } catch (error: any) {
     console.error(`[City Hub] Server Fetch Error for ${cityName}:`, error);
     return [];
   }
@@ -199,7 +195,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-16">
-            {venues.map((venue) => (
+            {venues.map((venue: any) => (
               <Link 
                 href={`/venues/${venue.slug || venue.id}`} 
                 key={venue.id}

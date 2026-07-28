@@ -1,7 +1,13 @@
-// lib/firebase.ts — Firebase client SDK (runs in browser)
+// lib/firebase.ts — Firebase Auth client SDK (runs in browser)
+//
+// Citiviser now uses Postgres (Neon) for ALL data. We keep Firebase
+// only for AUTH (Google + Phone + Email providers). Anything that
+// used to import `db` (Firestore) should now go through db/repo
+// (Drizzle) via an API route or server action.
+//
+// This file deliberately no longer exports `db` (Firestore).
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider }    from "firebase/auth";
-import { getFirestore }                   from "firebase/firestore";
 import { getStorage }                     from "firebase/storage";
 
 // FIX: Fail loudly at module load if required public env vars are missing
@@ -40,9 +46,33 @@ const firebaseConfig = requiredEnv;
 // Prevent duplicate initialisation in hot-reload (dev)
 const app      = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth     = getAuth(app);
-export const db       = getFirestore(app);
 export const storage  = getStorage(app);
 export const gProvider = new GoogleAuthProvider();
 gProvider.setCustomParameters({ prompt: "select_account" });
+
+/**
+ * @deprecated Firestore is no longer the database. Citiviser is on
+ * Postgres (Drizzle/Neon). Any client-side usage of this stub will
+ * throw a clear error so the migration is impossible to miss.
+ *
+ * To port a file:
+ *   1. Replace `import { db } from "@/lib/firebase"` with an
+ *      `import { useEffect, useState } from "react"`.
+ *   2. Replace `getDoc(doc(db, ...))` with `fetch("/api/...")`.
+ *   3. See docs/POSTGRES.md for the full pattern.
+ *
+ * The `as never` cast here keeps tsc happy on call sites like
+ * `doc(db, "venues", id)` while the proxy throws at runtime. This is
+ * a temporary shim during the migration.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const db: any = new Proxy({} as any, {
+  get() {
+    throw new Error(
+      "[firebase] 'db' (Firestore) was removed when Citiviser migrated to " +
+      "Postgres. Use API routes + SWR on the client. See docs/POSTGRES.md."
+    );
+  },
+});
 
 export default app;

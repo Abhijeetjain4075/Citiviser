@@ -133,7 +133,7 @@ export default function HostQuoteGateway() {
           // Unclaimed venue: OTP verification
           setAuthMode("otp_required");
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error("Gateway error:", err);
         setError("Secure connection failed. Please check your internet.");
       } finally {
@@ -222,7 +222,7 @@ export default function HostQuoteGateway() {
       const cred = await confirmation.confirm(otpCode);
       setVerifiedUser(cred.user);
       setAuthMode("verified");
-    } catch (err) {
+    } catch (err: any) {
       setError("Invalid OTP. Please check the code and try again.");
     } finally {
       setOtpLoading(false);
@@ -284,7 +284,7 @@ export default function HostQuoteGateway() {
       });
 
       setGatewayStatus("success");
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
       setError("Failed to submit quote. Please try again.");
     } finally {

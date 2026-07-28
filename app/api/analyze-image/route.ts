@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
           }, { status: 400 });
         }
       }
-    } catch (e) {
+    } catch (e: any) {
       // If HEAD request fails due to CDN restrictions, we log it but still try the analysis
       console.warn("Pre-flight image check skipped due to network policy.");
     }
@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
     const result = await analyzeVenueImage(imageUrl);
     return NextResponse.json(result);
 
-  } catch (err) {
+  } catch (err: any) {
     console.error("[Image Analysis Error]:", err);
     const message = err instanceof Error ? err.message : "Internal analysis failure";
     return NextResponse.json({ error: message }, { status: 500 });

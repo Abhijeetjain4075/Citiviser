@@ -28,17 +28,16 @@ async function getPlatformContext() {
     return cachedPlatformContext;
   }
   try {
-    const [blogsSnap, usersSnap] = await Promise.all([
-      adminDb.collection("blogs").where("status", "==", "published").limit(5).get(),
-      adminDb.collection("users").where("role",   "==", "host").limit(5).get(),
+    const { listPublishedBlogs, listUsers } = await import("@/db/repo");
+    const [publishedBlogs, hostUsers] = await Promise.all([
+      listPublishedBlogs({ limit: 5 }),
+      listUsers({ role: "host", limit: 5 }),
     ]);
-    const safeBlogs = blogsSnap.docs.map(d => {
-      const b = d.data();
+    const safeBlogs = publishedBlogs.map((b: any) => {
       return `- "${b.title}" | Category: ${b.category || "General"} | Link: /blog/${b.slug}`;
     }).join("\n");
-    const safeHosts = usersSnap.docs.map(d => {
-      const u = d.data();
-      return `- ${u.displayName || u.firstName || "Verified Host"} (Joined: ${u.createdAt ? "Recently" : "Legacy Partner"})`;
+    const safeHosts = hostUsers.map((u: any) => {
+      return `- ${u.name || "Verified Host"} (Joined: ${u.createdAt ? "Recently" : "Legacy Partner"})`;
     }).join("\n");
     cachedPlatformContext = `
       LATEST CITIVISER BLOGS:\n      ${safeBlogs || "No recent blogs published."}
@@ -65,13 +64,13 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         if (city)     ref = ref.where("city",     "==", city);
         if (category) ref = ref.where("category", "==", category);
         const snap = await ref.limit(15).get();
-        let venues = snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue));
-        if (maxGuests > 0)           venues = venues.filter(v => Number(v.maxGuestCapacity || v.capacity || 0) >= maxGuests);
-        if (maxBudget < 999_999_999) venues = venues.filter(v => Number(v.price || 0) <= maxBudget);
+        let venues = snap.docs.map((d: any) => ({ id: d.id, ...d.data() } as Venue));
+        if (maxGuests > 0)           venues = venues.filter((v: any) => Number(v.maxGuestCapacity || v.capacity || 0) >= maxGuests);
+        if (maxBudget < 999_999_999) venues = venues.filter((v: any) => Number(v.price || 0) <= maxBudget);
         if (!venues.length) return JSON.stringify({ found: 0, message: "No venues found matching those criteria." });
         return JSON.stringify({
           found: venues.length,
-          venues: venues.slice(0, 5).map(v => ({
+          venues: venues.slice(0, 5).map((v: any) => ({
             id: v.id, name: v.propertyName, slug: v.slug, category: v.category,
             city: v.city, price: v.price,
             minGuestCapacity: v.minGuestCapacity || v.capacity || 1,
@@ -177,7 +176,7 @@ export async function POST(req: NextRequest) {
     const MAX_CONTENT_LEN = 2000;
     const safeMessages: ChatMessage[] = body.messages
       .slice(-MAX_MESSAGES)
-      .map(m => ({
+      .map((m: any) => ({
         ...m,
         content: typeof m.content === "string"
           ? m.content.slice(0, MAX_CONTENT_LEN)
@@ -272,7 +271,7 @@ ${platformData}`,
             if (turn1.text) sse("message", { text: turn1.text });
           }
           sse("done", {});
-        } catch (err) {
+        } catch (err: any) {
           console.error("AI Chat Stream Error:", err);
           sse("message", { text: "I experienced a brief connection drop. Could you repeat that?" });
         } finally {
@@ -289,7 +288,7 @@ ${platformData}`,
         "X-Accel-Buffering": "no",
       },
     });
-  } catch (err) {
+  } catch (err: any) {
     console.error("POST Handler Fatal Error:", err);
     return new Response(JSON.stringify({ error: "Internal Server Error" }), { status: 500 });
   }

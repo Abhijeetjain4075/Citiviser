@@ -1,0 +1,105 @@
+// db/repo/blogs.ts — Blog content data access
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { getDb } from "../client";
+import { blogs } from "../schema";
+import { generateId } from "@/lib/id";
+import slugify from "slugify";
+
+export interface CreateBlogInput {
+  title:        string;
+  subtitle?:    string;
+  body:         string;
+  excerpt?:     string;
+  coverImage?:  string;
+  category?:    "Venue Guide" | "Wedding Tips" | "Corporate Events"
+              | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
+  status?:      "draft" | "pending_review" | "pending" | "published" | "rejected";
+  authorUid?:   string;
+  authorName?:  string;
+  aiGenerated?: boolean;
+  aiPrompt?:    string;
+  aiModel?:     string;
+  seoTitle?:       string;
+  seoDescription?: string;
+  seoKeywords?:    string[];
+}
+
+export async function createBlog(input: CreateBlogInput) {
+  const db = getDb();
+  const id = generateId("blog");
+  const slug = `${slugify(input.title, { lower: true, strict: true })}-${id.slice(-6)}`;
+  const readTimeMin = Math.max(1, Math.round(input.body.split(/\s+/).length / 200));
+
+  await db.insert(blogs).values({
+    id,
+    slug,
+    title:        input.title,
+    subtitle:     input.subtitle ?? null,
+    body:         input.body,
+    excerpt:      input.excerpt ?? null,
+    coverImage:   input.coverImage ?? null,
+    category:     input.category ?? null,
+    status:       input.status ?? "draft",
+    authorUid:    input.authorUid ?? null,
+    authorName:   input.authorName ?? null,
+    aiGenerated:  input.aiGenerated ?? false,
+    aiPrompt:     input.aiPrompt ?? null,
+    aiModel:      input.aiModel ?? null,
+    seoTitle:       input.seoTitle ?? null,
+    seoDescription: input.seoDescription ?? null,
+    seoKeywords:    input.seoKeywords ?? [],
+    readTimeMin,
+    publishedAt:  input.status === "published" ? new Date() : null,
+  });
+  return id;
+}
+
+export async function updateBlog(id: string, patch: Partial<CreateBlogInput> & { publishedAt?: Date | null }) {
+  const db = getDb();
+  const update: any = { ...patch, updatedAt: new Date() };
+  if (patch.status === "published") {
+    update.publishedAt = new Date();
+  }
+  await db.update(blogs).set(update).where(eq(blogs.id, id));
+}
+
+export async function publishBlog(id: string) {
+  return updateBlog(id, { status: "published" });
+}
+
+export async function softDeleteBlog(id: string) {
+  const db = getDb();
+  await db
+    .update(blogs)
+    .set({ deletedAt: new Date(), status: "rejected" as any })
+    .where(eq(blogs.id, id));
+}
+
+export async function getBlogById(id: string) {
+  const db = getDb();
+  const rows = await db.select().from(blogs).where(eq(blogs.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getBlogBySlug(slug: string) {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(blogs)
+    .where(and(eq(blogs.slug, slug), isNull(blogs.deletedAt)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function listPublishedBlogs(filter: { category?: string; limit?: number; offset?: number } = {}) {
+  const db = getDb();
+  const conds: any[] = [eq(blogs.status, "published"), isNull(blogs.deletedAt)];
+  if (filter.category) conds.push(eq(blogs.category, filter.category as any));
+  return db
+    .select()
+    .from(blogs)
+    .where(and(...conds))
+    .orderBy(desc(blogs.publishedAt))
+    .limit(filter.limit ?? 50)
+    .offset(filter.offset ?? 0);
+}

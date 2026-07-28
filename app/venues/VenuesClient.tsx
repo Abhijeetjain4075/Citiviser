@@ -192,7 +192,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
           <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6" aria-label="Venue Results">
             {displayedVenues.length > 0 ? (
-              displayedVenues.map((venue) => <VenueCard key={venue.id} venue={venue} />)
+              displayedVenues.map((venue: any) => <VenueCard key={venue.id} venue={venue} />)
             ) : (
               <div className="col-span-full py-20 text-center bg-white rounded-[2rem] border border-gray-100 shadow-sm">
                 <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">

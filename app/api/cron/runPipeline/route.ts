@@ -52,14 +52,14 @@ export async function GET(request: Request) {
     let allVenues: any[] = [];
 
     // Gather all surviving data from the 9 radar strikes
-    radarResults.forEach((result) => {
+    radarResults.forEach((result: any) => {
       if (result.status === 'fulfilled' && result.value.length > 0) {
         allVenues = allVenues.concat(result.value);
       }
     });
 
     // 🧹 Remove duplicates
-    const uniqueVenues = Array.from(new Map(allVenues.map(item => [item.name, item])).values());
+    const uniqueVenues = Array.from(new Map(allVenues.map((item: any) => [item.name, item])).values());
     const targetVenues = uniqueVenues.slice(0, 50); 
     
     if (targetVenues.length === 0) {
@@ -132,7 +132,7 @@ export async function GET(request: Request) {
               phone: finalPhone,
               savedAt: new Date().toISOString(),
               expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-            }).catch((err) => console.warn("[runPipeline] dedup write failed:", err));
+            }).catch((err: any) => console.warn("[runPipeline] dedup write failed:", err as any));
             savedCount++;
           }
         } catch (error: unknown) {

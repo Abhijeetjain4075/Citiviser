@@ -44,27 +44,23 @@ export async function POST(req: NextRequest) {
     // ── Step 1: Agent parses intent into a structured plan ────────────────
     const plan = await agentPlanSearch(query);
 
-    // ── Step 2: Smart Firestore Fetching (Crash-Proof) ────────────────────
-    let ref = adminDb.collection("venues").where("status", "==", "active");
-    if (plan.city)     ref = ref.where("city",     "==", plan.city);
-    if (plan.category) ref = ref.where("category", "==", plan.category);
+    // ── Step 2: Postgres query (was Firestore) ─────────────────────
+    const { listVenues } = await import("@/db/repo/venues");
+    let venues: any[] = await listVenues({
+      status:       "published",
+      city:         plan.city ?? undefined,
+      propertyType: plan.category ?? undefined,
+      limit:        30,
+    });
 
-    let snap = await ref.limit(30).get();
-
-    // 🔥 SMART FALLBACK: If the user was too strict and we get 0 results, 
-    // we drop the category and just search the city to ensure we return *something*.
-    if (snap.empty && plan.city && plan.category) {
+    // SMART FALLBACK: if too strict, drop the category
+    if (venues.length === 0 && plan.city && plan.category) {
       console.warn(`[Agent Search] 0 results for ${plan.category} in ${plan.city}. Running fallback query...`);
-      ref = adminDb.collection("venues")
-        .where("status", "==", "active")
-        .where("city", "==", plan.city);
-      snap = await ref.limit(30).get();
-      
-      plan.category = ""; // Clear the category from the plan since we dropped it
+      venues = (await listVenues({ status: "published", city: plan.city, limit: 30 })) as any[];
+      plan.category = "";
     }
 
-    // Safely cast the Firestore documents to our crash-proof local type
-    let venues = snap.docs.map(d => ({ id: d.id, ...d.data() } as AgentVenue));
+    venues = venues.map((v: any) => ({ ...v, id: v.id } as AgentVenue));
                                                                        
     // ── Step 3: PROFESSIONAL COMPOSITE RANKING ALGORITHM ──────────────────
     // Instead of just sorting by 'bookingCount', we calculate a composite score.
@@ -117,7 +113,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(result);
 
-  } catch (err) {
+  } catch (err: any) {
     console.error("[Agent Search Error]:", err);
     const message = err instanceof Error ? err.message : "Agent search encountered a critical failure.";
     return NextResponse.json({ error: message }, { status: 500 });

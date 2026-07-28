@@ -111,7 +111,7 @@ export async function GET() {
       { id: 'privacy', title: "Privacy Policy", link: `${baseUrl}/privacy`, desc: "How Citiviser protects your data and ensures secure, encrypted transactions.", cat: "Legal", date: policiesUpdatedDate },
     ];
 
-    staticPages.forEach(page => {
+    staticPages.forEach((page: any) => {
       feedItems.push({
         id: page.id, title: page.title, link: page.link, date: page.date,
         author: "Citiviser Core", category: page.cat, description: page.desc, image: `${baseUrl}/logo.png`
@@ -119,7 +119,7 @@ export async function GET() {
     });
 
     // ── 5. INJECT DYNAMIC BLOGS ───────────────────────────────────────────────
-    blogsSnap.forEach(doc => {
+    blogsSnap.forEach((doc: any) => {
       const data = doc.data();
       feedItems.push({
         id: doc.id,
@@ -134,7 +134,7 @@ export async function GET() {
     });
 
     // ── 6. INJECT DYNAMIC VENUES (Active & Scraped) ───────────────────────────
-    venuesSnap.forEach(doc => {
+    venuesSnap.forEach((doc: any) => {
       const data = doc.data();
       const city = data.city || 'India';
       const type = data.category || 'Event Venue';
@@ -159,7 +159,7 @@ export async function GET() {
     // We cap at 150 items. This allows maximum indexation without bloating the XML payload past Google's limits.
     const finalItems = feedItems.slice(0, 150);
 
-    finalItems.forEach(item => {
+    finalItems.forEach((item: any) => {
       const cleanLink = escapeXmlAttribute(item.link);
       const cleanImage = escapeXmlAttribute(item.image);
 
@@ -180,7 +180,7 @@ export async function GET() {
       </item>`;
     });
 
-  } catch (error) {
+  } catch (error: any) {
     console.error("[feed.xml] Critical Omni-Channel Generation Error:", error);
     // Silent fail protection: Ensures the feed doesn't completely 500 error if Firebase blips
   }

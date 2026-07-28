@@ -62,7 +62,7 @@ const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
       .limit(24)
       .get();
 
-    const rawBlogs = snap.docs.map(d => {
+    const rawBlogs = snap.docs.map((d: any) => {
       const data = d.data();
       const rawDate = data.publishedAt?.toDate?.() || data.publishedAt || data.createdAt?.toDate?.() || new Date();
       const safeDate = new Date(rawDate).toISOString();
@@ -78,11 +78,11 @@ const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
     });
 
     const filtered = category && category !== "All"
-      ? rawBlogs.filter(b => b.category === category)
+      ? rawBlogs.filter((b: any) => b.category === category)
       : rawBlogs;
 
     return (compressPayload(filtered) as Blog[]) || [];
-  } catch (err) {
+  } catch (err: any) {
     console.error("Blog feed fetch error:", err);
     return [];
   }
@@ -109,7 +109,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
     type: "ItemList",
     title: "Citiviser Venue & Event Insights",
     urlPath: "/blog",
-    items: blogs.slice(0, 10).map((b) => ({
+    items: blogs.slice(0, 10).map((b: any) => ({
       name: b.title,
       url: `/blog/${(b as Blog & { slug?: string }).slug || b.id}`,
       image: b.coverImage
@@ -150,7 +150,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
 
           {/* ── CATEGORY TABS (WCAG & VSO Navigation) ── */}
           <nav aria-label="Blog Categories" className="flex flex-wrap gap-3 mb-12 justify-center">
-            {CATEGORIES.map(cat => {
+            {CATEGORIES.map((cat: any) => {
               const href   = cat === "All" ? "/blog" : `/blog?category=${encodeURIComponent(cat)}`;
               const active = (!activeCategory && cat === "All") || activeCategory === cat;
               return (
@@ -200,7 +200,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
               Explore Verified Venues Nationwide
             </h2>
             <div className="flex flex-wrap justify-center md:justify-start gap-3">
-              {TARGET_CITIES.slice(0, 14).map(city => {
+              {TARGET_CITIES.slice(0, 14).map((city: any) => {
                 const links = getSpiderwebLinks(city, VENUE_CATEGORIES_SEO[0]);
                 const primaryLink = links[0]; // Automatically grabs "Banquet Halls in [City]"
                 

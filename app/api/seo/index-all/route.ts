@@ -54,15 +54,15 @@ export async function GET(req: Request) {
       if (allUrls.length < MAX_INDEXNOW_URLS) allUrls.push(url);
       else dropped++;
     };
-    venuesSnapshot.forEach((doc) => {
+    venuesSnapshot.forEach((doc: any) => {
       const slug = doc.data()?.slug;
       if (typeof slug === "string" && slug) pushIfRoom(`${baseUrl}/venues/${slug}`);
     });
-    blogsSnapshot.forEach((doc) => {
+    blogsSnapshot.forEach((doc: any) => {
       const slug = doc.data()?.slug;
       if (typeof slug === "string" && slug) pushIfRoom(`${baseUrl}/blog/${slug}`);
     });
-    citiesSnapshot.forEach((doc) => {
+    citiesSnapshot.forEach((doc: any) => {
       const slug = doc.data()?.slug;
       if (typeof slug === "string" && slug) pushIfRoom(`${baseUrl}/venues/city/${slug}`);
     });
@@ -85,7 +85,7 @@ export async function GET(req: Request) {
       bingResponse: result,
     });
 
-  } catch (error) {
+  } catch (error: any) {
     console.error("Firebase Indexing Error:", error);
     return NextResponse.json({ error: "Failed to compile and submit live DB URL list" }, { status: 500 });
   }

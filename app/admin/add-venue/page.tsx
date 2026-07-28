@@ -74,7 +74,7 @@ async function forcePublishVenue(formData: FormData) {
     // 3. Push to database
     await adminDb.collection("venues").add(newVenue);
     
-  } catch (error) {
+  } catch (error: any) {
     console.error("Failed to upload venue:", error);
     // You could throw here to show an error state to the user if desired
   }

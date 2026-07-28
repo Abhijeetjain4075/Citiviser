@@ -137,7 +137,7 @@ export async function GET(request: Request) {
         console.warn(`❌ Failed Internal Verification (Score: ${score}). Issues: ${feedback.join(", ")}`);
       }
 
-    } catch (err) {
+    } catch (err: any) {
       console.error(`Generator Error on Attempt ${attempts}:`, err);
     }
   }
@@ -161,7 +161,7 @@ export async function GET(request: Request) {
       category: verifiedBlogData.category || targetCategory,
     });
     console.log(`🔍 AI Verifier result: ${aiVerification.approved ? "✅ APPROVED" : "❌ REJECTED"} — ${aiVerification.reason}`);
-  } catch (verifyErr) {
+  } catch (verifyErr: any) {
     // If the verifier itself fails (network/timeout), default to pending for safety
     console.warn("⚠️ verifyBlog() threw — defaulting post to pending for manual review:", verifyErr);
     aiVerification = { approved: false, reason: "Verifier timeout — queued for manual review." };

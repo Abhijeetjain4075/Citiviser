@@ -94,11 +94,11 @@ const fetchHomeData = cache(async () => {
       adminDb.collection("blogs").where("status", "==", "published").orderBy("publishedAt", "desc").limit(3).get(),
     ]);
 
-    const venues = venuesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Venue));
-    const blogs = blogsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Blog));
+    const venues = venuesSnap.docs.map((doc: any) => ({ id: doc.id, ...doc.data() } as Venue));
+    const blogs = blogsSnap.docs.map((doc: any) => ({ id: doc.id, ...doc.data() } as Blog));
 
     return { venues, blogs };
-  } catch (err) {
+  } catch (err: any) {
     console.error("[page.tsx] Firestore fetch error:", err);
     return { venues: [] as Venue[], blogs: [] as Blog[] };
   }
@@ -143,7 +143,7 @@ async function VenueGrid() {
 
   return (
     <>
-      {venues.map((venue, i) => (
+      {venues.map((venue: any, i: any) => (
         <VenueCard key={venue.id} venue={venue} priority={i < 4} />
       ))}
     </>
@@ -171,7 +171,7 @@ async function BlogTeaser() {
         </Link>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        {blogs.map(blog => (
+        {blogs.map((blog: any) => (
           <BlogCard key={blog.id} blog={blog} />
         ))}
       </div>
@@ -190,7 +190,7 @@ function SpiderwebDirectory() {
       <div className="page-container">
         <h2 id="directory-heading" className="text-xl font-bold text-slate-900 mb-8">Explore Popular Destinations</h2>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
-          {topCities.map(city => {
+          {topCities.map((city: any) => {
             const links = getSpiderwebLinks(city, primaryCategory);
             const primaryLink = links[0]; 
             return (
@@ -309,7 +309,7 @@ export default async function HomePage() {
                 { step: "01", title: "Empirical Discovery", body: "Access an aggregated ledger of properties. Every venue undergoes strict physical audits and cryptographic price verification." },
                 { step: "02", title: "Direct Contracting", body: "Bypass third-party brokers entirely. Communicate and finalize terms directly with the authorized property management." },
                 { step: "03", title: "Secure Settlement", body: "Execute a verified 20% advance payment via standard UPI rails. The remaining balance is settled transparently at the venue." },
-              ].map(s => (
+              ].map((s: any) => (
                 <article key={s.step} className="flex flex-col items-center md:items-start text-center md:text-left">
                   <span className="text-sm font-bold text-blue-600 tracking-widest mb-3">STEP {s.step}</span>
                   <h3 className="text-xl font-bold text-slate-900 mb-3">{s.title}</h3>

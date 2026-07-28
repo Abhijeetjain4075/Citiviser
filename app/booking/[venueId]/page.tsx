@@ -88,7 +88,7 @@ function BookingPaymentGateway() {
 
         setVenue({ id: venueSnap.id, ...venueSnap.data() } as Venue);
         setLead(fetchedLead);
-      } catch (err) {
+      } catch (err: any) {
         setError("Failed to connect to the secure database.");
       } finally {
         setLoading(false);

@@ -33,7 +33,7 @@ async function getVenue(slug: string): Promise<Venue | null> {
 
     if (snap.empty) return null;
     return { id: snap.docs[0].id, ...snap.docs[0].data() } as Venue;
-  } catch (e) {
+  } catch (e: any) {
     console.error("Venue Fetch Error:", e);
     return null;
   }
@@ -43,7 +43,7 @@ async function getReviews(venueId: string): Promise<Review[]> {
   try {
     const snap = await adminDb.collection("reviews")
       .where("venueId", "==", venueId).orderBy("createdAt", "desc").limit(10).get();
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as Review));
+    return snap.docs.map((d: any) => ({ id: d.id, ...d.data() } as Review));
   } catch { return []; }
 }
 

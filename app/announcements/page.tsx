@@ -61,7 +61,7 @@ async function getAnnouncements(): Promise<Blog[]> {
       .orderBy("createdAt", "desc")
       .get();
       
-    return snap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Blog[];
+    return snap.docs.map((doc: any) => ({ id: doc.id, ...doc.data() })) as Blog[];
   } catch (error: any) {
     console.error("FIREBASE INDEX ERROR: Create a composite index for category + status + createdAt.");
     return [];

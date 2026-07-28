@@ -67,7 +67,7 @@ async function handleDeleteLog(logId: string) {
   await verifySuperAdmin(); // CRITICAL: Secures the API endpoint
   try {
     await adminDb.collection("errorLogs").doc(logId).delete();
-  } catch (error) {
+  } catch (error: any) {
     console.error("Failed to delete log:", error);
   }
   revalidatePath("/admin/error-logs");
@@ -80,10 +80,10 @@ async function handleClearAll() {
     const snap = await adminDb.collection("errorLogs").limit(500).get();
     if (!snap.empty) {
       const batch = adminDb.batch();
-      snap.docs.forEach(d => batch.delete(d.ref));
+      snap.docs.forEach((d: any) => batch.delete(d.ref));
       await batch.commit();
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error("Failed to clear logs:", error);
   }
   revalidatePath("/admin/error-logs");
@@ -124,7 +124,7 @@ export default async function ErrorLogsPage() {
 
   // Safe Serialization of Firestore Data
   const logs: ErrorLog[] = snap
-    ? snap.docs.map(d => {
+    ? snap.docs.map((d: any) => {
         const data = d.data();
         return {
           id: d.id,

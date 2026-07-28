@@ -108,7 +108,7 @@ const getBlog = cache(async (slug: string): Promise<ExtendedBlog | null> => {
 const getRelatedPosts = cache(async (category: string, currentId: string): Promise<Blog[]> => {
   try {
     const snap = await adminDb.collection("blogs").where("status", "==", "published").where("category", "==", category).limit(4).get();
-    return snap.docs.filter(d => d.id !== currentId).slice(0, 3).map(d => ({ id: d.id, ...d.data() } as Blog));
+    return snap.docs.filter((d: any) => d.id !== currentId).slice(0, 3).map((d: any) => ({ id: d.id, ...d.data() } as Blog));
   } catch { return []; }
 });
 
@@ -182,7 +182,7 @@ export default async function BlogDetailPage({ params }: Props) {
   });
 
   const faqSchema = faqs.length > 0 ? generateGodLevelSchema({
-    type: "FAQ", urlPath: `/blog/${blog.slug}`, faqs: faqs.map(f => ({ question: f.q, answer: f.a }))
+    type: "FAQ", urlPath: `/blog/${blog.slug}`, faqs: faqs.map((f: any) => ({ question: f.q, answer: f.a }))
   }) : null;
 
   return (
@@ -358,7 +358,7 @@ export default async function BlogDetailPage({ params }: Props) {
           <section className="mt-20 pt-16 border-t border-slate-200" aria-label="Explore Destinations">
             <h2 className="text-2xl font-bold text-slate-900 mb-8 text-center">Plan Your Next Event</h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto">
-              {TARGET_CITIES.slice(0, 8).map(city => {
+              {TARGET_CITIES.slice(0, 8).map((city: any) => {
                 const links = getSpiderwebLinks(city, VENUE_CATEGORIES_SEO[0]);
                 const primaryLink = links[0];
                 return (
@@ -383,7 +383,7 @@ export default async function BlogDetailPage({ params }: Props) {
                 <Link href="/blog" className="text-sm font-bold text-blue-600 hover:underline decoration-2 underline-offset-4">View All →</Link>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                {related.map(r => (
+                {related.map((r: any) => (
                   <Link
                     key={r.id}
                     href={`/blog/${r.slug || r.id}`}

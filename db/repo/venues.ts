@@ -1,0 +1,147 @@
+// db/repo/venues.ts — Venues data access
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { getDb } from "../client";
+import { venues, venueReviews, users } from "../schema";
+import { generateId } from "@/lib/id";
+import slugify from "slugify";
+
+export interface VenueListFilter {
+  city?:         string;
+  propertyType?: string;
+  ownerUid?:     string;
+  status?:       "published" | "pending" | "rejected" | "inactive";
+  featuredOnly?: boolean;
+  limit?:        number;
+  offset?:       number;
+}
+
+export async function listVenues(filter: VenueListFilter = {}) {
+  const db  = getDb();
+  const conds: any[] = [isNull(venues.deletedAt)];
+  if (filter.status)     conds.push(eq(venues.status, filter.status));
+  if (filter.city)       conds.push(eq(venues.city, filter.city));
+  if (filter.propertyType) conds.push(eq(venues.propertyType, filter.propertyType as any));
+  if (filter.ownerUid)   conds.push(eq(venues.ownerUid, filter.ownerUid));
+  if (filter.featuredOnly) conds.push(eq(venues.featured, true));
+
+  return db
+    .select()
+    .from(venues)
+    .where(and(...conds))
+    .orderBy(desc(venues.createdAt))
+    .limit(filter.limit ?? 50)
+    .offset(filter.offset ?? 0);
+}
+
+export async function getVenueById(id: string) {
+  const db = getDb();
+  const rows = await db.select().from(venues).where(eq(venues.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getVenueBySlug(slug: string) {
+  const db = getDb();
+  const rows = await db.select().from(venues).where(eq(venues.slug, slug)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getOwnerVenues(uid: string) {
+  return listVenues({ ownerUid: uid, limit: 200 });
+}
+
+export interface CreateVenueInput {
+  ownerUid:    string;
+  propertyName: string;
+  propertyType: "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room"
+              | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
+  address?:    string;
+  city?:       string;
+  state?:      string;
+  country?:    string;
+  pincode?:    string;
+  lat?:        number;
+  lng?:        number;
+  price:       number;
+  minGuestCapacity?: number;
+  maxGuestCapacity?: number;
+  description?: string;
+  coverImage?: string;
+  images?:     string[];
+  amenities?:  string[];
+  ownerName?:  string;
+  ownerPhone?: string;
+  ownerEmail?: string;
+  hostUpiId?:  string;
+  listingType?: "Venue" | "Stay";
+}
+
+export async function createVenue(input: CreateVenueInput) {
+  const db = getDb();
+  const id = generateId("venue");
+  const slug = `${slugify(input.propertyName, { lower: true, strict: true })}-${id.slice(-6)}`;
+
+  await db.insert(venues).values({
+    id,
+    slug,
+    listingType:  input.listingType ?? "Venue",
+    propertyName: input.propertyName,
+    propertyType: input.propertyType,
+    address:      input.address ?? null,
+    city:         input.city ?? null,
+    state:        input.state ?? null,
+    country:      input.country ?? "India",
+    pincode:      input.pincode ?? null,
+    lat:          input.lat ?? null,
+    lng:          input.lng ?? null,
+    price:        String(input.price),
+    minGuestCapacity: input.minGuestCapacity ?? null,
+    maxGuestCapacity: input.maxGuestCapacity ?? null,
+    description:  input.description ?? null,
+    coverImage:   input.coverImage ?? null,
+    images:       input.images ?? [],
+    amenities:    input.amenities ?? [],
+    ownerUid:     input.ownerUid,
+    ownerName:    input.ownerName ?? null,
+    ownerPhone:   input.ownerPhone ?? null,
+    ownerEmail:   input.ownerEmail ?? null,
+    hostUpiId:    input.hostUpiId ?? null,
+    status:       "pending",
+  });
+  return id;
+}
+
+export async function updateVenueStatus(id: string, status: "draft" | "pending" | "published" | "rejected" | "inactive" | "deleted") {
+  const db = getDb();
+  await db
+    .update(venues)
+    .set({ status, updatedAt: new Date() })
+    .where(eq(venues.id, id));
+}
+
+export async function softDeleteVenue(id: string) {
+  const db = getDb();
+  await db
+    .update(venues)
+    .set({ deletedAt: new Date(), status: "deleted" })
+    .where(eq(venues.id, id));
+}
+
+export async function countVenuesByStatus() {
+  const db = getDb();
+  const rows = await db
+    .select({ status: venues.status, count: sql<number>`count(*)::int` })
+    .from(venues)
+    .where(isNull(venues.deletedAt))
+    .groupBy(venues.status);
+  return rows;
+}
+
+export async function listVenueReviews(venueId: string, limit = 20) {
+  const db = getDb();
+  return db
+    .select()
+    .from(venueReviews)
+    .where(and(eq(venueReviews.venueId, venueId), isNull(venueReviews.deletedAt)))
+    .orderBy(desc(venueReviews.createdAt))
+    .limit(limit);
+}

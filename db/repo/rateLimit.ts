@@ -1,0 +1,74 @@
+// db/repo/rateLimit.ts — Distributed rate limit on Postgres
+//
+// Replaces the Firestore-backed checkRateLimit (lib/rateLimit.ts).
+// Postgres `ON CONFLICT ... DO UPDATE` is a single round-trip
+// upsert that atomically increments the counter — perfect for
+// rate limiting. The `reset_at` window is computed at the DB level.
+
+import { sql } from "drizzle-orm";
+import { getSql } from "../client";
+
+export interface RateLimitOptions {
+  key:      string;
+  max:      number;
+  windowMs: number;
+}
+
+export interface RateLimitResult {
+  allowed:   boolean;
+  remaining: number;
+  resetAt:   number;
+}
+
+/**
+ * Atomic upsert + increment. Returns the new (count, resetAt) state
+ * and the caller decides if `count > max` => denied.
+ *
+ * One round-trip, fully race-safe, no hot loop in JS. Beats the
+ * Firestore read-modify-write pattern in both latency and cost.
+ */
+export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitResult> {
+  const now      = Date.now();
+  const resetAt  = now + opts.windowMs;
+  const safeKey  = opts.key.replace(/[^a-zA-Z0-9_:-]/g, "_").slice(0, 200);
+
+  try {
+    const result = await getSql()`
+      INSERT INTO rate_limits (key, count, reset_at, updated_at)
+      VALUES (${safeKey}, 1, to_timestamp(${resetAt} / 1000.0), now())
+      ON CONFLICT (key) DO UPDATE
+        SET count = CASE
+              WHEN rate_limits.reset_at < now() THEN 1
+              ELSE rate_limits.count + 1
+            END,
+            reset_at = CASE
+              WHEN rate_limits.reset_at < now() THEN to_timestamp(${resetAt} / 1000.0)
+              ELSE rate_limits.reset_at
+            END,
+            updated_at = now()
+      RETURNING count, extract(epoch from reset_at) * 1000 AS reset_ms
+    ` as Array<{ count: number; reset_ms: number }>;
+
+    const row     = result[0];
+    const count   = Number(row?.count ?? 0);
+    const rowReset = Number(row?.reset_ms ?? resetAt);
+    return {
+      allowed:   count <= opts.max,
+      remaining: Math.max(0, opts.max - count),
+      resetAt:   rowReset,
+    };
+  } catch (err) {
+    // Fail open on infra issues. Logging a warning is enough — the
+    // previous Firestore path also failed open.
+    console.warn(`[rateLimit] Postgres unavailable for key=${opts.key}, failing open:`, err);
+    return { allowed: true, remaining: opts.max, resetAt: now + opts.windowMs };
+  }
+}
+
+export function getClientIP(req: Request): string {
+  return (
+    req.headers.get("x-forwarded-for")?.split(",")[0].trim() ??
+    req.headers.get("x-real-ip") ??
+    "unknown"
+  );
+}

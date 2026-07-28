@@ -40,7 +40,7 @@ export default function InquiryPage() {
           setVenueName(data.propertyName || "this venue");
           setVenueCity(data.city || "");
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error("Failed to fetch venue context", err);
       }
     };
@@ -51,7 +51,7 @@ export default function InquiryPage() {
       if (!user) {
         try {
           await signInAnonymously(auth);
-        } catch (error) {
+        } catch (error: any) {
           console.error("Silent Auth Failed:", error);
         }
       }
@@ -118,14 +118,14 @@ export default function InquiryPage() {
         fd.append("eventDate", eventDate);
         fd.append("guestPhone", guestPhone.trim());
         await notifyHostOfNewLead(fd);
-      } catch (notifErr) {
+      } catch (notifErr: any) {
         console.error("Host notification failed (non-fatal):", notifErr);
       }
 
       // Route immediately to the Tracking UI
       router.push(`/track/${leadId}`);
 
-    } catch (error) {
+    } catch (error: any) {
       console.error("Final submission failed", error);
       setErrorMsg("Failed to securely route request. Please try again.");
       setIsSubmitting(false);

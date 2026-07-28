@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     });
 
     return res;
-  } catch (err) {
+  } catch (err: any) {
     console.error("Session set error:", err);
     return NextResponse.json({ error: "Invalid or expired token" }, { status: 401 });
   }

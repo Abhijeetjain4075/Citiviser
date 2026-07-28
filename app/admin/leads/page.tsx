@@ -51,9 +51,9 @@ export default function AdminLeadsDashboard() {
     try {
       const q = query(collection(db, "leads"), orderBy("createdAt", "desc"));
       const querySnapshot = await getDocs(q);
-      const fetchedLeads = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Lead));
+      const fetchedLeads = querySnapshot.docs.map((doc: any) => ({ id: doc.id, ...doc.data() } as Lead));
       setLeads(fetchedLeads);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Secure fetch failed", error);
     } finally {
       setLoading(false);
@@ -102,7 +102,7 @@ ${magicLink}
       const whatsappUrl = `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`;
       window.open(whatsappUrl, "_blank");
 
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to ping vendor:", error);
       alert("Database sync failed. Please check your connection.");
     } finally {

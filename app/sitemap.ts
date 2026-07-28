@@ -52,7 +52,7 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
       .get();
 
     return snap.docs
-      .map((doc) => {
+      .map((doc: any) => {
         const data = doc.data();
         if (!data.slug || typeof data.slug !== "string") return null;
 
@@ -63,8 +63,8 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
           priority:        0.85,
         };
       })
-      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-  } catch (e) {
+      .filter((entry: any): entry is NonNullable<typeof entry> => entry !== null);
+  } catch (e: any) {
     console.error("[Sitemap] Venues Fetch Error:", e);
     return [];
   }
@@ -79,7 +79,7 @@ async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
       .get();
 
     return snap.docs
-      .map((doc) => {
+      .map((doc: any) => {
         const data = doc.data();
         if (!data.slug || typeof data.slug !== "string") return null;
 
@@ -92,8 +92,8 @@ async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
           priority:        0.7,
         };
       })
-      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-  } catch (e) {
+      .filter((entry: any): entry is NonNullable<typeof entry> => entry !== null);
+  } catch (e: any) {
     console.error("[Sitemap] Blogs Fetch Error:", e);
     return [];
   }
@@ -118,16 +118,16 @@ async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
       .select("city")
       .get();
     citiesWithInventory = new Set(
-      snap.docs.map(d => (d.data().city || "").toString().trim().toLowerCase())
+      snap.docs.map((d: any) => (d.data().city || "").toString().trim().toLowerCase())
     );
-  } catch (e) {
+  } catch (e: any) {
     console.error("[Sitemap] City inventory check failed:", e);
     // Fail safe: if the inventory check itself fails, submit nothing extra
     // rather than risk resubmitting known-noindex pages.
     return pSeoLinks;
   }
 
-  TARGET_CITIES.forEach(city => {
+  TARGET_CITIES.forEach((city: any) => {
     if (!citiesWithInventory.has(city.trim().toLowerCase())) return;
 
     const citySlug = city.toLowerCase().replace(/ /g, '-');
@@ -139,9 +139,9 @@ async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
     });
 
     // Generate the internal Spiderweb category links (e.g., /venues?city=Jaipur&category=Banquet)
-    VENUE_CATEGORIES_SEO.slice(0, 3).forEach(category => {
+    VENUE_CATEGORIES_SEO.slice(0, 3).forEach((category: any) => {
       const links = getSpiderwebLinks(city, category);
-      links.forEach(link => {
+      links.forEach((link: any) => {
         // Manually escape '&' to '&amp;' to prevent XML crashes, and encode spaces
         const safeHref = link.href.replace(/&/g, '&amp;').replace(/ /g, '%20');
         pSeoLinks.push({

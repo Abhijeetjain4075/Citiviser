@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ ok: true, message: "Error securely logged." });
-  } catch (error) {
+  } catch (error: any) {
     // 🚨 CRITICAL: Never throw a 500 error on the logger itself!
     // If the logger fails, just fail silently so it doesn't break the user's screen.
     console.error("[Critical Logging Failure]:", error);

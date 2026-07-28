@@ -99,8 +99,8 @@ function HostAcquisitionPortal() {
     setLoading(true);
     try {
       const snap = await getDocs(query(collection(db, "venues"), where("ownerUid", "==", user.uid)));
-      setVenues(snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue)));
-    } catch (e) { 
+      setVenues(snap.docs.map((d: any) => ({ id: d.id, ...d.data() } as Venue)));
+    } catch (e: any) { 
       console.error(e); 
     } finally { setLoading(false); }
   }, [user]);
@@ -132,7 +132,7 @@ function HostAcquisitionPortal() {
             }));
           }
         }
-      } catch (e) {
+      } catch (e: any) {
         console.error("Error fetching claim data:", e);
       }
     }

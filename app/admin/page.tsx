@@ -21,6 +21,7 @@ import { requireAdmin } from "@/lib/auth";
 import type { Venue, Booking, Blog } from "@/types";
 
 import { getStorage } from "firebase-admin/storage";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { FieldValue } from "firebase-admin/firestore";
 
 export const dynamic = "force-dynamic";
@@ -68,13 +69,13 @@ async function getGodModeData() {
       adminDb.collection("system_settings").doc("guidelines").get()
     ]);
     return {
-      venues: venuesSnap.docs.map(d => ({ id: d.id, ...d.data() } as Venue)),
-      bookings: bookingsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Booking)),
-      blogs: blogsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Blog)),
+      venues: venuesSnap.docs.map((d: any) => ({ id: d.id, ...d.data() } as Venue)),
+      bookings: bookingsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() } as Booking)),
+      blogs: blogsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() } as Blog)),
       aiSettings: (aiSnap.exists ? aiSnap.data() : { autoVerifyVenues: false, systemPrompt: "", strictnessLevel: 8 }) as AISettings,
       guidelines: (guidelinesSnap.exists ? guidelinesSnap.data() : { terms: "", privacy: "", cancellation: "" }) as Guidelines
     };
-  } catch (error) {
+  } catch (error: any) {
     return { venues: [], bookings: [], blogs: [], aiSettings: { autoVerifyVenues: false, systemPrompt: "", strictnessLevel: 8 }, guidelines: { terms: "", privacy: "", cancellation: "" } };
   }
 }
@@ -92,7 +93,7 @@ async function processAndUploadFile(file: File, folder: string): Promise<string 
     const fileRef = bucket.file(fileName);
     await fileRef.save(buffer, { metadata: { contentType: file.type } });
     return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(fileName)}?alt=media`;
-  } catch (error) { return null; }
+  } catch (error: any) { return null; }
 }
 
 // ── 4. OMNIPOTENT SERVER ACTIONS ─────────────────────────────────────────────
@@ -102,7 +103,7 @@ async function updateGuidelines(formData: FormData) {
     await adminDb.collection("system_settings").doc("guidelines").set({
       terms: formData.get("terms"), privacy: formData.get("privacy"), cancellation: formData.get("cancellation"), updatedAt: Date.now()
     }, { merge: true });
-  } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
+  } catch (err: any) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
@@ -112,7 +113,7 @@ async function updateAIEngine(formData: FormData) {
     await adminDb.collection("system_settings").doc("ai_core").set({
       systemPrompt: formData.get("systemPrompt"), strictnessLevel: Number(formData.get("strictnessLevel")), autoVerifyVenues: formData.get("autoVerifyVenues") === "on", updatedAt: Date.now()
     }, { merge: true });
-  } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
+  } catch (err: any) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin");
 }
 
@@ -130,7 +131,7 @@ async function quickAddVenue(formData: FormData) {
       ownerEmail: formData.get("ownerEmail"), ownerPhone: formData.get("ownerPhone") || "", 
       status: "active", bookingCount: 0, aiScore: 99, createdAt: Date.now(), updatedAt: Date.now(), images: []
     });
-  } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
+  } catch (err: any) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
@@ -147,25 +148,25 @@ async function uploadImagesToVenue(formData: FormData) {
     if (uploadedUrls.length > 0) {
       await adminDb.collection("venues").doc(venueId).update({ images: FieldValue.arrayUnion(...uploadedUrls), updatedAt: Date.now() });
     }
-  } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
+  } catch (err: any) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin");
 }
 
 async function quickEditVenuePrice(formData: FormData) {
   "use server"; await verifySuperAdmin();
-  try { await adminDb.collection("venues").doc(formData.get("venueId") as string).update({ price: Number(formData.get("price")), updatedAt: Date.now() }); } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
+  try { await adminDb.collection("venues").doc(formData.get("venueId") as string).update({ price: Number(formData.get("price")), updatedAt: Date.now() }); } catch (err: any) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin");
 }
 
 async function setVenueStatus(venueId: string, status: "active" | "pending" | "rejected") {
   "use server"; await verifySuperAdmin();
-  try { await adminDb.collection("venues").doc(venueId).update({ status, updatedAt: Date.now() }); } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
+  try { await adminDb.collection("venues").doc(venueId).update({ status, updatedAt: Date.now() }); } catch (err: any) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function deleteVenue(venueId: string) {
   "use server"; await verifySuperAdmin();
-  try { await adminDb.collection("venues").doc(venueId).delete(); } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
+  try { await adminDb.collection("venues").doc(venueId).delete(); } catch (err: any) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
@@ -178,13 +179,13 @@ async function publishBlog(formData: FormData) {
       title, slug: cleanSlug(title), category: formData.get("category"), authorName: formData.get("authorName"), content: formData.get("content"),
       coverImage: coverImageUrl || "", status: "published", createdAt: Date.now(), views: 0
     });
-  } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
+  } catch (err: any) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/blog");
 }
 
 async function deleteBlog(blogId: string) {
   "use server"; await verifySuperAdmin(); 
-  try { await adminDb.collection("blogs").doc(blogId).delete(); } catch (err) { console.error("[admin:publishBlog/uploadImages/other]", err); }
+  try { await adminDb.collection("blogs").doc(blogId).delete(); } catch (err: any) { console.error("[admin:publishBlog/uploadImages/other]", err); }
   revalidatePath("/admin"); revalidatePath("/blog");
     }
     // ── 5. DASHBOARD UI ──────────────────────────────────────────────────────────
@@ -338,7 +339,7 @@ export default async function GodModeAdminPage() {
                 <tr><th className="p-5">Venue & Owner</th><th className="p-5">Status</th><th className="p-5">Edit Price</th><th className="p-5">Manage Photos</th><th className="p-5 text-right">Actions</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {venues.map(v => (
+                {venues.map((v: any) => (
                   <tr key={v.id} className="hover:bg-slate-50 transition-colors group">
                     <td className="p-5 font-bold text-slate-900">{v.propertyName} <br/><span className="text-xs text-slate-500 font-medium">{v.ownerEmail}</span></td>
                     <td className="p-5">
@@ -402,7 +403,7 @@ export default async function GodModeAdminPage() {
           </details>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            {blogs.map(blog => (
+            {blogs.map((blog: any) => (
               <div key={blog.id} className="bg-white border border-slate-200 p-6 rounded-3xl flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow">
                 <div>
                   <div className="text-[10px] font-black text-[#F26B21] mb-3 uppercase tracking-widest bg-orange-50 w-fit px-2.5 py-1 rounded-md">{blog.category}</div>

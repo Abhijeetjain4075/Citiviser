@@ -56,14 +56,14 @@ async function getInitialVenues(): Promise<Venue[]> {
       .limit(100) // Caps initial payload for Lighthouse speed; Client handles the rest
       .get();
 
-    const rawVenues = snapshot.docs.map(doc => ({
+    const rawVenues = snapshot.docs.map((doc: any) => ({
       id: doc.id,
       ...doc.data(),
     } as Venue));
 
     // 🌟 RANK ENGINE INTEGRATION: Strip undefined fields to prevent Next.js serialization errors
     return (compressPayload(rawVenues) as Venue[]) || [];
-  } catch (error) {
+  } catch (error: any) {
     console.error("Venues page fetch error:", error);
     return [];
   }

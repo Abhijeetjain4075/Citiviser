@@ -94,7 +94,7 @@ export default function MediumStyleWritingStudio() {
         setCategory(parsed.category || CATEGORIES[0]); setExcerpt(parsed.excerpt || "");
         setTags(parsed.tags || ""); setCoverImage(parsed.coverImage || "");
         if (parsed.title) setSlug(generateSlug(parsed.title));
-      } catch (e) { console.error("Draft parsing failed", e); }
+      } catch (e: any) { console.error("Draft parsing failed", e); }
     }
   }, []);
 
@@ -164,7 +164,7 @@ export default function MediumStyleWritingStudio() {
       localStorage.removeItem("citiviser_draft_v2");
       setSuccess(true);
       setTimeout(() => router.push(`/blog`), 4000);
-    } catch (error) {
+    } catch (error: any) {
       setErrorMsg("Connection secured but upload failed. Please check your network.");
       setIsSubmitting(false);
     }

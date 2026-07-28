@@ -1,0 +1,186 @@
+// db/schema/misc.ts — Blogs + notifications + error logs + ops tables
+
+import {
+  pgTable,
+  text,
+  timestamp,
+  integer,
+  boolean,
+  jsonb,
+  index,
+  pgEnum,
+} from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { users } from "./users";
+
+export const blogStatusEnum = pgEnum("blog_status", [
+  "draft", "pending_review", "pending", "published", "rejected",
+]);
+
+export const blogCategoryEnum = pgEnum("blog_category", [
+  "Venue Guide", "Wedding Tips", "Corporate Events", "Travel & Stays",
+  "Host Guide", "Platform Updates", "City Spotlights",
+]);
+
+export const blogs = pgTable(
+  "blogs",
+  {
+    id:          text("id").primaryKey(),
+    slug:        text("slug").notNull(),
+    title:       text("title").notNull(),
+    subtitle:    text("subtitle"),
+    body:        text("body").notNull(),
+
+    // Media
+    coverImage:  text("cover_image"),
+    excerpt:     text("excerpt"),
+
+    // Categorisation
+    status:      blogStatusEnum("status").notNull().default("draft"),
+    category:    blogCategoryEnum("category"),
+
+    // SEO
+    seoTitle:       text("seo_title"),
+    seoDescription: text("seo_description"),
+    seoKeywords:    text("seo_keywords").array().default([]),
+
+    // AI provenance
+    aiGenerated:    boolean("ai_generated").notNull().default(false),
+    aiPrompt:       text("ai_prompt"),
+    aiModel:        text("ai_model"),
+    verifiedBy:     text("verified_by").references(() => users.id, { onDelete: "set null" }),
+    verifiedAt:     timestamp("verified_at", { withTimezone: true }),
+
+    // Authorship
+    authorUid:   text("author_uid").references(() => users.id, { onDelete: "set null" }),
+    authorName:  text("author_name"),
+
+    // Engagement
+    viewCount:   integer("view_count").notNull().default(0),
+    readTimeMin: integer("read_time_min"),
+
+    // Audit
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdAt:   timestamp("created_at",   { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:   timestamp("updated_at",   { withTimezone: true }).notNull().defaultNow(),
+    deletedAt:   timestamp("deleted_at",   { withTimezone: true }),
+    schemaVersion: integer("schema_version").notNull().default(2),
+  },
+  (t) => ({
+    slugIdx:     index("blogs_slug_idx").on(t.slug).where(sql`${t.deletedAt} IS NULL`),
+    statusIdx:   index("blogs_status_idx").on(t.status, t.publishedAt.desc()),
+    categoryIdx: index("blogs_category_idx").on(t.category, t.publishedAt.desc()),
+  })
+);
+
+export const notificationTypeEnum = pgEnum("notification_type", [
+  "booking_created", "booking_confirmed", "booking_cancelled",
+  "utr_submitted", "venue_approved", "venue_rejected",
+  "kyc_approved", "general",
+]);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id:      text("id").primaryKey(),
+    uid:     text("uid").notNull().references(() => users.id, { onDelete: "cascade" }),
+    type:    notificationTypeEnum("type").notNull().default("general"),
+    title:   text("title").notNull(),
+    message: text("message").notNull(),
+    link:    text("link"),
+    venueId: text("venue_id"),
+    bookingId: text("booking_id"),
+    read:    boolean("read").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    uidIdx:     index("notifications_uid_idx").on(t.uid, t.read, t.createdAt.desc()),
+    uidAllIdx:  index("notifications_uid_all_idx").on(t.uid, t.createdAt.desc()),
+  })
+);
+
+export const errorLogs = pgTable(
+  "error_logs",
+  {
+    id:         text("id").primaryKey(),
+    message:    text("message").notNull(),
+    stack:      text("stack"),
+    digest:     text("digest"),
+    url:        text("url"),
+    category:   text("category").default("general"),
+    userAgent:  text("user_agent"),
+    ip:         text("ip"),
+    userId:     text("user_id").references(() => users.id, { onDelete: "set null" }),
+    extra:      jsonb("extra"),
+    createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    createdAtIdx: index("error_logs_created_at_idx").on(t.createdAt.desc()),
+    categoryIdx:  index("error_logs_category_idx").on(t.category, t.createdAt.desc()),
+  })
+);
+
+export const rateLimits = pgTable("rate_limits", {
+  key:       text("key").primaryKey(),
+  count:     integer("count").notNull().default(0),
+  resetAt:   timestamp("reset_at", { withTimezone: true }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const pipelineSaves = pgTable(
+  "pipeline_saves",
+  {
+    key:       text("key").primaryKey(),    // base64url(name|city|phone)
+    name:      text("name"),
+    city:      text("city"),
+    phone:     text("phone"),
+    savedAt:   timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => ({
+    expiresIdx: index("pipeline_saves_expires_idx").on(t.expiresAt),
+  })
+);
+
+export const pipelineRuns = pgTable("pipeline_runs", {
+  id:           text("id").primaryKey(),
+  startedAt:    timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt:   timestamp("finished_at", { withTimezone: true }),
+  leadsFound:   integer("leads_found").notNull().default(0),
+  leadsSaved:   integer("leads_saved").notNull().default(0),
+  errors:       integer("errors").notNull().default(0),
+  notes:        text("notes"),
+});
+
+// UTR Ledger — used by submitUTR to prevent double-spend of a UTR across bookings.
+// One row per UTR, with the booking it locked.
+export const utrLedger = pgTable("utr_ledger", {
+  utr:         text("utr").primaryKey(),
+  bookingId:   text("booking_id").notNull(),
+  leadId:      text("lead_id"),
+  guestUid:    text("guest_uid").notNull(),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Moderation logs — append-only audit trail for blog/venue/review decisions
+export const moderationLogs = pgTable("moderation_logs", {
+  id:         text("id").primaryKey(),
+  type:       text("type").notNull(),     // "blog_submission" | "venue_review" | etc
+  docId:      text("doc_id").notNull(),
+  authorUid:  text("author_uid"),
+  decision:   text("decision").notNull(),
+  reason:     text("reason"),
+  scores:     jsonb("scores"),
+  createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Blog = typeof blogs.$inferSelect;
+export type NewBlog = typeof blogs.$inferInsert;
+export type Notification = typeof notifications.$inferSelect;
+export type NewNotification = typeof notifications.$inferInsert;
+export type ErrorLog = typeof errorLogs.$inferSelect;
+export type NewErrorLog = typeof errorLogs.$inferInsert;
+export type RateLimit = typeof rateLimits.$inferSelect;
+export type PipelineSave = typeof pipelineSaves.$inferSelect;
+export type PipelineRun = typeof pipelineRuns.$inferSelect;
+export type UtrLedger = typeof utrLedger.$inferSelect;

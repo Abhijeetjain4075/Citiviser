@@ -82,7 +82,7 @@ export default function PressDesk() {
 
       setUploadingImage(false);
       return data.secure_url;
-    } catch (err) {
+    } catch (err: any) {
       setUploadingImage(false);
       alert("Network error: Check your connection.");
       return "";

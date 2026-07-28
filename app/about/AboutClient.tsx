@@ -61,7 +61,7 @@ export default function AboutClient() {
         if (snap.exists() && isMounted) {
           setRole(snap.data().role || "guest");
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error("Role Sync Error", err);
       }
     };

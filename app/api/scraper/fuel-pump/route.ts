@@ -115,7 +115,7 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
     }
 
     return { email, phone };
-  } catch (err) {
+  } catch (err: any) {
     return { email: "", phone: "" }; 
   }
                          }
@@ -268,7 +268,7 @@ export async function GET(request: Request) {
           metadata: { scrapedPhone: phone, scrapedEmail: email, scrapedWebsite: osmWebsite || "", osmId: el.id, inferredCapacity: aiResult.inferredCapacity || 0 },
           createdAt: Date.now(), updatedAt: Date.now(),
         };
-      } catch (err) {
+      } catch (err: any) {
         // Silent catch prevents a single bad venue from crashing the entire batch
         console.warn(`[Fuel Pump] Skipping venue ${venue.propertyName} due to processing error.`);
         return null; 
