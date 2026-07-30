@@ -157,6 +157,7 @@ export default function AIAssistant() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<any>(null);
+  const messageSequence = useRef(0);
 
   // 🛠️ FLAWLESS MEMORY: Load saved chat safely on mount (SSR safe)
   useEffect(() => {
@@ -263,8 +264,9 @@ export default function AIAssistant() {
     if (isListening) recognitionRef.current?.stop();
     if (inputRef.current) inputRef.current.style.height = 'auto';
 
-    const userMsg: Message = { id: `u-${Date.now()}`, role: "user", text: text.trim() };
-    const assistantMsg: Message = { id: `a-${Date.now()}`, role: "assistant", text: "", isStreaming: true };
+    const sequence = ++messageSequence.current;
+    const userMsg: Message = { id: `u-${sequence}`, role: "user", text: text.trim() };
+    const assistantMsg: Message = { id: `a-${sequence}`, role: "assistant", text: "", isStreaming: true };
 
     setMessages(prev => [...prev, userMsg, assistantMsg]);
     setInput("");
@@ -457,5 +459,4 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
     </>
   );
 }
-
 

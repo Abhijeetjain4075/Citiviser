@@ -8,7 +8,7 @@
 import React, { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { collection, query, where, getDocs, doc, getDoc, updateDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/AuthProvider";
 import { createVenue } from "@/app/actions/venue";
@@ -198,7 +198,7 @@ function HostAcquisitionPortal() {
           amenities: form.amenities,
           coverImage: coverImageUrl || "",
           status: "pending", // Routes to Admin for final UTR/KYC setup
-          updatedAt: Date.now()
+          updatedAt: serverTimestamp()
         });
         
         setResult({ venueId: claimId });

@@ -17,7 +17,21 @@ export default function GlobalError({
   const [retryCount, setRetryCount] = useState(0);
   const [isAttemptingRepair, setIsAttemptingRepair] = useState(false);
 
-  // ── 1. SYSTEM-LEVEL DIAGNOSTICS & TELEMETRY ──────────────────────────────
+  // ── 1. AUTONOMOUS CACHE PURGE & REPAIR ───────────────────────────────────
+  const handleSystemReset = () => {
+    setIsAttemptingRepair(true);
+    setRetryCount((prev) => prev + 1);
+
+    startTransition(() => {
+      router.refresh();
+      reset();
+      setTimeout(() => {
+        setIsAttemptingRepair(false);
+      }, 1000);
+    });
+  };
+
+  // ── 2. SYSTEM-LEVEL DIAGNOSTICS & TELEMETRY ──────────────────────────────
   useEffect(() => {
     // A. Check if the error is just a user network drop
     if (typeof window !== "undefined" && !navigator.onLine) {
@@ -54,23 +68,6 @@ export default function GlobalError({
     // effect's dep array.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [error, retryCount, isOffline]);
-
-  // ── 2. AUTONOMOUS CACHE PURGE & REPAIR ───────────────────────────────────
-  const handleSystemReset = () => {
-    setIsAttemptingRepair(true);
-    setRetryCount((prev) => prev + 1);
-
-    // In Next.js 15+, calling reset() alone doesn't clear corrupted server cache.
-    // We must wrap it in a transition and force a hard router refresh.
-    startTransition(() => {
-      router.refresh(); // Purges corrupted Next.js Edge Cache
-      reset();          // Re-mounts the React Component Tree
-      
-      setTimeout(() => {
-        setIsAttemptingRepair(false);
-      }, 1000);
-    });
-  };
 
   // Determine the exact visual state based on system diagnosis
   const isNetworkIssue = isOffline || error.message.toLowerCase().includes("fetch");
@@ -138,4 +135,3 @@ export default function GlobalError({
     </main>
   );
 }
-

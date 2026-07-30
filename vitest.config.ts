@@ -6,8 +6,11 @@ import path from "path";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["**/*.test.ts"],
-    exclude: ["node_modules", ".next"],
+    // Test only Citiviser's source roots. This workspace may contain
+    // untracked nested repositories and tool installations with their own
+    // test suites; discovering them makes `npm test` non-deterministic.
+    include: ["app/**/*.test.ts", "db/**/*.test.ts", "lib/**/*.test.ts"],
+    exclude: ["node_modules", ".next", ".opencode", ".paperclip", ".praisonai", "automaton", "packages", "prisma", "trpc"],
     coverage: {
       provider: "v8",
       include: ["lib/**/*.ts", "app/actions/**/*.ts"],

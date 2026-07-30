@@ -103,7 +103,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
   const displayedVenues = filteredVenues.slice(0, page * 12);
     // ── FILTER COMPONENT ────────────────────────────────────────────────────────
-  const FilterPanel = () => (
+  const filterPanel = (
     <div className="space-y-8">
       <div>
         <label className="text-xs font-black text-gray-400 uppercase tracking-widest block mb-3">Sort Results</label>
@@ -178,7 +178,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         <aside className="hidden lg:block w-72 shrink-0">
           <div className="sticky top-24 bg-white rounded-[2rem] border border-gray-100 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
             <h2 className="font-black text-xl text-gray-900 mb-6 pb-4 border-b border-gray-100">Filter Portfolio</h2>
-            <FilterPanel />
+            {filterPanel}
           </div>
         </aside>
 
@@ -228,7 +228,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 <X className="w-5 h-5 text-gray-900" />
               </button>
             </div>
-            <FilterPanel />
+            {filterPanel}
             <div className="sticky bottom-0 bg-white pt-4 pb-2 mt-6 border-t border-gray-100">
               <button onClick={() => setDrawerOpen(false)} className="w-full py-4 bg-[#0A4D92] text-white font-black rounded-2xl shadow-lg active:scale-95 transition-transform">
                 Apply Filters

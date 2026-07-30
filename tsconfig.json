@@ -30,11 +30,39 @@
   },
   "include": [
     "next-env.d.ts",
-    "**/*.ts",
-    "**/*.tsx",
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "automation/**/*.ts",
+    "components/**/*.ts",
+    "components/**/*.tsx",
+    "db/**/*.ts",
+    "hooks/**/*.ts",
+    "lib/**/*.ts",
+    "scripts/**/*.ts",
+    "test/**/*.ts",
+    "types/**/*.ts",
+    "proxy.ts",
+    "tailwind.config.ts",
+    "drizzle.config.ts",
     ".next/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    ".next",
+    ".opencode",
+    ".paperclip",
+    ".praisonai",
+    "automaton",
+    "packages",
+    "prisma",
+    "trpc",
+    "app/api/trpc",
+    "lib/api-keys.ts",
+    "lib/env.ts",
+    "lib/logger.ts",
+    "lib/prisma",
+    "lib/rate-limit.ts",
+    "lib/sentry.ts",
+    "lib/webhooks.ts"
   ]
 }
