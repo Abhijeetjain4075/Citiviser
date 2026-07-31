@@ -1,66 +1,59 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enhanceVenueListing } from "@/lib/groq";
 import { requireApiAuth }       from "@/lib/auth";
+import { captureException }     from "@/lib/sentry";
+import { captureMessage }       from "@/lib/sentry";
 
 /**
- * CITIVISER | OMNI-MATRIX AI VERIFICATION ENGINE (V4.1)
+ * CITIVISER | OMNI-MATRIX AI ENHANCEMENT ENGINE
  * ─────────────────────────────────────────────────────────────────────────────
- * STRICT SEQUENCE EXECUTION: 
- * 1. rankEngine -> 2. SEO -> 3. AEO -> 4. GEO -> 5. VEO -> 6. EEAT -> 
- * 7. Local SEO -> 8. VSO -> 9. ASO -> 10. MO -> 11. SSO -> 12. CRO -> 
- * 13. Programmatic SEO -> 14. CRO -> 15. GHO -> 16. TECHNICAL SEO
- * FIX: Strict TS compliance for VenueAIResult type.
- * ─────────────────────────────────────────────────────────────────────────────
+ * Hardened version:
+ *   • Firebase ID token auth (was unauthed → anyone could burn Groq credits)
+ *   • JSON-body parsed with size cap (defence against DoS)
+ *   • Real error reporting via Sentry
+ *   • No stack traces leaked in 5xx responses
  */
 
+const MAX_BODY_BYTES = 64 * 1024; // 64 KB
+
 export async function POST(req: NextRequest) {
+  // 1. Auth — real ID token verification (calls Firebase public keys).
+  const authResult = await requireApiAuth(req);
+  if (authResult instanceof Response) return authResult;
+
+  // 2. Body size cap (defence against DoS / oversized payloads).
+  const contentLength = Number(req.headers.get("content-length") ?? 0);
+  if (contentLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "Payload too large" }, { status: 413 });
+  }
+
   try {
-    // FIX: AI endpoint auth. Previously anyone could POST here and burn Groq
-    // credits. Now requires a valid Firebase ID token.
-    try {
-      await requireApiAuth(req.headers.get("authorization"));
-    } catch {
-      return NextResponse.json({ error: "Unauthorized. Please log in to enhance a listing." }, { status: 401 });
-    }
-
-    // 1-11. MATRIX DATA INGESTION (rankEngine -> SSO)
-    // Extracts the raw geographical, semantic, authority, and voice signals from the host's frontend payload.
+    // 3. Parse body
     if (!req.body) {
-      return NextResponse.json(
-        { error: "TECHNICAL SEO ERROR: Missing payload for Matrix ingestion." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Missing request body" }, { status: 400 });
     }
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
 
-    // 12-14. CONVERSION & SEMANTIC PROCESSING (CRO -> Programmatic SEO -> CRO)
-    // Delegates the semantic rewriting and conversion-rate optimization to the Groq LLM Core.
+    // 4. Hand off to the AI engine.
     const result = await enhanceVenueListing(body);
 
-    // 15. GHO (Green Hosting Optimization)
-    // Catch failed generations immediately to prevent client-side waterfall delays.
     if (!result) {
-      return NextResponse.json(
-        { error: "EEAT ERROR: AI Engine returned an empty response." },
-        { status: 500 }
-      );
+      await captureMessage("enhance-listing: empty AI response", "warning", { uid: authResult.uid });
+      return NextResponse.json({ error: "AI engine returned an empty response" }, { status: 502 });
     }
 
-    // 16. TECHNICAL SEO (Edge Response)
-    // Returns the perfectly formatted JSON payload with strict cache-control.
     return NextResponse.json(result, {
-        status: 200,
-        headers: {
-            "Cache-Control": "no-store, max-age=0",
-            "Content-Type": "application/json"
-        }
+      status: 200,
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+        "Content-Type": "application/json",
+      },
     });
-
-  } catch (error: any) {
-    console.error("TECHNICAL SEO Error in Omni-Matrix Route:", error);
-    return NextResponse.json(
-      { error: "TECHNICAL SEO ERROR: Internal server pipeline failure during AI enhancement." },
-      { status: 500 }
-    );
+  } catch (err) {
+    await captureException(err, { route: "enhance-listing", uid: authResult.uid });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

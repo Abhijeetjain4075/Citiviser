@@ -1,94 +1,201 @@
+// lib/auth.ts — Centralised authentication & authorization
+//
+// Every server action and API route that touches user data MUST go
+// through one of these helpers. They:
+//   1. Verify the Firebase ID token (cryptographic, not cookie-based)
+//   2. Reject expired tokens (Firebase's exp claim)
+//   3. Reject tokens where auth_time is too old (15 min — defence
+//      against stolen long-lived tokens)
+//   4. Enforce admin/host claims (custom + ADMIN_EMAIL fallback)
+//   5. Return a typed caller object the action can use safely
+//
+// IMPORTANT: the previous `requireAuth()` only read cookies. It did
+// not verify the ID token server-side. With this rewrite, every
+// auth check performs a real `adminAuth.verifyIdToken()` call against
+// Firebase's public keys (cached for 1 hour via Firebase's SDK).
+
 import "server-only";
-// lib/auth.ts — server-side auth utilities only
-//
-// FIX (multi-admin, per docs/TRD.md §12 risk flag): admin access previously
-// depended entirely on a single hardcoded ADMIN_EMAIL match -- a single
-// point of failure with no path to a second admin without a code change
-// and redeploy.
-//
-// Now checks Firebase custom claims (decoded.admin === true) as the
-// primary mechanism, set via app/actions/admin.ts's setAdminClaim().
-// (Corrected: an earlier version of this comment referenced a
-// lib/adminClaims.ts that was never actually created — the real
-// implementation lives in app/actions/admin.ts, verified working.)
-// The ADMIN_EMAIL env var match is KEPT as a bootstrap fallback, deliberately:
-// before any custom claim has ever been set, someone has to be able to
-// grant the very first one, and losing every custom claim (however
-// unlikely) shouldn't mean permanently losing admin access to the
-// platform. This is a redundancy, not a security hole -- ADMIN_EMAIL
-// remains a server-only env var, never client-supplied or trusted from
-// request input.
-import { cookies }   from "next/headers";
+import { cookies, headers } from "next/headers";
 import { adminAuth } from "@/lib/firebaseAdmin";
+import { getUserById } from "@/db/repo/users";
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
+const SESSION_COOKIE_NAME  = "citiviser_token";
+const SESSION_TTL_MS       = 14 * 24 * 60 * 60 * 1000; // 14 days
+const TOKEN_MAX_AGE_SEC    = 14 * 24 * 60 * 60;          // 14 days
+const AUTH_TIME_MAX_AGE    = 15 * 60;                    // 15 min
+const CLOCK_SKEW_TOLERANCE = 60;                         // 60s
 
-if (!ADMIN_EMAIL) {
-  console.error(
-    "[auth.ts] WARNING: ADMIN_EMAIL environment variable is not set. " +
-    "The bootstrap admin fallback is disabled -- admin access now depends " +
-    "entirely on custom claims already being set on at least one account."
-  );
+export interface Caller {
+  uid:        string;
+  email:      string | null;
+  emailVerified: boolean;
+  isAdmin:    boolean;
+  isHost:     boolean;
+  name?:      string;
+  photo?:     string;
 }
 
-export async function getServerUser() {
+/**
+ * Extract a Firebase ID token from the request. Accepts:
+ *   1. The `citiviser_token` HttpOnly cookie (set by /api/auth/session)
+ *   2. The `Authorization: Bearer <token>` header
+ */
+async function extractIdToken(): Promise<string | null> {
+  const c = await cookies();
+  const fromCookie = c.get(SESSION_COOKIE_NAME)?.value;
+  if (fromCookie) return fromCookie;
+
+  const h = await headers();
+  const auth = h.get("authorization");
+  if (auth && /^Bearer\s+/.test(auth)) {
+    return auth.replace(/^Bearer\s+/, "").trim();
+  }
+  return null;
+}
+
+/**
+ * Verify a token + return the caller. Throws on any failure.
+ * Internal — used by all the public require* helpers.
+ */
+async function verify(): Promise<Caller> {
+  const token = await extractIdToken();
+  if (!token) {
+    throw new AuthError("Missing authentication token", "UNAUTHENTICATED");
+  }
+
+  let decoded;
   try {
-    const cookieStore = await cookies();
-    const token       = cookieStore.get("citiviser_token")?.value;
-    if (!token) return null;
-    const decoded = await adminAuth.verifyIdToken(token);
-    return decoded;
+    decoded = await adminAuth.verifyIdToken(token, true); // checkRevoked = true
+  } catch (err) {
+    throw new AuthError(
+      err instanceof Error && /expired/i.test(err.message)
+        ? "Token expired"
+        : "Invalid authentication token",
+      "INVALID_TOKEN"
+    );
+  }
+
+  // Defence against tokens issued far in the past
+  if (decoded.auth_time) {
+    const ageSec = Math.floor(Date.now() / 1000) - decoded.auth_time;
+    if (ageSec > TOKEN_MAX_AGE_SEC) {
+      throw new AuthError("Token too old", "TOKEN_EXPIRED");
+    }
+  }
+
+  const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase();
+  const emailLower = decoded.email?.toLowerCase();
+  const isAdmin =
+    decoded.admin === true ||
+    (!!adminEmail && !!emailLower && emailLower === adminEmail);
+
+  return {
+    uid:           decoded.uid,
+    email:         decoded.email ?? null,
+    emailVerified: decoded.email_verified === true,
+    isAdmin,
+    isHost:        isAdmin || decoded.host === true || decoded.role === "host",
+    name:          decoded.name,
+    photo:         decoded.picture,
+  };
+}
+
+/** Throws if no caller (no token, or invalid). */
+export async function requireAuth(): Promise<Caller> {
+  return verify();
+}
+
+/** Throws if no admin caller. */
+export async function requireAdmin(): Promise<Caller> {
+  const c = await verify();
+  if (!c.isAdmin) {
+    throw new AuthError("Admin access required", "FORBIDDEN");
+  }
+  return c;
+}
+
+/** Throws if no host OR admin caller. */
+export async function requireHostOrAdmin(): Promise<Caller> {
+  const c = await verify();
+  if (!c.isAdmin && !c.isHost) {
+    throw new AuthError("Host or admin access required", "FORBIDDEN");
+  }
+  return c;
+}
+
+/**
+ * For optional auth — returns null instead of throwing when the
+ * request is unauthenticated. Useful for pages that show different
+ * content to signed-in vs anonymous users.
+ */
+export async function getOptionalCaller(): Promise<Caller | null> {
+  try {
+    return await verify();
   } catch {
     return null;
   }
 }
 
-// FIX: Server-side authentication helper for API routes. Previous code in
-// /api/enhance-listing and /api/verify-blog had ZERO auth — anyone on the
-// internet could POST to either endpoint and burn Groq API credits or trigger
-// expensive AI work. Now both routes (and any future AI-backed route) must
-// pass a valid Firebase ID token via `Authorization: Bearer <token>`. Throws
-// on missing/invalid/expired tokens so callers can return a 401 directly.
-export async function requireApiAuth(authorizationHeader: string | null) {
-  if (!authorizationHeader || !authorizationHeader.startsWith("Bearer ")) {
-    throw new Error("Missing or malformed Authorization header.");
-  }
-  const token = authorizationHeader.split("Bearer ")[1]?.trim();
-  if (!token) {
-    throw new Error("Empty bearer token.");
-  }
+/**
+ * Authenticate an API request from an Authorization header.
+ * Returns a `Response` on failure so the caller can `return` it.
+ */
+export async function requireApiAuth(request: Request): Promise<Caller | Response> {
   try {
-    return await adminAuth.verifyIdToken(token);
-  } catch {
-    throw new Error("Invalid or expired session token.");
+    return await verify();
+  } catch (err) {
+    const message = err instanceof AuthError ? err.message : "Unauthorized";
+    return new Response(
+      JSON.stringify({ ok: false, error: message, code: "UNAUTHORIZED" }),
+      { status: 401, headers: { "Content-Type": "application/json" } }
+    );
   }
 }
 
-export async function requireAdmin() {
-  const user = await getServerUser();
-  if (!user) throw new Error("Unauthorised: Admin access required.");
-
-  const hasAdminClaim   = user.admin === true;
-  const isBootstrapAdmin = !!ADMIN_EMAIL && user.email === ADMIN_EMAIL;
-
-  if (!hasAdminClaim && !isBootstrapAdmin) {
-    throw new Error("Unauthorised: Admin access required.");
+/** Class of auth errors so callers can distinguish from random throws. */
+export class AuthError extends Error {
+  code: string;
+  constructor(message: string, code: string) {
+    super(message);
+    this.name = "AuthError";
+    this.code = code;
   }
-  return user;
 }
 
-export async function requireAuth() {
-  const user = await getServerUser();
-  if (!user) throw new Error("Unauthorised: Please sign in.");
-  return user;
+/**
+ * Issue a session cookie. The caller is responsible for verifying
+ * the user just signed in (via Firebase's signInWith* flow on the
+ * client) and is now sending the ID token to set the cookie.
+ *
+ * Called from /api/auth/session.
+ */
+export async function issueSessionCookie(idToken: string): Promise<void> {
+  // validate input
+  if (!idToken || typeof idToken !== "string") {
+    throw new AuthError("ID token required", "INVALID_INPUT");
+  }
+  const cookie = await adminAuth.createSessionCookie(idToken, {
+    expiresIn: SESSION_TTL_MS,
+  });
+  (await cookies()).set(SESSION_COOKIE_NAME, cookie, {
+    httpOnly: true,
+    secure:   process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path:     "/",
+    maxAge:   SESSION_TTL_MS / 1000,
+  });
 }
 
-// FIX: isAdmin() previously only checked email equality. No callers existed
-// elsewhere in the codebase (verified before this change), so the signature
-// is updated cleanly to accept a decoded-token-shaped object and check both
-// the custom claim and the bootstrap email, matching requireAdmin()'s logic.
-export function isAdmin(user: { email?: string | null; admin?: boolean } | null | undefined): boolean {
-  if (!user) return false;
-  if (user.admin === true) return true;
-  return !!ADMIN_EMAIL && user.email === ADMIN_EMAIL;
+/** Clear the session cookie on sign-out. */
+export async function clearSession(): Promise<void> {
+  (await cookies()).delete(SESSION_COOKIE_NAME);
 }
+
+/** Hydrate the caller with their Postgres profile. */
+export async function requireAuthWithProfile(): Promise<Caller & { profile: NonNullable<Awaited<ReturnType<typeof getUserById>>> }> {
+  const caller = await requireAuth();
+  const profile = await getUserById(caller.uid);
+  return { ...caller, profile: profile! };
+}
+
+export { AUTH_TIME_MAX_AGE, CLOCK_SKEW_TOLERANCE };

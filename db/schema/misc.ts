@@ -174,8 +174,35 @@ export const moderationLogs = pgTable("moderation_logs", {
   createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Audit log — append-only record of every privileged action.
+// Unlike moderation_logs (which is content-focused), this tracks
+// who did what to which record, with the actor's UID and IP. Required
+// for SOC2 / ISO27001 / GDPR data-access accounting.
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id:         text("id").primaryKey(),
+    actorUid:   text("actor_uid"),
+    actorEmail: text("actor_email"),
+    action:     text("action").notNull(),               // "venue.approve" | "booking.confirm" | etc
+    targetType: text("target_type").notNull(),          // "venue" | "booking" | "lead" | "user"
+    targetId:   text("target_id").notNull(),
+    ip:         text("ip"),
+    userAgent:  text("user_agent"),
+    metadata:   jsonb("metadata"),
+    createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    actorIdx:   index("audit_log_actor_idx").on(t.actorUid, t.createdAt.desc()),
+    actionIdx:  index("audit_log_action_idx").on(t.action, t.createdAt.desc()),
+    targetIdx:  index("audit_log_target_idx").on(t.targetType, t.targetId),
+  })
+);
+
 export type Blog = typeof blogs.$inferSelect;
 export type NewBlog = typeof blogs.$inferInsert;
+export type AuditLog = typeof auditLog.$inferSelect;
+export type NewAuditLog = typeof auditLog.$inferInsert;
 export type Notification = typeof notifications.$inferSelect;
 export type NewNotification = typeof notifications.$inferInsert;
 export type ErrorLog = typeof errorLogs.$inferSelect;

@@ -1,54 +1,50 @@
-// app/api/verify-blog/route.ts
-// ARCHITECTURE: Peak AI Gateway (Zero-Trust)
-// OPTIMIZATIONS: Zod Payload Armor, Graceful AI Fallback, Token-Limit Protection
+// app/api/verify-blog/route.ts — AI blog verification gateway
+// Hardened: Firebase ID token auth, zod payload validation, body size cap,
+// graceful AI degradation, real Sentry error reporting.
 
 import { NextRequest, NextResponse } from "next/server";
 import { verifyBlog }                from "@/lib/groq";
 import { requireApiAuth }            from "@/lib/auth";
+import { captureException, captureMessage } from "@/lib/sentry";
 import { z }                         from "zod";
 
-// Ensure this route executes dynamically and doesn't cache stale AI responses
 export const dynamic = "force-dynamic";
-// Max execution time for Groq inference (Vercel limits)
-export const maxDuration = 60; 
+export const maxDuration = 60;
 
-// ── 1. ZERO-TRUST PAYLOAD ARMOR ──────────────────────────────────────────────
-// Protects your server and Groq API from massive token payloads & DDOS text-bombs
+const MAX_BODY_BYTES = 64 * 1024; // 64 KB
+
 const VerifyPayloadSchema = z.object({
-  title:    z.string().trim().min(5, "Title too short").max(150, "Title too long"),
-  excerpt:  z.string().trim().max(300, "Excerpt too long").optional().or(z.literal("")),
-  // Limit body to ~30,000 chars to stay safely under Groq's token limits
-  body:     z.string().trim().min(100, "Body too short").max(30000, "Payload exceeds max token limits"),
-  category: z.string().trim().min(1, "Category is required"),
+  title:    z.string().trim().min(5).max(150),
+  excerpt:  z.string().trim().max(300).optional().or(z.literal("")),
+  body:     z.string().trim().min(100).max(30_000),
+  category: z.string().trim().min(1).max(60),
 });
 
 export async function POST(req: NextRequest) {
+  // 1. Auth — Firebase ID token verification
+  const authResult = await requireApiAuth(req);
+  if (authResult instanceof Response) return authResult;
+
+  // 2. Body size cap (defence against DoS / token-bomb payloads)
+  const contentLength = Number(req.headers.get("content-length") ?? 0);
+  if (contentLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "Payload too large" }, { status: 413 });
+  }
+
   try {
-    // FIX: AI endpoint auth. Previously anyone could POST here and burn Groq
-    // credits. Now requires a valid Firebase ID token.
-    try {
-      await requireApiAuth(req.headers.get("authorization"));
-    } catch {
-      return NextResponse.json({ error: "Unauthorized. Please log in to verify a blog post." }, { status: 401 });
+    const rawBody = await req.json().catch(() => null);
+    if (!rawBody || typeof rawBody !== "object") {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
-
-    // ── A. SAFE PARSING ──
-    const rawBody = await req.json().catch(() => ({}));
     const parsed = VerifyPayloadSchema.safeParse(rawBody);
-
     if (!parsed.success) {
       return NextResponse.json(
-        { 
-          error: "Invalid AI payload data.", 
-          details: parsed.error.issues.map(i => i.message) 
-        },
-        { status: 400 } // Bad Request
+        { error: "Invalid payload", details: parsed.error.issues.map((i) => i.message) },
+        { status: 400 }
       );
     }
-
     const data = parsed.data;
 
-    // ── B. AI INFERENCE PIPELINE ──
     try {
       const aiResult = await verifyBlog({
         title:    data.title,
@@ -56,16 +52,13 @@ export async function POST(req: NextRequest) {
         body:     data.body,
         category: data.category,
       });
-
-      // Perfect Execution
       return NextResponse.json(aiResult, { status: 200 });
-
-    } catch (aiError: any) {
-      // ── C. GRACEFUL DEGRADATION (Groq Failure Shield) ──
-      console.error("[Groq Engine Timeout/Error]:", aiError);
-      
-      // If Groq is down or rate-limited, we do NOT crash the client.
-      // We return a structured fallback response that matches the AI interface.
+    } catch (aiError) {
+      // Graceful degradation — never crash the client on AI downtime.
+      await captureMessage("verify-blog: AI engine unavailable", "warning", {
+        uid: authResult.uid,
+        title: data.title,
+      });
       return NextResponse.json({
         approved:        false,
         reason:          "AI Engine timeout or unavailable — queued for manual review.",
@@ -73,17 +66,10 @@ export async function POST(req: NextRequest) {
         seoTitle:        data.title,
         seoKeywords:     [],
         scores:          { seo: 0, aeo: 0, geo: 0, eeat: 0, readability: 0, overall: 0 },
-      }, { status: 200 }); // Return 200 so the frontend fetch doesn't throw a network error
+      }, { status: 200 });
     }
-
-  } catch (error: any) {
-    // ── D. CRITICAL API CRASH SHIELD ──
-    console.error("[Verify Blog Critical API Error]:", error);
-    
-    // Sanitize the error message so we don't leak server secrets to the client
-    return NextResponse.json(
-      { error: "Internal server error during the verification pipeline." },
-      { status: 500 }
-    );
+  } catch (err) {
+    await captureException(err, { route: "verify-blog", uid: authResult.uid });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
-    }
+}

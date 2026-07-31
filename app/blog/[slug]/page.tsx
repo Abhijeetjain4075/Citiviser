@@ -15,6 +15,7 @@ import ReactMarkdown     from "react-markdown";
 import remarkGfm         from "remark-gfm";
 import { formatDate, calcReadTime } from "@/lib/utils";
 import { isLikelyHtml } from "@/lib/content";
+import { SafeHtml } from "@/lib/sanitize";
 import { Clock, ArrowLeft, ArrowRight, CalendarDays, ShieldCheck, List, CheckCircle2 } from "lucide-react";
 import ShareBar          from "@/components/ShareBar";
 import Footer            from "@/components/Footer";
@@ -272,10 +273,21 @@ export default async function BlogDetailPage({ params }: Props) {
                 </nav>
               )}
 
-              {/* SECURE HYBRID CONTENT RENDERER */}
+              {/* SECURE CONTENT RENDERER (XSS-safe) */}
+              {/*
+                FIX (security): the old logic used dangerouslySetInnerHTML when
+                the body looked like HTML, which let an attacker ship raw <script>
+                and have it execute in every reader's browser. We now route
+                BOTH paths through safe renderers:
+                  • Markdown → ReactMarkdown (escapes by default)
+                  • HTML     → SafeHtml (DOMPurify sanitised)
+              */}
               <div className="prose prose-slate prose-lg max-w-none prose-headings:font-bold prose-headings:tracking-tight prose-a:text-blue-600 prose-strong:font-bold prose-img:rounded-2xl prose-img:shadow-md" itemProp="articleBody">
                 {isLikelyHtml(blog.body || "") ? (
-                  <div dangerouslySetInnerHTML={{ __html: blog.body || "" }} />
+                  // SafeHtml is XSS-safe: it sanitises the HTML through DOMPurify
+                  // before rendering, so author-injected <script> and on* handlers
+                  // are stripped.
+                  <SafeHtml html={blog.body} className="blog-html-body" />
                 ) : (
                   <ReactMarkdown 
                     remarkPlugins={[remarkGfm]}

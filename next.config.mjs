@@ -1,12 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // 1. ROUTING & CORE OPTIMIZATIONS
-  trailingSlash: false, // Prevents the Google Redirect Error
+  trailingSlash: false,
   reactStrictMode: true,
-  poweredByHeader: false, // Security: Hides Next.js signature from bots
-  compress: true, // Forces faster load times
+  poweredByHeader: false,
+  compress: true,
 
-  // 2. UNIVERSAL REDIRECTS (Handling old .html links cleanly)
+  // 2. UNIVERSAL REDIRECTS
   async redirects() {
     return [
       { source: '/index.html', destination: '/', permanent: true },
@@ -15,7 +15,7 @@ const nextConfig = {
     ];
   },
 
-  // 3. IMAGE HOSTING PERMISSIONS (Firebase, Cloudinary & AI Generators)
+  // 3. IMAGE HOSTING PERMISSIONS
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "firebasestorage.googleapis.com" },
@@ -27,49 +27,42 @@ const nextConfig = {
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "https", hostname: "www.gstatic.com" },
-      // 🔥 FIXED: Added Pollinations AI so your blog cover photos actually load!
       { protocol: "https", hostname: "gen.pollinations.ai" },
     ],
     formats: ["image/avif", "image/webp"],
-    minimumCacheTTL: 60, // Caches images longer for better performance
+    minimumCacheTTL: 60,
   },
-  
-  // 4. ENTERPRISE SECURITY HEADERS (Your exact specifications + XSS protection)
+
+  // 4. ENTERPRISE SECURITY HEADERS
   async headers() {
-    // FIX P2-1: Added Content-Security-Policy — previously missing entirely.
-    // Without CSP, any XSS vulnerability (like P0-3) could execute arbitrary JS,
-    // load external scripts, or exfiltrate data without browser-level blocking.
     // CSP is the primary browser-enforced defense layer against XSS attacks.
+    // Post-migration updates:
+    //   • Removed `*.firebaseio.com` (Firestore WebSocket) — no longer used.
+    //   • Added Sentry, Groq, Cloudinary, reCAPTCHA explicit origins.
     const cspDirectives = [
       "default-src 'self'",
-      // Firebase Auth + Firestore + Storage + Cloudinary upload endpoint.
-      "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.cloudinary.com",
-      // Scripts: self + Firebase client SDK (loaded from CDN in some configs)
-      "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.gstatic.com https://www.google.com https://apis.google.com",
-      // Styles: self + Google Fonts + inline (Tailwind needs this)
+      // API endpoints: Groq (AI), Sentry, Cloudinary, Google APIs (Auth + reCAPTCHA + Storage).
+      "connect-src 'self' https://*.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.cloudinary.com https://api.groq.com https://*.sentry.io https://*.clarity.ms",
+      // Scripts: self + Firebase client SDK + Clarity analytics.
+      "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://*.clarity.ms",
+      // Styles: self + Google Fonts + inline (Tailwind).
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      // Fonts: Google Fonts
-      "font-src 'self' https://fonts.gstatic.com",
-      // Images: self + Firebase Storage + Google profile photos + Unsplash +
-      // Cloudinary + Pollinations AI.
+      // Fonts: Google Fonts.
+      "font-src 'self' https://fonts.gstatic.com data:",
+      // Images: Firebase Storage + Google profile photos + Unsplash + Cloudinary + Pollinations.
       "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://images.unsplash.com https://res.cloudinary.com https://gen.pollinations.ai https://www.gstatic.com",
-      // Frames: Google reCAPTCHA (used by Firebase Phone Auth)
-      "frame-src 'self' https://www.google.com https://accounts.google.com",
-      // FIX: Added three directives that were missing — these are defense-
-      // in-depth against specific attack classes.
-      //  - frame-ancestors 'none': clickjacking. X-Frame-Options: DENY covers
-      //    legacy browsers, but CSP frame-ancestors is the modern standard.
-      //  - base-uri 'self': prevents a malicious <base href> injection from
-      //    re-routing all relative links to an attacker-controlled origin.
-      //  - object-src 'none': legacy plugin vectors (Flash, Java).
+      // Frames: Google reCAPTCHA + Microsoft Clarity.
+      "frame-src 'self' https://www.google.com https://accounts.google.com https://www.recaptcha.net https://*.clarity.ms",
+      // Media: PWA assets.
+      "media-src 'self' blob:",
+      // Manifest: PWA manifest.
+      "manifest-src 'self'",
+      // Defense-in-depth.
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "object-src 'none'",
-      // Workers: same-origin only (no third-party service workers)
       "worker-src 'self' blob:",
-      // Forms: self only
       "form-action 'self'",
-      // Prevents loading any resources over HTTP when on HTTPS
       "upgrade-insecure-requests",
     ].join("; ");
 
@@ -77,22 +70,36 @@ const nextConfig = {
       {
         source: "/(.*)",
         headers: [
-          { key: "Content-Security-Policy", value: cspDirectives },
+          { key: "Content-Security-Policy",  value: cspDirectives },
           { key: "X-Frame-Options",          value: "DENY" },
           { key: "X-Content-Type-Options",   value: "nosniff" },
           { key: "Referrer-Policy",          value: "strict-origin-when-cross-origin" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
-          { key: "Permissions-Policy",       value: "camera=(self), microphone=(), geolocation=(self)" },
+          // Permissions-Policy: disable features we don't need; opt-in per origin.
+          { key: "Permissions-Policy",       value: "camera=(self), microphone=(), geolocation=(self), interest-cohort=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()" },
           { key: "X-XSS-Protection",         value: "1; mode=block" },
+          { key: "Cross-Origin-Opener-Policy",   value: "same-origin" },
+          { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+          { key: "X-DNS-Prefetch-Control",   value: "off" },
+          { key: "X-Download-Options",       value: "noopen" },
+        ],
+      },
+      {
+        // API routes get a stricter CSP — no inline scripts possible.
+        source: "/api/:path*",
+        headers: [
+          { key: "Content-Security-Policy",   value: "default-src 'none'; frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options",    value: "nosniff" },
+          { key: "Cache-Control",             value: "no-store, max-age=0" },
+          { key: "Pragma",                    value: "no-cache" },
         ],
       },
     ];
   },
 
   // 5. BACKEND REQUIREMENTS
-  // Ensures Firebase Admin works properly on Vercel's serverless environment
-  serverExternalPackages: ["firebase-admin"],
+  serverExternalPackages: ["firebase-admin", "@neondatabase/serverless"],
 };
 
 export default nextConfig;
-
