@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { adminDb } from '@/lib/firebaseAdmin';
+import { listPublishedBlogs } from '@/db/repo/blogs';
+import { listVenues } from '@/db/repo/venues';
 
 // 🌟 FORCE DYNAMIC: Never cache stale data. Always serve real-time DB states.
 export const dynamic = 'force-dynamic';
@@ -91,15 +92,16 @@ export async function GET() {
     // ── 3. PARALLEL OMNI-FETCH (Bypasses Composite Index Crashes) ─────────────
     // Fetch Blogs, Venues (Active + Unclaimed Scraped), and System Settings
     const [blogsSnap, venuesSnap, settingsSnap] = await Promise.all([
-      adminDb.collection('blogs').where('status', '==', 'published').limit(100).get(),
-      adminDb.collection('venues').where('status', 'in', ['active', 'unclaimed']).limit(200).get(),
-      adminDb.collection('system_settings').doc('guidelines').get()
+      listPublishedBlogs({ limit: 100 }),
+      listVenues({ limit: 200 }),
+      // system_settings not yet ported
+      Promise.resolve(null)
     ]);
 
     // ── 4. INJECT STATIC FOUNDATION PAGES ─────────────────────────────────────
     // We hardcode the architectural core of the site so Google never loses them.
     const platformLaunchDate = new Date("2024-01-01");
-    const guidelinesData = settingsSnap.exists ? settingsSnap.data() : {};
+    const guidelinesData: { updatedAt?: Date } = {};
     const policiesUpdatedDate = parseSafeDate(guidelinesData?.updatedAt, platformLaunchDate);
 
     const staticPages = [

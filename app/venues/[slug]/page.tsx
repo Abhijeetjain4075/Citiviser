@@ -5,7 +5,10 @@ import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { adminDb } from "@/lib/firebaseAdmin";
+import { getVenueBySlug, listVenueReviews } from "@/db/repo/venues";
+import { and, eq, isNull, or } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { venues as venuesTable, venueReviews as reviewsTable } from "@/db/schema";
 import type { Venue, Review } from "@/types";
 import { calcBookingAmounts, AMENITY_ICONS, formatINR } from "@/lib/utils";
 import { MapPin, Users, Star, ShieldCheck, Calendar, CheckCircle2, AlertTriangle, ChevronRight, Lock } from "lucide-react";
@@ -26,14 +29,11 @@ export const viewport: Viewport = {
 // ── 1. BULLETPROOF DATA ACQUISITION ─────────────────────────────────────────
 async function getVenue(slug: string): Promise<Venue | null> {
   try {
-    const snap = await adminDb.collection("venues")
-      .where("slug", "==", slug)
-      .where("status", "in", ["active", "unclaimed"]) 
-      .limit(1).get();
-
-    if (snap.empty) return null;
-    return { id: snap.docs[0].id, ...snap.docs[0].data() } as Venue;
-  } catch (e: any) {
+    const row = await getVenueBySlug(slug);
+    if (!row) return null;
+    if (row.status !== "published" && row.status !== "unclaimed") return null;
+    return row as unknown as Venue;
+  } catch (e) {
     console.error("Venue Fetch Error:", e);
     return null;
   }
@@ -41,9 +41,8 @@ async function getVenue(slug: string): Promise<Venue | null> {
 
 async function getReviews(venueId: string): Promise<Review[]> {
   try {
-    const snap = await adminDb.collection("reviews")
-      .where("venueId", "==", venueId).orderBy("createdAt", "desc").limit(10).get();
-    return snap.docs.map((d: any) => ({ id: d.id, ...d.data() } as Review));
+    const rows = await listVenueReviews(venueId, 10);
+    return rows as unknown as Review[];
   } catch { return []; }
 }
 

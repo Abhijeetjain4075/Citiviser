@@ -3,7 +3,7 @@
 
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { adminDb } from "@/lib/firebaseAdmin";
+import { listVenues } from "@/db/repo/venues";
 import type { Venue } from "@/types";
 import VenuesClient from "./VenuesClient";
 import SchemaBuilder from "@/components/SchemaBuilder";
@@ -49,21 +49,14 @@ export async function generateMetadata({
 // ── 3. DATA ACQUISITION PIPELINE (The Fuel Pump Catcher) ──────────────────
 async function getInitialVenues(): Promise<Venue[]> {
   try {
-    const snapshot = await adminDb
-      .collection("venues")
-      // 🌟 THE 404 BLACK HOLE FIX: We pull both Active Hosts and Scraped Unclaimed Leads
-      .where("status", "in", ["active", "unclaimed"])
-      .limit(100) // Caps initial payload for Lighthouse speed; Client handles the rest
-      .get();
-
-    const rawVenues = snapshot.docs.map((doc: any) => ({
-      id: doc.id,
-      ...doc.data(),
-    } as Venue));
-
-    // 🌟 RANK ENGINE INTEGRATION: Strip undefined fields to prevent Next.js serialization errors
+    // Pull both Active Hosts and Scraped Unclaimed Leads (404 black hole fix)
+    const [active, unclaimed] = await Promise.all([
+      listVenues({ status: "published" as const, limit: 100 }),
+      listVenues({ status: "unclaimed" as any, limit: 100 }),
+    ]);
+    const rawVenues = [...active, ...unclaimed].map((v) => ({ ...v, id: v.id } as unknown as Venue));
     return (compressPayload(rawVenues) as Venue[]) || [];
-  } catch (error: any) {
+  } catch (error) {
     console.error("Venues page fetch error:", error);
     return [];
   }

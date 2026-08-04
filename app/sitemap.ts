@@ -2,7 +2,8 @@
 // ARCHITECTURE: Infinite pSEO Scaling, Secure Admin Exclusion, Zero-Cache Edge Execution.
 
 import type { MetadataRoute } from "next";
-import { adminDb } from "@/lib/firebaseAdmin";
+import { listVenues, listVenues as lv } from "@/db/repo/venues";
+import { listPublishedBlogs } from "@/db/repo/blogs";
 
 // 🌟 THE RANK ENGINE IMPORTS
 import { 
@@ -45,13 +46,8 @@ function parseSafeDate(dateVal: any): Date {
 // ── 3. DYNAMIC DATABASE FETCHERS (Memory-Optimized) ──────────────────────────
 async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
   try {
-    const snap = await adminDb
-      .collection("venues")
-      .where("status", "==", "active") // 🔒 Only fetches public, approved venues
-      .select("slug", "updatedAt") 
-      .get();
-
-    return snap.docs
+    const rows = await listVenues({ status: "published" as const, limit: 2000 });
+    return rows
       .map((doc: any) => {
         const data = doc.data();
         if (!data.slug || typeof data.slug !== "string") return null;
@@ -72,13 +68,8 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
 
 async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
   try {
-    const snap = await adminDb
-      .collection("blogs")
-      .where("status", "==", "published") // 🔒 Only fetches live blogs
-      .select("slug", "updatedAt", "publishedAt")
-      .get();
-
-    return snap.docs
+    const rows = await listPublishedBlogs({ limit: 2000 });
+    return rows
       .map((doc: any) => {
         const data = doc.data();
         if (!data.slug || typeof data.slug !== "string") return null;
@@ -113,14 +104,11 @@ async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
 
   let citiesWithInventory = new Set<string>();
   try {
-    const snap = await adminDb.collection("venues")
-      .where("status", "==", "active")
-      .select("city")
-      .get();
+    const rows = await listVenues({ status: "published" as const, limit: 5000 });
     citiesWithInventory = new Set(
-      snap.docs.map((d: any) => (d.data().city || "").toString().trim().toLowerCase())
+      (rows as any[]).map((d: any) => (d.city || "").toString().trim().toLowerCase())
     );
-  } catch (e: any) {
+  } catch (e) {
     console.error("[Sitemap] City inventory check failed:", e);
     // Fail safe: if the inventory check itself fails, submit nothing extra
     // rather than risk resubmitting known-noindex pages.

@@ -23,7 +23,11 @@
 import { Suspense, cache } from "react";
 import type { Metadata, Viewport } from "next";
 import Link                from "next/link";
-import { adminDb }         from "@/lib/firebaseAdmin";
+import { listVenues } from "@/db/repo/venues";
+import { listPublishedBlogs } from "@/db/repo/blogs";
+import { sql } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { bookings } from "@/db/schema";
 import type { Venue, Blog } from "@/types";
 
 // 🌟 YOUR MODULAR COMPONENTS
@@ -90,12 +94,12 @@ export const metadata: Metadata = {
 const fetchHomeData = cache(async () => {
   try {
     const [venuesSnap, blogsSnap] = await Promise.all([
-      adminDb.collection("venues").where("status", "==", "active").limit(16).get(),
-      adminDb.collection("blogs").where("status", "==", "published").orderBy("publishedAt", "desc").limit(3).get(),
+      listVenues({ status: "published" as const, limit: 16 }),
+      listPublishedBlogs({ limit: 3 }),
     ]);
 
-    const venues = venuesSnap.docs.map((doc: any) => ({ id: doc.id, ...doc.data() } as Venue));
-    const blogs = blogsSnap.docs.map((doc: any) => ({ id: doc.id, ...doc.data() } as Blog));
+    const venues = (venuesSnap as any[]).map((v) => ({ ...v, id: v.id } as Venue));
+    const blogs  = (blogsSnap as any[]).map((b) => ({ ...b, id: b.id } as Blog));
 
     return { venues, blogs };
   } catch (err: any) {
@@ -107,8 +111,21 @@ const fetchHomeData = cache(async () => {
 const getLiveStats = cache(async () => {
   try {
     const [vSnap, bSnap] = await Promise.all([
-      adminDb.collection("venues").where("status", "==", "active").count().get(),
-      adminDb.collection("bookings").where("status", "==", "confirmed").count().get(),
+      // Approximate count via listVenues
+      (async () => {
+        try {
+          const db = getDb();
+          const r = await db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL`);
+          return { data: () => ({ count: Number((r as any)[0]?.c ?? 0) }) };
+        } catch { return { data: () => ({ count: 0 }) }; }
+      })(),
+      (async () => {
+        try {
+          const db = getDb();
+          const r = await db.execute(sql`SELECT count(*)::int AS c FROM bookings WHERE status = 'confirmed' AND deleted_at IS NULL`);
+          return { data: () => ({ count: Number((r as any)[0]?.c ?? 0) }) };
+        } catch { return { data: () => ({ count: 0 }) }; }
+      })(),
     ]);
     return {
       venueCount:   vSnap.data().count   ?? 0,

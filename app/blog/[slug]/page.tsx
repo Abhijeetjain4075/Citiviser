@@ -9,7 +9,7 @@ import { notFound }      from "next/navigation";
 import Image             from "next/image";
 import Link              from "next/link";
 import { cache }         from "react";
-import { adminDb, FieldValue } from "@/lib/firebaseAdmin";
+import { getBlogBySlug, listPublishedBlogs, incrementBlogViews } from "@/db/repo/blogs";
 import type { Blog }     from "@/types";
 import ReactMarkdown     from "react-markdown";
 import remarkGfm         from "remark-gfm";
@@ -93,36 +93,38 @@ function extractTOC(body: string) {
 // ── SECURE DATA FETCHING (Memoized via cache) ────────────────────────────────
 const getBlog = cache(async (slug: string): Promise<ExtendedBlog | null> => {
   try {
-    const snap = await adminDb.collection("blogs").where("slug", "==", slug).where("status", "==", "published").limit(1).get();
-    if (snap.empty) return null;
-    const data = snap.docs[0].data();
+    const data = await getBlogBySlug(slug);
+    if (!data) return null;
     return {
-      id: snap.docs[0].id,
       ...data,
+      id: data.id,
       publishedAt: getSafeDate(data.publishedAt || data.createdAt),
       updatedAt: getSafeDate(data.updatedAt || data.createdAt),
-      coverImage: data.coverImage || DEFAULT_IMAGES[data.category || "Default"] || DEFAULT_IMAGES["Default"],
-    } as ExtendedBlog;
+      coverImage: data.coverImage || DEFAULT_IMAGES[(data as any).category || "Default"] || DEFAULT_IMAGES["Default"],
+    } as unknown as ExtendedBlog;
   } catch { return null; }
 });
 
 const getRelatedPosts = cache(async (category: string, currentId: string): Promise<Blog[]> => {
   try {
-    const snap = await adminDb.collection("blogs").where("status", "==", "published").where("category", "==", category).limit(4).get();
-    return snap.docs.filter((d: any) => d.id !== currentId).slice(0, 3).map((d: any) => ({ id: d.id, ...d.data() } as Blog));
+    const rows = await listPublishedBlogs({ category, limit: 4 });
+    return rows.filter((d: any) => d.id !== currentId).slice(0, 3).map((d: any) => ({ id: d.id, ...d.data() } as Blog));
   } catch { return []; }
 });
 
 const getPrevNextBlogs = cache(async (blog: ExtendedBlog): Promise<{ prev: Blog | null; next: Blog | null }> => {
-  const safeDateStr = getSafeDate(blog.publishedAt || blog.createdAt);
   try {
-    const [prevSnap, nextSnap] = await Promise.all([
-      adminDb.collection("blogs").where("status", "==", "published").where("publishedAt", "<", safeDateStr).orderBy("publishedAt", "desc").limit(1).get(),
-      adminDb.collection("blogs").where("status", "==", "published").where("publishedAt", ">", safeDateStr).orderBy("publishedAt", "asc").limit(1).get(),
-    ]);
-    const prev = prevSnap.empty ? null : { id: prevSnap.docs[0].id, ...prevSnap.docs[0].data() } as Blog;
-    const next = nextSnap.empty ? null : { id: nextSnap.docs[0].id, ...nextSnap.docs[0].data() } as Blog;
-    return { prev, next };
+    // Get latest N blogs; find the one before/after by publishedAt.
+    // Postgres doesn't do this in one call without window functions, so
+    // we fetch recent blogs and pick the prev/next in JS.
+    const recent = await listPublishedBlogs({ limit: 100 });
+    const sorted = recent
+      .filter((b: any) => b.publishedAt)
+      .sort((a: any, b: any) => new Date(b.publishedAt!).getTime() - new Date(a.publishedAt!).getTime());
+    const targetIdx = sorted.findIndex((b: any) => b.id === blog.id);
+    const prev = targetIdx >= 0 && targetIdx < sorted.length - 1 ? sorted[targetIdx + 1] : null;
+    const next = targetIdx > 0 ? sorted[targetIdx - 1] : null;
+    return { prev: prev as Blog | null, next: next as Blog | null };
   } catch { return { prev: null, next: null }; }
 });
 
@@ -164,7 +166,7 @@ export default async function BlogDetailPage({ params }: Props) {
   const canonicalUrl = `${BASE_URL}/blog/${blog.slug}`;
 
   // Fire-and-forget metrics logging (Non-blocking)
-  adminDb.collection("blogs").doc(blog.id).update({ views: FieldValue.increment(1) }).catch(() => {});
+  incrementBlogViews(blog.id).catch(() => {});
 
   // ── AEO: SCHEMA INJECTIONS ──
   const articleSchema = generateGodLevelSchema({

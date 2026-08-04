@@ -1,5 +1,5 @@
 // db/repo/blogs.ts — Blog content data access
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "../client";
 import { blogs } from "../schema";
 import { generateId } from "@/lib/id";
@@ -102,4 +102,16 @@ export async function listPublishedBlogs(filter: { category?: string; limit?: nu
     .orderBy(desc(blogs.publishedAt))
     .limit(filter.limit ?? 50)
     .offset(filter.offset ?? 0);
+}
+/** Atomic view-count increment. */
+export async function incrementBlogViews(id: string): Promise<void> {
+  try {
+    const db = getDb();
+    await db
+      .update(blogs)
+      .set({ viewCount: sql`${blogs.viewCount} + 1` })
+      .where(eq(blogs.id, id));
+  } catch (err) {
+    console.error(`[Blog Engine] view-count increment failed for ${id}:`, err);
+  }
 }

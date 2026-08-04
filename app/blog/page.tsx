@@ -6,7 +6,7 @@
 
 import { Suspense, cache } from "react";
 import type { Metadata }   from "next";
-import { adminDb }         from "@/lib/firebaseAdmin";
+import { listPublishedBlogs } from "@/db/repo/blogs";
 import BlogCard            from "@/components/BlogCard";
 import type { Blog }       from "@/types";
 import Link                from "next/link";
@@ -55,21 +55,14 @@ const DEFAULT_IMAGES: Record<string, string> = {
 // 2. DATA: Secure Edge-Optimized Fetching with React cache()
 const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
   try {
-    const snap = await adminDb
-      .collection("blogs")
-      .where("status", "==", "published")
-      .orderBy("publishedAt", "desc")
-      .limit(24)
-      .get();
+    const rows = await listPublishedBlogs({ category: category && category !== "All" ? category : undefined, limit: 24 });
 
-    const rawBlogs = snap.docs.map((d: any) => {
-      const data = d.data();
-      const rawDate = data.publishedAt?.toDate?.() || data.publishedAt || data.createdAt?.toDate?.() || new Date();
-      const safeDate = new Date(rawDate).toISOString();
+    const rawBlogs = rows.map((data: any) => {
+      const rawDate = data.publishedAt || data.createdAt || new Date();
+      const safeDate = rawDate instanceof Date ? rawDate.toISOString() : new Date(rawDate).toISOString();
       const safeCategory = data.category || "Default";
-      
       return {
-        id: d.id,
+        id: data.id,
         ...data,
         publishedAt: safeDate,
         createdAt:   safeDate,
@@ -77,12 +70,8 @@ const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
       } as Blog;
     });
 
-    const filtered = category && category !== "All"
-      ? rawBlogs.filter((b: any) => b.category === category)
-      : rawBlogs;
-
-    return (compressPayload(filtered) as Blog[]) || [];
-  } catch (err: any) {
+    return (compressPayload(rawBlogs) as Blog[]) || [];
+  } catch (err) {
     console.error("Blog feed fetch error:", err);
     return [];
   }
