@@ -39,7 +39,7 @@ import {
   onAuthStateChanged,
   User,
 } from "firebase/auth";
-import { useAuth } from "@/components/AuthProvider";
+import { useAuth, type AppUser } from "@/components/AuthProvider";
 import LoginModal from "@/components/LoginModal";
 import type { Lead, Venue } from "@/types";
 import {
@@ -65,7 +65,7 @@ export default function HostQuoteGateway() {
   const [confirmation,      setConfirmation]      = useState<ConfirmationResult | null>(null);
   const [otpSent,           setOtpSent]           = useState(false);
   const [otpLoading,        setOtpLoading]        = useState(false);
-  const [verifiedUser,      setVerifiedUser]      = useState<User | null>(null);
+  const [verifiedUser,      setVerifiedUser]      = useState<AppUser | null>(null);
   // FIX (regression found in "test everything" pass): this page previously
   // pushed to a route called /login, which does not exist anywhere in this
   // codebase. Login here works via an inline modal (LoginModal), exactly as
@@ -220,7 +220,21 @@ export default function HostQuoteGateway() {
     setError("");
     try {
       const cred = await confirmation.confirm(otpCode);
-      setVerifiedUser(cred.user);
+      if (cred.user) {
+        const u = cred.user;
+        setVerifiedUser({
+          id: u.uid,
+          uid: u.uid,
+          email: u.email ?? null,
+          phone: u.phoneNumber ?? null,
+          emailVerified: !!u.emailVerified,
+          createdAt: u.metadata.creationTime ?? new Date().toISOString(),
+          updatedAt: u.metadata.lastSignInTime ?? new Date().toISOString(),
+          phoneNumber: u.phoneNumber ?? null,
+          displayName: u.displayName ?? undefined,
+          photoURL: u.photoURL ?? undefined,
+        });
+      }
       setAuthMode("verified");
     } catch (err: any) {
       setError("Invalid OTP. Please check the code and try again.");

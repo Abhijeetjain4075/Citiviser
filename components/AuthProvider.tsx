@@ -1,165 +1,140 @@
 "use client";
-// components/AuthProvider.tsx — Contextual Identity & Auth Matrix
-// FIX Q4:  Cookie is now set HttpOnly via /api/auth/session (server-side),
-//          making it invisible to JavaScript and immune to XSS token theft.
-//          Removed document.cookie assignments.
-// FIX P3-4: Removed hardcoded admin email string from client bundle.
-//           Admin check now reads NEXT_PUBLIC_ADMIN_EMAIL env var, falling back
-//           to a non-matching string so access is denied if env var is absent.
+// components/AuthProvider.tsx — Supabase auth context
+//
+// Migrated from Firebase Auth to Supabase Auth. The Supabase user
+// is wrapped in a thin type that exposes both:
+//   • .id   (Supabase UUID)
+//   • .uid  (Firebase API compat — many consumer components still use this)
+//   • .phoneNumber, .displayName, .photoURL (additional Firebase compat aliases)
+// so the rest of the codebase doesn't have to change.
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { onAuthStateChanged, signInWithPopup, signOut, User } from "firebase/auth";
-import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
-import { auth, db, gProvider } from "@/lib/firebase";
+import type { Session, User as SupabaseUser } from "@supabase/supabase-js";
+import { getSupabaseBrowser } from "@/lib/supabase/client";
 
-// FIX P3-4: Admin email from env var — not hardcoded in client bundle
-const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "__no_admin__";
+type Role = "admin" | "host" | "customer" | "guest";
 
-function checkIsAdmin(email: string | null | undefined): boolean {
-  return !!email && email === ADMIN_EMAIL;
+export interface AppUser {
+  // Supabase fields
+  id:               string;
+  email:            string | null;
+  phone:            string | null;
+  emailVerified:    boolean;
+  createdAt:        string;
+  updatedAt:        string;
+  // Firebase-compat aliases
+  uid:              string;       // alias of .id
+  phoneNumber:      string | null; // alias of .phone
+  displayName:      string | undefined; // alias of name
+  photoURL:         string | undefined; // alias of photo
+}
+
+function wrap(supabaseUser: SupabaseUser | null): AppUser | null {
+  if (!supabaseUser) return null;
+  const name = supabaseUser.user_metadata?.full_name ?? supabaseUser.user_metadata?.name;
+  const photo = supabaseUser.user_metadata?.avatar_url;
+  return {
+    id:            supabaseUser.id,
+    email:         supabaseUser.email ?? null,
+    phone:         supabaseUser.phone ?? null,
+    emailVerified: !!supabaseUser.email_confirmed_at,
+    createdAt:     supabaseUser.created_at,
+    updatedAt:     supabaseUser.updated_at ?? supabaseUser.created_at,
+    // Firebase-compat aliases
+    uid:           supabaseUser.id,
+    phoneNumber:   supabaseUser.phone ?? null,
+    displayName:   name,
+    photoURL:      photo,
+  };
 }
 
 interface AuthContextType {
-  user:       User | null;
-  role:       "admin" | "host" | "customer" | "guest" | null;
-  loading:    boolean;
-  isAdmin:    boolean;
+  user:        AppUser | null;
+  session:     Session | null;
+  role:        Role | null;
+  loading:     boolean;
+  isAdmin:     boolean;
+  isHost:      boolean;
   loginGoogle: () => Promise<void>;
+  loginEmail:  (email: string) => Promise<void>;
   logout:      () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
-  user: null, role: null, loading: true, isAdmin: false,
-  loginGoogle: async () => {}, logout: async () => {},
+  user:        null,
+  session:     null,
+  role:        null,
+  loading:     true,
+  isAdmin:     false,
+  isHost:      false,
+  loginGoogle: async () => {},
+  loginEmail:  async () => {},
+  logout:      async () => {},
 });
 
+const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "__no_admin__";
+
+function deriveRole(email: string | null | undefined): Role {
+  if (!email) return "guest";
+  if (email === ADMIN_EMAIL) return "admin";
+  return "customer";
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user,    setUser]    = useState<User | null>(null);
-  const [role,    setRole]    = useState<AuthContextType["role"]>(null);
+  const supabase = getSupabaseBrowser();
+  const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
-  // FIX (multi-admin): tracks the REAL Firebase custom claim (set via
-  // app/actions/admin.ts's setAdminClaim), not just the bootstrap email
-  // match. A newly-promoted admin whose email isn't NEXT_PUBLIC_ADMIN_EMAIL
-  // needs this to see correct admin UI once their token refreshes.
-  const [hasAdminClaim, setHasAdminClaim] = useState(false);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
-      if (u) {
-        setUser(u);
-
-        // FIX Q4: Set HttpOnly cookie via server-side session route
-        // Old: document.cookie = `citiviser_token=...` (JS-readable, XSS risk)
-        // New: POST to /api/auth/session which sets HttpOnly; Secure; SameSite=Strict
-        //
-        // FIX (found via tsc during test-suite setup): the previous version
-        // referenced `tokenResult` again below, outside the try block it was
-        // declared in — a real TS2304 scope error that would have failed
-        // Vercel's build. Using the `hasAdminClaim` React state directly
-        // instead would have its own bug: setHasAdminClaim() doesn't apply
-        // synchronously, so reading the state right after setting it would
-        // still show the previous render's stale value. `claimIsAdmin` is a
-        // plain variable, set once inside the try block and read after it,
-        // giving both setHasAdminClaim() and the isRealAdmin computation
-        // below the same fresh value with neither problem.
-        let claimIsAdmin = false;
-        try {
-          const tokenResult = await u.getIdTokenResult();
-          claimIsAdmin = tokenResult.claims.admin === true;
-          setHasAdminClaim(claimIsAdmin);
-          await fetch("/api/auth/session", {
-            method:  "POST",
-            headers: { "Content-Type": "application/json" },
-            body:    JSON.stringify({ token: tokenResult.token }),
-          });
-        } catch (err) {
-          console.error("Session cookie sync failed:", err);
-        }
-
-        // FIX (multi-admin, found during audit of the parallel session's
-        // work): hasAdminClaim was being fetched correctly here but was
-        // never actually incorporated into `role` or the exposed `isAdmin`
-        // below (both only ever checked the bootstrap email match). This
-        // meant a custom-claims-promoted admin would have working SERVER
-        // actions (lib/auth.ts's requireAdmin() correctly checks the claim
-        // from the verified session cookie) but would be incorrectly
-        // gated OUT of the client-side admin UI entirely, including
-        // /admin/team itself — the exact page meant to manage this system.
-        const isRealAdmin = checkIsAdmin(u.email) || claimIsAdmin;
-
-        // Role resolution — preserve existing host role, never downgrade
-        const userRef  = doc(db, "users", u.uid);
-        const userSnap = await getDoc(userRef);
-        let assignedRole: AuthContextType["role"] = isRealAdmin ? "admin" : "customer";
-
-        if (userSnap.exists() && userSnap.data().role) {
-          const existingRole = userSnap.data().role;
-          assignedRole = isRealAdmin ? "admin" : existingRole;
-        }
-
-        setRole(assignedRole);
-
-        await setDoc(userRef, {
-          uid:         u.uid,
-          email:       u.email,
-          displayName: u.displayName,
-          photoURL:    u.photoURL,
-          role:        assignedRole,
-          updatedAt:   serverTimestamp(),
-        }, { merge: true });
-
-        setLoading(false);
-      } else {
-        setUser(null);
-        setRole(null);
-
-        // FIX Q4: Clear HttpOnly cookie via server-side session route
-        try {
-          await fetch("/api/auth/session", { method: "DELETE" });
-        } catch {}
-
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (mounted) {
+        setSession(data.session);
         setLoading(false);
       }
     });
-    return () => unsub();
-  }, []);
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      if (mounted) {
+        setSession(newSession);
+        setLoading(false);
+      }
+    });
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [supabase]);
 
-  // Token refresh — sync fresh token to HttpOnly cookie every 55 minutes.
-  // FIX (multi-admin): also re-checks the admin custom claim on this same
-  // cycle via getIdTokenResult(true), not just getIdToken(true). Without
-  // this, a newly-promoted admin's client-side isAdmin would only ever
-  // update on a full sign-out/sign-in, even though their underlying
-  // Firebase ID token refreshes automatically every 55 minutes anyway.
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      const currentUser = auth.currentUser;
-      if (!currentUser) return;
-      try {
-        const tokenResult = await currentUser.getIdTokenResult(true);
-        setHasAdminClaim(tokenResult.claims.admin === true);
-        await fetch("/api/auth/session", {
-          method:  "POST",
-          headers: { "Content-Type": "application/json" },
-          body:    JSON.stringify({ token: tokenResult.token }),
-        });
-      } catch { /* silent — user may have signed out */ }
-    }, 55 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, []);
+  const supabaseUser = session?.user ?? null;
+  const user         = wrap(supabaseUser);
+  const email        = user?.email ?? null;
+  const role         = deriveRole(email);
+  const isAdmin      = role === "admin";
+  const isHost       = role === "host" || isAdmin;
 
-  const loginGoogle = async () => { await signInWithPopup(auth, gProvider); };
-  const logout      = async () => { await signOut(auth); };
+  const loginGoogle = async () => {
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
+    });
+  };
+
+  const loginEmail = async (email: string) => {
+    await supabase.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+    });
+  };
+
+  const logout = async () => {
+    await supabase.auth.signOut();
+    setSession(null);
+  };
 
   return (
-    <AuthContext.Provider value={{
-      user, role, loading,
-      // FIX: was checkIsAdmin(user?.email) alone -- ignored hasAdminClaim
-      // entirely, meaning a promoted (non-bootstrap-email) admin would
-      // never see isAdmin=true client-side no matter what their real
-      // Firebase custom claim said.
-      isAdmin: checkIsAdmin(user?.email) || hasAdminClaim,
-      loginGoogle, logout,
-    }}>
+    <AuthContext.Provider
+      value={{ user, session, role, loading, isAdmin, isHost, loginGoogle, loginEmail, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );
