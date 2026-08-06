@@ -47,12 +47,20 @@ export const users = pgTable(
     updatedAt:    timestamp("updated_at",  { withTimezone: true }).notNull().defaultNow(),
     deletedAt:    timestamp("deleted_at",  { withTimezone: true }),
     schemaVersion: integer("schema_version").notNull().default(2),
+
+    // Supabase Auth (set by lib/supabase/mirror.ts on first sign-in,
+    // or backfilled by scripts/invite-users-to-supabase.ts)
+    supabaseUid:  text("supabase_uid"),
+    firebaseUid:  text("firebase_uid"),
+    lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
   },
   (t) => ({
     emailIdx:     uniqueIndex("users_email_idx").on(t.email).where(sql`${t.email} IS NOT NULL`),
     phoneIdx:     uniqueIndex("users_phone_idx").on(t.phone).where(sql`${t.phone} IS NOT NULL`),
     roleIdx:      index("users_role_idx").on(t.role),
     createdAtIdx: index("users_created_at_idx").on(t.createdAt),
+    supabaseIdx:  index("users_supabase_uid_idx").on(t.supabaseUid),
+    firebaseIdx:  index("users_firebase_uid_idx").on(t.firebaseUid),
   })
 );
 
