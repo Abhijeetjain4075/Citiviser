@@ -498,6 +498,18 @@ export async function GET(req: NextRequest) {
       SELECT 1 FROM information_schema.columns
       WHERE table_name = 'users' AND column_name = 'supabase_uid' LIMIT 1
     `;
+
+    // Debug: post-migration state
+    const postCols = await sql`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'users' ORDER BY ordinal_position
+    `;
+    log.push(`POST users columns: ${postCols.map((c: any) => c.column_name).join(", ")}`);
+    const postAudit = await sql`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'audit_log' ORDER BY ordinal_position
+    `;
+    log.push(`POST audit_log columns: ${postAudit.map((c: any) => c.column_name).join(", ") || "(table missing)"}`);
     log.push(colCheck.length > 0
       ? "✓ supabase_uid column exists on users"
       : "✗ supabase_uid column STILL MISSING");
