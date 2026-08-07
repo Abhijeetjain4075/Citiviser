@@ -471,6 +471,11 @@ export async function GET(req: NextRequest) {
       ...splitStatements(SQL_0002)        .map((s) => ({ tag: "0002", s })),
     ];
     log.push(`Total statements to apply: ${allStmts.length}`);
+    const tagCounts: Record<string, number> = {};
+    for (const { tag } of allStmts) tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
+    log.push(`By tag: ${JSON.stringify(tagCounts)}`);
+    const dropStmts = allStmts.filter((x: any) => x.tag === "drop");
+    log.push(`First drop stmt: ${dropStmts[0]?.s?.slice(0, 80) ?? "(none)"}`);
 
     let applied = 0, failed = 0;
     const errors: string[] = [];
