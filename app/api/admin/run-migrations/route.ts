@@ -449,6 +449,20 @@ export async function GET(req: NextRequest) {
     await sql`SELECT 1`;
     log.push("Postgres is reachable.");
 
+    // Debug: list current tables
+    const tbls = await sql`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' ORDER BY table_name
+    `;
+    log.push(`Existing public tables: ${tbls.map((t: any) => t.table_name).join(", ")}`);
+
+    // Debug: list users table columns
+    const cols = await sql`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'users' ORDER BY ordinal_position
+    `;
+    log.push(`Existing users columns: ${cols.map((c: any) => c.column_name).join(", ")}`);
+
     const allStmts: Array<{ tag: string; s: string }> = [
       ...splitStatements(SQL_DROP)        .map((s) => ({ tag: "drop", s })),
       ...splitStatements(ENSURE_TYPES_SQL).map((s) => ({ tag: "types", s })),
