@@ -101,14 +101,12 @@ const nextConfig = {
   // 5. BACKEND REQUIREMENTS
   serverExternalPackages: ["firebase-admin", "@neondatabase/serverless"],
 
-  // 6. WEBPACK — bundle .sql?raw imports as inline strings
-  webpack: (config, { isServer }) => {
-    config.module.rules.push({
-      test: /\.sql\?raw$/,
-      type: "asset/source",
-    });
-    return config;
-  },
+  // 6. TURBOPACK — Next.js 16 ships Turbopack as the default bundler.
+  // We need an explicit empty `turbopack: {}` config so the build
+  // doesn't error with "using Turbopack with a webpack config and
+  // no turbopack config". Turbopack supports `?raw` imports
+  // natively, so no per-loader rule is needed.
+  turbopack: {},
 };
 
 export default nextConfig;
