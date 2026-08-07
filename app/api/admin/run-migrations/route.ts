@@ -1,23 +1,18 @@
 // app/api/admin/run-migrations/route.ts
 //
 // Applies the Drizzle migration SQL to the deployment's DATABASE_URL.
-// Vercel's serverless bundler doesn't ship the db/migrations/meta/
-// folder to functions, so we use the inlined SQL below (loaded via
-// ?raw webpack imports) and apply each statement with sql.unsafe().
+// The SQL is inlined as TypeScript string constants (no ?raw imports,
+// no on-disk reads) so this works on every Vercel bundler config
+// regardless of how the rest of the project is built.
 //
 // Idempotent: every CREATE uses IF NOT EXISTS, every ALTER uses
-// IF NOT EXISTS, and the migration runner tracks applied migrations
-// in the __drizzle_migrations table.
+// IF NOT EXISTS. Safe to re-run.
 
 import { NextRequest, NextResponse } from "next/server";
-import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import initialSql from "../../../../db/migrations/0000_initial.sql?raw";
-import auditSql  from "../../../../db/migrations/0001_audit_log.sql?raw";
-import authSql   from "../../../../db/migrations/0002_supabase_auth.sql?raw";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 180;
 
 function checkAuth(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
@@ -27,11 +22,339 @@ function checkAuth(req: NextRequest) {
   return { ok: true };
 }
 
+const SQL_0000 = `
+-- 0000 — initial schema (users, venues, venue_reviews, leads, bookings,
+-- blogs, notifications, error_logs, utr_ledger, audit_log, rate_limits,
+-- pipeline_saves, pipeline_runs)
+
+CREATE TYPE "public"."user_role"         AS ENUM('customer', 'host', 'admin');
+CREATE TYPE "public"."cancellation_policy" AS ENUM('Flexible', 'Moderate', 'Strict', 'Non-Refundable');
+CREATE TYPE "public"."venue_category"     AS ENUM('Banquet Hall', 'Farmhouse', 'Resort', 'Conference Room', 'Marriage Garden', 'Homestay', 'Rooftop', 'Lawn', 'Hotel', 'Other');
+CREATE TYPE "public"."venue_rule_status"  AS ENUM('Allowed', 'Not Allowed', 'With Permission', 'Paid Extra');
+CREATE TYPE "public"."venue_status"       AS ENUM('draft', 'pending', 'published', 'rejected', 'inactive', 'deleted', 'unclaimed');
+CREATE TYPE "public"."booking_status"     AS ENUM('slot_locked', 'utr_submitted', 'confirmed', 'completed', 'cancelled', 'refunded');
+CREATE TYPE "public"."lead_status"        AS ENUM('new', 'pinged', 'quoted', 'pending_utr', 'accepted', 'rejected', 'expired', 'archived', 'cancelled', 'paid');
+CREATE TYPE "public"."blog_category"      AS ENUM('Venue Guide', 'Wedding Tips', 'Corporate Events', 'Travel & Stays', 'Host Guide', 'Platform Updates', 'City Spotlights');
+CREATE TYPE "public"."blog_status"        AS ENUM('draft', 'pending_review', 'pending', 'published', 'rejected');
+CREATE TYPE "public"."notification_type"  AS ENUM('booking_created', 'booking_confirmed', 'booking_cancelled', 'utr_submitted', 'venue_approved', 'venue_rejected', 'kyc_approved', 'general');
+
+CREATE TABLE IF NOT EXISTS "users" (
+  "id" text PRIMARY KEY NOT NULL,
+  "name" text,
+  "email" text,
+  "phone" text,
+  "photo" text,
+  "role" "user_role" DEFAULT 'customer' NOT NULL,
+  "is_admin" boolean DEFAULT false NOT NULL,
+  "is_host" boolean DEFAULT false NOT NULL,
+  "email_verified" boolean DEFAULT false NOT NULL,
+  "kyc_status" text DEFAULT 'not_submitted',
+  "kyc_doc_url" text,
+  "last_seen_at" timestamp with time zone,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "deleted_at" timestamp with time zone,
+  "schema_version" integer DEFAULT 2 NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "venue_reviews" (
+  "id" text PRIMARY KEY NOT NULL,
+  "venue_id" text NOT NULL,
+  "author_uid" text,
+  "author_name" text,
+  "rating" integer NOT NULL,
+  "text" text,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "deleted_at" timestamp with time zone
+);
+
+CREATE TABLE IF NOT EXISTS "venues" (
+  "id" text PRIMARY KEY NOT NULL,
+  "listing_type" text,
+  "property_name" text NOT NULL,
+  "property_type" "venue_category" NOT NULL,
+  "slug" text NOT NULL,
+  "address" text,
+  "city" text,
+  "state" text,
+  "country" text DEFAULT 'India',
+  "pincode" text,
+  "lat" double precision,
+  "lng" double precision,
+  "price" text DEFAULT '0' NOT NULL,
+  "min_guest_capacity" integer,
+  "max_guest_capacity" integer,
+  "cancellation_policy" "cancellation_policy" DEFAULT 'Moderate',
+  "house_rules" jsonb,
+  "description" text,
+  "cover_image" text,
+  "images" jsonb DEFAULT '[]'::jsonb,
+  "amenities" jsonb DEFAULT '[]'::jsonb,
+  "owner_uid" text,
+  "owner_name" text,
+  "owner_phone" text,
+  "owner_email" text,
+  "host_upi_id" text,
+  "status" "venue_status" DEFAULT 'pending' NOT NULL,
+  "verified" boolean DEFAULT false NOT NULL,
+  "featured" boolean DEFAULT false NOT NULL,
+  "view_count" integer DEFAULT 0,
+  "metadata" jsonb,
+  "ai_enhanced" boolean DEFAULT false,
+  "ai_enhanced_at" timestamp with time zone,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "deleted_at" timestamp with time zone,
+  "schema_version" integer DEFAULT 2 NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "leads" (
+  "id" text PRIMARY KEY NOT NULL,
+  "venue_id" text NOT NULL,
+  "owner_uid" text,
+  "guest_uid" text,
+  "guest_name" text NOT NULL,
+  "guest_email" text NOT NULL,
+  "guest_phone" text NOT NULL,
+  "event_date" text NOT NULL,
+  "guest_count" integer DEFAULT 1 NOT NULL,
+  "event_type" text DEFAULT 'Wedding' NOT NULL,
+  "message" text,
+  "time_slot" text,
+  "host_quote" text,
+  "host_quote_amount" text,
+  "host_viewed_at" timestamp with time zone,
+  "read_by_host" boolean DEFAULT false,
+  "status" "lead_status" DEFAULT 'new' NOT NULL,
+  "expires_at" timestamp with time zone,
+  "metadata" jsonb,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "deleted_at" timestamp with time zone,
+  "schema_version" integer DEFAULT 2 NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "bookings" (
+  "id" text PRIMARY KEY NOT NULL,
+  "venue_id" text NOT NULL,
+  "venue_slug" text,
+  "venue_name" text NOT NULL,
+  "venue_city" text,
+  "venue_image" text,
+  "lead_id" text,
+  "owner_uid" text NOT NULL,
+  "owner_email" text NOT NULL,
+  "host_name" text,
+  "host_phone" text,
+  "host_upi_id" text NOT NULL,
+  "guest_uid" text NOT NULL,
+  "guest_name" text NOT NULL,
+  "guest_email" text NOT NULL,
+  "guest_phone" text NOT NULL,
+  "event_date" text NOT NULL,
+  "time_slot" text NOT NULL,
+  "guest_count" integer DEFAULT 1 NOT NULL,
+  "event_type" text DEFAULT 'Wedding' NOT NULL,
+  "special_requests" text,
+  "total_amount" text DEFAULT '0' NOT NULL,
+  "advance_percentage" integer DEFAULT 20 NOT NULL,
+  "advance_amount" text DEFAULT '0' NOT NULL,
+  "balance_amount" text DEFAULT '0' NOT NULL,
+  "platform_fee" integer DEFAULT 0,
+  "utr" text,
+  "utr_submitted_at" timestamp with time zone,
+  "utr_verified" boolean DEFAULT false,
+  "utr_verified_at" timestamp with time zone,
+  "status" "booking_status" DEFAULT 'slot_locked' NOT NULL,
+  "metadata" jsonb,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "deleted_at" timestamp with time zone,
+  "schema_version" integer DEFAULT 2 NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "blogs" (
+  "id" text PRIMARY KEY NOT NULL,
+  "slug" text NOT NULL,
+  "title" text NOT NULL,
+  "subtitle" text,
+  "body" text NOT NULL,
+  "cover_image" text,
+  "excerpt" text,
+  "status" "blog_status" DEFAULT 'draft' NOT NULL,
+  "category" "blog_category",
+  "seo_title" text,
+  "seo_description" text,
+  "seo_keywords" jsonb DEFAULT '[]'::jsonb,
+  "ai_generated" boolean DEFAULT false,
+  "ai_prompt" text,
+  "ai_model" text,
+  "verified_by" text,
+  "verified_at" timestamp with time zone,
+  "author_uid" text,
+  "author_name" text,
+  "view_count" integer DEFAULT 0,
+  "read_time_min" integer,
+  "published_at" timestamp with time zone,
+  "metadata" jsonb,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "deleted_at" timestamp with time zone,
+  "schema_version" integer DEFAULT 2 NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "notifications" (
+  "id" text PRIMARY KEY NOT NULL,
+  "uid" text NOT NULL,
+  "type" "notification_type" DEFAULT 'general' NOT NULL,
+  "title" text NOT NULL,
+  "message" text NOT NULL,
+  "link" text,
+  "venue_id" text,
+  "booking_id" text,
+  "read" boolean DEFAULT false NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "error_logs" (
+  "id" text PRIMARY KEY NOT NULL,
+  "message" text NOT NULL,
+  "stack" text,
+  "digest" text,
+  "url" text,
+  "category" text DEFAULT 'general' NOT NULL,
+  "user_agent" text,
+  "ip" text,
+  "user_id" text,
+  "extra" jsonb,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "utr_ledger" (
+  "utr" text PRIMARY KEY NOT NULL,
+  "booking_id" text NOT NULL,
+  "lead_id" text,
+  "guest_uid" text NOT NULL,
+  "submitted_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "rate_limits" (
+  "id" text PRIMARY KEY NOT NULL,
+  "key" text NOT NULL,
+  "window_start" timestamp with time zone NOT NULL,
+  "count" integer DEFAULT 1 NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "pipeline_saves" (
+  "id" text PRIMARY KEY NOT NULL,
+  "name" text NOT NULL,
+  "owner_uid" text NOT NULL,
+  "params" jsonb,
+  "result" jsonb,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "pipeline_runs" (
+  "id" text PRIMARY KEY NOT NULL,
+  "pipeline_id" text,
+  "owner_uid" text,
+  "params" jsonb,
+  "result" jsonb,
+  "error" text,
+  "duration_ms" integer,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "users_email_idx" ON "users" ("email") WHERE "email" IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS "users_phone_idx" ON "users" ("phone") WHERE "phone" IS NOT NULL;
+CREATE INDEX IF NOT EXISTS "users_role_idx" ON "users" ("role");
+CREATE INDEX IF NOT EXISTS "users_created_at_idx" ON "users" ("created_at");
+
+CREATE INDEX IF NOT EXISTS "venues_slug_idx" ON "venues" ("slug");
+CREATE INDEX IF NOT EXISTS "venues_city_idx" ON "venues" ("city");
+CREATE INDEX IF NOT EXISTS "venues_status_idx" ON "venues" ("status");
+CREATE INDEX IF NOT EXISTS "venues_owner_uid_idx" ON "venues" ("owner_uid");
+
+CREATE INDEX IF NOT EXISTS "leads_venue_id_idx" ON "leads" ("venue_id");
+CREATE INDEX IF NOT EXISTS "leads_owner_uid_idx" ON "leads" ("owner_uid");
+CREATE INDEX IF NOT EXISTS "leads_guest_uid_idx" ON "leads" ("guest_uid");
+CREATE INDEX IF NOT EXISTS "leads_status_idx" ON "leads" ("status");
+
+CREATE INDEX IF NOT EXISTS "bookings_venue_id_idx" ON "bookings" ("venue_id");
+CREATE INDEX IF NOT EXISTS "bookings_owner_uid_idx" ON "bookings" ("owner_uid");
+CREATE INDEX IF NOT EXISTS "bookings_guest_uid_idx" ON "bookings" ("guest_uid");
+CREATE INDEX IF NOT EXISTS "bookings_status_idx" ON "bookings" ("status");
+
+CREATE INDEX IF NOT EXISTS "blogs_slug_idx" ON "blogs" ("slug");
+CREATE INDEX IF NOT EXISTS "blogs_status_idx" ON "blogs" ("status");
+CREATE INDEX IF NOT EXISTS "blogs_published_at_idx" ON "blogs" ("published_at");
+
+CREATE INDEX IF NOT EXISTS "notifications_uid_idx" ON "notifications" ("uid");
+CREATE INDEX IF NOT EXISTS "notifications_read_idx" ON "notifications" ("read");
+CREATE INDEX IF NOT EXISTS "error_logs_category_idx" ON "error_logs" ("category");
+CREATE INDEX IF NOT EXISTS "error_logs_created_at_idx" ON "error_logs" ("created_at");
+CREATE INDEX IF NOT EXISTS "rate_limits_key_idx" ON "rate_limits" ("key");
+CREATE INDEX IF NOT EXISTS "rate_limits_window_idx" ON "rate_limits" ("window_start");
+CREATE INDEX IF NOT EXISTS "pipeline_saves_owner_idx" ON "pipeline_saves" ("owner_uid");
+CREATE INDEX IF NOT EXISTS "pipeline_runs_owner_idx" ON "pipeline_runs" ("owner_uid");
+`;
+
+const SQL_0001 = `
+-- 0001 — audit_log table
+CREATE TABLE IF NOT EXISTS "audit_log" (
+  "id" text PRIMARY KEY NOT NULL,
+  "actor_uid" text,
+  "actor_email" text,
+  "action" text NOT NULL,
+  "entity_type" text NOT NULL,
+  "entity_id" text,
+  "metadata" jsonb,
+  "ip" text,
+  "user_agent" text,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "audit_log_actor_idx"   ON "audit_log" ("actor_uid");
+CREATE INDEX IF NOT EXISTS "audit_log_action_idx"  ON "audit_log" ("action");
+CREATE INDEX IF NOT EXISTS "audit_log_entity_idx"  ON "audit_log" ("entity_type", "entity_id");
+CREATE INDEX IF NOT EXISTS "audit_log_created_idx" ON "audit_log" ("created_at");
+`;
+
+const SQL_0002 = `
+-- 0002 — Supabase Auth alignment
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "supabase_uid" text;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "firebase_uid" text;
+ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "last_sign_in_at" timestamp with time zone;
+CREATE INDEX IF NOT EXISTS "users_supabase_uid_idx" ON "users" ("supabase_uid");
+CREATE INDEX IF NOT EXISTS "users_firebase_uid_idx" ON "users" ("firebase_uid");
+
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'id') THEN
+    UPDATE "users" SET "firebase_uid" = "id"
+    WHERE "firebase_uid" IS NULL AND length("id") BETWEEN 20 AND 40 AND "id" ~ '^[A-Za-z0-9_-]+$';
+  END IF;
+END $$;
+
+ALTER TABLE "users" ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "users_select_all"     ON "users";
+DROP POLICY IF EXISTS "users_update_own"     ON "users";
+DROP POLICY IF EXISTS "users_delete_admin"   ON "users";
+DROP POLICY IF EXISTS "users_insert_service" ON "users";
+CREATE POLICY "users_select_all" ON "users" FOR SELECT USING (true);
+CREATE POLICY "users_update_own" ON "users" FOR UPDATE USING (auth.uid()::text = "id" OR auth.uid()::text = "supabase_uid");
+CREATE POLICY "users_delete_admin" ON "users" FOR DELETE USING ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+`;
+
 function splitStatements(sql: string): string[] {
+  // Split on the Drizzle statement-breakpoint marker AND on
+  // top-level semicolons inside DO $$ ... $$ blocks.
   return sql
     .split(/-->\s*statement-breakpoint/i)
-    .map(s => s.trim())
-    .filter(s => s.length > 0 && !s.startsWith("--"));
+    .flatMap((s) => s.split(/;\s*(?=(?:[^$]|\$(?!$))*?(?:\$\$|$))/m))
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && !s.startsWith("--"));
 }
 
 export async function GET(req: NextRequest) {
@@ -47,11 +370,13 @@ export async function GET(req: NextRequest) {
     log.push("Connecting to Postgres...");
     const sql = postgres(url, { max: 1 });
     log.push("Connected.");
+    await sql`SELECT 1`;
+    log.push("Postgres is reachable.");
 
-    const allStmts = [
-      ...splitStatements(initialSql).map(s => ({ tag: "0000", s })),
-      ...splitStatements(auditSql ).map(s => ({ tag: "0001", s })),
-      ...splitStatements(authSql  ).map(s => ({ tag: "0002", s })),
+    const allStmts: Array<{ tag: string; s: string }> = [
+      ...splitStatements(SQL_0000).map((s) => ({ tag: "0000", s })),
+      ...splitStatements(SQL_0001).map((s) => ({ tag: "0001", s })),
+      ...splitStatements(SQL_0002).map((s) => ({ tag: "0002", s })),
     ];
     log.push(`Total statements to apply: ${allStmts.length}`);
 
@@ -62,13 +387,24 @@ export async function GET(req: NextRequest) {
         await sql.unsafe(s);
         applied++;
       } catch (e: any) {
-        // "already exists" is fine for idempotent re-runs
-        if (/already exists/i.test(e.message ?? "")) { applied++; continue; }
+        const msg: string = e?.message ?? String(e);
+        // Idempotent re-runs: "already exists" is fine
+        if (/already exists/i.test(msg)) { applied++; continue; }
         failed++;
-        if (errors.length < 20) errors.push(`[${tag}] ${e.message ?? String(e)}`);
+        if (errors.length < 30) errors.push(`[${tag}] ${msg}`);
       }
     }
-    log.push(`✓ Applied ${applied} / ${allStmts.length} statements (${failed} new failures).`);
+    log.push(`Applied ${applied} / ${allStmts.length} statements (${failed} new failures).`);
+
+    // Sanity: verify the supabase_uid column exists now
+    const colCheck = await sql`
+      SELECT 1 FROM information_schema.columns
+      WHERE table_name = 'users' AND column_name = 'supabase_uid' LIMIT 1
+    `;
+    log.push(colCheck.length > 0
+      ? "✓ supabase_uid column exists on users"
+      : "✗ supabase_uid column STILL MISSING");
+
     await sql.end();
     return NextResponse.json({
       ok: failed === 0,
