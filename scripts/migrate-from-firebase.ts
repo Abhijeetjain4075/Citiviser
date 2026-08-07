@@ -23,7 +23,7 @@
 //   • .migration-report.json: full per-collection row counts, errors,
 //     and the IDs of any rows that failed to migrate (so you can
 //     investigate or re-run with --only-failed).
-
+import "dotenv/config";
 import { cert, initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { drizzle } from "drizzle-orm/postgres-js";
