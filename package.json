@@ -21,7 +21,8 @@
     "migrate:status": "tsx scripts/trigger-remote-migration.ts status",
     "migrate:run": "tsx scripts/trigger-remote-migration.ts migrate",
     "migrate:invite": "tsx scripts/trigger-remote-migration.ts invite",
-    "migrate:all": "tsx scripts/trigger-remote-migration.ts all"
+    "migrate:all": "tsx scripts/trigger-remote-migration.ts all",
+    "migrate:apply": "tsx scripts/trigger-remote-migration.ts apply"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

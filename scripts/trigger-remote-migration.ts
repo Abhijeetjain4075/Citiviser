@@ -48,9 +48,10 @@ async function main() {
       process.exit(1);
     }
   }
+  if (cmd === "apply") await hit("/api/admin/run-migrations");
   if (cmd === "migrate" || cmd === "all") await hit("/api/admin/migrate-from-firebase");
   if (cmd === "invite"  || cmd === "all") await hit("/api/admin/invite-to-supabase");
-  if (cmd === "status") { /* already done */ }
+  if (cmd === "status" || cmd === "apply") { /* already done */ }
   else { await hit("/api/admin/db-status"); }
 }
 
