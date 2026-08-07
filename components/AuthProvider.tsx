@@ -2,59 +2,67 @@
 // components/AuthProvider.tsx — Supabase auth context
 //
 // Migrated from Firebase Auth to Supabase Auth. The Supabase user
-// is wrapped in a thin type that exposes both:
+// is wrapped in a thin AppUser type that exposes both:
 //   • .id   (Supabase UUID)
 //   • .uid  (Firebase API compat — many consumer components still use this)
 //   • .phoneNumber, .displayName, .photoURL (additional Firebase compat aliases)
 // so the rest of the codebase doesn't have to change.
+//
+// Defensive: if the Supabase client can't be created (env vars
+// missing), the provider runs in "anonymous" mode — children render
+// normally, sign-in buttons show a warning toast instead of crashing.
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import type { Session, User as SupabaseUser } from "@supabase/supabase-js";
-import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { getSupabaseBrowser, isSupabaseConfigured } from "@/lib/supabase/client";
 
 type Role = "admin" | "host" | "customer" | "guest";
+type Session = { user: import("@supabase/supabase-js").User } | null;
 
 export interface AppUser {
-  // Supabase fields
-  id:               string;
-  email:            string | null;
-  phone:            string | null;
-  emailVerified:    boolean;
-  createdAt:        string;
-  updatedAt:        string;
-  // Firebase-compat aliases
-  uid:              string;       // alias of .id
-  phoneNumber:      string | null; // alias of .phone
-  displayName:      string | undefined; // alias of name
-  photoURL:         string | undefined; // alias of photo
+  id:            string;
+  uid:           string;
+  email:         string | null;
+  phone:         string | null;
+  name?:         string;
+  photo?:        string;
+  emailVerified: boolean;
+  // Firebase-compat aliases (read by Navbar, WriteBlogClient, etc.)
+  phoneNumber?:  string | null;
+  displayName?:  string;
+  photoURL?:     string;
+  createdAt?:    string;
+  updatedAt?:    string;
 }
 
-function wrap(supabaseUser: SupabaseUser | null): AppUser | null {
+function wrap(supabaseUser: any): AppUser | null {
   if (!supabaseUser) return null;
-  const name = supabaseUser.user_metadata?.full_name ?? supabaseUser.user_metadata?.name;
+  const name  = supabaseUser.user_metadata?.full_name ?? supabaseUser.user_metadata?.name;
   const photo = supabaseUser.user_metadata?.avatar_url;
   return {
     id:            supabaseUser.id,
+    uid:           supabaseUser.id,
     email:         supabaseUser.email ?? null,
     phone:         supabaseUser.phone ?? null,
+    name,
+    photo,
     emailVerified: !!supabaseUser.email_confirmed_at,
-    createdAt:     supabaseUser.created_at,
-    updatedAt:     supabaseUser.updated_at ?? supabaseUser.created_at,
-    // Firebase-compat aliases
-    uid:           supabaseUser.id,
+    // Firebase-compat aliases (consumers may read these too)
     phoneNumber:   supabaseUser.phone ?? null,
     displayName:   name,
     photoURL:      photo,
+    createdAt:     supabaseUser.created_at,
+    updatedAt:     supabaseUser.updated_at ?? supabaseUser.created_at,
   };
 }
 
 interface AuthContextType {
   user:        AppUser | null;
-  session:     Session | null;
+  session:     Session;
   role:        Role | null;
   loading:     boolean;
   isAdmin:     boolean;
   isHost:      boolean;
+  configured:  boolean;  // false if Supabase env vars are missing
   loginGoogle: () => Promise<void>;
   loginEmail:  (email: string) => Promise<void>;
   logout:      () => Promise<void>;
@@ -67,6 +75,7 @@ const AuthContext = createContext<AuthContextType>({
   loading:     true,
   isAdmin:     false,
   isHost:      false,
+  configured:  false,
   loginGoogle: async () => {},
   loginEmail:  async () => {},
   logout:      async () => {},
@@ -81,31 +90,29 @@ function deriveRole(email: string | null | undefined): Role {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const supabase = getSupabaseBrowser();
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  // getSupabaseBrowser returns null if env vars are missing; we
+  // accept that and render the children anyway.
+  const supabase   = getSupabaseBrowser();
+  const configured = isSupabaseConfigured();
+  const [session, setSession] = useState<Session>(null);
+  const [loading, setLoading] = useState(!!supabase);
 
   useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (mounted) {
-        setSession(data.session);
-        setLoading(false);
-      }
+    supabase.auth.getSession().then(({ data }: any) => {
+      if (mounted) { setSession(data.session); setLoading(false); }
+    }).catch(() => { if (mounted) setLoading(false); });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event: any, newSession: any) => {
+      if (mounted) { setSession(newSession); setLoading(false); }
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      if (mounted) {
-        setSession(newSession);
-        setLoading(false);
-      }
-    });
-    return () => {
-      mounted = false;
-      sub.subscription.unsubscribe();
-    };
+    return () => { mounted = false; sub?.subscription?.unsubscribe?.(); };
   }, [supabase]);
 
-  const supabaseUser = session?.user ?? null;
+  const supabaseUser = (session as any)?.user ?? null;
   const user         = wrap(supabaseUser);
   const email        = user?.email ?? null;
   const role         = deriveRole(email);
@@ -113,6 +120,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isHost       = role === "host" || isAdmin;
 
   const loginGoogle = async () => {
+    if (!supabase) {
+      if (typeof window !== "undefined") {
+        alert("Sign-in is temporarily unavailable. Supabase is not configured on this deployment.");
+      }
+      return;
+    }
     await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: `${window.location.origin}/auth/callback` },
@@ -120,6 +133,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const loginEmail = async (email: string) => {
+    if (!supabase) {
+      if (typeof window !== "undefined") {
+        alert("Sign-in is temporarily unavailable. Supabase is not configured on this deployment.");
+      }
+      return;
+    }
     await supabase.auth.signInWithOtp({
       email,
       options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
@@ -127,13 +146,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    if (!supabase) return;
     await supabase.auth.signOut();
     setSession(null);
   };
 
   return (
     <AuthContext.Provider
-      value={{ user, session, role, loading, isAdmin, isHost, loginGoogle, loginEmail, logout }}
+      value={{ user, session, role, loading, isAdmin, isHost, configured, loginGoogle, loginEmail, logout }}
     >
       {children}
     </AuthContext.Provider>
