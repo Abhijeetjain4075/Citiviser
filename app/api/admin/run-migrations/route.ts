@@ -476,6 +476,14 @@ export async function GET(req: NextRequest) {
     log.push(`By tag: ${JSON.stringify(tagCounts)}`);
     const dropStmts = allStmts.filter((x: any) => x.tag === "drop");
     log.push(`First drop stmt: ${dropStmts[0]?.s?.slice(0, 80) ?? "(none)"}`);
+    // Find the CREATE TABLE users statement
+    const createUsers = allStmts.find((x: any) => /CREATE TABLE[^"]*"users"/.test(x.s));
+    log.push(`CREATE TABLE users: ${createUsers ? "FOUND" : "MISSING"}`);
+    if (createUsers) log.push(`  starts with: ${createUsers.s.slice(0, 200)}`);
+    // Find the CREATE TYPE statement
+    const createUserRole = allStmts.find((x: any) => /user_role/.test(x.s));
+    log.push(`CREATE TYPE user_role: ${createUserRole ? "FOUND" : "MISSING"}`);
+    if (createUserRole) log.push(`  starts with: ${createUserRole.s.slice(0, 200)}`);
 
     let applied = 0, failed = 0;
     const errors: string[] = [];
