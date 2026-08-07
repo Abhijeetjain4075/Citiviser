@@ -417,3 +417,4 @@ main().catch((err) => {
   console.error("✗ Migration crashed:", err);
   process.exit(1);
 });
+
