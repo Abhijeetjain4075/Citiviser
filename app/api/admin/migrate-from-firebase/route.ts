@@ -1,0 +1,335 @@
+// app/api/admin/migrate-from-firebase/route.ts
+//
+// Remote-triggered Firebase → Postgres migration. This endpoint runs
+// INSIDE the Vercel deployment, so it has access to all the env vars
+// (DATABASE_URL, FIREBASE_ADMIN_*, SUPABASE_*). When called with the
+// shared CRON_SECRET, it boots Firebase Admin + Drizzle and runs the
+// one-shot migration, returning a structured report as JSON.
+//
+// Trigger:  curl -H "x-cron-secret: $CRON_SECRET" \
+//             https://<your-domain>/api/admin/migrate-from-firebase
+// Or:        npx tsx scripts/trigger-remote-migration.ts
+//
+// Pass ?collection=users to migrate a single collection (for retries).
+
+import { NextRequest, NextResponse } from "next/server";
+import { cert, initializeApp, getApps } from "firebase-admin/app";
+import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import {
+  users, venues, venueReviews, leads, bookings, blogs,
+  notifications, errorLogs, utrLedger,
+} from "@/db/schema";
+import * as schema from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+export const runtime     = "nodejs";
+export const maxDuration = 300;   // 5 min — Vercel pro supports this
+
+// ── Auth ─────────────────────────────────────────────────────────────────
+function checkAuth(req: NextRequest) {
+  const expected = process.env.CRON_SECRET;
+  if (!expected) {
+    return { ok: false, status: 500, error: "CRON_SECRET not configured" };
+  }
+  const provided = req.headers.get("x-cron-secret") ?? req.nextUrl.searchParams.get("secret");
+  if (provided !== expected) {
+    return { ok: false, status: 401, error: "Unauthorized" };
+  }
+  return { ok: true };
+}
+
+// ── Firebase boot ────────────────────────────────────────────────────────
+function initFirebase() {
+  if (getApps().length) return getApps()[0]!;
+  const projectId   = process.env.FIREBASE_ADMIN_PROJECT_ID;
+  const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
+  const privateKey  = (process.env.FIREBASE_ADMIN_PRIVATE_KEY ?? "").replace(/\\n/g, "\n");
+  const databaseURL = process.env.FIREBASE_ADMIN_DATABASE_URL
+    ?? (projectId ? `https://${projectId}.firebaseio.com` : undefined);
+  if (!projectId || !clientEmail || !privateKey) {
+    throw new Error("FIREBASE_ADMIN_* env vars are missing");
+  }
+  return initializeApp({
+    credential: cert({ projectId, clientEmail, privateKey }),
+    databaseURL,
+  });
+}
+
+function initDb() {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is not set");
+  const client = postgres(url, { max: 1 });
+  return drizzle(client, { schema });
+}
+
+// ── Field mappers ────────────────────────────────────────────────────────
+function tsToDate(v: any): Date | null {
+  if (!v) return null;
+  if (v instanceof Date) return v;
+  if (typeof v === "string") { const d = new Date(v); return isNaN(d.getTime()) ? null : d; }
+  if (typeof v === "object" && typeof v.toDate === "function") {
+    try { return v.toDate(); } catch { return null; }
+  }
+  if (typeof v === "number") return new Date(v);
+  return null;
+}
+
+function mapUser(id: string, d: any) {
+  return {
+    id, firebaseUid: id,
+    name: d.name ?? d.displayName ?? null,
+    email: d.email ?? null,
+    phone: d.phone ?? d.phoneNumber ?? null,
+    photo: d.photo ?? d.photoURL ?? null,
+    role: (["host","admin","customer"] as const).includes(d.role) ? d.role : "customer",
+    isAdmin: d.isAdmin === true,
+    isHost:  d.isHost === true || d.role === "host",
+    emailVerified: d.emailVerified === true,
+    kycStatus: d.kycStatus ?? "not_submitted",
+    kycDocUrl: d.kycDocUrl ?? null,
+    lastSeenAt: tsToDate(d.lastSeenAt),
+    createdAt:  tsToDate(d.createdAt) ?? new Date(),
+    updatedAt:  tsToDate(d.updatedAt) ?? new Date(),
+    deletedAt:  tsToDate(d.deletedAt),
+    schemaVersion: 2,
+  };
+}
+function mapVenue(id: string, d: any) {
+  return {
+    id,
+    listingType: d.listingType ?? "Venue",
+    propertyName: d.propertyName ?? d.name ?? "Unnamed",
+    propertyType: d.propertyType ?? d.category ?? "Banquet Hall",
+    slug: d.slug ?? id,
+    address: d.address ?? d.location ?? null,
+    city: d.city ?? null, state: d.state ?? null, country: d.country ?? "India",
+    pincode: d.pincode ?? null, lat: d.lat ?? null, lng: d.lng ?? null,
+    price: String(d.price ?? 0),
+    minGuestCapacity: d.minGuestCapacity ?? null,
+    maxGuestCapacity: d.maxGuestCapacity ?? d.capacity ?? null,
+    description: d.description ?? null,
+    coverImage: d.coverImage ?? (Array.isArray(d.images) && d.images[0]) ?? null,
+    images: Array.isArray(d.images) ? d.images : [],
+    amenities: Array.isArray(d.amenities) ? d.amenities : [],
+    ownerUid: d.ownerUid ?? null,
+    ownerName: d.ownerName ?? null,
+    ownerPhone: d.ownerPhone ?? null,
+    ownerEmail: d.ownerEmail ?? null,
+    hostUpiId: d.hostUpiId ?? d.ownerUpiId ?? null,
+    status: (["published","pending","rejected","inactive","unclaimed","draft"] as const).includes(d.status)
+            ? d.status : "pending",
+    verified: d.verified === true,
+    featured: d.featured === true,
+    createdAt: tsToDate(d.createdAt) ?? new Date(),
+    updatedAt: tsToDate(d.updatedAt) ?? new Date(),
+    deletedAt: tsToDate(d.deletedAt),
+    schemaVersion: 2,
+  };
+}
+function mapReview(id: string, d: any) {
+  return {
+    id, venueId: d.venueId,
+    authorUid: d.authorUid ?? null,
+    authorName: d.authorName ?? null,
+    rating: Math.max(1, Math.min(5, Number(d.rating ?? 5))),
+    text: d.text ?? null,
+    createdAt: tsToDate(d.createdAt) ?? new Date(),
+    updatedAt: tsToDate(d.updatedAt) ?? new Date(),
+    deletedAt: tsToDate(d.deletedAt),
+  };
+}
+function mapLead(id: string, d: any) {
+  return {
+    id, venueId: d.venueId, ownerUid: d.ownerUid ?? null, guestUid: d.guestUid ?? null,
+    guestName: d.guestName ?? "Guest", guestEmail: d.guestEmail ?? "", guestPhone: d.guestPhone ?? "",
+    eventDate: d.eventDate ?? new Date().toISOString().slice(0, 10),
+    guestCount: Number(d.guestCount ?? 1), eventType: d.eventType ?? "Wedding",
+    message: d.message ?? null, timeSlot: d.timeSlot ?? null,
+    hostQuote: d.hostQuote ?? null,
+    hostQuoteAmount: d.hostQuoteAmount ? String(d.hostQuoteAmount) : null,
+    hostViewedAt: tsToDate(d.hostViewedAt), readByHost: d.readByHost === true,
+    status: (["new","pinged","quoted","pending_utr","accepted","rejected","expired","archived","cancelled","paid"] as const).includes(d.status)
+            ? d.status : "new",
+    expiresAt: tsToDate(d.expiresAt),
+    createdAt: tsToDate(d.createdAt) ?? new Date(),
+    updatedAt: tsToDate(d.updatedAt) ?? new Date(),
+    deletedAt: tsToDate(d.deletedAt),
+    schemaVersion: 2,
+  };
+}
+function mapBooking(id: string, d: any) {
+  return {
+    id,
+    venueId: d.venueId, venueSlug: d.venueSlug ?? null, venueName: d.venueName ?? "Venue",
+    venueCity: d.venueCity ?? null, venueImage: d.venueImage ?? null,
+    leadId: d.leadId ?? null,
+    ownerUid: d.ownerUid ?? "", ownerEmail: d.ownerEmail ?? "",
+    hostName: d.hostName ?? null, hostPhone: d.hostPhone ?? null,
+    hostUpiId: d.hostUpiId ?? d.ownerUpiId ?? "",
+    guestUid: d.guestUid ?? "", guestName: d.guestName ?? "Guest",
+    guestEmail: d.guestEmail ?? "", guestPhone: d.guestPhone ?? "",
+    eventDate: d.eventDate ?? new Date().toISOString().slice(0, 10),
+    timeSlot: d.timeSlot ?? "TBD",
+    guestCount: Number(d.guestCount ?? 1), eventType: d.eventType ?? "Wedding",
+    specialRequests: d.specialRequests ?? null,
+    totalAmount: String(d.totalAmount ?? 0),
+    advancePercentage: Number(d.advancePercentage ?? 20),
+    advanceAmount: String(d.advanceAmount ?? 0),
+    balanceAmount: String(d.balanceAmount ?? 0),
+    platformFee: Number(d.platformFee ?? 0),
+    utr: d.utr ?? null,
+    utrSubmittedAt: tsToDate(d.utrSubmittedAt),
+    utrVerified: d.utrVerified === true,
+    utrVerifiedAt: tsToDate(d.utrVerifiedAt),
+    status: (["slot_locked","utr_submitted","confirmed","completed","cancelled","refunded"] as const).includes(d.status)
+            ? d.status : "slot_locked",
+    createdAt: tsToDate(d.createdAt) ?? new Date(),
+    updatedAt: tsToDate(d.updatedAt) ?? new Date(),
+    deletedAt: tsToDate(d.deletedAt),
+    schemaVersion: 2,
+  };
+}
+function mapBlog(id: string, d: any) {
+  return {
+    id, slug: d.slug ?? id, title: d.title ?? "Untitled", subtitle: d.subtitle ?? null,
+    body: d.body ?? "", coverImage: d.coverImage ?? null, excerpt: d.excerpt ?? null,
+    status: (["draft","pending_review","pending","published","rejected"] as const).includes(d.status)
+            ? d.status : "draft",
+    category: d.category ?? null, seoTitle: d.seoTitle ?? null,
+    seoDescription: d.seoDescription ?? null,
+    seoKeywords: Array.isArray(d.tags) ? d.tags : [],
+    aiGenerated: d.aiGenerated === true || d.aiApproved === true,
+    aiPrompt: d.aiPrompt ?? null, aiModel: d.aiModel ?? null,
+    verifiedBy: d.verifiedBy ?? null, verifiedAt: tsToDate(d.verifiedAt),
+    authorUid: d.authorUid ?? null, authorName: d.authorName ?? null,
+    viewCount: Number(d.views ?? d.viewCount ?? 0),
+    readTimeMin: d.readTimeMin ?? d.readTime ?? null,
+    publishedAt: tsToDate(d.publishedAt),
+    createdAt: tsToDate(d.createdAt) ?? new Date(),
+    updatedAt: tsToDate(d.updatedAt) ?? new Date(),
+    deletedAt: tsToDate(d.deletedAt),
+    schemaVersion: 2,
+  };
+}
+function mapNotification(id: string, d: any) {
+  return {
+    id, uid: d.uid,
+    type: (["booking_created","booking_confirmed","booking_cancelled","utr_submitted",
+            "venue_approved","venue_rejected","kyc_approved","general"] as const).includes(d.type)
+          ? d.type : "general",
+    title: d.title ?? "", message: d.message ?? d.body ?? "",
+    link: d.link ?? null, venueId: d.venueId ?? null, bookingId: d.bookingId ?? null,
+    read: d.read === true,
+    createdAt: tsToDate(d.createdAt) ?? new Date(),
+  };
+}
+function mapErrorLog(id: string, d: any) {
+  return {
+    id, message: d.message ?? "", stack: d.stack ?? null, digest: d.digest ?? null,
+    url: d.url ?? null, category: d.category ?? "general",
+    userAgent: d.userAgent ?? null, ip: d.ip ?? null, userId: d.userId ?? null,
+    extra: d.extra ?? null,
+    createdAt: tsToDate(d.createdAt) ?? new Date(),
+  };
+}
+function mapUtrLedger(id: string, d: any) {
+  return {
+    utr: id, bookingId: d.bookingId, leadId: d.leadId ?? null, guestUid: d.guestUid,
+    submittedAt: tsToDate(d.submittedAt) ?? new Date(),
+  };
+}
+
+// ── Page-by-page migration loop ─────────────────────────────────────────
+async function migrateCollection(
+  fsColl: FirebaseFirestore.CollectionReference,
+  table: any,
+  mapFn: (id: string, data: any) => any,
+  db: any,
+  collectionName: string,
+  skipIfMissing: string[] = []
+) {
+  const errors: string[] = [];
+  const failedIds: string[] = [];
+  let count = 0;
+  let lastDoc: any = null;
+  const pageSize = 400;
+  const pk = table.id ?? (table as any).utr;
+  for (let page = 0; page < 1000; page++) {
+    let q: FirebaseFirestore.Query = fsColl.orderBy("__name__").limit(pageSize);
+    if (lastDoc) q = q.startAfter(lastDoc);
+    const snap = await q.get();
+    if (snap.empty) break;
+    for (const doc of snap.docs) {
+      const id = doc.id;
+      const data = doc.data() ?? {};
+      let skip = false;
+      for (const f of skipIfMissing) {
+        if (!data[f]) { errors.push(`[${collectionName}] ${id}: missing "${f}"`); skip = true; break; }
+      }
+      if (skip) { failedIds.push(id); continue; }
+      try {
+        const row = mapFn(id, data);
+        await db.insert(table).values(row).onConflictDoUpdate({ target: pk, set: row });
+        count++;
+      } catch (err: any) {
+        errors.push(`[${collectionName}] ${id}: ${err.message ?? String(err)}`);
+        failedIds.push(id);
+      }
+    }
+    lastDoc = snap.docs[snap.docs.length - 1];
+    if (snap.size < pageSize) break;
+  }
+  return { count, errors: errors.slice(0, 50), failedIds, errorCount: errors.length };
+}
+
+// ── Handler ─────────────────────────────────────────────────────────────
+export async function GET(req: NextRequest) {
+  const auth = checkAuth(req);
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+  const t0 = Date.now();
+  const onlyCollection = req.nextUrl.searchParams.get("collection");
+  const report: any = { startedAt: new Date().toISOString(), collections: {} };
+  let totalMigrated = 0, totalFailed = 0;
+
+  try {
+    const app = initFirebase();
+    const fs  = getFirestore(app);
+    const db  = initDb();
+    const collections = [
+      { name: "users",         table: users,         map: mapUser,        required: [] },
+      { name: "venues",        table: venues,        map: mapVenue,       required: [] },
+      { name: "reviews",       table: venueReviews,  map: mapReview,      required: ["venueId"] },
+      { name: "leads",         table: leads,         map: mapLead,        required: ["venueId","guestName"] },
+      { name: "bookings",      table: bookings,      map: mapBooking,     required: ["venueId","guestUid","ownerUid","hostUpiId"] },
+      { name: "blogs",         table: blogs,         map: mapBlog,        required: ["title"] },
+      { name: "notifications", table: notifications, map: mapNotification,required: ["uid"] },
+      { name: "error_logs",    table: errorLogs,     map: mapErrorLog,    required: [] },
+      { name: "utrLedger",     table: utrLedger,     map: mapUtrLedger,   required: ["bookingId","guestUid"] },
+    ];
+
+    for (const c of collections) {
+      if (onlyCollection && c.name !== onlyCollection) continue;
+      const c0 = Date.now();
+      try {
+        const r = await migrateCollection(fs.collection(c.name), c.table, c.map as any, db, c.name, c.required);
+        totalMigrated += r.count;
+        totalFailed   += r.failedIds.length;
+        report.collections[c.name] = { count: r.count, errors: r.errors, errorCount: r.errorCount, failedIds: r.failedIds, durationMs: Date.now() - c0 };
+      } catch (err: any) {
+        report.collections[c.name] = { error: err.message ?? String(err) };
+      }
+    }
+    report.finishedAt   = new Date().toISOString();
+    report.durationMs   = Date.now() - t0;
+    report.totalMigrated = totalMigrated;
+    report.totalFailed   = totalFailed;
+    return NextResponse.json(report, { status: 200 });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message ?? String(err), durationMs: Date.now() - t0 }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) { return GET(req); }
