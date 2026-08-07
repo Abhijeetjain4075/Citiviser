@@ -100,6 +100,15 @@ const nextConfig = {
 
   // 5. BACKEND REQUIREMENTS
   serverExternalPackages: ["firebase-admin", "@neondatabase/serverless"],
+
+  // 6. WEBPACK — bundle .sql?raw imports as inline strings
+  webpack: (config, { isServer }) => {
+    config.module.rules.push({
+      test: /\.sql\?raw$/,
+      type: "asset/source",
+    });
+    return config;
+  },
 };
 
 export default nextConfig;

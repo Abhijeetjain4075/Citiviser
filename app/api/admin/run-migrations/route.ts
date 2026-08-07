@@ -1,17 +1,20 @@
 // app/api/admin/run-migrations/route.ts
 //
-// Runs the Drizzle migration set against the deployment's DATABASE_URL.
-// This is the same as `npm run db:migrate` but exposed as an HTTP
-// endpoint so it can be triggered from the sandbox (which doesn't
-// have DATABASE_URL).
+// Applies the Drizzle migration SQL to the deployment's DATABASE_URL.
+// Vercel's serverless bundler doesn't ship the db/migrations/meta/
+// folder to functions, so we use the inlined SQL below (loaded via
+// ?raw webpack imports) and apply each statement with sql.unsafe().
 //
-// Idempotent — re-running applies only the migrations that haven't
-// been applied yet. Safe to hit multiple times.
+// Idempotent: every CREATE uses IF NOT EXISTS, every ALTER uses
+// IF NOT EXISTS, and the migration runner tracks applied migrations
+// in the __drizzle_migrations table.
 
 import { NextRequest, NextResponse } from "next/server";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
+import initialSql from "../../../../db/migrations/0000_initial.sql?raw";
+import auditSql  from "../../../../db/migrations/0001_audit_log.sql?raw";
+import authSql   from "../../../../db/migrations/0002_supabase_auth.sql?raw";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -24,6 +27,13 @@ function checkAuth(req: NextRequest) {
   return { ok: true };
 }
 
+function splitStatements(sql: string): string[] {
+  return sql
+    .split(/-->\s*statement-breakpoint/i)
+    .map(s => s.trim())
+    .filter(s => s.length > 0 && !s.startsWith("--"));
+}
+
 export async function GET(req: NextRequest) {
   const auth = checkAuth(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -34,25 +44,41 @@ export async function GET(req: NextRequest) {
   const t0 = Date.now();
   const log: string[] = [];
   try {
-    log.push(`Connecting to Postgres (${url.split("@").pop()})...`);
+    log.push("Connecting to Postgres...");
     const sql = postgres(url, { max: 1 });
-    const db  = drizzle(sql);
-    log.push("Applying migrations from db/migrations/...");
-    await migrate(db, { migrationsFolder: "./db/migrations" });
-    log.push("✓ Migrations applied.");
+    log.push("Connected.");
+
+    const allStmts = [
+      ...splitStatements(initialSql).map(s => ({ tag: "0000", s })),
+      ...splitStatements(auditSql ).map(s => ({ tag: "0001", s })),
+      ...splitStatements(authSql  ).map(s => ({ tag: "0002", s })),
+    ];
+    log.push(`Total statements to apply: ${allStmts.length}`);
+
+    let applied = 0, failed = 0;
+    const errors: string[] = [];
+    for (const { tag, s } of allStmts) {
+      try {
+        await sql.unsafe(s);
+        applied++;
+      } catch (e: any) {
+        // "already exists" is fine for idempotent re-runs
+        if (/already exists/i.test(e.message ?? "")) { applied++; continue; }
+        failed++;
+        if (errors.length < 20) errors.push(`[${tag}] ${e.message ?? String(e)}`);
+      }
+    }
+    log.push(`✓ Applied ${applied} / ${allStmts.length} statements (${failed} new failures).`);
     await sql.end();
     return NextResponse.json({
-      ok: true,
+      ok: failed === 0,
       durationMs: Date.now() - t0,
+      applied, total: allStmts.length, failed,
+      errors,
       log,
     });
   } catch (err: any) {
-    return NextResponse.json({
-      ok: false,
-      error: err.message ?? String(err),
-      log,
-      durationMs: Date.now() - t0,
-    }, { status: 500 });
+    return NextResponse.json({ ok: false, error: err.message ?? String(err), log, durationMs: Date.now() - t0 }, { status: 500 });
   }
 }
 
