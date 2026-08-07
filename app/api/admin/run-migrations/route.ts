@@ -422,7 +422,7 @@ function splitStatements(sql: string): string[] {
   const out: string[] = [];
   for (const seg of segments) {
     // Split on top-level semicolons (not inside a placeholder)
-    const parts = seg.split(/;\s*(?![^;]*__DO_BLOCK_)/m);
+    const parts = seg.split(/;\s*/m);
     for (let p of parts) {
       // Restore placeholders with their original DO blocks
       p = p.replace(/__DO_BLOCK_(\d+)__/g, (_, i) => doBlocks[Number(i)]);
