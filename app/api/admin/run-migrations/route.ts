@@ -49,6 +49,39 @@ DROP TYPE  IF EXISTS "public"."blog_status"        CASCADE;
 DROP TYPE  IF EXISTS "public"."notification_type"  CASCADE;
 `;
 
+const ENSURE_TYPES_SQL = `
+DO $$ BEGIN
+  CREATE TYPE "public"."user_role"          AS ENUM('customer', 'host', 'admin');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  CREATE TYPE "public"."cancellation_policy" AS ENUM('Flexible', 'Moderate', 'Strict', 'Non-Refundable');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  CREATE TYPE "public"."venue_category"     AS ENUM('Banquet Hall', 'Farmhouse', 'Resort', 'Conference Room', 'Marriage Garden', 'Homestay', 'Rooftop', 'Lawn', 'Hotel', 'Other');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  CREATE TYPE "public"."venue_rule_status"  AS ENUM('Allowed', 'Not Allowed', 'With Permission', 'Paid Extra');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  CREATE TYPE "public"."venue_status"       AS ENUM('draft', 'pending', 'published', 'rejected', 'inactive', 'deleted', 'unclaimed');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  CREATE TYPE "public"."booking_status"     AS ENUM('slot_locked', 'utr_submitted', 'confirmed', 'completed', 'cancelled', 'refunded');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  CREATE TYPE "public"."lead_status"        AS ENUM('new', 'pinged', 'quoted', 'pending_utr', 'accepted', 'rejected', 'expired', 'archived', 'cancelled', 'paid');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  CREATE TYPE "public"."blog_category"      AS ENUM('Venue Guide', 'Wedding Tips', 'Corporate Events', 'Travel & Stays', 'Host Guide', 'Platform Updates', 'City Spotlights');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  CREATE TYPE "public"."blog_status"        AS ENUM('draft', 'pending_review', 'pending', 'published', 'rejected');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+DO $$ BEGIN
+  CREATE TYPE "public"."notification_type"  AS ENUM('booking_created', 'booking_confirmed', 'booking_cancelled', 'utr_submitted', 'venue_approved', 'venue_rejected', 'kyc_approved', 'general');
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+`;
+
 const SQL_0000 = `
 -- 0000 — initial schema (users, venues, venue_reviews, leads, bookings,
 -- blogs, notifications, error_logs, utr_ledger, audit_log, rate_limits,
@@ -417,10 +450,11 @@ export async function GET(req: NextRequest) {
     log.push("Postgres is reachable.");
 
     const allStmts: Array<{ tag: string; s: string }> = [
-      ...splitStatements(SQL_DROP).map((s) => ({ tag: "drop", s })),
-      ...splitStatements(SQL_0000).map((s) => ({ tag: "0000", s })),
-      ...splitStatements(SQL_0001).map((s) => ({ tag: "0001", s })),
-      ...splitStatements(SQL_0002).map((s) => ({ tag: "0002", s })),
+      ...splitStatements(SQL_DROP)        .map((s) => ({ tag: "drop", s })),
+      ...splitStatements(ENSURE_TYPES_SQL).map((s) => ({ tag: "types", s })),
+      ...splitStatements(SQL_0000)        .map((s) => ({ tag: "0000", s })),
+      ...splitStatements(SQL_0001)        .map((s) => ({ tag: "0001", s })),
+      ...splitStatements(SQL_0002)        .map((s) => ({ tag: "0002", s })),
     ];
     log.push(`Total statements to apply: ${allStmts.length}`);
 
