@@ -22,6 +22,33 @@ function checkAuth(req: NextRequest) {
   return { ok: true };
 }
 
+const SQL_DROP = `
+-- Drop everything to ensure a clean schema (idempotent).
+DROP TABLE IF EXISTS "audit_log"      CASCADE;
+DROP TABLE IF EXISTS "error_logs"     CASCADE;
+DROP TABLE IF EXISTS "notifications"  CASCADE;
+DROP TABLE IF EXISTS "blogs"          CASCADE;
+DROP TABLE IF EXISTS "bookings"       CASCADE;
+DROP TABLE IF EXISTS "leads"          CASCADE;
+DROP TABLE IF EXISTS "venue_reviews"  CASCADE;
+DROP TABLE IF EXISTS "venues"         CASCADE;
+DROP TABLE IF EXISTS "pipeline_runs"  CASCADE;
+DROP TABLE IF EXISTS "pipeline_saves" CASCADE;
+DROP TABLE IF EXISTS "rate_limits"    CASCADE;
+DROP TABLE IF EXISTS "utr_ledger"     CASCADE;
+DROP TABLE IF EXISTS "users"          CASCADE;
+DROP TYPE  IF EXISTS "public"."user_role"          CASCADE;
+DROP TYPE  IF EXISTS "public"."cancellation_policy" CASCADE;
+DROP TYPE  IF EXISTS "public"."venue_category"     CASCADE;
+DROP TYPE  IF EXISTS "public"."venue_rule_status"  CASCADE;
+DROP TYPE  IF EXISTS "public"."venue_status"       CASCADE;
+DROP TYPE  IF EXISTS "public"."booking_status"     CASCADE;
+DROP TYPE  IF EXISTS "public"."lead_status"        CASCADE;
+DROP TYPE  IF EXISTS "public"."blog_category"      CASCADE;
+DROP TYPE  IF EXISTS "public"."blog_status"        CASCADE;
+DROP TYPE  IF EXISTS "public"."notification_type"  CASCADE;
+`;
+
 const SQL_0000 = `
 -- 0000 — initial schema (users, venues, venue_reviews, leads, bookings,
 -- blogs, notifications, error_logs, utr_ledger, audit_log, rate_limits,
@@ -348,13 +375,29 @@ CREATE POLICY "users_delete_admin" ON "users" FOR DELETE USING ((auth.jwt() -> '
 `;
 
 function splitStatements(sql: string): string[] {
-  // Split on the Drizzle statement-breakpoint marker AND on
-  // top-level semicolons inside DO $$ ... $$ blocks.
-  return sql
-    .split(/-->\s*statement-breakpoint/i)
-    .flatMap((s) => s.split(/;\s*(?=(?:[^$]|\$(?!$))*?(?:\$\$|$))/m))
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0 && !s.startsWith("--"));
+  // Extract DO $$ ... $$ blocks first and replace them with placeholders
+  // so the semicolon-splitter doesn't break them apart.
+  // gis not available without es2018+
+    // Use a more compatible regex
+    const doBlocks: string[] = [];
+  let tmp = sql.replace(/DO\s*\$\$[\s\S]*?\$\$/gi, (m) => {
+    doBlocks.push(m);
+    return `__DO_BLOCK_${doBlocks.length - 1}__`;
+  });
+  // Split on Drizzle's statement-breakpoint marker first
+  const segments = tmp.split(/-->\s*statement-breakpoint/i);
+  const out: string[] = [];
+  for (const seg of segments) {
+    // Split on top-level semicolons (not inside a placeholder)
+    const parts = seg.split(/;\s*(?![^;]*__DO_BLOCK_)/m);
+    for (let p of parts) {
+      // Restore placeholders with their original DO blocks
+      p = p.replace(/__DO_BLOCK_(\d+)__/g, (_, i) => doBlocks[Number(i)]);
+      p = p.trim();
+      if (p.length > 0 && !p.startsWith("--")) out.push(p);
+    }
+  }
+  return out;
 }
 
 export async function GET(req: NextRequest) {
@@ -374,6 +417,7 @@ export async function GET(req: NextRequest) {
     log.push("Postgres is reachable.");
 
     const allStmts: Array<{ tag: string; s: string }> = [
+      ...splitStatements(SQL_DROP).map((s) => ({ tag: "drop", s })),
       ...splitStatements(SQL_0000).map((s) => ({ tag: "0000", s })),
       ...splitStatements(SQL_0001).map((s) => ({ tag: "0001", s })),
       ...splitStatements(SQL_0002).map((s) => ({ tag: "0002", s })),
