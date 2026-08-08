@@ -40,6 +40,42 @@ function checkAuth(req: NextRequest) {
   return { ok: true };
 }
 
+
+// Enum allow-lists (must match db/schema/*)
+const VENUE_CATEGORIES = new Set([
+  "Banquet Hall","Farmhouse","Resort","Conference Room","Marriage Garden",
+  "Homestay","Rooftop","Lawn","Hotel","Other",
+]);
+const VENUE_STATUSES = new Set([
+  "draft","pending","published","rejected","inactive","deleted","unclaimed",
+]);
+const VENUE_CANCEL = new Set([
+  "Flexible","Moderate","Strict","Non-Refundable",
+]);
+const BLOG_STATUSES = new Set([
+  "draft","pending_review","pending","published","rejected",
+]);
+const BLOG_CATEGORIES = new Set([
+  "Venue Guide","Wedding Tips","Corporate Events","Travel & Stays",
+  "Host Guide","Platform Updates","City Spotlights",
+]);
+const LEAD_STATUSES = new Set([
+  "new","pinged","quoted","pending_utr","accepted","rejected",
+  "expired","archived","cancelled","paid",
+]);
+const BOOKING_STATUSES = new Set([
+  "slot_locked","utr_submitted","confirmed","completed","cancelled","refunded",
+]);
+const NOTIF_TYPES = new Set([
+  "booking_created","booking_confirmed","booking_cancelled","utr_submitted",
+  "venue_approved","venue_rejected","kyc_approved","general",
+]);
+
+function pickEnum<T extends string>(v: any, allow: Set<T>, fallback: T | null = null): T | null {
+  if (v == null) return fallback;
+  return allow.has(v as T) ? (v as T) : fallback;
+}
+
 // ── Firebase boot ────────────────────────────────────────────────────────
 function initFirebase() {
   if (getApps().length) return getApps()[0]!;
@@ -101,7 +137,7 @@ function mapVenue(id: string, d: any) {
     id,
     listingType: d.listingType ?? "Venue",
     propertyName: d.propertyName ?? d.name ?? "Unnamed",
-    propertyType: d.propertyType ?? d.category ?? "Banquet Hall",
+    propertyType: pickEnum(d.propertyType ?? d.category, VENUE_CATEGORIES, "Other")!,
     slug: d.slug ?? id,
     address: d.address ?? d.location ?? null,
     city: d.city ?? null, state: d.state ?? null, country: d.country ?? "India",
@@ -118,8 +154,7 @@ function mapVenue(id: string, d: any) {
     ownerPhone: d.ownerPhone ?? null,
     ownerEmail: d.ownerEmail ?? null,
     hostUpiId: d.hostUpiId ?? d.ownerUpiId ?? null,
-    status: (["published","pending","rejected","inactive","unclaimed","draft"] as const).includes(d.status)
-            ? d.status : "pending",
+    status: pickEnum(d.status, VENUE_STATUSES, "pending")!,
     verified: d.verified === true,
     featured: d.featured === true,
     createdAt: tsToDate(d.createdAt) ?? new Date(),
