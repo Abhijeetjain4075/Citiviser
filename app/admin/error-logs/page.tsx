@@ -1,11 +1,8 @@
 /**
- * CITIVISER | ADMIN ERROR LOGS (GOD-MODE)
+ * CITIVISER | ADMIN ERROR LOGS (POSTGRES)
  * ─────────────────────────────────────────────────────────────────────────────
- * Fixes Applied:
- * 1. Secured Server Actions with verifySuperAdmin()
- * 2. Next.js 15 Firestore Timestamp Serialization Fix
- * 3. Strict NOINDEX SEO Metadata
- * 4. Fixed redirect() swallowing inside try/catch blocks
+ * - Secured Server Actions with verifySuperAdmin()
+ * - Drizzle/Postgres instead of Firestore
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -15,58 +12,44 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Bug, Trash2 } from "lucide-react";
 
-import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/utils";
-import type { ErrorCategory } from "@/lib/errorMonitor";
+import { getDb } from "@/db/client";
+import { errorLogs } from "@/db/schema";
+import { sql, desc, eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
-// ── STRICT ADMIN SEO (DO NOT INDEX) ──────────────────────────────────────────
 export const metadata: Metadata = {
   title: "Error Logs | Citiviser Admin",
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } }
 };
 
-// FIX: Removed the SUPER_ADMIN literal + email check. Same regression as
-// /admin/page.tsx and /admin/add-venue/page.tsx. requireAdmin() now
-// correctly handles both the custom-claim path and the bootstrap email path.
 async function verifySuperAdmin() {
   let admin;
   try {
     admin = await requireAdmin();
   } catch {
-    redirect("/?auth=required"); // Safe redirect (outside the catch block)
+    redirect("/?auth=required");
   }
   return admin;
 }
 
-// ── Data types ────────────────────────────────────────────────────────────────
 interface ErrorLog {
   id:        string;
   message:   string;
-  stack?:    string;
-  url?:      string;
-  uid?:      string;
-  category:  ErrorCategory;
-  createdAt: number; // Changed to number for safe Next.js serialization
+  stack?:    string | null;
+  url?:      string | null;
+  category:  string;
+  createdAt: number;
 }
 
-// ── SAFE TIMESTAMP EXTRACTOR ──────────────────────────────────────────────────
-function getSafeTimeMs(obj: any): number {
-  if (!obj) return Date.now();
-  if (typeof obj.toMillis === 'function') return obj.toMillis();
-  if (obj instanceof Date) return obj.getTime();
-  if (typeof obj === 'string' || typeof obj === 'number') return new Date(obj).getTime();
-  return Date.now();
-}
-
-// ── Secured Server Actions ────────────────────────────────────────────────────
 async function handleDeleteLog(logId: string) {
   "use server";
-  await verifySuperAdmin(); // CRITICAL: Secures the API endpoint
+  await verifySuperAdmin();
   try {
-    await adminDb.collection("errorLogs").doc(logId).delete();
+    const db = getDb();
+    await db.delete(errorLogs).where(eq(errorLogs.id, logId));
   } catch (error: any) {
     console.error("Failed to delete log:", error);
   }
@@ -75,13 +58,18 @@ async function handleDeleteLog(logId: string) {
 
 async function handleClearAll() {
   "use server";
-  await verifySuperAdmin(); // CRITICAL: Secures the API endpoint
+  await verifySuperAdmin();
   try {
-    const snap = await adminDb.collection("errorLogs").limit(500).get();
-    if (!snap.empty) {
-      const batch = adminDb.batch();
-      snap.docs.forEach((d: any) => batch.delete(d.ref));
-      await batch.commit();
+    const db = getDb();
+    // Clear the 500 most-recent logs (anything older is already pruned by
+    // the rate-limited /api/log-error endpoint)
+    const recent = await db
+      .select({ id: errorLogs.id })
+      .from(errorLogs)
+      .orderBy(desc(errorLogs.createdAt))
+      .limit(500);
+    for (const r of recent) {
+      await db.delete(errorLogs).where(eq(errorLogs.id, r.id));
     }
   } catch (error: any) {
     console.error("Failed to clear logs:", error);
@@ -89,8 +77,7 @@ async function handleClearAll() {
   revalidatePath("/admin/error-logs");
 }
 
-// ── Category badge ────────────────────────────────────────────────────────────
-function CategoryBadge({ cat }: { cat: ErrorCategory | string }) {
+function CategoryBadge({ cat }: { cat: string }) {
   const MAP: Record<string, { label: string; cls: string }> = {
     chunk:     { label: "Chunk",    cls: "bg-purple-100 text-purple-700" },
     network:   { label: "Network",  cls: "bg-amber-100 text-amber-700"  },
@@ -99,10 +86,8 @@ function CategoryBadge({ cat }: { cat: ErrorCategory | string }) {
     render:    { label: "Render",   cls: "bg-orange-100 text-orange-700"},
     unknown:   { label: "Unknown",  cls: "bg-slate-100 text-slate-600"  },
   };
-  
-  const safeCat = typeof cat === 'string' ? cat.toLowerCase() : 'unknown';
+  const safeCat = typeof cat === "string" ? cat.toLowerCase() : "unknown";
   const { label, cls } = MAP[safeCat] ?? MAP.unknown;
-  
   return (
     <span className={`inline-block text-[0.65rem] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${cls}`}>
       {label}
@@ -110,35 +95,26 @@ function CategoryBadge({ cat }: { cat: ErrorCategory | string }) {
   );
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
 export default async function ErrorLogsPage() {
   await verifySuperAdmin();
 
-  // Fetch up to 200 most recent error logs
-  const snap = await adminDb
-    .collection("errorLogs")
-    .orderBy("createdAt", "desc")
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(errorLogs)
+    .orderBy(desc(errorLogs.createdAt))
     .limit(200)
-    .get()
-    .catch(() => null);
+    .catch(() => [] as any[]);
 
-  // Safe Serialization of Firestore Data
-  const logs: ErrorLog[] = snap
-    ? snap.docs.map((d: any) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          message: data.message || "Unknown Error",
-          stack: data.stack || "",
-          url: data.url || "",
-          uid: data.uid || "",
-          category: data.category || "unknown",
-          createdAt: getSafeTimeMs(data.createdAt), 
-        };
-      })
-    : [];
+  const logs: ErrorLog[] = rows.map((r: any) => ({
+    id:        r.id,
+    message:   r.message ?? "Unknown Error",
+    stack:     r.stack ?? null,
+    url:       r.url ?? null,
+    category:  r.category ?? "unknown",
+    createdAt: r.createdAt instanceof Date ? r.createdAt.getTime() : new Date(r.createdAt ?? Date.now()).getTime(),
+  }));
 
-  // Summary counts
   const counts: Record<string, number> = {};
   for (const log of logs) {
     counts[log.category] = (counts[log.category] ?? 0) + 1;
@@ -146,13 +122,9 @@ export default async function ErrorLogsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Header */}
       <div className="bg-gradient-to-r from-navy to-blue py-8 px-6">
         <div className="max-w-5xl mx-auto">
-          <Link
-            href="/admin"
-            className="flex items-center gap-1.5 text-white/70 hover:text-white text-sm font-semibold mb-4 transition-colors w-fit"
-          >
+          <Link href="/admin" className="flex items-center gap-1.5 text-white/70 hover:text-white text-sm font-semibold mb-4 transition-colors w-fit">
             <ArrowLeft className="w-4 h-4" /> Back to Admin
           </Link>
           <div className="flex items-center justify-between flex-wrap gap-4">
@@ -165,28 +137,18 @@ export default async function ErrorLogsPage() {
                 <p className="text-slate-300 text-sm">{logs.length} recent errors from clients</p>
               </div>
             </div>
-
             {logs.length > 0 && (
               <form action={handleClearAll}>
-                <button
-                  type="submit"
-                  aria-label="Clear all logs"
-                  className="flex items-center gap-2 px-4 py-2.5 bg-red-500/20 hover:bg-red-500/40 text-white font-bold text-sm rounded-xl border border-red-400/30 transition-all"
-                >
+                <button type="submit" aria-label="Clear all logs" className="flex items-center gap-2 px-4 py-2.5 bg-red-500/20 hover:bg-red-500/40 text-white font-bold text-sm rounded-xl border border-red-400/30 transition-all">
                   <Trash2 className="w-4 h-4" /> Clear All Logs
                 </button>
               </form>
             )}
           </div>
-
-          {/* Category summary pills */}
           {Object.keys(counts).length > 0 && (
             <div className="flex flex-wrap gap-2 mt-5">
               {Object.entries(counts).map(([cat, n]) => (
-                <span
-                  key={cat}
-                  className="flex items-center gap-1.5 bg-white/10 text-white text-xs font-bold px-3 py-1.5 rounded-full border border-white/20"
-                >
+                <span key={cat} className="flex items-center gap-1.5 bg-white/10 text-white text-xs font-bold px-3 py-1.5 rounded-full border border-white/20">
                   <span className="capitalize">{cat}</span>
                   <span className="bg-white/20 rounded-full px-1.5 py-px text-[0.6rem]">{n}</span>
                 </span>
@@ -196,66 +158,34 @@ export default async function ErrorLogsPage() {
         </div>
       </div>
 
-      {/* Content */}
-      <div className="max-w-5xl mx-auto px-4 py-8">
+      <div className="max-w-5xl mx-auto py-8 px-6">
         {logs.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-16 text-center">
-            <div className="text-5xl mb-4">✅</div>
-            <h2 className="font-bold text-xl text-slate-700 mb-2">No errors logged</h2>
-            <p className="text-slate-500 text-sm">
-              Your users haven&apos;t encountered any client-side errors recently.
-            </p>
+          <div className="text-center py-20 text-slate-500">
+            <Bug className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+            <p className="font-black text-lg">No errors logged.</p>
+            <p className="text-sm">Your app is healthy. 🎉</p>
           </div>
         ) : (
           <div className="space-y-3">
             {logs.map((log) => (
-              <div
-                key={log.id}
-                className="bg-white rounded-2xl border border-slate-200 p-5 group"
-              >
-                {/* Top row */}
-                <div className="flex items-start justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-2.5 flex-wrap">
+              <div key={log.id} className="bg-white rounded-xl border border-slate-200 p-4">
+                <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
                     <CategoryBadge cat={log.category} />
-                    <p className="font-bold text-sm text-slate-900 leading-snug">
-                      {log.message.slice(0, 120)}
-                      {log.message.length > 120 && "…"}
-                    </p>
+                    <span className="text-xs text-slate-500">{formatDate(new Date(log.createdAt))}</span>
                   </div>
-
                   <form action={handleDeleteLog.bind(null, log.id)}>
-                    <button
-                      type="submit"
-                      aria-label="Delete log"
-                      className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
+                    <button type="submit" className="text-xs text-rose-600 hover:text-rose-800">
+                      <Trash2 className="w-3.5 h-3.5 inline" /> Delete
                     </button>
                   </form>
                 </div>
-
-                {/* Meta row */}
-                <div className="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-[0.7rem] text-slate-400 font-medium">
-                  {log.url && (
-                    <span className="truncate max-w-xs" title={log.url}>
-                      🔗 {log.url.replace(/^https?:\/\/[^/]+/, "")}
-                    </span>
-                  )}
-                  {log.uid && (
-                    <span>👤 {log.uid.slice(0, 14)}…</span>
-                  )}
-                  <span>🕐 {formatDate(new Date(log.createdAt).toISOString())}</span>
-                </div>
-
-                {/* Stack trace (collapsed) */}
+                <p className="text-sm font-mono text-slate-800 break-all">{log.message}</p>
+                {log.url && <p className="text-xs text-slate-400 mt-1">{log.url}</p>}
                 {log.stack && (
-                  <details className="mt-3">
-                    <summary className="text-[0.7rem] font-bold text-slate-400 cursor-pointer hover:text-slate-600 select-none">
-                      Stack trace
-                    </summary>
-                    <pre className="mt-2 text-[0.65rem] text-slate-500 bg-slate-50 rounded-lg p-3 overflow-x-auto whitespace-pre-wrap break-all leading-relaxed font-mono">
-                      {log.stack.slice(0, 800)}
-                    </pre>
+                  <details className="mt-2">
+                    <summary className="text-xs text-slate-500 cursor-pointer">Stack trace</summary>
+                    <pre className="text-[0.65rem] text-slate-600 mt-1 overflow-x-auto bg-slate-50 p-2 rounded">{log.stack}</pre>
                   </details>
                 )}
               </div>
@@ -265,5 +195,4 @@ export default async function ErrorLogsPage() {
       </div>
     </div>
   );
-                    }
-                    
+}
