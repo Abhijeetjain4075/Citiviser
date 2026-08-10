@@ -98,8 +98,16 @@ const nextConfig = {
     ];
   },
 
-  // 5. BACKEND REQUIREMENTS
-  serverExternalPackages: ["firebase-admin", "@neondatabase/serverless"],
+  // 5. BACKEND REQUIREMENTS — these packages are loaded at runtime via
+  // `require()` rather than being bundled by Turbopack. firebase-admin
+  // and @neondatabase/serverless have native bindings that the bundler
+  // mishandles; @sentry/nextjs is an optional dependency that the app
+  // loads dynamically when SENTRY_DSN is set.
+  serverExternalPackages: [
+    "firebase-admin",
+    "@neondatabase/serverless",
+    "@sentry/nextjs",
+  ],
 
   // 6. TURBOPACK — Next.js 16 ships Turbopack as the default bundler.
   // We need an explicit empty `turbopack: {}` config so the build
