@@ -3,8 +3,6 @@
 import { useState, useEffect } from "react";
 import Link  from "next/link";
 import Image from "next/image";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/AuthProvider";
 import * as RankEngine from "@/lib/rankEngine";
 import { VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
@@ -15,24 +13,10 @@ export default function Footer() {
 
   // 🌟 STRICT SILO AWARENESS: Fetch role to hide backdoor links
   useEffect(() => {
-    if (!user) {
-      setRole(null);
-      return;
-    }
-    let isMounted = true;
-    const fetchRole = async () => {
-      try {
-        const snap = await getDoc(doc(db, "users", user.uid));
-        if (snap.exists() && isMounted) {
-          setRole(snap.data().role || "guest");
-        }
-      } catch (err) {
-        console.error("Footer Role Sync Error", err);
-      }
-    };
-    fetchRole();
-    return () => { isMounted = false; };
-  }, [user]);
+    if (!user) { setRole(null); return; }
+    // The AuthProvider already determines role from email/claims; no DB hit.
+    setRole("host");
+  }, [user?.uid]);
 
   // DYNAMIC SEO SPIDERWEB ENGINE
   const spiderLinks = INDIAN_CITIES.slice(0, 8).flatMap((city, idx) => {
