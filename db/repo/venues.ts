@@ -145,3 +145,36 @@ export async function listVenueReviews(venueId: string, limit = 20) {
     .orderBy(desc(venueReviews.createdAt))
     .limit(limit);
 }
+
+export interface UpdateVenueInput {
+  propertyName?: string;
+  slug?: string;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  pincode?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  price?: string;
+  minGuestCapacity?: number | null;
+  maxGuestCapacity?: number | null;
+  description?: string | null;
+  coverImage?: string | null;
+  images?: any;
+  amenities?: any;
+  ownerUid?: string | null;
+  ownerName?: string | null;
+  ownerPhone?: string | null;
+  ownerEmail?: string | null;
+  hostUpiId?: string | null;
+  status?: "draft" | "pending" | "published" | "rejected" | "inactive" | "deleted" | "unclaimed";
+  verified?: boolean;
+  featured?: boolean;
+}
+
+export async function updateVenue(id: string, patch: UpdateVenueInput): Promise<void> {
+  const db = getDb();
+  const { eq } = await import("drizzle-orm");
+  await db.update(venues).set({ ...patch, updatedAt: new Date() } as any).where(eq(venues.id, id));
+}
