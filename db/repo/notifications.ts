@@ -110,3 +110,34 @@ export async function getUnreadCount(uid: string): Promise<number> {
     .where(and(eq(notifications.uid, uid), eq(notifications.read, false)));
   return Number(rows[0]?.count ?? 0);
 }
+
+export interface CreateErrorLogInput {
+  message:    string;
+  stack?:     string | null;
+  digest?:    string | null;
+  url?:       string | null;
+  category?:  string;
+  userAgent?: string | null;
+  ip?:        string | null;
+  userId?:    string | null;
+  extra?:     any;
+}
+
+export async function createErrorLog(input: CreateErrorLogInput): Promise<string> {
+  const db = getDb();
+  const { errorLogs } = await import("../schema");
+  const id = `err_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  await db.insert(errorLogs).values({
+    id,
+    message:    input.message,
+    stack:      input.stack ?? null,
+    digest:     input.digest ?? null,
+    url:        input.url ?? null,
+    category:   input.category ?? "general",
+    userAgent:  input.userAgent ?? null,
+    ip:         input.ip ?? null,
+    userId:     input.userId ?? null,
+    extra:      input.extra ?? null,
+  });
+  return id;
+}

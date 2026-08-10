@@ -1,7 +1,9 @@
 // app/api/seo/index-all/route.ts
 import { NextResponse } from "next/server";
 import { submitBulkIndexNow } from "@/lib/indexnow";
-import { adminDb } from "@/lib/firebaseAdmin";
+import { listVenues, type VenueListFilter } from "@/db/repo/venues";
+import { listPublishedBlogs } from "@/db/repo/blogs";
+
 
 // FIX: Cap to a sane upper bound. Previously the route called `.get()` on
 // venues/blogs/cities, which fetches the ENTIRE collection in one round-trip.
@@ -41,10 +43,12 @@ export async function GET(req: Request) {
 
   try {
     // 2. THE REAL DB SWEEP: Parallel fetching with explicit per-collection cap
-    const [venuesSnapshot, blogsSnapshot, citiesSnapshot] = await Promise.all([
-      adminDb.collection("venues").limit(MAX_DOCS_PER_COLLECTION).get(),
-      adminDb.collection("blogs").limit(MAX_DOCS_PER_COLLECTION).get(),
-      adminDb.collection("cities").limit(MAX_DOCS_PER_COLLECTION).get(),
+    const [venues, blogs, cities] = await Promise.all([
+      listVenues({ status: "published", limit: MAX_DOCS_PER_COLLECTION } as VenueListFilter),
+      listPublishedBlogs({ limit: MAX_DOCS_PER_COLLECTION }),
+      listVenues({ limit: MAX_DOCS_PER_COLLECTION } as VenueListFilter).then((vs) =>
+        Array.from(new Set(vs.map((v: any) => v.city).filter(Boolean))) as string[]
+      ),
     ]);
 
     // 3. THE ASSEMBLY: Map the live Firebase data to URLs (with hard cap on
@@ -54,17 +58,15 @@ export async function GET(req: Request) {
       if (allUrls.length < MAX_INDEXNOW_URLS) allUrls.push(url);
       else dropped++;
     };
-    venuesSnapshot.forEach((doc: any) => {
-      const slug = doc.data()?.slug;
-      if (typeof slug === "string" && slug) pushIfRoom(`${baseUrl}/venues/${slug}`);
+    venues.forEach((v: any) => {
+      if (typeof v.slug === "string" && v.slug) pushIfRoom(`${baseUrl}/venues/${v.slug}`);
     });
-    blogsSnapshot.forEach((doc: any) => {
-      const slug = doc.data()?.slug;
-      if (typeof slug === "string" && slug) pushIfRoom(`${baseUrl}/blog/${slug}`);
+    blogs.forEach((b: any) => {
+      if (typeof b.slug === "string" && b.slug) pushIfRoom(`${baseUrl}/blog/${b.slug}`);
     });
-    citiesSnapshot.forEach((doc: any) => {
-      const slug = doc.data()?.slug;
-      if (typeof slug === "string" && slug) pushIfRoom(`${baseUrl}/venues/city/${slug}`);
+    cities.forEach((city: string) => {
+      const slug = city.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+      if (slug) pushIfRoom(`${baseUrl}/venues/city/${slug}`);
     });
 
     // 4. THE PING: Send the combined list to IndexNow
@@ -76,9 +78,9 @@ export async function GET(req: Request) {
       message: `🚀 Success! Sent ${allUrls.length} total live pages to Bing.`,
       breakdown: {
         staticPages: 9,
-        liveVenues: venuesSnapshot.size,
-        liveBlogs: blogsSnapshot.size,
-        liveCities: citiesSnapshot.size,
+        liveVenues: venues.length,
+        liveBlogs: blogs.length,
+        liveCities: cities.length,
         urlsDropped: dropped,
         cap: MAX_INDEXNOW_URLS,
       },

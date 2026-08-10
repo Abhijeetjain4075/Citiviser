@@ -1,7 +1,7 @@
 // db/repo/bookings.ts — Bookings + leads data access
 import { and, desc, eq, isNull, sql, inArray, or } from "drizzle-orm";
 import { getDb, schema } from "../client";
-import { bookings, leads, venues, users } from "../schema";
+import { bookings, leads, venues, users, pipelineSaves } from "../schema";
 import { generateId } from "@/lib/id";
 import { calcBookingAmounts } from "@/lib/utils";
 
@@ -224,4 +224,29 @@ export async function reownAnonToUser(anonUid: string, realUid: string) {
     .update(bookings)
     .set({ guestUid: realUid, updatedAt: new Date() })
     .where(eq(bookings.guestUid, anonUid));
+}
+export async function getPipelineSave(key: string) {
+  const db = getDb();
+  const rows = await db.select().from(pipelineSaves).where(eq(pipelineSaves.key, key)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function upsertPipelineSave(input: { key: string; name?: string; city?: string; phone?: string; expiresAt?: Date }): Promise<void> {
+  const db = getDb();
+  const expiresAt = input.expiresAt ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  await db.insert(pipelineSaves).values({
+    key:   input.key,
+    name:    input.name ?? null,
+    city:    input.city ?? null,
+    phone:   input.phone ?? null,
+    expiresAt,
+  }).onConflictDoUpdate({
+    target: pipelineSaves.key,
+    set: {
+      name:    input.name ?? null,
+      city:    input.city ?? null,
+      phone:   input.phone ?? null,
+      expiresAt,
+    },
+  });
 }

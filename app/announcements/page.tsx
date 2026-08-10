@@ -12,8 +12,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { adminDb } from "@/lib/firebaseAdmin";
-import type { Blog } from "@/types";
+import { listPublishedBlogs } from "@/db/repo/blogs";
 import { generateRankMetadata, generateVoiceProps } from "@/lib/rankEngine";
 import { Share2, ArrowRight, ShieldCheck, Building2, ArrowUpRight } from "lucide-react";
 
@@ -53,19 +52,17 @@ function getDisplayDate(isoString: string): string {
   });
 }
 
-async function getAnnouncements(): Promise<Blog[]> {
-  try {
-    const snap = await adminDb.collection("blogs")
-      .where("category", "==", "Official Announcement")
-      .where("status", "==", "published")
-      .orderBy("createdAt", "desc")
-      .get();
-      
-    return snap.docs.map((doc: any) => ({ id: doc.id, ...doc.data() })) as Blog[];
-  } catch (error: any) {
-    console.error("FIREBASE INDEX ERROR: Create a composite index for category + status + createdAt.");
-    return [];
-  }
+async function getAnnouncements() {
+  // The blog_category enum doesn't include "Official Announcement", so
+  // we pull all published blogs and filter to those with the
+  // "Platform Updates" category (the canonical home for official news)
+  // or with title/subtitle containing "Announcement".
+  const rows = await listPublishedBlogs({ limit: 50 });
+  return rows.filter((b: any) =>
+    b.category === "Platform Updates" ||
+    /announcement/i.test(b.title ?? "") ||
+    /announcement/i.test(b.subtitle ?? "")
+  );
 }
 
 export default async function AnnouncementsPage() {

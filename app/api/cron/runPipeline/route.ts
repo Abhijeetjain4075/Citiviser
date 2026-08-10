@@ -105,10 +105,11 @@ export async function GET(request: Request) {
           // any match within the dedup window (default 30 days). The sheet
           // operator can also expire entries via the admin panel.
           const dedupKey = `${(venue.name || "").toLowerCase().trim()}|${(venue.city || "").toLowerCase().trim()}|${(finalPhone || "").replace(/\D/g, "").slice(-10)}`;
-          const dedupId  = Buffer.from(dedupKey).toString("base64url").slice(0, 80);
-          const dedupRef  = adminDb.collection("system_pipeline_saves").doc(dedupId);
-          const dedupSnap = await dedupRef.get().catch(() => null);
-          if (dedupSnap?.exists) {
+
+          // Dedupe via Postgres (db/repo/bookings → pipelineSaves)
+          const { getPipelineSave, upsertPipelineSave } = await import("@/db/repo/bookings");
+          const existing = await getPipelineSave(dedupKey);
+          if (existing) {
             // Already saved in the last 30 days — skip.
             return;
           }
@@ -123,15 +124,11 @@ export async function GET(request: Request) {
           });
 
           if (wasSaved) {
-            // Record the dedup entry on success. TTL field is set so a Firestore
-            // TTL policy (configured separately) can auto-prune after 30 days.
-            await dedupRef.set({
-              key: dedupKey,
-              name: venue.name,
-              city: venue.city,
-              phone: finalPhone,
-              savedAt: new Date().toISOString(),
-              expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+            await upsertPipelineSave({
+              key:    dedupKey,
+              name:   venue.name,
+              city:   venue.city,
+              phone:  finalPhone,
             }).catch((err: any) => console.warn("[runPipeline] dedup write failed:", err as any));
             savedCount++;
           }
