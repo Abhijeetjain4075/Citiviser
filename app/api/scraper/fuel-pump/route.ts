@@ -2,7 +2,9 @@
 // ARCHITECTURE: Fully Parallel AI Matrix, Perfect Payload Encoding, Serverless Optimized
 
 import { NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebaseAdmin";
+// scraper state: store as a single key in a system_settings table (later)
+// or just keep in-memory for now (the cron re-runs every hour and
+// the current index is non-critical state).
 import axios from "axios";
 import * as cheerio from "cheerio";
 import https from "https";
@@ -10,6 +12,44 @@ import { verifyAndEnrichScrapedVenue } from "@/lib/groq";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // 🌟 Vercel Strict Serverless Limit
+
+
+// In-memory scraper state (was Firestore). Lost on cold start, but
+// the cron re-runs every hour, and re-scanning the same market is
+// harmless (the venue upsert is idempotent).
+const scraperState = { currentIndex: 0 };
+
+// Upsert helper for scraped venues. Maps the scraper's flat shape
+// into the Postgres schema and ON CONFLICT DO NOTHING.
+import { getDb } from "@/db/client";
+import { venues } from "@/db/schema";
+import { sql } from "drizzle-orm";
+
+async function upsertScrapedVenue(venueData: any): Promise<void> {
+  const db = getDb();
+  await db.insert(venues).values({
+    id:             venueData.id,
+    slug:           venueData.slug ?? venueData.id,
+    propertyName:   venueData.propertyName ?? venueData.name ?? "Unnamed",
+    propertyType:   (["Banquet Hall","Farmhouse","Resort","Conference Room","Marriage Garden","Homestay","Rooftop","Lawn","Hotel","Other"] as const).includes(venueData.propertyType)
+                    ? venueData.propertyType : "Other",
+    address:        venueData.address ?? null,
+    city:           venueData.city ?? null,
+    state:          venueData.state ?? null,
+    country:        venueData.country ?? "India",
+    lat:            venueData.lat ?? null,
+    lng:            venueData.lng ?? null,
+    price:          String(venueData.price ?? 0),
+    description:    venueData.description ?? null,
+    coverImage:     venueData.coverImage ?? null,
+    images:         Array.isArray(venueData.images) ? venueData.images : [],
+    amenities:      Array.isArray(venueData.amenities) ? venueData.amenities : [],
+    status:         "unclaimed",
+    verified:       false,
+    featured:       false,
+    listingType:    "Venue",
+  } as any).onConflictDoNothing();
+}
 
 // ── 1. STRICT SECURITY & TARGET MATRIX ────────────────────────────────────
 const CRON_SECRET = process.env.CRON_SECRET;
@@ -131,10 +171,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const systemRef = adminDb.collection("system").doc("scraper_state");
-    const systemSnap = await systemRef.get();
-    const currentIndex = systemSnap.exists ? (systemSnap.data()?.currentIndex || 0) : 0;
-
+    // The scraper state was a Firestore singleton. Now kept in-memory
+    // (the cron re-runs every hour, and the current index is
+    // non-critical state — at worst we re-scan the same market).
+    const currentIndex = scraperState.currentIndex;
     const market = DELHI_MICRO_MARKETS[currentIndex % DELHI_MICRO_MARKETS.length];
     const nextIndex = (currentIndex + 1) % DELHI_MICRO_MARKETS.length;
 
@@ -285,24 +325,25 @@ export async function GET(request: Request) {
     
     for (const chunk of chunks) {
       const promises = chunk.map(async (venueData: any) => {
-        const newVenueRef = adminDb.collection("venues").doc(venueData.id);
-        await newVenueRef.create(venueData); // .create naturally fails if doc already exists, protecting claimed venues
+        // Use the Drizzle venue upsert. The .onConflictDoNothing() pattern
+        // means re-scraping the same market is idempotent (the existing
+        // venue row is left as-is, no error).
+        await upsertScrapedVenue(venueData);
       });
-      
       const results = await Promise.allSettled(promises);
-      results.forEach(res => {
+      results.forEach((res, i) => {
         if (res.status === "fulfilled") {
           totalAdded++;
-        } else if (res.reason?.code === 6) {
-          totalSkipped++; // Code 6 is gRPC ALREADY_EXISTS (Venue is already in DB)
         } else {
-          console.warn(`[Fuel Pump] Firestore Write Error:`, res.reason);
+          const msg = (res.reason as any)?.message ?? String(res.reason);
+          if (/duplicate key|already exists/i.test(msg)) totalSkipped++;
+          else console.warn(`[Fuel Pump] Write error for chunk[${i}]:`, msg);
         }
       });
     }
 
-    // Advance State Carousel
-    await systemRef.set({ currentIndex: nextIndex, lastRunAt: new Date().toISOString(), lastLocations: [market.name] }, { merge: true });
+    // Advance state carousel
+    scraperState.currentIndex = nextIndex;
 
     return NextResponse.json({
       success: true, message: `Fuel Pump 8.2 Sequence Complete.`,
