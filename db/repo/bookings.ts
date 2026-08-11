@@ -250,3 +250,19 @@ export async function upsertPipelineSave(input: { key: string; name?: string; ci
     },
   });
 }
+
+export async function checkDateAvailability(venueId: string, eventDate: string): Promise<boolean> {
+  const db = getDb();
+  const { and, eq, inArray, isNull } = await import("drizzle-orm");
+  const rows = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(and(
+      eq(bookings.venueId, venueId),
+      eq(bookings.eventDate, eventDate),
+      inArray(bookings.status, ["slot_locked","utr_submitted","confirmed","completed"]),
+      isNull(bookings.deletedAt),
+    ))
+    .limit(1);
+  return rows.length === 0;
+}

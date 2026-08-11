@@ -6,7 +6,8 @@
 //           Citiviser is zero-commission. SystemPlatformFee = 0 in types/index.ts.
 // FIX P3-6: Fixed Civi persona — no longer actively denies being an AI when asked.
 import { NextRequest } from "next/server";
-import { adminDb } from "@/lib/firebaseAdmin";
+// No more adminDb. Data via Drizzle repos.
+import { listVenues, getVenueById } from "@/db/repo/venues";
 import { runAssistantTurn, venueRAGAnswer, negotiatePrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
@@ -60,22 +61,24 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const maxGuests = Number(args.maxGuests) || 0;
         const baseBudget = Number(args.maxBudget) || 999_999_999;
         const maxBudget  = baseBudget < 999_999_999 ? baseBudget * 1.15 : baseBudget;
-        let ref = adminDb.collection("venues").where("status", "==", "active");
-        if (city)     ref = ref.where("city",     "==", city);
-        if (category) ref = ref.where("category", "==", category);
-        const snap = await ref.limit(15).get();
-        let venues = snap.docs.map((d: any) => ({ id: d.id, ...d.data() } as Venue));
+        const rows = await listVenues({
+          city: city || undefined,
+          propertyType: category || undefined,
+          status: "published",
+          limit: 15,
+        });
+        let venues = rows;
         if (maxGuests > 0)           venues = venues.filter((v: any) => Number(v.maxGuestCapacity || v.capacity || 0) >= maxGuests);
         if (maxBudget < 999_999_999) venues = venues.filter((v: any) => Number(v.price || 0) <= maxBudget);
         if (!venues.length) return JSON.stringify({ found: 0, message: "No venues found matching those criteria." });
         return JSON.stringify({
           found: venues.length,
           venues: venues.slice(0, 5).map((v: any) => ({
-            id: v.id, name: v.propertyName, slug: v.slug, category: v.category,
+            id: v.id, name: v.propertyName, slug: v.slug, category: v.propertyType,
             city: v.city, price: v.price,
-            minGuestCapacity: v.minGuestCapacity || v.capacity || 1,
-            maxGuestCapacity: v.maxGuestCapacity || v.capacity || 100,
-            rating: v.rating || 0, url: `/venues/${v.slug}`,
+            minGuestCapacity: v.minGuestCapacity || 1,
+            maxGuestCapacity: v.maxGuestCapacity || 100,
+            rating: 0, url: `/venues/${v.slug}`,
           })),
         });
       } catch { return JSON.stringify({ error: "Search failed." }); }
@@ -83,29 +86,25 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
     case "get_venue_details": {
       try {
         if (!args.venueId) return JSON.stringify({ error: "No venue ID." });
-        const snap = await adminDb.collection("venues").doc(String(args.venueId)).get();
-        if (!snap.exists) return JSON.stringify({ error: "Venue not found." });
-        const v = snap.data() as Venue;
+        const v = await getVenueById(String(args.venueId));
+        if (!v) return JSON.stringify({ error: "Venue not found." });
         return JSON.stringify({
-          name: v.propertyName, category: v.category, city: v.city, price: v.price,
-          minGuestCapacity: v.minGuestCapacity || v.capacity || 1,
-          maxGuestCapacity: v.maxGuestCapacity || v.capacity || 100,
-          amenities: v.amenities || [], description: v.aiDescription || v.description || "",
-          url: `/venues/${v.slug}`,
+          name: (v as any).propertyName, category: (v as any).propertyType, city: (v as any).city, price: (v as any).price,
+          minGuestCapacity: (v as any).minGuestCapacity || 1,
+          maxGuestCapacity: (v as any).maxGuestCapacity || 100,
+          amenities: (v as any).amenities || [], description: (v as any).description || "",
+          url: `/venues/${(v as any).slug}`,
         });
       } catch { return JSON.stringify({ error: "Could not fetch venue details." }); }
     }
     case "check_availability": {
       try {
         if (!args.venueId || !args.date) return JSON.stringify({ error: "Missing venue or date." });
-        const snap = await adminDb.collection("bookings")
-          .where("venueId",   "==", String(args.venueId))
-          .where("eventDate", "==", String(args.date))
-          .where("status",    "in", ["slot_locked","utr_submitted","confirmed"])
-          .get();
+        const { checkDateAvailability } = await import("@/db/repo/bookings");
+        const available = await checkDateAvailability(String(args.venueId), String(args.date));
         return JSON.stringify({
-          available: snap.empty, date: args.date,
-          message: snap.empty ? `Available on ${args.date}.` : `Already booked on ${args.date}.`,
+          available, date: args.date,
+          message: available ? `Available on ${args.date}.` : `Already booked on ${args.date}.`,
         });
       } catch { return JSON.stringify({ error: "Availability check failed." }); }
     }
@@ -239,8 +238,8 @@ ${platformData}`,
               const venueList      = parsed.venues as any[];
               const venueContexts: VenueContext[] = await Promise.all(
                 venueList.map(async (v) => {
-                  const snap = await adminDb.collection("venues").doc(v.id).get().catch(() => null);
-                  const d    = snap?.data() || {};
+                  const snap = await getVenueById(v.id).catch(() => null);
+                  const d: any = snap || {};
                   return {
                     id: v.id, propertyName: String(d.propertyName || v.name || "Venue"),
                     category: String(d.category || v.category || "Venue"), city: String(d.city || v.city || ""),
