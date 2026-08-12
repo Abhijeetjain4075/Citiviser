@@ -14,6 +14,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { cert, initializeApp, getApps } from "firebase-admin/app";
+// (JSON.stringify is a global)
+
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -147,8 +149,9 @@ function mapVenue(id: string, d: any) {
     maxGuestCapacity: d.maxGuestCapacity ?? d.capacity ?? null,
     description: d.description ?? null,
     coverImage: d.coverImage ?? (Array.isArray(d.images) && d.images[0]) ?? null,
-    images: Array.isArray(d.images) ? d.images : [],
+    images:    Array.isArray(d.images)    ? d.images    : [],
     amenities: Array.isArray(d.amenities) ? d.amenities : [],
+    rules:     Array.isArray(d.rules)     ? d.rules     : [],
     ownerUid: d.ownerUid ?? null,
     ownerName: d.ownerName ?? null,
     ownerPhone: d.ownerPhone ?? null,
@@ -162,6 +165,19 @@ function mapVenue(id: string, d: any) {
     deletedAt: tsToDate(d.deletedAt),
     schemaVersion: 2,
   };
+}
+
+/** Wrap an object's array-valued fields as JSON strings so postgres.js
+ *  sends them as valid `jsonb` instead of `text[]` (which Postgres
+ *  would reject with "column ... is of type jsonb"). */
+function asJsonb(row: any, fields: string[]): any {
+  const r = { ...row };
+  for (const f of fields) {
+    if (r[f] !== undefined && r[f] !== null && typeof r[f] !== "string") {
+      try { r[f] = JSON.stringify(r[f]); } catch {}
+    }
+  }
+  return r;
 }
 function mapReview(id: string, d: any) {
   return {
@@ -305,11 +321,19 @@ async function migrateCollection(
       }
       if (skip) { failedIds.push(id); continue; }
       try {
-        const row = mapFn(id, data);
+        let row = mapFn(id, data);
+        // jsonb columns need JSON.stringify on the JS arrays.
+        row = asJsonb(row, ["images", "amenities", "rules", "houseRules", "metadata", "seoKeywords", "tags"]);
         await db.insert(table).values(row).onConflictDoUpdate({ target: pk, set: row });
         count++;
       } catch (err: any) {
-        errors.push(`[${collectionName}] ${id}: ${err.message ?? String(err)}`);
+        // postgres.js wraps the real Postgres error in `cause`. Extract
+        // the actual error code + message so we can see WHY the insert
+        // failed (enum mismatch? type mismatch? not null?).
+        let detail = err.message ?? String(err);
+        if (err.cause) detail += " | cause: " + (err.cause.message ?? String(err.cause));
+        if (err.code)  detail += " | code: " + err.code;
+        errors.push(`[${collectionName}] ${id}: ${detail}`);
         failedIds.push(id);
       }
     }
