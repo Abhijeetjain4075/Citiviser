@@ -9,7 +9,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { analyzeVenueImage }         from "@/lib/groq";
-import { adminAuth }                 from "@/lib/firebaseAdmin"; 
+import { requireAuth }                 from "@/lib/auth"; 
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,9 +32,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
     }
 
-    const token = authHeader.split("Bearer ")[1];
+    // token is now in the cookie; requireAuth() reads it directly
     try {
-      await adminAuth.verifyIdToken(token);
+      await requireAuth();
     } catch {
       return NextResponse.json({ error: "Invalid or expired session token." }, { status: 401 });
     }

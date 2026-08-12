@@ -8,7 +8,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { NextRequest, NextResponse }        from "next/server";
-import { adminDb }                          from "@/lib/firebaseAdmin";
 import { agentPlanSearch, agentRankVenues } from "@/lib/groq";
 import type { VenueContext }                from "@/lib/groq";
 import { checkRateLimit, getClientIP }      from "@/lib/rateLimit";
