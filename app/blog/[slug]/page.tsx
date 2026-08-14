@@ -31,7 +31,7 @@ import {
 } from "@/lib/rankEngine";
 
 // ISR: Caches the blog post at the edge for 60 seconds for extreme speed
-export const revalidate = 60; 
+export const dynamic = "force-dynamic"; 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 
 interface ExtendedBlog extends Blog {

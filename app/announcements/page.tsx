@@ -17,7 +17,9 @@ import { generateRankMetadata, generateVoiceProps } from "@/lib/rankEngine";
 import { Share2, ArrowRight, ShieldCheck, Building2, ArrowUpRight } from "lucide-react";
 
 // ── 1. TECHNICAL SEO & EDGE CACHING ──────────────────────────────────────────
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
+// revalidate = 60; // disabled — page hits the DB at render time, which
+// isn't available in the Vercel build environment. Render on demand instead.
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=1200&auto=format&fit=crop";
 

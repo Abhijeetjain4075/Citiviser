@@ -51,7 +51,7 @@ import {
   generateVoiceProps 
 } from "@/lib/rankEngine";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 // ── 1. NATIVE ANDROID PWA & SEO METADATA ──────────────────────────────────────────────
 export const viewport: Viewport = {

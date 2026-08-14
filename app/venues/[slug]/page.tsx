@@ -17,7 +17,7 @@ import SchemaBuilder from "@/components/SchemaBuilder";
 import * as RankEngine from "@/lib/rankEngine";
 import VenueBookingWidget from "@/components/VenueBookingWidget"; 
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app";
 
 export const viewport: Viewport = {
