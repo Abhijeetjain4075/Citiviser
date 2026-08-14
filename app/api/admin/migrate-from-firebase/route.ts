@@ -167,18 +167,6 @@ function mapVenue(id: string, d: any) {
   };
 }
 
-/** Wrap an object's array-valued fields as JSON strings so postgres.js
- *  sends them as valid `jsonb` instead of `text[]` (which Postgres
- *  would reject with "column ... is of type jsonb"). */
-function asJsonb(row: any, fields: string[]): any {
-  const r = { ...row };
-  for (const f of fields) {
-    if (r[f] !== undefined && r[f] !== null && typeof r[f] !== "string") {
-      try { r[f] = JSON.stringify(r[f]); } catch {}
-    }
-  }
-  return r;
-}
 function mapReview(id: string, d: any) {
   return {
     id, venueId: d.venueId,
@@ -292,6 +280,33 @@ function mapUtrLedger(id: string, d: any) {
   };
 }
 
+
+// Per-table allowlist of jsonb columns. Only these get JSON.stringify'd
+// before insert. text[] / other array-typed columns must stay as JS arrays.
+const TABLE_JSONB_FIELDS: Record<string, string[]> = {
+  venues:        ["images", "amenities", "rules", "houseRules", "metadata"],
+  venue_reviews: [],
+  leads:         ["metadata"],
+  bookings:      ["metadata"],
+  blogs:         ["metadata"],
+  notifications: [],
+  error_logs:    ["extra"],
+  utrLedger:     [],
+};
+
+/** Wrap an object's array-valued fields as JSON strings so postgres.js
+ *  sends them as valid `jsonb` instead of `text[]` (which Postgres
+ *  would reject with "column ... is of type jsonb"). */
+function asJsonb(row: any, fields: string[]): any {
+  const r = { ...row };
+  for (const f of fields) {
+    if (r[f] !== undefined && r[f] !== null && typeof r[f] !== "string") {
+      try { r[f] = JSON.stringify(r[f]); } catch {}
+    }
+  }
+  return r;
+}
+
 // ── Page-by-page migration loop ─────────────────────────────────────────
 async function migrateCollection(
   fsColl: FirebaseFirestore.CollectionReference,
@@ -322,8 +337,12 @@ async function migrateCollection(
       if (skip) { failedIds.push(id); continue; }
       try {
         let row = mapFn(id, data);
-        // jsonb columns need JSON.stringify on the JS arrays.
-        row = asJsonb(row, ["images", "amenities", "rules", "houseRules", "metadata", "seoKeywords", "tags"]);
+        // Only JSON.stringify the actual jsonb columns. text[] columns
+        // (seoKeywords) need to stay as JS arrays so Drizzle can
+        // serialize them as Postgres text arrays. We pass a per-table
+        // allowlist of jsonb fields to avoid clobbering text[] cols.
+        const jsonbFields = TABLE_JSONB_FIELDS[collectionName] ?? [];
+        row = asJsonb(row, jsonbFields);
         await db.insert(table).values(row).onConflictDoUpdate({ target: pk, set: row });
         count++;
       } catch (err: any) {
