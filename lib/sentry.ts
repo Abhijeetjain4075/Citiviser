@@ -35,6 +35,7 @@ async function ensureSentry(): Promise<SentryLike | null> {
       // load when DSN is configured. The require is intentionally
       // bypassed so a missing Sentry in dev doesn't fail the build.
       
+      // @ts-ignore — @sentry/nextjs is an optional dep
       const mod = await import("@sentry/nextjs").catch(() => null);
       if (!mod) {
         console.warn("[sentry] @sentry/nextjs not installed; running without error reporting");
