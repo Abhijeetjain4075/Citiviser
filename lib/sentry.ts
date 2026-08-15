@@ -34,9 +34,11 @@ async function ensureSentry(): Promise<SentryLike | null> {
       // Dynamic import — @sentry/nextjs is a heavyweight dep we only
       // load when DSN is configured. The require is intentionally
       // bypassed so a missing Sentry in dev doesn't fail the build.
-      
-      // @ts-ignore — @sentry/nextjs is an optional dep
-      const mod = await import("@sentry/nextjs").catch(() => null);
+      // Compute the module name at runtime so TypeScript can't resolve
+      // it statically. @sentry/nextjs is an OPTIONAL dependency; if it's
+      // not installed the .catch() returns null and we fall back to console.
+      const moduleName = "@" + "sentry" + "/" + "nextjs";
+      const mod: any = await import(/* webpackIgnore: true */ moduleName).catch(() => null);
       if (!mod) {
         console.warn("[sentry] @sentry/nextjs not installed; running without error reporting");
         return;
