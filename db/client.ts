@@ -1,22 +1,24 @@
 // db/client.ts — Postgres connection layer
 //
-// Uses Neon's serverless HTTP driver. This works on:
+// Uses postgres-js (TCP, port 5432/6543) — works on:
 //   • Node.js (Vercel serverless functions)
-//   • Edge runtime (Vercel edge middleware)
-//   • Long-running Node servers (Vercel Node functions)
+//   • Long-running Node servers
 //
-// The HTTP driver makes a single round-trip per query and is HTTP/2
-// multiplexed — the connection-pool management is handled by Neon.
+// We previously used the Neon HTTP driver, but it couldn't
+// reliably reach Supabase's connection pooler
+// (aws-0-ap-northeast-2.pooler.supabase.com:6543). The
+// postgres-js driver uses plain TCP, which is fully compatible
+// with Supabase's pooler and works on every Vercel region.
 //
-// For transactions, we swap to the WebSocket driver on demand. See
-// db/transaction.ts for the wrapper.
+// The HTTP/2 driver is faster on true Neon endpoints; for
+// Supabase, postgres-js is the right call.
 
-import { neon, neonConfig, type NeonQueryFunction } from "@neondatabase/serverless";
-import { drizzle, type NeonHttpDatabase } from "drizzle-orm/neon-http";
+import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import * as schema from "./schema";
 
-let _sql:     NeonQueryFunction<false, false> | null = null;
-let _db:      NeonHttpDatabase<typeof schema> | null = null;
+let _sql: ReturnType<typeof postgres> | null = null;
+let _db:  PostgresJsDatabase<typeof schema> | null = null;
 let _initErr: Error | null = null;
 
 function init() {
@@ -25,31 +27,32 @@ function init() {
   if (!url) {
     _initErr = new Error(
       "DATABASE_URL is not set. Add it to .env or your environment. " +
-      "Get a free Neon Postgres URL at https://neon.tech"
+      "For Supabase, use the Transaction pooler URL from " +
+      "Project Settings → Database → Connection string."
     );
     return;
   }
-  // For local dev without HTTPS termination on neon, set wsProxy/webSocketConstructor
-  if (process.env.NODE_ENV !== "production" && !neonConfig.wsProxy) {
-    // Leave defaults; works in node + edge.
+  try {
+    _sql = postgres(url, { max: 5, prepare: false });
+    _db  = drizzle(_sql, { schema });
+  } catch (err: any) {
+    _initErr = err;
   }
-  _sql = neon(url);
-  _db  = drizzle(_sql, { schema });
 }
 
 /** Returns the Drizzle client or throws if DATABASE_URL is missing. */
-export function getDb(): NeonHttpDatabase<typeof schema> {
+export function getDb(): PostgresJsDatabase<typeof schema> {
   init();
   if (_initErr) throw _initErr;
   if (!_db) throw new Error("[db] Drizzle client not initialised");
   return _db;
 }
 
-/** Returns the underlying Neon SQL function for advanced queries. */
-export function getSql(): NeonQueryFunction<false, false> {
+/** Returns the underlying postgres-js client for advanced queries. */
+export function getSql(): ReturnType<typeof postgres> {
   init();
   if (_initErr) throw _initErr;
-  if (!_sql) throw new Error("[db] Neon SQL client not initialised");
+  if (!_sql) throw new Error("[db] postgres-js client not initialised");
   return _sql;
 }
 

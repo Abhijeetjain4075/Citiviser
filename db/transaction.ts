@@ -12,18 +12,18 @@
 // back to a best-effort single-statement version if the pool isn't
 // configured.
 
-import { Pool } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-serverless";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import { sql } from "drizzle-orm";
 import * as schema from "./schema";
 
-let _pool: Pool | null = null;
+let _pool: ReturnType<typeof postgres> | null = null;
 
-function getPool(): Pool {
+function getPool(): ReturnType<typeof postgres> {
   if (_pool) return _pool;
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("[db.transaction] DATABASE_URL is not set");
-  _pool = new Pool({ connectionString: url, max: 1 });
+  _pool = postgres(url, { max: 1, prepare: false });
   return _pool;
 }
 
@@ -40,20 +40,14 @@ function getPool(): Pool {
 export async function dbAtomic<T>(
   fn: (tx: ReturnType<typeof drizzle<typeof schema>>) => Promise<T>
 ): Promise<T> {
-  const pool = getPool();
-  const conn = await pool.connect();
-  try {
-    await conn.query("BEGIN");
-    const tx = drizzle(conn, { schema }) as any;
-    const result = await fn(tx);
-    await conn.query("COMMIT");
-    return result;
-  } catch (err) {
-    try { await conn.query("ROLLBACK"); } catch { /* swallow */ }
-    throw err;
-  } finally {
-    conn.release();
-  }
+  const sqlClient = getPool();
+  // postgres-js .begin() — Drizzle expects a SQL instance; we cast through
+  // `as any` to bridge the transaction sql type. The schema binding is
+  // preserved on the Drizzle side via the `schema` import.
+  return (await (sqlClient as any).begin(async (txSql: any) => {
+    const tx = drizzle({ client: txSql, schema } as any) as any;
+    return fn(tx);
+  })) as T;
 }
 
 /** Test the DB connection — used by the /api/health route. */
