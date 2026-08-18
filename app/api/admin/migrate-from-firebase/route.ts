@@ -248,7 +248,13 @@ function mapBlog(id: string, d: any) {
     verifiedBy: d.verifiedBy ?? null, verifiedAt: tsToDate(d.verifiedAt),
     authorUid: d.authorUid ?? null, authorName: d.authorName ?? null,
     viewCount: Number(d.views ?? d.viewCount ?? 0),
-    readTimeMin: d.readTimeMin ?? d.readTime ?? null,
+    readTimeMin: (() => {
+      const rt = d.readTimeMin ?? d.readTime;
+      if (rt == null) return null;
+      if (typeof rt === "number") return Math.max(1, Math.round(rt));
+      const m = String(rt).match(/(\d+)/);
+      return m ? Math.max(1, parseInt(m[1], 10)) : null;
+    })(),
     publishedAt: tsToDate(d.publishedAt),
     createdAt: tsToDate(d.createdAt) ?? new Date(),
     updatedAt: tsToDate(d.updatedAt) ?? new Date(),
