@@ -346,13 +346,29 @@ async function migrateCollection(
         await db.insert(table).values(row).onConflictDoUpdate({ target: pk, set: row });
         count++;
       } catch (err: any) {
-        // postgres.js wraps the real Postgres error in `cause`. Extract
-        // the actual error code + message so we can see WHY the insert
-        // failed (enum mismatch? type mismatch? not null?).
-        let detail = err.message ?? String(err);
-        if (err.cause) detail += " | cause: " + (err.cause.message ?? String(err.cause));
-        if (err.code)  detail += " | code: " + err.code;
-        errors.push(`[${collectionName}] ${id}: ${detail}`);
+        // Capture every interesting field of the postgres.js error
+        // so we can diagnose what went wrong without the truncated
+        // "Failed query: ..." message that postgres.js emits by default.
+        const parts: string[] = [];
+        parts.push(`message=${(err.message ?? "").slice(0, 200)}`);
+        if (err.code)             parts.push(`code=${err.code}`);
+        if (err.severity)         parts.push(`severity=${err.severity}`);
+        if (err.detail)           parts.push(`detail=${err.detail}`);
+        if (err.hint)             parts.push(`hint=${err.hint}`);
+        if (err.position)         parts.push(`position=${err.position}`);
+        if (err.table_name)       parts.push(`table=${err.table_name}`);
+        if (err.column_name)      parts.push(`column=${err.column_name}`);
+        if (err.data_type_name)   parts.push(`data_type=${err.data_type_name}`);
+        if (err.constraint_name)  parts.push(`constraint=${err.constraint_name}`);
+        if (err.routine)          parts.push(`routine=${err.routine}`);
+        if (err.cause) {
+          const c = err.cause;
+          parts.push(`cause.message=${(c.message ?? "").slice(0, 200)}`);
+          if (c.code) parts.push(`cause.code=${c.code}`);
+        }
+        const allKeys = Object.keys(err).filter(k => !["args","statement","query","params","severity","code","detail","hint","position","table_name","column_name","data_type_name","constraint_name","routine","message","cause","length","name"].includes(k));
+        if (allKeys.length) parts.push(`other=${allKeys.join(",")}`);
+        errors.push(`[${collectionName}] ${id}: ${parts.join(" | ")}`);
         failedIds.push(id);
       }
     }
