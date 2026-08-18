@@ -103,6 +103,7 @@ export default function LoginModal({ open, onClose, onSuccessCallback, forceType
         await loginEmail(form.email);
         onClose();
         onSuccessCallback?.();
+        router.push(`/auth/check-email?email=${encodeURIComponent(form.email)}`);
       } catch (err: any) {
         setError(err?.message ?? "Failed to send sign-in link. Please try again.");
         setLoading(false);
@@ -116,11 +117,9 @@ export default function LoginModal({ open, onClose, onSuccessCallback, forceType
       setLoading(true); setError("");
       try {
         await loginEmail(form.email);
-        // The AuthProvider passes the display name through user_metadata
-        // so Supabase Auth stores it. The modal shows a "check your
-        // inbox" state below.
         onClose();
         onSuccessCallback?.();
+        router.push(`/auth/check-email?email=${encodeURIComponent(form.email)}`);
       } catch (err: any) {
         setError(err?.message ?? "Failed to send sign-in link. Please try again.");
         setLoading(false);
