@@ -234,11 +234,11 @@ function mapBlog(id: string, d: any) {
   return {
     id, slug: d.slug ?? id, title: d.title ?? "Untitled", subtitle: d.subtitle ?? null,
     body: d.body ?? "", coverImage: d.coverImage ?? null, excerpt: d.excerpt ?? null,
-    status: (["draft","pending_review","pending","published","rejected"] as const).includes(d.status)
-            ? d.status : "draft",
-    category: d.category ?? null, seoTitle: d.seoTitle ?? null,
+    status: pickEnum(d.status, BLOG_STATUSES, "draft")!,
+    category: pickEnum(d.category, BLOG_CATEGORIES, null), seoTitle: d.seoTitle ?? null,
     seoDescription: d.seoDescription ?? null,
-    seoKeywords: Array.isArray(d.tags) ? d.tags : [],
+    seoKeywords: Array.isArray(d.seoKeywords) ? d.seoKeywords
+                                          : Array.isArray(d.tags) ? d.tags : [],
     aiGenerated: d.aiGenerated === true || d.aiApproved === true,
     aiPrompt: d.aiPrompt ?? null, aiModel: d.aiModel ?? null,
     verifiedBy: d.verifiedBy ?? null, verifiedAt: tsToDate(d.verifiedAt),
