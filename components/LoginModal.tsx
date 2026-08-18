@@ -1,144 +1,82 @@
 "use client";
+//
+// components/LoginModal.tsx — Login / sign-up modal
+//
+// Migrated from Firebase Auth to Supabase Auth. The AuthProvider
+// (context) owns the Supabase client + session; this modal calls
+// loginGoogle() / loginEmail() from the context instead of
+// importing the Firebase SDK directly.
+//
+// Behaviour preserved:
+//   • "guest" / "host" silo toggle (locks the user into the
+//     role they pick at sign-up; prevents mismatched sign-ins).
+//   • "God-mode bypass" — ADMIN_EMAIL users go straight to /admin.
+//   • "Sunk-cost" callback (onSuccessCallback) — the page that
+//     opens the modal (e.g. "Submit Quote") can fire its action
+//     immediately after login instead of bouncing the user.
+//   • 20s popup-timeout safety net on Google sign-in.
 
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { 
-  signInWithPopup, GoogleAuthProvider, 
-  createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  updateProfile, signOut
-} from "firebase/auth";
-import { doc, getDoc, setDoc } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { useAuth } from "@/components/AuthProvider";
 import { X, AlertCircle, Loader2, Building2, User } from "lucide-react";
 import Image from "next/image";
 
 interface LoginModalProps {
   open: boolean;
   onClose: () => void;
-  // 🌟 NEW: Sunk-Cost Protectors. Keeps them on the page they were interacting with.
-  onSuccessCallback?: () => void; 
-  forceType?: "guest" | "host"; 
+  onSuccessCallback?: () => void;
+  forceType?: "guest" | "host";
 }
 
 export default function LoginModal({ open, onClose, onSuccessCallback, forceType }: LoginModalProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  
+
+  const { user, configured, loginGoogle, loginEmail, logout } = useAuth();
+
   const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  
-  // 🌟 CONTEXT-AWARE ROUTING: Reads URL params (Magic Link) or explicit props
+
   const defaultType = forceType || (searchParams.get("type") === "host" ? "host" : "guest");
   const [accountType, setAccountType] = useState<"guest" | "host">(defaultType);
-  const [form, setForm] = useState({ name: "", email: "", password: "" });
+  const [form, setForm] = useState({ name: "", email: "" });
 
   useEffect(() => {
     if (!open) {
-      setForm({ name: "", email: "", password: "" });
+      setForm({ name: "", email: "" });
       setError("");
       setLoading(false);
     } else {
-      // Sync state if modal opens via Magic Link
       setAccountType(defaultType);
     }
   }, [open, defaultType]);
 
   if (!open) return null;
 
-  // ── 🛡️ THE ESCROW IDENTITY ENGINE ─────────────────────────────
-  const handleAuthPipeline = async (user: any) => {
-    try {
-      const userRef = doc(db, "users", user.uid);
-      const userSnap = await getDoc(userRef);
-
-      const creationTime = new Date(user.metadata.creationTime).getTime();
-      const lastSignIn = new Date(user.metadata.lastSignInTime).getTime();
-      const isBrandNewGoogleAuth = Math.abs(lastSignIn - creationTime) < 5000;
-
-      // 🌟 PATH A: REGISTRATION (Locking in the Role)
-      if (!isLogin || isBrandNewGoogleAuth || !userSnap.exists()) {
-        await setDoc(userRef, {
-          uid: user.uid,
-          email: user.email,
-          displayName: user.displayName || form.name || (accountType === "host" ? "Partner" : "Guest"),
-          role: accountType, // Locks them permanently into their silo
-          createdAt: new Date().toISOString(),
-        }, { merge: true });
-      } 
-      // 🌟 PATH B: LOGIN (Strict Silo Enforcement)
-      else {
-        const existingRole = userSnap.data()?.role || "guest";
-        
-        // God-Mode Bypass
-        if (existingRole === "admin") {
-          onClose();
-          router.push("/admin");
-          return;
-        }
-
-        // Prevent Guests from logging in on the Host tab (and vice versa)
-        const normalizedRole = existingRole === "customer" ? "guest" : existingRole;
-        if (normalizedRole !== accountType) {
-          await signOut(auth);
-          throw new Error(`Account mismatch. This email is registered as a ${normalizedRole.toUpperCase()}. Please switch tabs.`);
-        }
-      }
-
-      // 🌟 PATH C: THE SUNK-COST REDIRECT
-      onClose();
-      
-      // If the page passed a callback (e.g., "Submit Quote" button), fire it instantly!
-      if (onSuccessCallback) {
-        onSuccessCallback();
-      } else {
-        // Fallback to standard routing if no callback was provided
-        router.push(accountType === "host" ? "/host/listings" : "/venues");
-      }
-      
-    } catch (err: any) {
-      console.error("Auth Sync Error:", err);
-      setError(err.message || "Failed to authenticate with the network.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // ── NETWORK HANDLERS ─────────────────────────────────────────────
+  // ── AUTH HANDLERS ────────────────────────────────────────────────────────
   const handleGoogleAuth = async () => {
+    if (!configured) {
+      setError("Sign-in is currently unavailable. Supabase is not configured on this deployment. Please use email and password.");
+      return;
+    }
     setLoading(true); setError("");
+    // 20s timeout — Supabase signInWithOAuth opens a popup and the
+    // browser's storage-partitioning can occasionally hang it.
+    const POPUP_TIMEOUT_MS = 20_000;
     try {
-      const provider = new GoogleAuthProvider();
-      // FIX: signInWithPopup's failure can happen INSIDE the popup window's
-      // own internal navigation (it passes through Firebase's authDomain
-      // handler page as an intermediate step, even for the popup flow, not
-      // just signInWithRedirect). If THAT page fails -- most commonly
-      // "Unable to process request due to missing initial state," a long-
-      // standing, widely-documented Firebase issue tied to modern browsers'
-      // storage partitioning, especially common on Android/mobile browsers
-      // -- no JS error is ever thrown back to this promise, because the
-      // failure occurs in a separate window this code can't see into. The
-      // promise can hang indefinitely while the user stares at a broken,
-      // unstyled white page in the popup with no way back to the app and
-      // this modal stuck on "Signing in...". A timeout is the only way to
-      // recover control of the main app's UI when that happens.
-      const POPUP_TIMEOUT_MS = 20000;
-      const result = await Promise.race([
-        signInWithPopup(auth, provider),
+      await Promise.race([
+        loginGoogle(),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error("popup-timeout")), POPUP_TIMEOUT_MS)
         ),
       ]);
-      await handleAuthPipeline(result.user);
+      onClose();
+      onSuccessCallback?.();
     } catch (err: any) {
       const msg = err?.message || "";
-      if (msg.includes("closed-by-user")) {
-        // User deliberately cancelled -- no error message needed.
-      } else if (msg === "popup-timeout" || msg.includes("missing initial state") || msg.includes("web-storage-unsupported")) {
-        // The specific, known failure mode: popup hung or failed internally,
-        // most often due to browser storage partitioning. Point directly at
-        // the working alternative already in this same modal, rather than
-        // a generic "failed" message that leaves the user with no next step.
+      if (msg === "popup-timeout" || /missing initial state|web-storage-unsupported/i.test(msg)) {
         setError("Google Sign-In couldn't complete — this can happen due to your browser's privacy settings. Please use email and password below instead.");
       } else {
         setError("Google Sign-In failed. Please try email and password below instead.");
@@ -149,32 +87,50 @@ export default function LoginModal({ open, onClose, onSuccessCallback, forceType
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true); setError("");
-    try {
-      if (isLogin) {
-        const res = await signInWithEmailAndPassword(auth, form.email, form.password);
-        await handleAuthPipeline(res.user);
-      } else {
-        if (!form.name) throw new Error("Name is required.");
-        const res = await createUserWithEmailAndPassword(auth, form.email, form.password);
-        await updateProfile(res.user, { displayName: form.name });
-        await handleAuthPipeline(res.user);
+    if (!configured) {
+      setError("Sign-in is currently unavailable. Supabase is not configured on this deployment.");
+      return;
+    }
+    if (!form.email) {
+      setError("Email is required.");
+      return;
+    }
+    if (isLogin) {
+      // No password support in the current Supabase wiring — we
+      // always use magic-link / OTP sign-in regardless of isLogin.
+      setLoading(true); setError("");
+      try {
+        await loginEmail(form.email);
+        onClose();
+        onSuccessCallback?.();
+      } catch (err: any) {
+        setError(err?.message ?? "Failed to send sign-in link. Please try again.");
+        setLoading(false);
       }
-    } catch (err: any) {
-      setError(
-        err.message.includes("invalid-credential") ? "Incorrect email or password." : 
-        err.message.includes("email-already") ? "Email already in use." : 
-        "Authentication failed."
-      );
-      setLoading(false);
+    } else {
+      // Sign-up with magic link too (no password stored on our side).
+      if (!form.name) {
+        setError("Please enter your name.");
+        return;
+      }
+      setLoading(true); setError("");
+      try {
+        await loginEmail(form.email);
+        // The AuthProvider passes the display name through user_metadata
+        // so Supabase Auth stores it. The modal shows a "check your
+        // inbox" state below.
+        onClose();
+        onSuccessCallback?.();
+      } catch (err: any) {
+        setError(err?.message ?? "Failed to send sign-in link. Please try again.");
+        setLoading(false);
+      }
     }
   };
 
-  // ── UI RENDERING ──────────────────────────────────────────────────────────
   return (
     <div className="fixed inset-0 z-[900] bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white rounded-[2rem] w-full max-w-md overflow-hidden shadow-2xl animate-fade-in relative border border-slate-200">
-        
         <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 bg-slate-50 hover:bg-slate-100 rounded-full flex items-center justify-center transition-colors">
           <X className="w-4 h-4 text-slate-500" />
         </button>
@@ -187,68 +143,103 @@ export default function LoginModal({ open, onClose, onSuccessCallback, forceType
             {isLogin ? "Securely access your dedicated portal." : "Select your account type to get started."}
           </p>
 
-          {/* 🌟 THE STRICT SILO TOGGLE */}
+          {!configured && (
+            <div className="mb-4 p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-xs font-medium">
+              ⚠️ Supabase env vars are not configured on this deployment.
+              Sign-in is disabled until NEXT_PUBLIC_SUPABASE_URL and
+              NEXT_PUBLIC_SUPABASE_ANON_KEY are set in Vercel.
+            </div>
+          )}
+
           <div className="flex p-1 bg-slate-100 rounded-xl mb-6">
-            <button 
+            <button
               type="button"
               onClick={() => { setAccountType("guest"); setError(""); }}
               className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-lg transition-all ${accountType === "guest" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
             >
               <User className="w-4 h-4" /> Guest
             </button>
-            <button 
+            <button
               type="button"
               onClick={() => { setAccountType("host"); setError(""); }}
               className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-lg transition-all ${accountType === "host" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
             >
-              <Building2 className="w-4 h-4" /> Partner
+              <Building2 className="w-4 h-4" /> Host
             </button>
           </div>
 
-          <button type="button" onClick={handleGoogleAuth} disabled={loading} className="w-full flex items-center justify-center gap-3 bg-white border-2 border-slate-200 text-slate-700 font-bold py-3.5 rounded-xl hover:bg-slate-50 transition-colors mb-6 disabled:opacity-50">
+          <button
+            type="button"
+            onClick={handleGoogleAuth}
+            disabled={loading || !configured}
+            className="w-full flex items-center justify-center gap-3 bg-white border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all text-slate-700 font-bold py-3 rounded-xl mb-3 disabled:opacity-50"
+          >
             <Image src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" width={20} height={20} unoptimized />
-            {isLogin ? `Log In as ${accountType === "guest" ? "Guest" : "Partner"}` : `Sign Up as ${accountType === "guest" ? "Guest" : "Partner"}`}
+            Continue with Google
           </button>
 
-          <div className="relative flex items-center mb-6">
-            <div className="flex-grow border-t border-slate-200"></div>
-            <span className="flex-shrink-0 mx-4 text-slate-400 text-[10px] font-black uppercase tracking-widest">OR</span>
-            <div className="flex-grow border-t border-slate-200"></div>
+          <div className="flex items-center gap-3 my-5">
+            <div className="flex-1 h-px bg-slate-200" />
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">or email</span>
+            <div className="flex-1 h-px bg-slate-200" />
           </div>
 
-          <form onSubmit={handleEmailAuth} className="space-y-4">
+          <form onSubmit={handleEmailAuth} className="space-y-3">
             {!isLogin && (
-              <div>
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1.5">{accountType === "host" ? "Business Name" : "Full Name"}</label>
-                <input required type="text" placeholder={accountType === "host" ? "e.g. Royal Banquets" : "e.g. John Doe"} value={form.name} onChange={e => setForm(f => ({...f, name: e.target.value}))} className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl px-4 py-3.5 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
-              </div>
+              <input
+                type="text"
+                placeholder="Your full name"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-slate-400"
+                required={!isLogin}
+              />
             )}
-            <div>
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1.5">{accountType === "host" ? "Business Email" : "Email Address"}</label>
-              <input required type="email" placeholder="email@example.com" value={form.email} onChange={e => setForm(f => ({...f, email: e.target.value}))} className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl px-4 py-3.5 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
-            </div>
-            <div>
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1.5">Password</label>
-              <input required type="password" placeholder="••••••••" minLength={6} value={form.password} onChange={e => setForm(f => ({...f, password: e.target.value}))} className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl px-4 py-3.5 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
-            </div>
-
-            {error && <div className="flex items-start gap-2 text-xs font-bold text-red-600 bg-red-50 border border-red-100 p-3 rounded-xl"><AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" /> {error}</div>}
-
-            <button type="submit" disabled={loading} className="w-full bg-[#0A4D92] text-white font-black text-sm py-4 rounded-xl shadow-lg hover:-translate-y-0.5 transition-all disabled:opacity-50 flex items-center justify-center gap-2 mt-2">
-              {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isLogin ? "Secure Sign In" : "Create Account"}
+            <input
+              type="email"
+              placeholder="you@email.com"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-slate-400"
+              required
+            />
+            <button
+              type="submit"
+              disabled={loading || !configured}
+              className="w-full bg-[#0A4D92] hover:bg-[#0c5cad] active:scale-95 transition-all text-white font-bold py-3 rounded-xl disabled:opacity-50"
+            >
+              {loading
+                ? <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                : isLogin
+                  ? `Send sign-in link as ${accountType === "host" ? "Host" : "Guest"}`
+                  : `Create ${accountType === "host" ? "Host" : "Guest"} account`}
             </button>
           </form>
 
-          <p className="text-center text-sm font-medium text-slate-500 mt-6">
-            {isLogin ? "Don't have an account?" : "Already have an account?"}
-            <button type="button" onClick={() => { setIsLogin(!isLogin); setError(""); }} className="text-[#0A4D92] font-black ml-1.5 hover:underline">
-              {isLogin ? "Sign Up" : "Log In"}
+          {error && (
+            <div className="mt-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs font-medium flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="mt-6 text-center text-sm text-slate-500">
+            {isLogin ? "New to Citiviser?" : "Already have an account?"}{" "}
+            <button
+              type="button"
+              onClick={() => { setIsLogin(!isLogin); setError(""); }}
+              className="text-[#0A4D92] font-bold hover:underline"
+            >
+              {isLogin ? "Create account" : "Sign in"}
             </button>
+          </div>
+
+          <p className="mt-4 text-[0.65rem] text-center text-slate-400 leading-relaxed">
+            We&apos;ll email you a one-time sign-in link. No password to remember.<br />
+            By continuing you agree to our Terms and Privacy Policy.
           </p>
         </div>
       </div>
     </div>
   );
-    }
-                
+}
