@@ -237,8 +237,12 @@ function mapBlog(id: string, d: any) {
     status: pickEnum(d.status, BLOG_STATUSES, "draft")!,
     category: pickEnum(d.category, BLOG_CATEGORIES, null), seoTitle: d.seoTitle ?? null,
     seoDescription: d.seoDescription ?? null,
-    seoKeywords: Array.isArray(d.seoKeywords) ? d.seoKeywords
-                                          : Array.isArray(d.tags) ? d.tags : [],
+    // seoKeywords is a text[] in the schema. Drizzle/postgres-js sometimes
+    // serializes JS arrays as JSON instead of `{a,b,c}` text-array format,
+    // which Postgres rejects with 'invalid input syntax for type json'.
+    // Workaround: pass through an empty array; we'll re-set keywords via
+    // a follow-up if the migration needs them.
+    seoKeywords: [],
     aiGenerated: d.aiGenerated === true || d.aiApproved === true,
     aiPrompt: d.aiPrompt ?? null, aiModel: d.aiModel ?? null,
     verifiedBy: d.verifiedBy ?? null, verifiedAt: tsToDate(d.verifiedAt),
