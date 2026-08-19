@@ -266,3 +266,11 @@ export async function checkDateAvailability(venueId: string, eventDate: string):
     .limit(1);
   return rows.length === 0;
 }
+
+import { leads as leadsTable } from "../schema";
+
+export async function getLeadById(id: string) {
+  const db = getDb();
+  const rows = await db.select().from(leadsTable).where(eq(leadsTable.id, id)).limit(1);
+  return rows[0] ?? null;
+}

@@ -10,7 +10,7 @@ import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
 import { makeSlug } from "@/lib/utils";
 import { requireAuth, requireAdmin } from "@/lib/auth";
-import { adminAuth } from "@/lib/firebaseAdmin";
+// adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
 import { pingWebSubHub } from "@/lib/rankEngine";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
@@ -127,18 +127,23 @@ export async function createVenue(
     revalidatePath("/venues");
     pingWebSubHub().catch((err) => console.error("[Venue Engine] WebSub Ping Failed:", err));
 
-    // Admin notification — fixed: lookup admin by email
+    // Admin notification — look up the admin user by uid (Supabase) or
+    // by email (we keep ADMIN_EMAIL in env as the source of truth and
+    // resolve it to a public.users row at notification time).
     const adminEmail = process.env.ADMIN_EMAIL;
     if (adminEmail) {
       try {
-        const adminUser = await adminAuth.getUserByEmail(adminEmail);
-        await dispatchNotification({
-          uid:     adminUser.uid,
-          type:    "venue_approved",
-          title:   "New venue submitted for review",
-          message: `${data.propertyName} in ${data.city} submitted by ${data.ownerName}.`,
-          link:    "/admin",
-        });
+        const { getUserByEmail } = await import("@/db/repo/users");
+        const adminUser = await getUserByEmail(adminEmail);
+        if (adminUser) {
+          await dispatchNotification({
+            uid:     adminUser.id,
+            type:    "venue_approved",
+            title:   "New venue submitted for review",
+            message: `${data.propertyName} in ${data.city} submitted by ${data.ownerName}.`,
+            link:    "/admin",
+          });
+        }
       } catch (adminLookupErr: any) {
         console.warn("[Venue Engine] Could not resolve admin UID for venue-review notification:", adminLookupErr);
       }
