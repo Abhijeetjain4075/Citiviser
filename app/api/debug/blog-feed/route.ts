@@ -1,7 +1,7 @@
 // app/api/debug/blog-feed/route.ts
 //
-// Mirrors the exact query that /blog uses (listPublishedBlogs) and
-// returns the first 5 rows so we can see what the page query sees.
+// Returns a sample of published blogs. Calls listPublishedBlogs
+// with the same args the /blog page uses.
 
 import { NextResponse } from "next/server";
 import { listPublishedBlogs } from "@/db/repo/blogs";
@@ -10,29 +10,23 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const out: any = {};
   try {
-    const result = await listPublishedBlogs({ limit: 5 });
-    const isArr = Array.isArray(result);
-    const keys = isArr ? null : (result && typeof result === "object" ? Object.keys(result) : null);
-    const rows = isArr ? result : (result as any)?.rows ?? result;
-    return NextResponse.json({
-      ok: true,
-      isArr,
-      keys,
-      count: Array.isArray(rows) ? rows.length : null,
-      sample: Array.isArray(rows) ? rows.slice(0, 2).map((r: any) => ({
-        id: r.id,
-        slug: r.slug,
-        title: r.title,
-        status: r.status,
-        category: r.category,
-        publishedAt: r.publishedAt,
-        deletedAt: r.deletedAt,
-        coverImageLen: r.coverImage ? String(r.coverImage).length : 0,
-        bodyLen: r.body ? String(r.body).length : 0,
-      })),
-    });
+    out.fnType = typeof listPublishedBlogs;
+    out.fnName = listPublishedBlogs.name;
+
+    const result: any = await listPublishedBlogs({ limit: 5 });
+    out.isArr   = Array.isArray(result);
+    out.hasRows = result && typeof result === "object" ? Object.keys(result) : null;
+    out.count   = Array.isArray(result) ? result.length
+                  : (result && Array.isArray(result.rows) ? result.rows.length : null);
+    out.firstId = Array.isArray(result) ? result?.[0]?.id
+                  : result?.rows?.[0]?.id ?? null;
   } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err?.message, cause: err?.cause?.message, code: err?.cause?.code }, { status: 500 });
+    out.threw = true;
+    out.err   = err?.message;
+    out.cause = err?.cause?.message;
+    out.code  = err?.cause?.code;
   }
+  return NextResponse.json(out);
 }
