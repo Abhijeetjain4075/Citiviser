@@ -1,11 +1,10 @@
 // app/api/debug/blog-feed/route.ts
 //
-// Step-by-step debug of listPublishedBlogs.
+// Find which column is breaking the *.from(blogs) read.
 
 import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { blogs } from "@/db/schema";
-import { eq, isNull, and, desc } from "drizzle-orm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,36 +15,68 @@ export async function GET() {
     const db = getDb();
     out.steps.push("got db");
 
-    // 1. Plain select
+    // Test 1: Select only the safe text columns
     try {
-      const r1: any = await db.select().from(blogs).limit(1);
-      out.step1 = { ok: true, isArr: Array.isArray(r1), len: Array.isArray(r1) ? r1.length : null, first: r1?.[0]?.id ?? r1?.rows?.[0]?.id };
-    } catch (e: any) { out.step1 = { ok: false, err: e?.message }; }
+      const r = await db.select({
+        id: blogs.id,
+        slug: blogs.slug,
+        title: blogs.title,
+        status: blogs.status,
+        category: blogs.category,
+        publishedAt: blogs.publishedAt,
+        deletedAt: blogs.deletedAt,
+      }).from(blogs).limit(1);
+      out.t1_safe = { ok: true, len: r.length, firstId: r[0]?.id };
+    } catch (e: any) { out.t1_safe = { ok: false, err: e?.message }; }
 
-    // 2. Filter by status only
+    // Test 2: With seoKeywords (text[])
     try {
-      const r2: any = await db.select().from(blogs).where(eq(blogs.status, "published" as any)).limit(1);
-      out.step2 = { ok: true, isArr: Array.isArray(r2), len: Array.isArray(r2) ? r2.length : null, first: r2?.[0]?.id };
-    } catch (e: any) { out.step2 = { ok: false, err: e?.message }; }
+      const r = await db.select({ id: blogs.id, seo: blogs.seoKeywords }).from(blogs).limit(1);
+      out.t2_seo = { ok: true, len: r.length, seo: r[0]?.seo };
+    } catch (e: any) { out.t2_seo = { ok: false, err: e?.message }; }
 
-    // 3. Filter by status + deletedAt null
+    // Test 3: With coverImage
     try {
-      const r3: any = await db.select().from(blogs).where(and(eq(blogs.status, "published" as any), isNull(blogs.deletedAt))).limit(1);
-      out.step3 = { ok: true, isArr: Array.isArray(r3), len: Array.isArray(r3) ? r3.length : null, first: r3?.[0]?.id };
-    } catch (e: any) { out.step3 = { ok: false, err: e?.message }; }
+      const r = await db.select({ id: blogs.id, cover: blogs.coverImage }).from(blogs).limit(1);
+      out.t3_cover = { ok: true, len: r.length, coverType: typeof r[0]?.cover };
+    } catch (e: any) { out.t3_cover = { ok: false, err: e?.message }; }
 
-    // 4. With orderBy
+    // Test 4: With body
     try {
-      const r4: any = await db.select().from(blogs).where(and(eq(blogs.status, "published" as any), isNull(blogs.deletedAt))).orderBy(desc(blogs.publishedAt)).limit(1);
-      out.step4 = { ok: true, isArr: Array.isArray(r4), len: Array.isArray(r4) ? r4.length : null, first: r4?.[0]?.id };
-    } catch (e: any) { out.step4 = { ok: false, err: e?.message }; }
+      const r = await db.select({ id: blogs.id, bodyLen: blogs.body }).from(blogs).limit(1);
+      out.t4_body = { ok: true, len: r.length, bodyType: typeof r[0]?.bodyLen };
+    } catch (e: any) { out.t4_body = { ok: false, err: e?.message }; }
 
-    // 5. Same as listPublishedBlogs minus offset
+    // Test 5: With subtitle
     try {
-      const conds: any[] = [eq(blogs.status, "published"), isNull(blogs.deletedAt)];
-      const r5: any = await db.select().from(blogs).where(and(...conds)).orderBy(desc(blogs.publishedAt)).limit(5);
-      out.step5 = { ok: true, isArr: Array.isArray(r5), len: Array.isArray(r5) ? r5.length : null };
-    } catch (e: any) { out.step5 = { ok: false, err: e?.message, cause: e?.cause?.message }; }
+      const r = await db.select({ id: blogs.id, sub: blogs.subtitle }).from(blogs).limit(1);
+      out.t5_sub = { ok: true, len: r.length, sub: r[0]?.sub };
+    } catch (e: any) { out.t5_sub = { ok: false, err: e?.message }; }
+
+    // Test 6: With excerpt
+    try {
+      const r = await db.select({ id: blogs.id, exc: blogs.excerpt }).from(blogs).limit(1);
+      out.t6_excerpt = { ok: true, len: r.length, exc: r[0]?.exc };
+    } catch (e: any) { out.t6_excerpt = { ok: false, err: e?.message }; }
+
+    // Test 7: With all the booleans + integers
+    try {
+      const r = await db.select({
+        id: blogs.id,
+        ai: blogs.aiGenerated,
+        vc: blogs.viewCount,
+        rt: blogs.readTimeMin,
+        sv: blogs.schemaVersion,
+      }).from(blogs).limit(1);
+      out.t7_nums = { ok: true, len: r.length, vals: r[0] };
+    } catch (e: any) { out.t7_nums = { ok: false, err: e?.message }; }
+
+    // Test 8: With seoTitle / seoDescription
+    try {
+      const r = await db.select({ id: blogs.id, t: blogs.seoTitle, d: blogs.seoDescription }).from(blogs).limit(1);
+      out.t8_seoText = { ok: true, len: r.length, t: r[0]?.t, d: r[0]?.d };
+    } catch (e: any) { out.t8_seoText = { ok: false, err: e?.message }; }
+
   } catch (err: any) {
     out.outerErr = err?.message;
   }
