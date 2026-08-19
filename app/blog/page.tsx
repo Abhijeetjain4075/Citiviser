@@ -56,6 +56,7 @@ const DEFAULT_IMAGES: Record<string, string> = {
 const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
   try {
     const rows = await listPublishedBlogs({ category: category && category !== "All" ? category : undefined, limit: 24 });
+    console.log(`[blog page] listPublishedBlogs returned ${rows.length} rows for category=${category ?? "ALL"}`);
 
     const rawBlogs = rows.map((data: any) => {
       const rawDate = data.publishedAt || data.createdAt || new Date();
@@ -70,7 +71,7 @@ const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
       } as Blog;
     });
 
-    return (compressPayload(rawBlogs) as Blog[]) || [];
+    return rawBlogs;
   } catch (err) {
     console.error("Blog feed fetch error:", err);
     return [];
