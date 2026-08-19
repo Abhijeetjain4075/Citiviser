@@ -11,11 +11,16 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const rows = await listPublishedBlogs({ limit: 5 });
+    const result = await listPublishedBlogs({ limit: 5 });
+    const isArr = Array.isArray(result);
+    const keys = isArr ? null : (result && typeof result === "object" ? Object.keys(result) : null);
+    const rows = isArr ? result : (result as any)?.rows ?? result;
     return NextResponse.json({
       ok: true,
-      count: rows.length,
-      sample: rows.map((r: any) => ({
+      isArr,
+      keys,
+      count: Array.isArray(rows) ? rows.length : null,
+      sample: Array.isArray(rows) ? rows.slice(0, 2).map((r: any) => ({
         id: r.id,
         slug: r.slug,
         title: r.title,

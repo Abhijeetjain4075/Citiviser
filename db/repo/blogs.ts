@@ -115,3 +115,5 @@ export async function incrementBlogViews(id: string): Promise<void> {
     console.error(`[Blog Engine] view-count increment failed for ${id}:`, err);
   }
 }
+
+// Add a try/catch wrapper to listPublishedBlogs so callers see a real error.
