@@ -1,32 +1,53 @@
 // app/api/debug/blog-feed/route.ts
 //
-// Returns a sample of published blogs. Calls listPublishedBlogs
-// with the same args the /blog page uses.
+// Step-by-step debug of listPublishedBlogs.
 
 import { NextResponse } from "next/server";
-import { listPublishedBlogs } from "@/db/repo/blogs";
+import { getDb } from "@/db/client";
+import { blogs } from "@/db/schema";
+import { eq, isNull, and, desc } from "drizzle-orm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const out: any = {};
+  const out: any = { steps: [] };
   try {
-    out.fnType = typeof listPublishedBlogs;
-    out.fnName = listPublishedBlogs.name;
+    const db = getDb();
+    out.steps.push("got db");
 
-    const result: any = await listPublishedBlogs({ limit: 5 });
-    out.isArr   = Array.isArray(result);
-    out.hasRows = result && typeof result === "object" ? Object.keys(result) : null;
-    out.count   = Array.isArray(result) ? result.length
-                  : (result && Array.isArray(result.rows) ? result.rows.length : null);
-    out.firstId = Array.isArray(result) ? result?.[0]?.id
-                  : result?.rows?.[0]?.id ?? null;
+    // 1. Plain select
+    try {
+      const r1: any = await db.select().from(blogs).limit(1);
+      out.step1 = { ok: true, isArr: Array.isArray(r1), len: Array.isArray(r1) ? r1.length : null, first: r1?.[0]?.id ?? r1?.rows?.[0]?.id };
+    } catch (e: any) { out.step1 = { ok: false, err: e?.message }; }
+
+    // 2. Filter by status only
+    try {
+      const r2: any = await db.select().from(blogs).where(eq(blogs.status, "published" as any)).limit(1);
+      out.step2 = { ok: true, isArr: Array.isArray(r2), len: Array.isArray(r2) ? r2.length : null, first: r2?.[0]?.id };
+    } catch (e: any) { out.step2 = { ok: false, err: e?.message }; }
+
+    // 3. Filter by status + deletedAt null
+    try {
+      const r3: any = await db.select().from(blogs).where(and(eq(blogs.status, "published" as any), isNull(blogs.deletedAt))).limit(1);
+      out.step3 = { ok: true, isArr: Array.isArray(r3), len: Array.isArray(r3) ? r3.length : null, first: r3?.[0]?.id };
+    } catch (e: any) { out.step3 = { ok: false, err: e?.message }; }
+
+    // 4. With orderBy
+    try {
+      const r4: any = await db.select().from(blogs).where(and(eq(blogs.status, "published" as any), isNull(blogs.deletedAt))).orderBy(desc(blogs.publishedAt)).limit(1);
+      out.step4 = { ok: true, isArr: Array.isArray(r4), len: Array.isArray(r4) ? r4.length : null, first: r4?.[0]?.id };
+    } catch (e: any) { out.step4 = { ok: false, err: e?.message }; }
+
+    // 5. Same as listPublishedBlogs minus offset
+    try {
+      const conds: any[] = [eq(blogs.status, "published"), isNull(blogs.deletedAt)];
+      const r5: any = await db.select().from(blogs).where(and(...conds)).orderBy(desc(blogs.publishedAt)).limit(5);
+      out.step5 = { ok: true, isArr: Array.isArray(r5), len: Array.isArray(r5) ? r5.length : null };
+    } catch (e: any) { out.step5 = { ok: false, err: e?.message, cause: e?.cause?.message }; }
   } catch (err: any) {
-    out.threw = true;
-    out.err   = err?.message;
-    out.cause = err?.cause?.message;
-    out.code  = err?.cause?.code;
+    out.outerErr = err?.message;
   }
   return NextResponse.json(out);
 }
