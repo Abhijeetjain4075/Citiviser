@@ -15,14 +15,17 @@ export async function GET(req: Request) {
   const slug = url.searchParams.get("slug") ?? "rooftop-venues-in-ludhiana-during-monsoon-wm1h";
 
   try {
-    const blog = await getBlogBySlug(slug);
+    const blog: any = await getBlogBySlug(slug);
+    if (!blog) { out.err = "blog not found"; return NextResponse.json(out); }
     out.blog = { id: blog?.id, title: blog?.title, hasBody: !!blog?.body, bodyLen: blog?.body ? String(blog.body).length : 0 };
 
     try {
       const articleSchema = generateGodLevelSchema({
         type: "Article", title: blog.title, description: blog.excerpt || blog.title,
         urlPath: `/blog/${blog.slug}`, imagePath: blog.coverImage,
-        authorName: blog.authorName || "Citiviser Editorial", datePublished: blog.publishedAt as string, dateModified: blog.updatedAt as string,
+        authorName: blog.authorName || "Citiviser Editorial",
+        datePublished: blog.publishedAt ? new Date(blog.publishedAt).toISOString() : new Date().toISOString(),
+        dateModified: blog.updatedAt ? new Date(blog.updatedAt).toISOString() : new Date().toISOString(),
       });
       out.articleSchema = { ok: true, hasType: !!articleSchema?.["@type"] };
     } catch (e: any) { out.articleSchema = { ok: false, err: e?.message }; }
