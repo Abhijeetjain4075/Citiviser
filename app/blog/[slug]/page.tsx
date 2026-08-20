@@ -108,7 +108,7 @@ const getBlog = cache(async (slug: string): Promise<ExtendedBlog | null> => {
 const getRelatedPosts = cache(async (category: string, currentId: string): Promise<Blog[]> => {
   try {
     const rows = await listPublishedBlogs({ category, limit: 4 });
-    return rows.filter((d: any) => d.id !== currentId).slice(0, 3).map((d: any) => ({ id: d.id, ...d.data() } as Blog));
+    return rows.filter((d: any) => d.id !== currentId).slice(0, 3).map((d: any) => ({ id: d.id, ...d } as Blog));
   } catch { return []; }
 });
 
