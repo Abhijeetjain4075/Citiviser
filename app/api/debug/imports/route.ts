@@ -11,7 +11,7 @@ export async function GET() {
   const out: any = {};
 
   // Try loading each suspect module one by one
-  const tests = [
+  const tests: [string, () => Promise<any>][] = [
     ["dompurify",  () => import("dompurify")],
     ["react-markdown", () => import("react-markdown")],
     ["remark-gfm", () => import("remark-gfm")],
@@ -20,7 +20,7 @@ export async function GET() {
     ["cheerio", () => import("cheerio")],
   ];
 
-  for (const [name, fn] of tests) {
+  for (const [name, fn] of tests as [string, () => Promise<any>][]) {
     try {
       const mod: any = await fn();
       out[name] = { ok: true, keys: Object.keys(mod).slice(0, 5) };
