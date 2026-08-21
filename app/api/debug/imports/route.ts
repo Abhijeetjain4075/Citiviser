@@ -16,7 +16,7 @@ export async function GET() {
     ["react-markdown", () => import("react-markdown")],
     ["remark-gfm", () => import("remark-gfm")],
     ["isomorphic-dompurify", () => import("isomorphic-dompurify")],
-    ["/* jsdom */", () => import("jsdom")],
+    ["jsdom", () => import(/* webpackIgnore: true */ "jsdom" as any)],
     ["cheerio", () => import("cheerio")],
   ];
 
