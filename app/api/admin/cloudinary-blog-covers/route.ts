@@ -68,19 +68,19 @@ function buildCoverUrl(blogId: string, title: string, category: string | null): 
     .replace(/[^\x20-\x7E]/g, "")
     .slice(0, 24)
     .toUpperCase();
-  // Encoded transformations:
-  //   w_1200,h_630,c_fill           → 1200x630 OG canvas
-  //   b_auto:gradient:2:DEG:hex1_hex2 → diagonal gradient
-  //   l_text:Arial_60_bold:TITLE,co_white → title centred upper third
-  //   l_text:Arial_30:CATEGORY,co_rgb:F26B21 → category above title
-  //   l_text:Arial_24:citiviser.com,co_rgb:FFFFFF70 → watermark bottom right
-  const transform =
-    "w_1200,h_630,c_fill" +
-    `/b_auto:gradient:2:45:${c1}_${c2}` +
-    `/l_text:Arial_700_36:${encodeURIComponent(safeCategory)},co_rgb:F26B21,x_600,y_180,a_50,al_c` +
-    `/l_text:Arial_700_72:${encodeURIComponent(safeTitle)},co_FFFFFF,x_600,y_260,a_50,al_c,co_FFFFFF,l_text:Arial_400_24:citiviser.com,co_rgb:FFFFFF90,x_1150,y_600,al_br` +
-    `/l_text:Arial_400_24:citiviser.com,co_rgb:FFFFFF90,x_1150,y_600,al_br`;
-  return `https://res.cloudinary.com/${CLOUD}/image/upload/${transform}.jpg`;
+
+  // Cloudinary transformations chained with /. Each transformation is a
+  // single /<key>:<value>/<key>:<value> group; commas within a value are
+  // safe but commas that separate one key from the next must NOT appear.
+  // We build the URL as discrete groups joined by /.
+  const groups = [
+    "w_1200,h_630,c_fill",                                        // OG canvas
+    `b_auto:gradient:2:45:${c1}_${c2}`,                            // gradient
+    `l_text:Arial_700_36:${encodeURIComponent(safeCategory)},co_rgb:F26B21,a_50,al_c`,  // category eyebrow
+    `l_text:Arial_700_72:${encodeURIComponent(safeTitle)},co_FFFFFF,bo_4px_shadow_rgb:00000040,a_50,al_c`,  // title
+    `l_text:Arial_400_24:citiviser.com,co_rgb:FFFFFF90,al_br,g_south_east,x_40,y_40`,   // watermark
+  ];
+  return `https://res.cloudinary.com/${CLOUD}/image/upload/${groups.join("/")}.jpg`;
 }
 
 export async function GET() {
