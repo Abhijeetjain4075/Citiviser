@@ -75,7 +75,7 @@ export function SafeHtml({ html, className, as = "div" }: SafeHtmlProps) {
   }, [html]);
 
   if (!html) return null;
-  const Tag = as as keyof JSX.IntrinsicElements;
+  const Tag = as as any;
   return <Tag className={className} dangerouslySetInnerHTML={{ __html: clean }} />;
 }
 
