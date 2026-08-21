@@ -65,6 +65,32 @@ const flattenText = (text: any): string => {
 
 const toId = (text: any) => flattenText(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+/**
+ * Detect and strip the common leading indentation across a block of
+ * text. The auto-blog generator wraps the whole document in a 6-space
+ * indent (probably to play nicely with a code-block parent it was once
+ * embedded in). CommonMark treats any line that starts with 4+ spaces
+ * as a code block, so a 6-space-indented `# Heading` would render as
+ * `<pre><code># Heading</code></pre>` instead of an `<h1>`.
+ *
+ * We compute the minimum indent across non-blank lines and strip it.
+ * Blank lines and lines that are already flush-left are preserved.
+ */
+function stripCommonIndent(text: string): string {
+  if (!text) return "";
+  const lines = text.split("\n");
+  let minIndent = Infinity;
+  for (const line of lines) {
+    if (!line.trim()) continue; // skip blank lines
+    const m = line.match(/^(\s*)/);
+    const indent = m ? m[1].length : 0;
+    if (indent < minIndent) minIndent = indent;
+    if (minIndent === 0) break; // can't go lower than zero
+  }
+  if (!isFinite(minIndent) || minIndent === 0) return text;
+  return lines.map((l) => (l.length >= minIndent ? l.slice(minIndent) : l)).join("\n");
+}
+
 // isLikelyHtml is now imported from @/lib/content.ts (see that file for the
 // full explanation of the bug it fixes) -- kept there rather than inline
 // here so it's testable without a JSX-aware transform pipeline.
@@ -291,7 +317,7 @@ export default async function BlogDetailPage({ params }: Props) {
                   // are stripped.
                   <SafeHtml html={blog.body} className="blog-html-body" />
                 ) : (
-                  <ReactMarkdown 
+                  <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{
                       h2: ({node, children, ...props}) => <h2 id={toId(children)} className="text-2xl md:text-3xl text-slate-900 mt-16 mb-6 border-l-4 border-blue-600 pl-5 scroll-mt-28" {...props}>{children}</h2>,
@@ -304,7 +330,18 @@ export default async function BlogDetailPage({ params }: Props) {
                       blockquote: ({node, ...props}) => <blockquote className="border-l-4 border-slate-300 bg-slate-50 pl-6 py-5 rounded-r-2xl italic text-slate-700 my-10 shadow-sm" {...props} />
                     }}
                   >
-                    {blog.body || ""}
+                    {/*
+                      Strip leading indentation from each line. The Firestore →
+                      Postgres migration imported the body text verbatim, which
+                      includes the 6-space indent that the original auto-blog
+                      generator wraps the whole document in. CommonMark treats
+                      lines that start with 4+ spaces as a code block, so
+                      "      # Heading" was rendering as a giant <pre><code> with
+                      the raw markdown inside. Dedenting (cutting the common
+                      leading whitespace) restores the headings/lists/blockquotes
+                      as proper block elements.
+                    */}
+                    {stripCommonIndent(blog.body || "")}
                   </ReactMarkdown>
                 )}
               </div>
