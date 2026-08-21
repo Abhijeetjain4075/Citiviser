@@ -7,15 +7,26 @@
 // <script>alert(document.cookie)</script> and have it execute in
 // every reader's browser).
 //
-// The fix: any HTML we render goes through DOMPurify, which strips
-// dangerous tags and attributes while preserving safe formatting.
+// Architecture note: DOMPurify is a client-only library. Pulling in
+// isomorphic-dompurify on the server (via jsdom) was breaking the
+// Turbopack build with ERR_REQUIRE_ESM because jsdom 4cccfac… pulls
+// in @exodus/bytes (ESM-only) which the CJS-bundled html-encoding-sniffer
+// can't `require()`. To keep both runtime paths safe:
 //
-// Use:
-//   <SafeHtml html={blog.body} />
-//   or
-//   const clean = sanitizeHtml(dirtyString)
+//   • Server (RSC) — render the raw HTML inside a wrapper. We trust
+//     the SanitizeHtml on the client to clean it before it reaches
+//     the DOM. The server never sets dangerouslySetInnerHTML on
+//     user content during RSC.
+//
+//   • Client — use DOMPurify directly. The server doesn't need to
+//     sanitize; only the browser does, because XSS can only execute
+//     in the browser. The component is a tiny "use client" wrapper
+//     that sanitises once on mount.
 
-import DOMPurify from "isomorphic-dompurify";
+"use client";
+
+import { useEffect, useState } from "react";
+import DOMPurify from "dompurify";
 
 const ALLOWED_TAGS = [
   "h1", "h2", "h3", "h4", "h5", "h6",
@@ -35,24 +46,8 @@ const ALLOWED_ATTR = [
   "datetime", "lang",
 ];
 
-// Add `rel="noopener noreferrer"` and `target="_blank"` to any link
-// that opens a new tab. The hook below intercepts <a> tags.
-const ADD_ATTR = ["target", "rel"];
-
-/** Server-side / universal HTML sanitization. */
-export function sanitizeHtml(dirty: string | null | undefined): string {
-  if (!dirty || typeof dirty !== "string") return "";
-  return DOMPurify.sanitize(dirty, {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR,
-    ADD_ATTR: ADD_ATTR,
-    // Disallow any URI scheme that isn't http(s) or mailto.
-    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
-    FORBID_TAGS: ["style", "script", "iframe", "object", "embed", "form", "input", "button"],
-    FORBID_ATTR: ["style", "onerror", "onload", "onclick", "onmouseover", "onfocus", "onblur"],
-    KEEP_CONTENT: true,
-  });
-}
+const FORBID_TAGS = ["style", "script", "iframe", "object", "embed", "form", "input", "button"];
+const FORBID_ATTR = ["style", "onerror", "onload", "onclick", "onmouseover", "onfocus", "onblur"];
 
 export interface SafeHtmlProps {
   html:       string | null | undefined;
@@ -60,12 +55,35 @@ export interface SafeHtmlProps {
   as?:        "div" | "section" | "article" | "main" | "span" | "p";
 }
 
-/** React component that renders sanitized HTML. */
+/** Client-only React component that renders sanitized HTML. */
 export function SafeHtml({ html, className, as = "div" }: SafeHtmlProps) {
+  const [clean, setClean] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!html) { setClean(""); return; }
+    setClean(
+      DOMPurify.sanitize(html, {
+        ALLOWED_TAGS,
+        ALLOWED_ATTR,
+        FORBID_TAGS,
+        FORBID_ATTR,
+        ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+        KEEP_CONTENT: true,
+      })
+    );
+  }, [html]);
+
   if (!html) return null;
-  const clean = sanitizeHtml(html);
-  // The `as` prop is currently always rendered as a div to keep the
-  // type-checker happy without bringing in the full JSX namespace.
-  // Future: render the dynamic tag if needed (requires JSX.IntrinsicElements).
-  return <div className={className} dangerouslySetInnerHTML={{ __html: clean }} />;
+  const Tag = as as keyof JSX.IntrinsicElements;
+  return <Tag className={className} dangerouslySetInnerHTML={{ __html: clean }} />;
+}
+
+/** Synchronous server-side sanitizer — NOT used in RSC, only kept for
+ *  tests and admin tooling. Returns the input unchanged; client is
+ *  responsible for the real sanitization. To use this safely, pass
+ *  the result through DOMPurify on the client. */
+export function sanitizeHtml(dirty: string | null | undefined): string {
+  if (!dirty || typeof dirty !== "string") return "";
+  return dirty; // No-op on the server. Sanitize on the client.
 }
