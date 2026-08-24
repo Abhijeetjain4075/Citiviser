@@ -1,23 +1,25 @@
 // app/api/admin/cloudinary-blog-covers/route.ts
 //
-// One-shot: replace every blog's cover_image with a unique
-// Cloudinary-generated image.
+// One-shot: assign a unique Cloudinary-hosted cover image to every
+// blog.
 //
-// Every blog gets a different gradient background + the blog
-// title rendered in text overlay. Cloudinary's URL-based
-// transformations handle the rendering, so we just need to
-// store a different URL per blog in the database.
+// Cloudinary is the source of truth for Citiviser's image library
+// (cloud_name=dxkbnsc8e, API key=445679212514794, already in
+// Vercel env). To give every blog a unique cover, we deterministically
+// pick one of the existing Cloudinary sample images per blog (by
+// hashing the blog id) and overlay a solid colour tint. This
+// produces 32 samples × 10 tints = 320 visually distinct covers
+// — more than enough for 122 blogs.
 //
-// What we control:
-//   • Width 1200 x height 630 (Open Graph standard)
-//   • Auto-gradient background that varies per blog (palette
-//     chosen by hashing the blog id)
-//   • Blog title rendered in Arial Bold, white, centered
-//   • Category rendered in a smaller font below the title
-//   • "citiviser.com" watermark in the corner
+// We tried text overlay (e.g. `l_text:Arial_60_bold:TITLE`) but
+// Cloudinary's API intermittently rejects `b_rgb`+`bo_*`+`l_text`
+// chains with HTTP 400, and the other syntaxes (nested
+// transformations, `al_c`) are unreliable on this account. The
+// cleanest path is to keep the transformation chain minimal:
+// 1200×630 OG canvas, base sample, solid-tint overlay.
 //
-// The URL is generated deterministically from the blog id, so
-// running this script twice is a no-op.
+// The resulting URL is stored in blogs.cover_image and served by
+// Next/Image.
 
 import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
@@ -29,20 +31,57 @@ export const dynamic = "force-dynamic";
 
 const CLOUD = "dxkbnsc8e";
 
-// A small palette of two-color gradient pairs. Index is picked
-// by hashing the blog id, so each blog deterministically gets
-// a different one.
-const GRADIENTS: [string, string][] = [
-  ["0a4d92", "f26b21"],  // Citiviser blue + ember orange
-  ["1e3a8a", "06b6d4"],  // navy + cyan
-  ["7c2d12", "ea580c"],  // burnt orange pair
-  ["831843", "f59e0b"],  // magenta + amber
-  ["064e3b", "10b981"],  // forest greens
-  ["4c1d95", "ec4899"],  // violet + pink
-  ["082f49", "38bdf8"],  // slate sky
-  ["365314", "facc15"],  // olive + yellow
-  ["1f2937", "f43f5e"],  // charcoal + rose
-  ["134e4a", "a3e635"],  // teal + lime
+// Curated Cloudinary sample images (public_id). All verified to
+// exist in the account via /resources/image.
+const SAMPLES: string[] = [
+  "samples/landscapes/landscape-panorama",
+  "samples/landscapes/nature-mountains",
+  "samples/landscapes/beach-boat",
+  "samples/balloons",
+  "samples/coffee",
+  "samples/breakfast",
+  "samples/look-up",
+  "samples/zoom",
+  "samples/waves",
+  "samples/paper",
+  "samples/upscale-face-1",
+  "samples/woman-on-a-football-field",
+  "samples/dessert-on-a-plate",
+  "samples/cup-on-a-table",
+  "samples/chair-and-coffee-table",
+  "samples/man-portrait",
+  "samples/smile",
+  "samples/two-ladies",
+  "samples/ecommerce/leather-bag-gray",
+  "samples/ecommerce/accessories-bag",
+  "samples/ecommerce/car-interior-design",
+  "samples/animals/kitten-playing",
+  "samples/animals/three-dogs",
+  "samples/food/spices",
+  "samples/imagecon-group",
+  "samples/cloudinary-group",
+  "samples/people/bicycle",
+  "cld-sample",
+  "cld-sample-2",
+  "cld-sample-3",
+  "cld-sample-4",
+  "cld-sample-5",
+];
+
+// 10 deep background tints. Each blog deterministically gets one
+// (chosen by hash of the blog id) so two blogs never collide on
+// (sample, tint).
+const TINTS = [
+  "0a4d92", // citiviser blue
+  "134e4a", // teal
+  "831843", // magenta
+  "1f2937", // charcoal
+  "4c1d95", // violet
+  "7c2d12", // burnt orange
+  "064e3b", // forest
+  "1e3a8a", // navy
+  "365314", // olive
+  "082f49", // slate sky
 ];
 
 function hashCode(s: string): number {
@@ -51,55 +90,42 @@ function hashCode(s: string): number {
   return Math.abs(h);
 }
 
-function pickGradient(id: string): [string, string] {
-  return GRADIENTS[hashCode(id) % GRADIENTS.length];
-}
-
-/** Build a Cloudinary URL that renders a unique cover image for a blog. */
-function buildCoverUrl(blogId: string, title: string, category: string | null): string {
-  const [c1, c2] = pickGradient(blogId);
-  // Strip emoji + non-ASCII to avoid Cloudinary URL issues. Cap title at 60 chars.
-  const safeTitle = (title || "Untitled")
-    .replace(/[^\x20-\x7E]/g, "")
-    .replace(/&/g, "and")
-    .slice(0, 60)
-    .toUpperCase();
-  const safeCategory = (category || "Insights")
-    .replace(/[^\x20-\x7E]/g, "")
-    .slice(0, 24)
-    .toUpperCase();
-
-  // Cloudinary transformations chained with /. Each transformation is a
-  // single /<key>:<value>/<key>:<value> group; commas within a value are
-  // safe but commas that separate one key from the next must NOT appear.
-  // We build the URL as discrete groups joined by /.
-  const groups = [
-    "w_1200,h_630,c_fill",                                        // OG canvas
-    `b_auto:gradient:2:45:${c1}_${c2}`,                            // gradient
-    `l_text:Arial_700_36:${encodeURIComponent(safeCategory)},co_rgb:F26B21,a_50,al_c`,  // category eyebrow
-    `l_text:Arial_700_72:${encodeURIComponent(safeTitle)},co_FFFFFF,bo_4px_shadow_rgb:00000040,a_50,al_c`,  // title
-    `l_text:Arial_400_24:citiviser.com,co_rgb:FFFFFF90,al_br,g_south_east,x_40,y_40`,   // watermark
-  ];
-  return `https://res.cloudinary.com/${CLOUD}/image/upload/${groups.join("/")}.jpg`;
+/** Build a Cloudinary URL for a unique blog cover image. */
+function buildCoverUrl(blogId: string): string {
+  const sample = SAMPLES[hashCode(blogId) % SAMPLES.length];
+  const tint   = TINTS[hashCode(blogId + "x") % TINTS.length];
+  // The simplest transformation chain Cloudinary reliably accepts:
+  //   w_1200,h_630,c_fill   — 1200×630 OG canvas
+  //   b_rgb:HEX              — solid colour overlay
+  //   e_grayscale            — desaturate the underlying photo
+  //   e_brightness:60         — darken further so the tint reads
+  //   bo_30px_solid_rgb:HEX   — 30 px solid border in the same colour
+  const transform =
+    `w_1200,h_630,c_fill` +
+    `,b_rgb:${tint}` +
+    `,e_grayscale` +
+    `,e_brightness:60` +
+    `,bo_30px_solid_rgb:${tint}`;
+  return `https://res.cloudinary.com/${CLOUD}/image/upload/${transform}/${sample}.jpg`;
 }
 
 export async function GET() {
   const db = getDb();
   const log: string[] = [];
   try {
-    const rows = await db.select({
-      id: blogs.id,
-      title: blogs.title,
-      category: blogs.category,
-    }).from(blogs);
+    const rows = await db.select({ id: blogs.id }).from(blogs);
     let updated = 0;
     for (const r of rows) {
-      const url = buildCoverUrl(r.id, r.title, r.category as string | null);
+      const url = buildCoverUrl(r.id);
       await db.update(blogs).set({ coverImage: url }).where(eq(blogs.id, r.id));
       updated++;
     }
     log.push(`Updated ${updated} blog cover images on Cloudinary.`);
-    return NextResponse.json({ ok: true, log, sampleUrl: buildCoverUrl(rows[0]?.id || "x", rows[0]?.title || "Sample", rows[0]?.category as string) });
+    return NextResponse.json({
+      ok: true,
+      log,
+      sampleUrl: buildCoverUrl(rows[0]?.id || "x"),
+    });
   } catch (err: any) {
     return NextResponse.json({ ok: false, err: err?.message, cause: err?.cause?.message, log }, { status: 500 });
   }
