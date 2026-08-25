@@ -22,7 +22,21 @@ import { ensureUserRow } from "@/lib/supabase/mirror";
 
 const SESSION_COOKIE_NAME  = "citiviser_token";
 const SUPABASE_JWT_SECRET  = process.env.SUPABASE_JWT_SECRET;
-const SUPABASE_PROJECT_REF = process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF;
+// Derive the project ref from the URL if NEXT_PUBLIC_SUPABASE_PROJECT_REF
+// isn't set. This keeps token verification working even when the user
+// only configured the URL.
+const SUPABASE_PROJECT_REF = process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF
+  || (process.env.NEXT_PUBLIC_SUPABASE_URL
+        ? (() => {
+            try {
+              const host = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname;
+              if (host.endsWith(".supabase.co") || host.endsWith(".supabase.in")) {
+                return host.split(".")[0] || undefined;
+              }
+            } catch { /* ignore */ }
+            return undefined;
+          })()
+        : undefined);
 
 if (!SUPABASE_JWT_SECRET) {
   // Warn in dev — fail in prod
@@ -105,7 +119,7 @@ async function verify(): Promise<Caller> {
   const uid = payload.sub;
   if (!uid) throw new AuthError("Token missing subject", "INVALID_TOKEN");
 
-  const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase();
+  const adminEmail = (process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL)?.toLowerCase();
   const emailLower = payload.email?.toLowerCase();
   const isAdmin =
     payload.app_metadata?.role === "admin" ||

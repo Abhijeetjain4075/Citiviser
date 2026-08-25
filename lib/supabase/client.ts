@@ -25,6 +25,31 @@ function readEnv(name: string): string | null {
 }
 
 /**
+ * Derive the Supabase project ref from the URL when
+ * NEXT_PUBLIC_SUPABASE_PROJECT_REF is not set. The ref is the
+ * subdomain of the Supabase URL (e.g. "abcdefg" in
+ * "https://abcdefg.supabase.co").
+ */
+function getSupabaseProjectRef(): string | null {
+  const explicit = readEnv("NEXT_PUBLIC_SUPABASE_PROJECT_REF");
+  if (explicit) return explicit;
+  const url = readEnv("NEXT_PUBLIC_SUPABASE_URL");
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    const host = u.hostname;
+    if (host.endsWith(".supabase.co") || host.endsWith(".supabase.in")) {
+      return host.split(".")[0] || null;
+    }
+  } catch { /* invalid URL — fall through */ }
+  return null;
+}
+
+export function getSupabaseProjectRefOrNull(): string | null {
+  return getSupabaseProjectRef();
+}
+
+/**
  * Browser-side Supabase client (anon key, RLS-enforced).
  *
  * Returns null if NEXT_PUBLIC_SUPABASE_URL or

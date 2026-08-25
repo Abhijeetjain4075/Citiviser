@@ -10,8 +10,25 @@
 import { jwtVerify, type JWTPayload } from "jose";
 
 const SUPABASE_JWT_SECRET = process.env.SUPABASE_JWT_SECRET;
-const SUPABASE_PROJECT_REF = process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF;
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
+const SUPABASE_PROJECT_REF = process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF
+  || (process.env.NEXT_PUBLIC_SUPABASE_URL
+        ? (() => {
+            try {
+              const host = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname;
+              if (host.endsWith(".supabase.co") || host.endsWith(".supabase.in")) {
+                return host.split(".")[0] || undefined;
+              }
+            } catch { /* ignore */ }
+            return undefined;
+          })()
+        : undefined);
+// ADMIN_EMAIL is the server-only source of truth. If it's missing,
+// fall back to NEXT_PUBLIC_ADMIN_EMAIL (which is also exposed to
+// the browser via NEXT_PUBLIC_*) so server-side admin checks still
+// work even if the user only set the public one.
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL
+  || process.env.NEXT_PUBLIC_ADMIN_EMAIL
+  || undefined;
 
 if (!SUPABASE_JWT_SECRET && process.env.NODE_ENV === "production") {
   throw new Error(
