@@ -121,8 +121,8 @@ function NavbarContent() {
             )}
 
             {/* Mobile Hamburger */}
-            <button type="button" onClick={() => setOpen(v => !v)} className="md:hidden w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center border border-slate-200">
-              {open ? <X className="w-5 h-5 text-slate-600" /> : <Menu className="w-5 h-5 text-slate-600" />}
+            <button type="button" onClick={() => setOpen(v => !v)} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} className="md:hidden w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center border border-slate-200">
+              {open ? <X className="w-5 h-5 text-slate-600" aria-hidden="true" /> : <Menu className="w-5 h-5 text-slate-600" aria-hidden="true" />}
             </button>
           </div>
         </div>

@@ -1,7 +1,7 @@
 import Link  from "next/link";
 import Image from "next/image";
 import type { Venue } from "@/types";
-import { formatINR, AMENITY_ICONS, truncate } from "@/lib/utils";
+import { AMENITY_ICONS } from "@/lib/utils";
 import { MapPin, Users, Star, Calendar, ShieldCheck, Lock } from "lucide-react";
 import { generateVoiceProps } from "@/lib/rankEngine";
 
@@ -59,21 +59,26 @@ export default function VenueCard({ venue, priority = false }: Props) {
       </Link>
             {/* ── CARD BODY ── */}
       <div className="p-5 flex flex-col flex-grow">
-        <div className="flex justify-between items-start gap-4 mb-1">
+        <div className="flex justify-between items-start gap-3 mb-1">
           <h2 className="text-lg font-black text-gray-900 tracking-tight leading-tight group-hover:text-[#0A4D92] transition-colors line-clamp-1" itemProp="name">
             {venue.propertyName}
           </h2>
+          {safeRating > 0 && (
+            <span className="flex items-center gap-1 text-sm font-black text-gray-900 shrink-0">
+              <Star className="w-3.5 h-3.5 text-[#F26B21] fill-current" aria-hidden="true" /> {safeRating}
+            </span>
+          )}
         </div>
-        
+
         <div className="flex items-center gap-1.5 text-sm font-bold text-gray-500 mb-4">
-          <MapPin className="w-4 h-4 text-[#F26B21]" />
-          <span className="truncate" itemProp="addressLocality">{venue.city}</span>
+          <MapPin className="w-4 h-4 text-[#F26B21]" aria-hidden="true" />
+          <span className="truncate" itemProp="addressLocality">{venue.city || "India"}</span>
         </div>
 
         <div className="flex flex-wrap gap-2 mb-5">
           {safeCapacity > 0 && (
             <span className="flex items-center gap-1.5 text-xs font-bold text-gray-700 bg-gray-50 px-2.5 py-1.5 rounded-lg border border-gray-100">
-              <Users className="w-3.5 h-3.5 text-[#0A4D92]" /> Up to {safeCapacity}
+              <Users className="w-3.5 h-3.5 text-[#0A4D92]" aria-hidden="true" /> Up to {safeCapacity}
             </span>
           )}
           {venue.amenities?.slice(0, 2).map((a) => (
@@ -81,36 +86,41 @@ export default function VenueCard({ venue, priority = false }: Props) {
               {AMENITY_ICONS?.[a as keyof typeof AMENITY_ICONS] ?? "✓"} {a}
             </span>
           ))}
-          
+
           {/* 🌟 STATE MACHINE: The Locked Badge */}
           {isUnclaimed && (
             <span className="flex items-center gap-1.5 text-xs font-bold text-gray-500 bg-gray-100 px-2.5 py-1.5 rounded-lg border border-gray-200">
-              <Lock className="w-3 h-3"/> Pending
+              <Lock className="w-3 h-3" aria-hidden="true" /> Claim this venue
             </span>
           )}
         </div>
-                {/* ── 🌟 PEAK LOGIC: Pricing & CTA Guard ── */}
+
+        {/* ── 🌟 Pricing & CTA (Airbnb price-row grammar) ── */}
         <div className="mt-auto pt-4 border-t border-gray-50 flex items-center justify-between gap-3">
-          <div className="flex-shrink-0">
+          <div className="flex-shrink-0 min-w-0">
             {isUnclaimed ? (
-              <span className="text-[14px] font-black text-gray-900">Price on Request</span>
+              <span className="text-[15px] font-black text-gray-900">Price on request</span>
             ) : (
-              <span className="text-[15px] font-black text-gray-900">₹{venue.price?.toLocaleString("en-IN")} <span className="text-xs font-bold text-gray-500">/ day</span></span>
+              <p className="text-[15px] font-black text-gray-900 leading-tight">
+                ₹{venue.price?.toLocaleString("en-IN")}
+                <span className="text-xs font-bold text-gray-400"> / day</span>
+                <span className="block text-[11px] font-bold text-emerald-600">₹0 Citiviser fee</span>
+              </p>
             )}
           </div>
-          
+
           <Link
             href={isUnclaimed ? venueUrl : `/booking/${venue.id}`}
             prefetch={true}
             className={`flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all whitespace-nowrap ${
-              isUnclaimed 
-                ? "bg-slate-100 text-slate-700 hover:bg-slate-200" 
+              isUnclaimed
+                ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 : "bg-[#0A4D92] text-white hover:bg-[#083d75] shadow-md shadow-[#0A4D92]/20"
             }`}
             {...generateVoiceProps(isUnclaimed ? "Check Details" : "Book via UPI", venue.propertyName, venue.price || 0)}
           >
-            {!isUnclaimed && <Calendar className="w-3.5 h-3.5" />}
-            {isUnclaimed ? "Check Availability" : "Book via UPI"}
+            {!isUnclaimed && <Calendar className="w-3.5 h-3.5" aria-hidden="true" />}
+            {isUnclaimed ? "View details" : "Request to book"}
           </Link>
         </div>
       </div>

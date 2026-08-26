@@ -1,54 +1,76 @@
 import "server-only";
 // lib/firebaseAdmin.ts — server-only, NEVER import on the client
 //
-// Citiviser now uses Postgres (Neon) for ALL data. We keep the
+// Citiviser now uses Postgres (Supabase) for ALL data. We keep the
 // Firebase Admin SDK ONLY for:
-//   1. Auth (verifying ID tokens, custom claims)
-//   2. Storage (uploads / downloads)
+//   1. Storage (legacy image assets)
 //
-// Anything that used to read/write Firestore should now go through
-// db/repo/* (Drizzle). The `adminDb` export is preserved as a
-// deprecation shim that throws a clear error if it's still used.
+// LAZY INITIALIZATION (critical): this module previously ran initAdmin()
+// at import time and THREW when FIREBASE_ADMIN_* vars were missing or
+// malformed — which didn't just break one route, it crashed `next build`
+// page-data collection for every page that transitively imported it, and
+// could take down unrelated production code paths on a cold start. Now a
+// missing/invalid credential returns null and each accessor degrades
+// explicitly. Callers must null-check.
 
-import { initializeApp, getApps, cert } from "firebase-admin/app";
-import { getAuth }                      from "firebase-admin/auth";
-import { getStorage }                   from "firebase-admin/storage";
+import { initializeApp, getApps, cert, type App } from "firebase-admin/app";
+import { getAuth, type Auth } from "firebase-admin/auth";
+import { getStorage, type Storage } from "firebase-admin/storage";
 
-function initAdmin() {
-  if (getApps().length > 0) return getApps()[0];
+let _app: App | null = null;
+let _initAttempted = false;
 
-  const raw        = process.env.FIREBASE_ADMIN_PRIVATE_KEY ?? "";
-  const privateKey = raw.replace(/\\n/g, "\n");
+function initAdmin(): App | null {
+  if (_initAttempted) return _app;
+  _initAttempted = true;
 
-  if (!privateKey || !process.env.FIREBASE_ADMIN_CLIENT_EMAIL || !process.env.FIREBASE_ADMIN_PROJECT_ID) {
-    throw new Error(
-      "[firebaseAdmin] Missing env vars. Check FIREBASE_ADMIN_PROJECT_ID, " +
-      "FIREBASE_ADMIN_CLIENT_EMAIL, FIREBASE_ADMIN_PRIVATE_KEY in your Vercel settings."
-    );
+  try {
+    if (getApps().length > 0) {
+      _app = getApps()[0]!;
+      return _app;
+    }
+
+    const raw        = process.env.FIREBASE_ADMIN_PRIVATE_KEY ?? "";
+    const privateKey = raw.replace(/\\n/g, "\n");
+    const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
+    const projectId   = process.env.FIREBASE_ADMIN_PROJECT_ID;
+
+    if (!privateKey || !clientEmail || !projectId) {
+      console.warn(
+        "[firebaseAdmin] Missing env vars (FIREBASE_ADMIN_PROJECT_ID / " +
+        "CLIENT_EMAIL / PRIVATE_KEY). Legacy Firebase features are disabled."
+      );
+      return null;
+    }
+
+    _app = initializeApp({
+      credential: cert({ projectId, clientEmail, privateKey }),
+      storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+    });
+    return _app;
+  } catch (err) {
+    console.error("[firebaseAdmin] init failed (disabling legacy features):",
+      err instanceof Error ? err.message : err);
+    return null;
   }
-
-  return initializeApp({
-    credential: cert({
-      projectId:   process.env.FIREBASE_ADMIN_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_ADMIN_CLIENT_EMAIL,
-      privateKey,
-    }),
-    storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  });
 }
 
-const adminApp = initAdmin();
+/** Firebase Admin Auth, or null when credentials are unavailable. */
+export function getAdminAuth(): Auth | null {
+  const app = initAdmin();
+  return app ? getAuth(app) : null;
+}
 
-export const adminAuth    = getAuth(adminApp);
-export const adminStorage = getStorage(adminApp);
+/** Firebase Admin Storage, or null when credentials are unavailable. */
+export function getAdminStorage(): Storage | null {
+  const app = initAdmin();
+  return app ? getStorage(app) : null;
+}
 
 /**
  * @deprecated Firestore is no longer the database. Use db/repo/*
  * (Drizzle / Postgres) instead. This shim throws a clear error so
  * any leftover Firestore usage fails loudly during the migration.
- *
- * The `as any` cast here lets existing call sites continue to
- * type-check during the migration. The proxy throws at runtime.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const adminDb: any = new Proxy({} as any, {
@@ -62,11 +84,6 @@ export const adminDb: any = new Proxy({} as any, {
 
 /**
  * @deprecated Use the Drizzle `FieldValue` shim from db/client instead.
- *
- * The `as never` cast is intentional: it lets existing call sites that
- * import `FieldValue` from `firebase-admin/firestore` continue to
- * type-check during the migration. The runtime still throws if you
- * try to use these values against a non-Firestore source.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const FieldValue: any = {
@@ -76,5 +93,8 @@ export const FieldValue: any = {
   arrayRemove:     (v: unknown) => ({ __arrayRemove: v }),
 };
 
-export default adminApp;
-
+/**
+ * @deprecated Lazy accessors replaced eager exports. Import
+ * `getAdminAuth()` / `getAdminStorage()` and handle null instead.
+ */
+export default function getAdminApp(): App | null { return initAdmin(); }

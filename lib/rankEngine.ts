@@ -76,7 +76,15 @@ export interface SchemaProps {
 }
 
 // ── 4. CRYPTOGRAPHIC SANITIZATION UTILITIES ──────────────────────────────────
-const sanitizeUrl = (path: string): string => path ? `${DOMAIN}${path.startsWith('/') ? path : `/${path}`}`.replace(/([^:]\/)\/+/g, "$1") : DOMAIN;
+// FIX: absolute https URLs (e.g. Cloudinary/Unsplash cover images passed as
+// imagePath) must pass through untouched. The old implementation blindly
+// prefixed DOMAIN, producing `https://citiviser.vercel.app/https://images…`
+// and breaking every social-share preview for listings with remote covers.
+const sanitizeUrl = (pathOrUrl: string): string => {
+  if (!pathOrUrl) return DOMAIN;
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  return `${DOMAIN}${pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`}`.replace(/([^:]\/)\/+/g, "$1");
+};
 const getWikiUrl = (entity: string): string => `https://en.wikipedia.org/wiki/${encodeURIComponent((entity || "India").trim().replace(/ /g, '_'))}`;
 // ── 5. OMNI-BOT METADATA ENGINE (The Master Key to Search Reality) ───────────
 export function generateRankMetadata({
@@ -92,7 +100,7 @@ export function generateRankMetadata({
   const openGraphData: Record<string, unknown> = {
     title, description, url: fullUrl, type, siteName: BRAND_NAME, locale,
     images: [{ url: fullImageUrl, width: 1200, height: 630, alt: `${title} | AI Verified by ${BRAND_NAME}`, type: "image/jpeg", secureUrl: fullImageUrl }],
-    emails: ["citiviser@gmail.com"], phoneNumbers: ["+91"], countryName: country
+    emails: ["citiviser@gmail.com"], countryName: country
   };
 
   if (type === "article") {
@@ -164,9 +172,8 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     applicationCategory: "BusinessApplication", operatingSystem: "All",
     foundingDate: "2024", areaServed: { "@type": "Country", name: "India" },
     sameAs: [
-      "https://twitter.com/AbhijeetJain108", 
-      "https://www.linkedin.com/company/citiviser",
-      "https://en.wikipedia.org/wiki/Event_management"
+      "https://twitter.com/AbhijeetJain108",
+      "https://www.linkedin.com/company/citiviser"
     ],
     contactPoint: { 
       // FIX (found during rankEngine deep-audit): "+91-9999999999" was a

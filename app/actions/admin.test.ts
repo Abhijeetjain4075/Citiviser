@@ -24,7 +24,11 @@ let users: Record<string, MockUserRecord>;
 const setCustomClaimsCalls: Array<{ uid: string; claims: any }> = [];
 
 vi.mock("@/lib/firebaseAdmin", () => ({
-  adminAuth: {
+  // Lazy accessor API (getAdminAuth) — the old eager `adminAuth` export
+  // crashed module evaluation when Firebase credentials were absent,
+  // which took down builds and unrelated routes. Tests return a mock
+  // Auth handle exactly as the real lazy accessor would.
+  getAdminAuth: () => ({
     getUserByEmail: async (email: string) => {
       const found = Object.values(users).find(u => u.email === email);
       if (!found) throw new Error("There is no user record corresponding to the provided identifier.");
@@ -34,7 +38,7 @@ vi.mock("@/lib/firebaseAdmin", () => ({
       setCustomClaimsCalls.push({ uid, claims });
       if (users[uid]) users[uid].customClaims = claims;
     },
-  },
+  }),
 }));
 
 const { setAdminClaim, removeAdminClaim, checkAdminStatus } = await import("./admin");

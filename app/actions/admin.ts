@@ -12,7 +12,7 @@
 // 55 minutes). A newly-promoted admin should be told this explicitly rather
 // than assume access is instant.
 
-import { adminAuth } from "@/lib/firebaseAdmin";
+import { getAdminAuth } from "@/lib/firebaseAdmin";
 import { requireAdmin } from "@/lib/auth";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
@@ -23,6 +23,11 @@ const EmailSchema = z.object({
 
 // ── Grant admin access to another user by email ──────────────────────────────
 export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
+  const adminAuth = getAdminAuth();
+  if (!adminAuth) {
+    return { success: false, error: "Legacy Firebase auth is not configured on this deployment." };
+  }
+
   // Only an existing admin (via claim or bootstrap email -- see lib/auth.ts)
   // can grant admin to someone else. This check uses the SERVER-verified
   // session cookie, never a client-supplied flag.
@@ -58,6 +63,11 @@ export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
 
 // ── Revoke admin access from another user by email ────────────────────────────
 export async function removeAdminClaim(formData: FormData): Promise<ActionResult> {
+  const adminAuth = getAdminAuth();
+  if (!adminAuth) {
+    return { success: false, error: "Legacy Firebase auth is not configured on this deployment." };
+  }
+
   const caller = await requireAdmin();
 
   const parsed = EmailSchema.safeParse({
@@ -92,6 +102,11 @@ export async function removeAdminClaim(formData: FormData): Promise<ActionResult
 
 // ── Check a user's current admin claim status (for the management UI) ────────
 export async function checkAdminStatus(formData: FormData): Promise<ActionResult<{ isAdmin: boolean; uid: string }>> {
+  const adminAuth = getAdminAuth();
+  if (!adminAuth) {
+    return { success: false, error: "Legacy Firebase auth is not configured on this deployment." };
+  }
+
   await requireAdmin();
 
   const targetEmail = formData.get("targetEmail")?.toString() || "";

@@ -59,11 +59,15 @@ export async function POST(req: NextRequest) {
     const RESEND_KEY  = process.env.RESEND_API_KEY;
     const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
 
-    // FIX P2-7: Fail loudly if ADMIN_EMAIL is not set — don't silently mail a
-    // hardcoded address that may be compromised, deleted, or wrong.
+    // Fail loudly if ADMIN_EMAIL is not set — but give the user an honest,
+    // actionable message instead of a bare "Service misconfigured" 500.
+    // (ADMIN_EMAIL is now provisioned on Vercel; this is defense-in-depth.)
     if (!ADMIN_EMAIL) {
       console.error("ADMIN_EMAIL env var is not set — contact form cannot deliver.");
-      return NextResponse.json({ error: "Service misconfigured" }, { status: 500 });
+      return NextResponse.json(
+        { error: "Our inbox is temporarily unreachable. Please email us directly at citiviser@gmail.com." },
+        { status: 503 }
+      );
     }
 
     if (!RESEND_KEY) {

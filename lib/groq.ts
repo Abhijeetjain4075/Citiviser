@@ -19,9 +19,12 @@ import Groq from "groq-sdk";
 import type { BlogAIResult, VenueAIResult } from "@/types";
 
 // ── Models ───────────────────────────────────────────────────────────────────
-const MODEL_FAST   = "llama-3.1-8b-instant";
-const MODEL_SMART  = "llama-3.3-70b-versatile";
-const MODEL_VISION = "llama-3.2-11b-vision-preview";
+// All model IDs are env-overridable so a Groq deprecation never requires a
+// code change again (the hardcoded llama-3.2-11b-vision-preview was already
+// decommissioned by Groq, silently breaking image analysis in production).
+const MODEL_FAST   = process.env.GROQ_MODEL_FAST   || "llama-3.1-8b-instant";
+const MODEL_SMART  = process.env.GROQ_MODEL_SMART  || "llama-3.3-70b-versatile";
+const MODEL_VISION = process.env.GROQ_MODEL_VISION || "meta-llama/llama-4-scout-17b-16e-instruct";
 
 // FIX: Lazy getter — the Groq client is only created when first called, not at
 // module load time. Returns null (instead of throwing) if the key is missing,
@@ -327,8 +330,16 @@ export async function runAssistantTurn(messages: ChatMessage[], systemPrompt?: s
     }
     return { text: choice.message.content ?? "", toolCall: null };
   } catch (error) {
-    console.error("runAssistantTurn Error:", error);
-    return { text: "I'm having trouble connecting to my database right now. Please try again in a moment.", toolCall: null };
+    // HONEST ERROR: the previous message blamed "my database", which sent
+    // debugging down entirely the wrong path — this catch actually wraps the
+    // Groq API call (network errors, rate limits, decommissioned models,
+    // invalid keys). Surface the real class of failure and log details.
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error("[groq.ts] runAssistantTurn failed:", msg);
+    const friendly = /rate limit|429/i.test(msg)
+      ? "I'm getting a lot of requests right now — please try again in a few seconds."
+      : "My AI brain is momentarily unavailable. Please try again shortly — or browse venues directly while I recover.";
+    return { text: friendly, toolCall: null };
   }
 }
 

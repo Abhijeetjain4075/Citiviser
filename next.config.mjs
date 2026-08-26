@@ -12,6 +12,9 @@ const nextConfig = {
       { source: '/index.html', destination: '/', permanent: true },
       { source: '/:path*/:file.html', destination: '/:path*/:file', permanent: true },
       { source: '/:file.html', destination: '/:file', permanent: true },
+      // Legacy URL still circulating in the wild — the login experience is
+      // the site-wide modal, reached via any page's "Sign In" button.
+      { source: '/auth/login', destination: '/?auth=required', permanent: false },
     ];
   },
 
@@ -79,8 +82,15 @@ const nextConfig = {
           { key: "Permissions-Policy",       value: "camera=(self), microphone=(), geolocation=(self), interest-cohort=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()" },
           { key: "X-XSS-Protection",         value: "1; mode=block" },
           { key: "Cross-Origin-Opener-Policy",   value: "same-origin" },
-          { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
-          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+          // COEP `credentialless` instead of `require-corp`: third-party
+          // subresources that don't serve CORP headers (Microsoft Clarity
+          // analytics script, direct Cloudinary blog covers) were being
+          // blocked outright under require-corp, silently killing all
+          // analytics and blog imagery. credentialless keeps the same-origin
+          // isolation guarantee for our own documents while allowing
+          // credentialed-less cross-origin loads, so both are restored.
+          { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
           { key: "X-DNS-Prefetch-Control",   value: "off" },
           { key: "X-Download-Options",       value: "noopen" },
         ],

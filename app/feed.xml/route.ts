@@ -121,36 +121,38 @@ export async function GET() {
     });
 
     // ── 5. INJECT DYNAMIC BLOGS ───────────────────────────────────────────────
-    blogsSnap.forEach((doc: any) => {
-      const data = doc.data();
+    // POSTGRES ROWS — `doc.data()` was a leftover Firestore call that threw
+    // and silently emptied the feed (0 entries live).
+    blogsSnap.forEach((b: any) => {
+      if (!b?.slug) return;
       feedItems.push({
-        id: doc.id,
-        title: data.seoTitle || data.title || 'Citiviser Journal Update',
-        link: `${baseUrl}/blog/${data.slug || doc.id}`,
-        date: parseSafeDate(data.publishedAt || data.createdAt),
-        author: data.authorName || 'Citiviser Editorial',
-        category: data.category || 'Event Planning',
-        description: data.excerpt || data.title || '',
-        image: data.coverImage || `${baseUrl}/logo.png`
+        id: b.id,
+        title: b.seoTitle || b.title || 'Citiviser Journal Update',
+        link: `${baseUrl}/blog/${b.slug}`,
+        date: parseSafeDate(b.publishedAt || b.createdAt),
+        author: b.authorName || 'Citiviser Editorial',
+        category: b.category || 'Event Planning',
+        description: b.excerpt || b.title || '',
+        image: b.coverImage || `${baseUrl}/logo.png`
       });
     });
 
     // ── 6. INJECT DYNAMIC VENUES (Active & Scraped) ───────────────────────────
-    venuesSnap.forEach((doc: any) => {
-      const data = doc.data();
-      const city = data.city || 'India';
-      const type = data.category || 'Event Venue';
-      const statusStr = data.status === "unclaimed" ? "New Discovered" : "Verified";
-      
+    venuesSnap.forEach((v: any) => {
+      if (!v?.slug) return;
+      const city = v.city || 'India';
+      const type = (v as any).propertyType || (v as any).category || 'Event Venue';
+      const statusStr = v.status === "unclaimed" ? "New Discovered" : "Verified";
+
       feedItems.push({
-        id: doc.id,
-        title: `${statusStr} ${type} in ${city}: ${data.propertyName || 'Exclusive Venue'}`,
-        link: `${baseUrl}/venues/${data.slug || doc.id}`,
-        date: parseSafeDate(data.createdAt),
+        id: v.id,
+        title: `${statusStr} ${type} in ${city}: ${v.propertyName || 'Exclusive Venue'}`,
+        link: `${baseUrl}/venues/${v.slug}`,
+        date: parseSafeDate(v.createdAt),
         author: 'Citiviser Marketplaces',
         category: type,
-        description: `Book ${data.propertyName || 'this venue'}, a ${type} located in ${city}, with zero commission directly on Citiviser. ${data.description?.substring(0, 150) || ''}...`,
-        image: data.images?.[0] || data.coverImage || `${baseUrl}/logo.png`
+        description: `Book ${v.propertyName || 'this venue'}, a ${type} located in ${city}, with zero commission directly on Citiviser. ${(v.description || '').substring(0, 150)}...`,
+        image: v.images?.[0] || v.coverImage || `${baseUrl}/logo.png`
       });
     });
 

@@ -263,9 +263,8 @@ export default async function HomePage() {
       </Suspense>
 
       <main id="main-content">
-        <h1 className="sr-only">
-          Citiviser — Premium Event Venues and Banquet Halls Marketplace
-        </h1>
+        {/* Single H1 policy: HeroSection owns the page's only H1. The previous
+            sr-only H1 here created a duplicate-heading violation. */}
 
         <HeroSection
           venueCount={stats.venueCount}

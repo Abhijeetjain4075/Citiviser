@@ -2,7 +2,7 @@
 // ARCHITECTURE: Infinite pSEO Scaling, Secure Admin Exclusion, Zero-Cache Edge Execution.
 
 import type { MetadataRoute } from "next";
-import { listVenues, listVenues as lv } from "@/db/repo/venues";
+import { listVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 
 // 🌟 THE RANK ENGINE IMPORTS
@@ -20,12 +20,13 @@ export const revalidate = 0;
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 // ── 1. STATIC CORE ROUTES (100% Secure & Public Only) ────────────────────────
 // 🔒 SECURITY NOTE: Admin, Dashboard, and Auth routes are mathematically excluded from this array.
+// FIX: /host and /guest are auth-gated (307 to /?auth=required for crawlers)
+// and were wasting crawl budget + generating Search Console "Redirected"
+// warnings. They no longer belong in the sitemap.
 const STATIC_ROUTES: MetadataRoute.Sitemap = [
   { url: `${BASE_URL}/`,          lastModified: new Date(), changeFrequency: "daily",   priority: 1.0 },
   { url: `${BASE_URL}/venues`,    lastModified: new Date(), changeFrequency: "hourly",  priority: 0.9 },
   { url: `${BASE_URL}/blog`,      lastModified: new Date(), changeFrequency: "daily",   priority: 0.8 },
-  { url: `${BASE_URL}/host`,      lastModified: new Date(), changeFrequency: "monthly", priority: 0.7 },
-  { url: `${BASE_URL}/guest`,     lastModified: new Date(), changeFrequency: "monthly", priority: 0.5 },
   { url: `${BASE_URL}/about`,     lastModified: new Date(), changeFrequency: "monthly", priority: 0.4 },
   { url: `${BASE_URL}/contact`,   lastModified: new Date(), changeFrequency: "monthly", priority: 0.4 },
   { url: `${BASE_URL}/terms`,     lastModified: new Date(), changeFrequency: "yearly",  priority: 0.2 },
@@ -46,15 +47,16 @@ function parseSafeDate(dateVal: any): Date {
 // ── 3. DYNAMIC DATABASE FETCHERS (Memory-Optimized) ──────────────────────────
 async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
   try {
+    // POSTGRES ROWS, not Firestore docs — `doc.data()` was a Firestore-ism
+    // that threw TypeError on every run and silently emptied the sitemap.
     const rows = await listVenues({ status: "published" as const, limit: 2000 });
     return rows
-      .map((doc: any) => {
-        const data = doc.data();
-        if (!data.slug || typeof data.slug !== "string") return null;
-
+      .map((v: any) => {
+        const slug = typeof v?.slug === "string" ? v.slug.trim() : "";
+        if (!slug) return null;
         return {
-          url:             `${BASE_URL}/venues/${data.slug.trim()}`,
-          lastModified:    parseSafeDate(data.updatedAt),
+          url:             `${BASE_URL}/venues/${slug}`,
+          lastModified:    parseSafeDate(v.updatedAt),
           changeFrequency: "weekly" as const,
           priority:        0.85,
         };
@@ -70,14 +72,12 @@ async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
   try {
     const rows = await listPublishedBlogs({ limit: 2000 });
     return rows
-      .map((doc: any) => {
-        const data = doc.data();
-        if (!data.slug || typeof data.slug !== "string") return null;
-
-        const dateSource = data.updatedAt || data.publishedAt;
-
+      .map((b: any) => {
+        const slug = typeof b?.slug === "string" ? b.slug.trim() : "";
+        if (!slug) return null;
+        const dateSource = b.updatedAt || b.publishedAt;
         return {
-          url:             `${BASE_URL}/blog/${data.slug.trim()}`,
+          url:             `${BASE_URL}/blog/${slug}`,
           lastModified:    parseSafeDate(dateSource),
           changeFrequency: "monthly" as const,
           priority:        0.7,

@@ -5,7 +5,8 @@
 import { useState, useEffect } from "react";
 import Link                    from "next/link";
 import Image                   from "next/image";
-import { ArrowRight, ShieldCheck, Zap, IndianRupee } from "lucide-react";
+import { useRouter }           from "next/navigation";
+import { ArrowRight, ShieldCheck, Zap, IndianRupee, MapPin, Search } from "lucide-react";
 
 interface Props {
   venueCount:   number;
@@ -18,8 +19,22 @@ const TRUST_ITEMS = [
   { icon: <IndianRupee  className="w-4 h-4" />, label: "UPI · Zero Hidden Fees" },
 ];
 
-export default function HeroSection({ venueCount, bookingCount }: Props) {
+// Static UI data kept local (importing rankEngine would bloat the client
+// bundle with SEO/schema machinery just for a datalist).
+const SEARCH_CITIES = [
+  "Delhi", "New Delhi", "Mumbai", "Bangalore", "Hyderabad", "Pune", "Chennai",
+  "Kolkata", "Jaipur", "Lucknow", "Indore", "Bhopal", "Surat", "Nagpur", "Udaipur", "Goa",
+];
+const SEARCH_CATEGORIES = [
+  "Banquet Hall", "Farmhouse", "Resort", "Conference Room",
+  "Marriage Garden", "Homestay", "Rooftop", "Lawn", "Hotel",
+];
+
+export default function HeroSection(_: Props) {
   const [ready, setReady] = useState(false);
+  const [city, setCity] = useState("");
+  const [category, setCategory] = useState("");
+  const router = useRouter();
 
   useEffect(() => {
     // One frame delay ensures CSS transitions play after mount
@@ -34,6 +49,14 @@ export default function HeroSection({ venueCount, bookingCount }: Props) {
       ready ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
     }`,
   });
+
+  const runSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const params = new URLSearchParams();
+    if (city.trim())     params.set("city", city.trim());
+    if (category.trim()) params.set("category", category.trim());
+    router.push(`/venues${params.toString() ? `?${params.toString()}` : ""}`);
+  };
 
   return (
     <section className="relative bg-gradient-to-br from-[#060f1e] via-[#0d2137] to-[#0a3460] overflow-hidden min-h-[92vh] flex items-center">
@@ -100,6 +123,48 @@ export default function HeroSection({ venueCount, bookingCount }: Props) {
               AI-verified farmhouses, banquet halls, resorts and conference rooms.
               Book with confidence — every listing is triple-checked.
             </p>
+          </div>
+
+          {/* ── SEARCH BAR (Airbnb-style pill) ─────────────────────────── */}
+          <div {...t(280)} style={t(280).style}>
+            <form
+              onSubmit={runSearch}
+              role="search"
+              aria-label="Search venues by city and type"
+              className="max-w-2xl mx-auto mb-10 bg-white rounded-full shadow-[0_16px_48px_rgba(0,0,0,0.35)] p-2 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0"
+            >
+              <label htmlFor="hero-city" className="sr-only">City</label>
+              <div className="flex items-center gap-2 flex-1 px-4 py-2.5 sm:border-r border-slate-100">
+                <MapPin className="w-4.5 h-4.5 text-[#F26B21] shrink-0" aria-hidden="true" />
+                <input
+                  id="hero-city"
+                  list="hero-city-list"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="Where do you need a venue?"
+                  className="w-full bg-transparent text-sm font-bold text-slate-900 placeholder:text-slate-400 outline-none"
+                />
+                <datalist id="hero-city-list">
+                  {SEARCH_CITIES.map((c) => <option key={c} value={c} />)}
+                </datalist>
+              </div>
+              <label htmlFor="hero-category" className="sr-only">Venue type</label>
+              <select
+                id="hero-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="flex-1 bg-transparent text-sm font-bold text-slate-700 px-4 py-2.5 outline-none sm:border-r border-slate-100 cursor-pointer"
+              >
+                <option value="">All venue types</option>
+                {SEARCH_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <button
+                type="submit"
+                className="sm:ml-1 flex items-center justify-center gap-2 bg-gradient-to-r from-[#0A4D92] to-[#083d75] hover:from-[#083d75] hover:to-[#062f5c] text-white font-black text-sm px-6 py-3 rounded-full transition-all hover:scale-[1.03] active:scale-[0.98] shadow-md shadow-[#0A4D92]/30"
+              >
+                <Search className="w-4 h-4" aria-hidden="true" /> Search
+              </button>
+            </form>
           </div>
 
           {/* CTAs */}
