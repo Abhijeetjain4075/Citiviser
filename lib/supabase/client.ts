@@ -11,18 +11,17 @@
 // because missing env vars on Vercel would otherwise take down
 // the entire site for every visitor.
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 let _browser: SupabaseClient | null = null;
 let _initialized = false;
 
-function readEnv(name: string): string | null {
-  try {
-    return process.env[name] ?? null;
-  } catch {
-    return null;
-  }
-}
+// These must remain direct property accesses. Next.js only inlines public
+// environment variables referenced this way in browser bundles.
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? null;
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? null;
+const SUPABASE_PROJECT_REF = process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF ?? null;
 
 /**
  * Derive the Supabase project ref from the URL when
@@ -31,9 +30,8 @@ function readEnv(name: string): string | null {
  * "https://abcdefg.supabase.co").
  */
 function getSupabaseProjectRef(): string | null {
-  const explicit = readEnv("NEXT_PUBLIC_SUPABASE_PROJECT_REF");
-  if (explicit) return explicit;
-  const url = readEnv("NEXT_PUBLIC_SUPABASE_URL");
+  if (SUPABASE_PROJECT_REF) return SUPABASE_PROJECT_REF;
+  const url = SUPABASE_URL;
   if (!url) return null;
   try {
     const u = new URL(url);
@@ -63,8 +61,8 @@ export function getSupabaseProjectRefOrNull(): string | null {
 export function getSupabaseBrowser(): SupabaseClient | null {
   if (_initialized) return _browser;
   _initialized = true;
-  const url = readEnv("NEXT_PUBLIC_SUPABASE_URL");
-  const key = readEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+  const url = SUPABASE_URL;
+  const key = SUPABASE_ANON_KEY;
   if (!url || !key) {
     if (typeof window !== "undefined") {
       // eslint-disable-next-line no-console
@@ -78,7 +76,9 @@ export function getSupabaseBrowser(): SupabaseClient | null {
     return _browser;
   }
   try {
-    _browser = createClient(url, key, {
+    // The SSR browser client keeps the PKCE verifier and session in the same
+    // cookie jar consumed by the callback route, server actions, and proxy.
+    _browser = createBrowserClient(url, key, {
       auth: {
         persistSession:     true,
         autoRefreshToken:   true,

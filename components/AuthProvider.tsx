@@ -17,6 +17,7 @@ import { getSupabaseBrowser, isSupabaseConfigured } from "@/lib/supabase/client"
 
 type Role = "admin" | "host" | "customer" | "guest";
 type Session = { user: import("@supabase/supabase-js").User } | null;
+type LoginOptions = { name?: string; next?: string };
 
 export interface AppUser {
   id:            string;
@@ -63,8 +64,8 @@ interface AuthContextType {
   isAdmin:     boolean;
   isHost:      boolean;
   configured:  boolean;  // false if Supabase env vars are missing
-  loginGoogle: () => Promise<void>;
-  loginEmail:  (email: string) => Promise<void>;
+  loginGoogle: (next?: string) => Promise<void>;
+  loginEmail:  (email: string, options?: LoginOptions) => Promise<void>;
   logout:      () => Promise<void>;
 }
 
@@ -83,10 +84,20 @@ const AuthContext = createContext<AuthContextType>({
 
 const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "__no_admin__";
 
-function deriveRole(email: string | null | undefined): Role {
-  if (!email) return "guest";
-  if (email === ADMIN_EMAIL) return "admin";
+function deriveRole(supabaseUser: any): Role | null {
+  if (!supabaseUser) return null;
+  if (supabaseUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()) return "admin";
+  if (supabaseUser.app_metadata?.role === "admin") return "admin";
+  if (supabaseUser.app_metadata?.role === "host") return "host";
   return "customer";
+}
+
+function callbackUrl(next?: string): string {
+  const url = new URL("/auth/callback", window.location.origin);
+  if (next?.startsWith("/") && !next.startsWith("//")) {
+    url.searchParams.set("next", next);
+  }
+  return url.toString();
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -114,35 +125,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const supabaseUser = (session as any)?.user ?? null;
   const user         = wrap(supabaseUser);
-  const email        = user?.email ?? null;
-  const role         = deriveRole(email);
+  const role         = deriveRole(supabaseUser);
   const isAdmin      = role === "admin";
   const isHost       = role === "host" || isAdmin;
 
-  const loginGoogle = async () => {
+  const loginGoogle = async (next = "/") => {
     if (!supabase) {
       if (typeof window !== "undefined") {
         alert("Sign-in is temporarily unavailable. Supabase is not configured on this deployment.");
       }
       return;
     }
-    await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
+      options: { redirectTo: callbackUrl(next) },
     });
+    if (error) throw error;
   };
 
-  const loginEmail = async (email: string) => {
+  const loginEmail = async (email: string, options: LoginOptions = {}) => {
     if (!supabase) {
       if (typeof window !== "undefined") {
         alert("Sign-in is temporarily unavailable. Supabase is not configured on this deployment.");
       }
       return;
     }
-    await supabase.auth.signInWithOtp({
+    const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      options: {
+        emailRedirectTo: callbackUrl(options.next),
+        ...(options.name ? { data: { full_name: options.name } } : {}),
+      },
     });
+    if (error) throw error;
   };
 
   const logout = async () => {

@@ -15,6 +15,7 @@
 
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { createServerClient } from "@supabase/ssr";
 import { verifyIdTokenEdge, isAdminFromClaims } from "@/lib/edgeAuth";
 
 // =========================================================================
@@ -32,11 +33,30 @@ const applyTechnicalHeaders = (res: NextResponse) => {
 const PROTECTED_ADMIN  = ["/admin"];
 const PROTECTED_AUTH   = ["/host", "/guest", "/booking"];
 const COOKIE_NAME      = "citiviser_token";
+const SUPABASE_URL     = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+async function getAccessToken(req: NextRequest, response: NextResponse): Promise<string | null> {
+  if (SUPABASE_URL && SUPABASE_ANON_KEY) {
+    const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      cookies: {
+        getAll: () => req.cookies.getAll(),
+        setAll: (toSet) => {
+          toSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        },
+      },
+    });
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) return data.session.access_token;
+  }
+  return req.cookies.get(COOKIE_NAME)?.value ?? null;
+}
 
 // 🛠️ Exported function must be named 'proxy' in Next.js 16
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  const token = req.cookies.get(COOKIE_NAME)?.value;
+  const response = NextResponse.next();
+  const token = await getAccessToken(req, response);
 
   // 1. Verify signature ONCE per request, then reuse the result.
   const claims = await verifyIdTokenEdge(token);
@@ -62,7 +82,7 @@ export async function proxy(req: NextRequest) {
   }
 
   // 4. Pass through with Technical SEO headers applied.
-  return applyTechnicalHeaders(NextResponse.next());
+  return applyTechnicalHeaders(response);
 }
 
 export const config = {

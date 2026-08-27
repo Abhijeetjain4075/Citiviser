@@ -19,6 +19,7 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { jwtVerify, type JWTPayload } from "jose";
 import { ensureUserRow } from "@/lib/supabase/mirror";
+import { getServerSession } from "@/lib/supabase/server";
 
 const SESSION_COOKIE_NAME  = "citiviser_token";
 const SUPABASE_JWT_SECRET  = process.env.SUPABASE_JWT_SECRET;
@@ -67,15 +68,20 @@ export interface Caller {
 
 /** Extract a JWT from the request. */
 async function extractJwt(): Promise<string | null> {
-  const c = await cookies();
-  const fromCookie = c.get(SESSION_COOKIE_NAME)?.value;
-  if (fromCookie) return fromCookie;
   const h = await headers();
   const auth = h.get("authorization");
   if (auth && /^Bearer\s+/.test(auth)) {
     return auth.replace(/^Bearer\s+/, "").trim();
   }
-  return null;
+
+  // Supabase SSR stores the access token in its own cookie format. Read it
+  // through the official adapter rather than assuming a legacy cookie name.
+  const session = await getServerSession();
+  if (session?.access_token) return session.access_token;
+
+  // Preserve support for a legacy token while clients migrate to Supabase SSR.
+  const c = await cookies();
+  return c.get(SESSION_COOKIE_NAME)?.value ?? null;
 }
 
 interface SupabaseClaims extends JWTPayload {
