@@ -53,7 +53,7 @@ const nextConfig = {
       // Fonts: Google Fonts.
       "font-src 'self' https://fonts.gstatic.com data:",
       // Images: Firebase Storage + Google profile photos + Unsplash + Cloudinary + Pollinations.
-      "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://images.unsplash.com https://res.cloudinary.com https://gen.pollinations.ai https://www.gstatic.com",
+      "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://images.unsplash.com https://res.cloudinary.com https://gen.pollinations.ai https://www.gstatic.com https://c.clarity.ms",
       // Frames: Google reCAPTCHA + Microsoft Clarity.
       "frame-src 'self' https://www.google.com https://accounts.google.com https://www.recaptcha.net https://*.clarity.ms",
       // Media: PWA assets.
