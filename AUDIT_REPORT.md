@@ -171,14 +171,12 @@ All tables: `created_at`, `updated_at`, `deleted_at` (soft delete), `schema_vers
 | Firestore `error_logs` | Postgres `error_logs` | ✅ 0/0 (none in source) |
 | Firestore `utrLedger` | Postgres `utr_ledger` | ✅ 0/0 (none in source) |
 
-## 9. Things that still need to happen (out of scope for this audit)
+## 9. Historical Follow-ups
 
-1. **Run `/api/admin/direct-venue-import`** to migrate the 90 venues. Once the build is live.
-2. **Run `/api/admin/migrate-from-firebase?collection=blogs`** to retry the 64 blog failures (after the pickEnum fix in the route file is deployed).
-3. **Set Supabase env vars on Vercel** (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_JWT_SECRET, NEXT_PUBLIC_SUPABASE_PROJECT_REF, ADMIN_EMAIL).
-4. **Run `/api/admin/invite-to-supabase`** to email-invite each existing public.users row to Supabase Auth.
-5. **Add rate limits to AI endpoints** (currently only ai-chat + agent-search have it; enhance-listing, verify-blog need it too).
-6. **Port the remaining 18 Firebase-touching client files** (mostly reads of venues/leads/blogs that should hit our REST endpoints). Documented in the next section.
+The historical remote migration endpoints mentioned in older audit findings have been retired from the production application. Use version-controlled migrations and explicitly authorized offline maintenance tooling for any future data work.
+
+1. **Add rate limits to AI endpoints** (currently only ai-chat + agent-search have it; enhance-listing, verify-blog need it too).
+2. **Port the remaining 18 Firebase-touching client files** (mostly reads of venues/leads/blogs that should hit our REST endpoints). Documented in the next section.
 
 ## 10. File Inventory (Firebase consumers remaining)
 
