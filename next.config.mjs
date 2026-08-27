@@ -44,8 +44,8 @@ const nextConfig = {
     //   • Added Sentry, Groq, Cloudinary, reCAPTCHA explicit origins.
     const cspDirectives = [
       "default-src 'self'",
-      // API endpoints: Groq (AI), Sentry, Cloudinary, Google APIs (Auth + reCAPTCHA + Storage).
-      "connect-src 'self' https://*.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.cloudinary.com https://api.groq.com https://*.sentry.io https://*.clarity.ms",
+      // API endpoints: Supabase Auth, Groq, Sentry, Cloudinary, and Google APIs.
+      "connect-src 'self' https://*.supabase.co https://*.supabase.in https://*.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.cloudinary.com https://api.groq.com https://*.sentry.io https://*.clarity.ms",
       // Scripts: self + Firebase client SDK + Clarity analytics.
       "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://*.clarity.ms",
       // Styles: self + Google Fonts + inline (Tailwind).
