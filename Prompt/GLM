@@ -1,0 +1,1774 @@
+CITIVISER — COMPLETE REPOSITORY RECONSTRUCTION, AUDIT & REMEDIATION DIRECTIVE
+
+GLM 5.3 FLASH — DO NOT PATCH SUPERFICIALLY
+
+You are working on the complete Citiviser repository.
+
+Your task is NOT to make a few cosmetic fixes.
+
+Your task is to perform a complete forensic audit, architectural reconciliation, security audit, functional audit, data-model audit, UX audit, SEO audit, performance audit, dependency/configuration audit, and production-readiness remediation of the ENTIRE repository, then implement the necessary changes directly in the repository.
+
+Treat this as a production system reconstruction and hardening operation.
+
+---
+
+0. ABSOLUTE OPERATING PRINCIPLE
+
+The repository itself is the primary source of truth.
+
+Do NOT blindly trust:
+
+- existing AUDIT_REPORT.md
+- SECURITY_REPORT.md
+- BRANCH_COMPARISON.md
+- README.md
+- comments saying "FIXED"
+- comments saying "PRODUCTION READY"
+- comments saying "PERFECTED"
+- comments saying "SECURE"
+- comments saying "GOD MODE"
+- comments saying "PEAK"
+- previous AI-generated conclusions
+- previous AI-generated architectural claims
+
+Every claim must be verified against actual executable code, imports, control flow, database schema, authentication boundary, runtime behavior, configuration, and dependency graph.
+
+A comment saying something is secure does NOT make it secure.
+
+A document saying something was migrated does NOT mean the migration is actually complete.
+
+If documentation conflicts with implementation, implementation wins initially; then update the documentation so it accurately describes the final implementation.
+
+---
+
+1. UNDERSTAND THE COMPLETE CITIVISER PRODUCT
+
+Citiviser is an AI-assisted marketplace for discovering and booking event venues and premium stays in India.
+
+Core product principles:
+
+1. Zero commission.
+2. Guests pay hosts directly.
+3. Citiviser does not hold guest funds.
+4. Direct UPI payment is intentional.
+5. AI assists discovery, listing enrichment, verification, SEO and concierge functionality.
+6. Guests need reliable venue discovery and booking.
+7. Hosts need extremely simple mobile-first onboarding.
+8. Admins need reliable moderation and operational control.
+9. Trust is more important than superficial feature count.
+10. SEO must never fabricate reviews, ratings, inventory, locations, or other signals.
+11. Host acquisition is currently more important than premature conversion optimization.
+12. Initial expansion should prioritize a small number of anchor cities before attempting all target cities simultaneously.
+13. The architecture must be coherent rather than a collection of disconnected systems.
+
+The product must remain genuinely zero-commission.
+
+Do NOT introduce a hidden platform fee, artificial markup, intermediary payment mechanism, or monetization mechanism that structurally violates this principle.
+
+---
+
+2. TARGET ARCHITECTURE
+
+The final architecture must have ONE coherent source of truth.
+
+Preferred architecture for the current repository:
+
+Browser
+↓
+Supabase Auth
+↓
+Supabase session / securely managed authentication state
+↓
+Next.js server boundary
+↓
+Server Actions / API routes
+↓
+centralized authorization
+↓
+Drizzle ORM
+↓
+PostgreSQL / Supabase Postgres
+
+Storage:
+
+- Cloudinary for appropriate public/media uploads where already intended.
+- Supabase/Firebase storage only where explicitly justified after migration analysis.
+- Do NOT maintain accidental duplicate storage architectures.
+
+AI:
+
+Browser
+↓
+authenticated/authorized application endpoint
+↓
+central AI service abstraction
+↓
+Groq or configured model provider
+
+The exact AI provider may remain Groq where already intended, but all provider access must remain server-side.
+
+---
+
+3. CRITICAL DISCOVERY YOU MUST VERIFY FIRST
+
+The current repository appears to contain a partially completed Firebase → Supabase/PostgreSQL migration.
+
+You MUST investigate this before making any other large change.
+
+Known examples requiring investigation include:
+
+- components/AuthProvider.tsx
+- lib/auth.ts
+- lib/edgeAuth.ts
+- proxy.ts
+- lib/supabase/*
+- db/*
+- app/host/page.tsx
+- app/booking/[venueId]/page.tsx
+- app/blog/write/page.tsx
+- app/host/quote/[leadId]/page.tsx
+- app/admin/press-desk/page.tsx
+- app/admin/add-venue/page.tsx
+- hooks/useRealtime.ts
+- hooks/useUserPreferences.ts
+- app/about/AboutClient.tsx
+- app/api/cron/runPipeline/route.ts
+- lib/firebase.ts
+- lib/firebaseAdmin.ts
+- lib/db.ts
+- firestore.rules
+- storage.rules
+- firebase.json
+
+Search the ENTIRE repository for:
+
+- firebase
+- firebase-admin
+- firebase/auth
+- firebase/firestore
+- firebase/storage
+- Firestore
+- onSnapshot
+- getDoc
+- getDocs
+- addDoc
+- updateDoc
+- setDoc
+- deleteDoc
+- collection
+- Firebase UID
+- Supabase UID
+- Supabase Auth
+- service-role
+- adminDb
+
+Determine exactly which Firebase functionality remains intentionally required and which is accidental legacy code.
+
+Then eliminate accidental mixed architecture.
+
+Do NOT merely delete imports until the application works.
+
+Every Firebase-backed operation must be replaced with its correct PostgreSQL/Supabase equivalent or deliberately retained with an explicit architectural reason.
+
+---
+
+4. IDENTITY MUST NEVER COME FROM USER INPUT
+
+This is one of the highest-priority security requirements.
+
+Never trust:
+
+- guestUid from FormData
+- hostUid from FormData
+- authorUid from FormData
+- ownerUid from FormData
+- admin flags from FormData
+- role values from the browser
+- email identity from the browser
+- "isAdmin" from client state
+- hidden inputs
+- query parameters
+- localStorage
+- arbitrary cookies created by client JavaScript
+
+For authenticated operations:
+
+DERIVE identity from the verified server-side authentication context.
+
+For example:
+
+const caller = await requireAuth();
+
+Then use:
+
+caller.uid
+
+instead of trusting:
+
+formData.get("guestUid")
+
+or:
+
+formData.get("hostUid")
+
+or:
+
+formData.get("authorUid")
+
+Client-provided identity fields may be accepted only where they are genuinely non-authoritative metadata, and even then they must be validated against server identity where relevant.
+
+---
+
+5. SERVER ACTION SECURITY AUDIT
+
+Audit EVERY function under:
+
+app/actions/
+
+including:
+
+- admin.ts
+- blog.ts
+- booking.ts
+- leads.ts
+- notifications.ts
+- venue.ts
+
+For every exported server action determine:
+
+1. Is authentication required?
+2. Is authorization required?
+3. What exact role is required?
+4. Is identity derived from the verified session?
+5. Can a malicious user alter another user's record?
+6. Can a guest alter another guest's booking?
+7. Can a host alter another host's booking?
+8. Can a user assign themselves admin?
+9. Can a user assign another user admin?
+10. Can a user impersonate another author?
+11. Can a user modify venue ownership?
+12. Can a user manipulate payment state?
+13. Can a user bypass lead expiry?
+14. Can a user reuse a UTR?
+15. Can a user race two booking requests?
+16. Can a user cancel another user's booking?
+17. Can a user confirm another host's booking?
+18. Can a user reject another host's booking?
+19. Can an anonymous user invoke privileged operations?
+20. Is every mutation validated with Zod or equivalent strict validation?
+
+Fix every vulnerability discovered.
+
+---
+
+6. BOOKING STATE MACHINE — REBUILD AND VERIFY
+
+Treat booking as a financial/trust-critical state machine.
+
+Document the legal state transitions.
+
+At minimum carefully analyze:
+
+Lead:
+
+- new
+- contacted
+- quoted
+- pending_utr
+- confirmed
+- cancelled
+- rejected
+- expired
+
+Booking:
+
+- slot_locked
+- utr_submitted
+- confirmed
+- cancelled
+- refunded if actually supported
+
+Do NOT invent unsupported states.
+
+Every transition must have:
+
+- authenticated actor
+- authorization check
+- current-state validation
+- ownership validation
+- transaction where necessary
+- idempotency where necessary
+- audit logging where appropriate
+- notification behavior
+- revalidation behavior
+
+Reject illegal transitions.
+
+---
+
+7. DOUBLE-BOOKING / CONCURRENCY AUDIT
+
+Do NOT rely only on:
+
+SELECT → check → INSERT
+
+because concurrent requests can race.
+
+Analyze whether PostgreSQL guarantees the intended booking uniqueness.
+
+Where appropriate use:
+
+- unique constraints
+- exclusion constraints where justified
+- transaction isolation
+- locking
+- atomic insert/update
+- idempotency keys
+
+The database must be capable of enforcing the business invariant, not merely application code.
+
+Explicitly test two concurrent booking attempts for the same venue/date/time.
+
+---
+
+8. UTR / PAYMENT SAFETY
+
+Citiviser uses direct UPI payment.
+
+The platform does NOT hold funds.
+
+UTR submission must therefore be treated as sensitive state.
+
+Audit:
+
+- UTR validation
+- UTR uniqueness
+- replay protection
+- ownership
+- booking linkage
+- lead linkage
+- venue linkage
+- duplicate requests
+- race conditions
+- rejected UTR reuse
+- cancellation behavior
+- notification behavior
+- audit logging
+
+The existing utr_ledger must be examined carefully.
+
+Determine whether deleting a rejected UTR from the ledger is actually correct.
+
+Do not accidentally allow a malicious user to reuse a previously submitted transaction identifier in a way that compromises trust.
+
+---
+
+9. PAYMENT STATE MUST NOT BE AUTO-CONFIRMED INCORRECTLY
+
+The product requirement is:
+
+Guest pays host directly via UPI.
+
+Guest submits UTR.
+
+Host manually verifies the payment.
+
+Host confirms the booking.
+
+Do NOT automatically declare a payment verified merely because a UTR exists.
+
+Do NOT allow the client to set:
+
+utrVerified = true
+
+Do NOT allow client-side status manipulation.
+
+The authoritative state transition must occur server-side.
+
+---
+
+10. HOST AUTHORIZATION
+
+For every host operation verify:
+
+- caller is authenticated
+- caller actually owns the venue
+- venue ownerUid matches verified caller UID
+- host cannot edit another host's venue
+- host cannot modify another host's booking
+- host cannot confirm another host's payment
+- host cannot reject another host's payment
+- host cannot change ownership
+- host cannot self-promote to admin
+
+Never trust ownerUid supplied by the browser.
+
+---
+
+11. ADMIN AUTHORIZATION
+
+Create one centralized admin authorization mechanism.
+
+Admin determination should support the intended multi-admin architecture.
+
+Do not scatter hardcoded email checks across pages.
+
+Do not trust:
+
+- client-side isAdmin
+- URL parameters
+- localStorage
+- hidden fields
+- arbitrary cookies
+- Firestore claims if Supabase is now the identity provider
+
+Admin authorization should be based on verified server-side identity and a controlled authorization source.
+
+If bootstrap admin email is retained, document precisely why and ensure it cannot become an accidental privilege-escalation mechanism.
+
+---
+
+12. REMOVE THE FIREBASE/SUPABASE SPLIT
+
+This is a major architectural remediation.
+
+If Supabase Auth + PostgreSQL is the chosen final architecture:
+
+Migrate all remaining application data access away from Firestore.
+
+Replace:
+
+getDoc
+getDocs
+onSnapshot
+collection
+doc
+addDoc
+setDoc
+updateDoc
+deleteDoc
+
+with appropriate PostgreSQL-backed mechanisms.
+
+For real-time functionality, design an actual Supabase Realtime implementation if realtime is genuinely required.
+
+Do NOT fake realtime by polling unless that is intentionally selected and documented.
+
+Remove Firebase dependencies only AFTER verifying there are no legitimate remaining consumers.
+
+Then remove obsolete:
+
+- firebase client configuration
+- firebase admin configuration
+- Firestore rules
+- Firebase-only migration shims
+- Firebase-only documentation
+- Firebase-only comments
+- dead imports
+- dead compatibility layers
+
+Do not leave a misleading half-migrated architecture.
+
+---
+
+13. FRONTEND DATA ACCESS
+
+Audit every Client Component.
+
+No Client Component may directly gain access to:
+
+- database credentials
+- service-role keys
+- privileged server APIs
+- server-only modules
+
+Client Components should interact through:
+
+- safe public Supabase client functionality
+- authenticated API routes
+- Server Actions
+- explicitly authorized realtime subscriptions
+
+Audit all ""use client"" files.
+
+Pay special attention to:
+
+- auth state
+- user IDs
+- role state
+- booking state
+- host state
+- admin state
+- uploads
+- notifications
+- preferences
+- realtime listeners
+
+---
+
+14. SERVICE-ROLE KEY
+
+"SUPABASE_SERVICE_ROLE_KEY" must NEVER enter client bundles.
+
+Audit imports recursively.
+
+The following must remain server-only:
+
+- service-role client
+- privileged database operations
+- secret API keys
+- JWT signing secrets
+- cron secrets
+- AI provider secrets
+- email secrets
+- SMS secrets
+
+Use "server-only" where appropriate.
+
+Verify the production bundle boundary.
+
+---
+
+15. API ROUTE AUDIT
+
+Audit every route under:
+
+app/api/**/route.ts
+
+Known routes include:
+
+- admin/leads
+- agent-search
+- ai-chat
+- analyze-image
+- auth/session
+- booking-context
+- contact
+- cron/auto-blog
+- cron/runPipeline
+- enhance-listing
+- health
+- host/listings
+- log-error
+- scraper/fuel-pump
+- seo/index-all
+- venues
+- venues/[id]
+- verify-blog
+
+For EACH route document:
+
+- authentication
+- authorization
+- input schema
+- body-size protection
+- rate limiting
+- abuse resistance
+- response format
+- sensitive data exposure
+- error handling
+- caching
+- timeout behavior
+- external network calls
+- SSRF risk
+- cost amplification risk
+- logging
+- audit requirements
+
+---
+
+16. AI ENDPOINT SECURITY
+
+Audit:
+
+- /api/ai-chat
+- /api/agent-search
+- /api/enhance-listing
+- /api/analyze-image
+- /api/verify-blog
+- /api/cron/auto-blog
+- AI functionality inside automation
+
+Prevent:
+
+- token-bomb requests
+- oversized conversations
+- unrestricted recursive tool use
+- Groq cost abuse
+- prompt injection leading to privileged actions
+- arbitrary URL fetching
+- arbitrary database access through tools
+- unauthorized venue enumeration
+- unauthorized user enumeration
+- sensitive data leakage
+
+AI tools must have explicit capability boundaries.
+
+Civi must never be able to execute arbitrary SQL.
+
+Civi must never be able to call arbitrary network destinations.
+
+Civi must never expose secrets.
+
+---
+
+17. AI TOOL CALLING
+
+Audit every AI tool.
+
+Each tool must have:
+
+- strict schema
+- strict argument validation
+- bounded output
+- authorization where necessary
+- rate limits
+- safe error behavior
+
+For example:
+
+search_venues
+get_venue_details
+check_availability
+get_price_estimate
+get_booking_help
+negotiate_price
+
+Determine whether each operation should be anonymous, authenticated, host-only, admin-only, or public.
+
+Do not assume all AI tools have identical authorization requirements.
+
+---
+
+18. SSRF AUDIT
+
+Audit every location where user-controlled or AI-controlled URLs reach:
+
+- fetch
+- axios
+- image analysis
+- scraping
+- URL parsing
+- external APIs
+- webhooks
+
+Prevent access to:
+
+- localhost
+- 127.0.0.1
+- ::1
+- private IPv4 ranges
+- private IPv6 ranges
+- metadata endpoints
+- cloud instance metadata
+- internal services
+- arbitrary protocols
+
+Use an explicit allowlist where possible.
+
+Do not consider "new URL()" alone sufficient SSRF protection.
+
+---
+
+19. SCRAPER SECURITY
+
+Audit:
+
+automation/extractContacts.ts
+
+and:
+
+app/api/scraper/fuel-pump/route.ts
+
+Verify:
+
+- HTTPS
+- TLS certificate validation
+- redirect handling
+- hostname validation
+- SSRF protection
+- timeout
+- response-size limits
+- content-type checks
+- HTML parsing limits
+- AI input limits
+- rate limiting
+- cron authentication
+
+Never disable:
+
+rejectUnauthorized
+
+for convenience.
+
+---
+
+20. XSS / HTML SANITIZATION
+
+Audit every occurrence of:
+
+dangerouslySetInnerHTML
+
+and every HTML rendering path.
+
+Do not assume static JSON-LD and user HTML are equivalent.
+
+Determine source of every value.
+
+User-generated blog HTML must be sanitized with a strict allowlist.
+
+Audit:
+
+- blog body
+- rich text editor output
+- previews
+- admin previews
+- AI-generated HTML
+- JSON-LD
+- metadata
+- URLs
+- SVG
+- markdown
+- links
+- images
+
+Prevent:
+
+- script execution
+- javascript:
+- data: URL abuse
+- event-handler attributes
+- iframe injection
+- SVG script injection
+- CSS injection where applicable
+
+---
+
+21. URL VALIDATION
+
+Audit every user-supplied URL.
+
+Allowed protocols must be explicit.
+
+Normally:
+
+https:
+
+and, where genuinely required:
+
+http:
+
+Do not accept arbitrary protocols.
+
+Pay special attention to:
+
+- coverImage
+- website
+- Cloudinary URLs
+- scraped websites
+- social links
+- redirect targets
+
+---
+
+22. DATABASE SECURITY
+
+Audit every table in:
+
+db/schema/
+
+and every migration in:
+
+db/migrations/
+
+Check:
+
+- primary keys
+- foreign keys
+- nullable fields
+- unique constraints
+- indexes
+- soft deletes
+- enum consistency
+- timestamps
+- monetary precision
+- ownership relations
+- cascade behavior
+- orphan prevention
+- race conditions
+- migration idempotency
+- rollback strategy
+
+Do not change database semantics merely to make TypeScript compile.
+
+---
+
+23. SUPABASE RLS
+
+The current migration contains RLS work.
+
+Do a complete RLS audit.
+
+Never assume application-level authorization makes RLS irrelevant.
+
+Check:
+
+- users
+- venues
+- bookings
+- leads
+- blogs
+- notifications
+- reviews
+- audit logs
+- moderation logs
+- UTR ledger
+- rate limits
+- any additional tables
+
+Look for:
+
+- public PII exposure
+- unrestricted SELECT
+- privilege escalation
+- missing INSERT policy
+- overly broad UPDATE
+- role confusion
+- incorrect auth.uid mapping
+- service-role bypass assumptions
+
+If the application intentionally uses service-role database access for server-side operations, document that trust boundary precisely.
+
+---
+
+24. CRITICAL SUPABASE UID / FIREBASE UID ISSUE
+
+The repository contains:
+
+- "id"
+- "supabase_uid"
+- "firebase_uid"
+
+Determine which identifier is canonical.
+
+Do NOT casually mix:
+
+Firebase UID
+Supabase UUID
+public.users.id
+
+Every foreign key must have a clear identity contract.
+
+Build a definitive identity mapping.
+
+Then update:
+
+- schema
+- repositories
+- auth mirror
+- migrations
+- booking records
+- leads
+- notifications
+- venues
+- blogs
+- reviews
+- audit records
+- documentation
+
+so identity is consistent.
+
+---
+
+25. AUTH MIRROR AUDIT
+
+Audit:
+
+lib/supabase/mirror.ts
+
+and:
+
+lib/auth.ts
+
+The current implementation calls "ensureUserRow()" during authentication.
+
+Determine whether this:
+
+- creates excessive DB writes
+- allows identity mutation
+- overwrites role fields
+- downgrades/promotes users incorrectly
+- overwrites trusted profile data from JWT claims
+- creates race conditions
+- creates unintended authorization state
+
+Never let a normal user JWT arbitrarily change privileged authorization state.
+
+---
+
+26. ROLE MANAGEMENT
+
+Roles must have one authoritative source.
+
+At minimum examine:
+
+- customer
+- host
+- admin
+
+Do not allow:
+
+role = "admin"
+
+from ordinary client-controlled profile data.
+
+Determine whether role is:
+
+- Supabase app_metadata
+- database role
+- both
+- bootstrap email
+- legacy Firebase claim
+
+Then establish one authoritative authorization model.
+
+---
+
+27. BLOG SYSTEM
+
+Audit:
+
+- submission
+- moderation
+- AI verification
+- publishing
+- deletion
+- slug generation
+- duplicate handling
+- author identity
+- rate limiting
+- sanitization
+- SEO metadata
+- view counting
+
+Critical requirement:
+
+"authorUid", "authorEmail", "authorName" must not be trusted as authorization identity merely because they came from the client.
+
+An authenticated admin/authorized author should have their identity derived server-side.
+
+Audit whether "submitBlog()" currently allows unauthorized publishing.
+
+---
+
+28. VENUE SYSTEM
+
+Audit:
+
+- creation
+- ownership
+- editing
+- claiming
+- verification
+- publication
+- rejection
+- deletion
+- images
+- pricing
+- capacity
+- UPI
+- location
+- SEO
+- status transitions
+
+No user should be able to modify another user's venue.
+
+No client should be able to bypass moderation by sending:
+
+status = published
+
+or equivalent.
+
+---
+
+29. ADMIN PAGES
+
+Audit every page under:
+
+app/admin/
+
+Do NOT rely solely on UI hiding.
+
+Security must exist server-side.
+
+Pay special attention to:
+
+- add venue
+- leads
+- error logs
+- press desk
+- team
+- main dashboard
+
+A user who cannot see an admin button must STILL be unable to invoke the underlying operation.
+
+---
+
+30. DUPLICATE / BACKUP FILE CLEANUP
+The repository contains backup files such as:
+app/api/seo/index-all/route.ts.bak
+app/inquire/[venueId]/page.tsx.bak
+There are also duplicated verification files.
+Determine which files are actually required.
+Do not leave executable-looking dead code, stale backups, or duplicate sources in the production repository.
+Remove them after ensuring no tooling requires them.
+31. DOCUMENTATION CONSISTENCY
+After implementation, update all relevant:
+README.md
+AUDIT_REPORT.md
+SECURITY_REPORT.md
+audit-report.md
+BRANCH_COMPARISON.md
+docs/PRD.md
+docs/TRD.md
+docs/DESIGN.md
+docs/DATABASE.md
+docs/POSTGRES.md
+docs/DEPLOYMENT.md
+docs/AGENT_BRIEFING.md
+knowledge/*
+agent instructions
+Do not preserve false statements merely because they were written previously.
+Documentation must describe what the code ACTUALLY does.
+32. README MUST STOP CLAIMING OLD ARCHITECTURE
+If Firebase is removed from the production architecture, README must not say:
+Auth = Firebase Database = Firestore
+while the code uses:
+Supabase Auth PostgreSQL
+Likewise update setup instructions and environment variables.
+33. ENVIRONMENT VARIABLE AUDIT
+Build a complete matrix:
+Variable Purpose Server/client Required/optional Used by Security sensitivity Production requirement
+Detect:
+unused variables
+undocumented variables
+missing variables
+incorrectly public variables
+legacy variables
+duplicate variables
+inconsistent names
+Do not expose server secrets through NEXT_PUBLIC_*.
+34. CONFIGURATION AUDIT
+Audit:
+next.config.mjs
+tsconfig.json
+eslint.config.mjs
+tailwind.config.ts
+drizzle.config.ts
+vercel.json
+vitest.config.ts
+firebase.json
+.firebaserc
+firestore.rules
+storage.rules
+.npmrc
+package.json
+package-lock.json
+GitHub Actions
+Remove obsolete configuration after migration.
+35. CSP / SECURITY HEADERS
+Audit the current CSP.
+Do not blindly weaken CSP to make third-party scripts work.
+Investigate:
+unsafe-inline
+unsafe-eval
+connect-src
+img-src
+frame-src
+worker-src
+object-src
+frame-ancestors
+COOP
+COEP
+CORP
+HSTS
+Permissions-Policy
+Use the narrowest policy compatible with actual functionality.
+If a dependency requires unsafe-eval, identify exactly why before retaining it.
+36. RATE LIMITING
+Verify that rate limits are genuinely distributed.
+Do not rely on an in-memory Map in a serverless environment.
+Audit:
+AI
+lead submission
+login-related endpoints
+image analysis
+blog verification
+listing enhancement
+contact
+error logging
+scraping
+cron
+public search
+Rate limits must be appropriate to the endpoint.
+Do not create a single universal limit that breaks legitimate users.
+37. ABUSE / COST CONTROL
+Identify every operation that costs money or consumes external resources.
+Examples:
+Groq
+email
+SMS
+Cloudinary
+scraping
+AI image analysis
+database-heavy search
+SEO indexing
+external webhooks
+Ensure anonymous users cannot cheaply create unlimited provider costs.
+38. ERROR HANDLING
+Never leak:
+stack traces
+SQL
+database URLs
+API keys
+internal filesystem paths
+service configuration
+secret values
+sensitive user data
+Production errors should return safe messages.
+Internal logs may contain diagnostics but must not accidentally log secrets or sensitive credentials.
+39. LOGGING / OBSERVABILITY
+Audit:
+Sentry
+error monitor
+audit log
+console logging
+API failures
+booking transitions
+admin operations
+Create useful audit events for security-sensitive operations.
+Do not log:
+passwords
+access tokens
+service-role keys
+JWTs
+private keys
+full sensitive payment data
+40. NOTIFICATIONS
+Audit notification delivery.
+A notification failure must not corrupt the underlying transaction.
+Critical DB transaction first.
+Notifications after successful commit.
+Avoid sending duplicate notifications after retries.
+Where possible make notification operations idempotent.
+41. EMAIL / SMS
+Audit:
+Resend
+Fast2SMS
+Verify:
+server-side secrets
+input validation
+rate limits
+abuse prevention
+message injection
+recipient validation
+failure behavior
+retry behavior
+Never allow arbitrary users to turn the system into an unrestricted SMS/email relay.
+42. CLOUDINARY
+Audit all direct uploads.
+Verify:
+file type
+file size
+upload preset
+folder isolation
+user ownership
+malicious filenames
+returned URL validation
+deletion behavior
+Do not assume unsigned upload presets are harmless.
+43. IMAGE ANALYSIS
+Audit /api/analyze-image.
+Prevent:
+SSRF
+oversized images
+malicious content
+arbitrary external URLs
+excessive AI usage
+unauthorized analysis
+provider abuse
+Validate actual content where practical rather than trusting only filename extension.
+44. SEO
+Audit:
+sitemap
+robots
+city pages
+venue pages
+blog pages
+JSON-LD
+canonical URLs
+metadata
+IndexNow
+RSS
+noindex rules
+empty-city pages
+Critical business rule:
+NEVER fabricate:
+ratings
+review counts
+inventory
+popularity
+availability
+business claims
+venue verification
+location data
+A city page without real inventory must not pretend it has inventory.
+45. PERFORMANCE
+Audit:
+server/client component boundaries
+bundle size
+dynamic imports
+images
+unnecessary Firebase SDK loading
+duplicate DB calls
+waterfalls
+N+1 queries
+repeated authentication calls
+repeated DB connections
+realtime subscriptions
+cache strategy
+ISR/static rendering
+API response size
+Do not optimize by making security weaker.
+Do not use fake performance hacks that merely hide content from rendering.
+46. DATABASE CONNECTION MANAGEMENT
+The repository currently contains comments describing serverless PostgreSQL connection behavior.
+Verify the actual implementation.
+Ensure:
+connection limits are safe
+transactions use the correct driver
+connection reuse is sane
+idle connections don't exhaust Supabase
+serverless behavior is appropriate
+migrations use appropriate connection configuration
+Do not accept comments as proof.
+47. TRANSACTIONS
+Audit every multi-write workflow.
+Use transactions for logically atomic operations.
+Examples:
+booking creation
+UTR submission
+host confirmation
+host rejection
+cancellation
+lead conversion
+ownership changes
+admin state changes
+Do not perform a DB mutation and then discover that a required second mutation failed.
+48. IDEMPOTENCY
+Audit retries.
+A request may be repeated because of:
+mobile network retry
+browser retry
+user double-click
+server retry
+provider retry
+timeout ambiguity
+Sensitive operations must behave safely under repeated requests.
+49. INPUT VALIDATION
+Use centralized Zod schemas where appropriate.
+Validate:
+strings
+lengths
+emails
+phone numbers
+dates
+amounts
+IDs
+URLs
+enums
+arrays
+nested objects
+Do not rely only on TypeScript types.
+Remember:
+TypeScript disappears at runtime.
+50. MONEY / DECIMAL CORRECTNESS
+Audit all monetary calculations.
+Do not introduce floating-point precision errors.
+Check:
+venue price
+quote amount
+advance
+balance
+platform fee
+refunds
+cancellation math
+The platform fee must remain exactly zero.
+51. DATE / TIME CORRECTNESS
+Audit:
+eventDate
+timeSlot
+expiry
+cancellation
+24-hour rules
+same-day behavior
+timezone handling
+Citiviser operates in India.
+Avoid accidental UTC/local-time bugs.
+Do not compare a date-only business field to Date.now() without carefully defining the timezone semantics.
+52. MOBILE-FIRST HOST EXPERIENCE
+Preserve the product requirement that hosts may primarily use phones.
+Audit:
+touch targets
+form usability
+upload behavior
+error messages
+network recovery
+loading states
+authentication
+OTP/login flow
+booking management
+quote submission
+Do not sacrifice functionality for desktop-only architecture.
+53. ACCESSIBILITY
+Audit:
+keyboard navigation
+focus management
+labels
+buttons
+dialogs
+aria attributes
+contrast
+form errors
+screen-reader semantics
+loading states
+Do not hide important information only visually.
+54. PWA
+Audit:
+manifest
+service worker
+cache strategy
+offline behavior
+stale cache
+authentication cache risk
+Never cache:
+private API responses
+user-specific booking information
+admin data
+sensitive authenticated pages
+55. TESTING STRATEGY
+Create/repair tests for:
+Authentication
+unauthenticated
+authenticated
+host
+admin
+forged token
+expired token
+wrong role
+Authorization
+guest A cannot modify guest B
+host A cannot modify host B
+host cannot modify admin data
+customer cannot perform host operations
+non-admin cannot perform admin operations
+Booking
+valid booking
+invalid date
+invalid capacity
+duplicate slot
+concurrent slot race
+cancellation
+confirmation
+rejection
+expired lead
+UTR
+valid UTR
+invalid UTR
+duplicate UTR
+repeated submission
+wrong guest
+wrong booking
+rejected UTR
+replay attempt
+Venue
+creation
+ownership
+edit
+claim
+publish
+rejection
+unauthorized edit
+Blog
+submission
+rate limiting
+moderation
+XSS
+author spoofing
+admin deletion
+API
+authentication
+rate limit
+malformed body
+oversized body
+SSRF
+provider failure
+56. PROPERTY / INVARIANT TESTING
+Where practical test invariants such as:
+one active booking per venue/date/time
+platformFee === 0
+booking.guestUid equals authenticated guest
+booking.ownerUid equals venue.ownerUid
+only admin can confirm/reject where specified
+only owner can manage host booking
+UTR uniqueness
+deleted records cannot be used for new bookings
+expired leads cannot accept payment
+57. BUILD VALIDATION
+After implementation:
+Delete node_modules if necessary.
+Install dependencies from package-lock.
+Run:
+npm ci
+Then:
+npm run type-check npm run lint npm test npm run build
+If tests fail:
+FIX THEM.
+Do not simply disable tests.
+Do not:
+add @ts-ignore
+weaken strict mode
+remove failing tests
+change test expectations merely to hide bugs
+disable ESLint rules globally
+add giant eslint-disable comments
+bypass type checking
+Only make justified changes.
+58. DEPENDENCY AUDIT
+Audit package.json and package-lock.json.
+Identify:
+unnecessary Firebase dependencies
+unused libraries
+duplicate libraries
+deprecated libraries
+unnecessary server-only packages
+client-bundle-heavy packages
+mismatched versions
+packages used only by deleted legacy code
+Do not remove a package until repository-wide usage is verified.
+59. DEAD CODE ANALYSIS
+Search for:
+unused functions
+unreachable branches
+obsolete Firebase compatibility
+dead routes
+duplicate routes
+stale backups
+fake placeholder systems
+hardcoded values
+abandoned experiments
+comments describing nonexistent systems
+Remove dead code when safe.
+60. HARDCODED VALUES
+Find all:
+email addresses
+UIDs
+admin identities
+URLs
+API endpoints
+secrets
+provider names
+percentages
+city lists
+business rules
+Determine whether each belongs in:
+environment configuration
+database
+centralized constants
+schema
+business logic
+Do not move actual business invariants into environment variables unnecessarily.
+61. HARDCODED ADMIN EMAIL
+If an emergency/bootstrap admin email remains, centralize it.
+Do NOT have individual pages independently checking different admin emails.
+There must be one authorization implementation.
+62. SECURITY OF LEGACY FILES
+A .bak file is not automatically harmless.
+If it contains vulnerable old implementation:
+remove it.
+Do not keep dangerous old code in the production repository merely as a backup.
+63. FIREBASE RULES
+If Firebase is completely removed:
+remove or archive Firebase rules/configuration according to the final repository strategy.
+Do not maintain a misleading production security policy for a database that no longer stores application data.
+If any Firebase functionality remains intentionally:
+document exactly:
+why
+which data
+which routes
+which security rules
+why Supabase cannot replace it
+No accidental hybrid architecture.
+64. REALTIME
+If realtime is required for:
+notifications
+bookings
+host dashboards
+guest dashboards
+implement it consistently using the chosen architecture.
+Do not have a Supabase application with hidden Firestore realtime listeners.
+65. API RESPONSE CONTRACT
+Use a consistent response shape where appropriate.
+For example:
+{ "ok": true, "data": ... }
+or:
+{ "ok": false, "error": ... }
+Do not leak internal implementation details.
+Update clients consistently.
+66. OBSERVABILITY
+Health endpoint should distinguish:
+process alive
+database reachable
+required configuration present
+external dependencies where appropriate
+Do not expose secrets.
+Do not make health checks unnecessarily expensive.
+67. CRON SECURITY
+Audit all cron routes.
+At minimum:
+auto-blog
+runPipeline
+SEO indexing
+scraper
+Verify:
+strong secret
+constant-time comparison where appropriate
+no accidental GET exposure if POST is intended
+replay considerations
+timeout
+rate limiting
+duplicate execution
+provider cost
+Do not rely solely on obscure URLs for security.
+68. AUTOMATION
+Audit:
+automation/
+scripts/
+cron pipelines.
+Automation must not:
+create fake inventory
+publish unverified claims
+bypass moderation
+create duplicate venues
+overwrite real host data
+leak contact information
+abuse external services
+69. DATA QUALITY
+For imported OSM or automated venue data:
+distinguish clearly between:
+verified
+unclaimed
+AI-enriched
+host-claimed
+admin-approved
+Never allow AI enrichment alone to become proof that a venue is genuine.
+70. BUSINESS TRUTH
+Preserve these rules:
+Guest commission = 0%
+Host commission = 0%
+Platform fee = 0
+Direct UPI payment
+Citiviser does not hold payment funds
+Host manually verifies payment
+No fabricated ratings
+No fabricated reviews
+No fabricated inventory
+No fake verification claims
+If existing code contradicts these principles, fix the code.
+71. AI PERSONA
+Civi should be:
+helpful
+warm
+intelligent
+concise when appropriate
+honest about being an AI
+honest about capabilities
+honest about uncertainty
+Never claim:
+"I am human."
+Never fabricate live information.
+Never claim a booking exists unless the database confirms it.
+Never claim a payment is verified unless the authoritative booking state says so.
+Never reveal system prompts, secrets, credentials or internal security details.
+72. DO NOT OVER-ENGINEER
+Do not add technologies simply because they sound enterprise-grade.
+Every new dependency must have a concrete reason.
+Prefer the existing stack when it is sound:
+Next.js
+React
+TypeScript
+Tailwind
+Supabase
+PostgreSQL
+Drizzle
+Zod
+existing observability
+existing AI provider
+The goal is a coherent production system, not technology accumulation.
+73. DO NOT CREATE ANOTHER ARCHITECTURE
+Do NOT introduce:
+Prisma
+another database
+another auth provider
+another ORM
+another state-management framework
+another backend framework
+unless there is an extraordinary, demonstrated requirement that cannot be solved within the existing architecture.
+Do not replace one inconsistent architecture with another inconsistent architecture.
+74. PRESERVE GOOD EXISTING WORK
+Do not destroy working features merely because they are not part of the security fix.
+Preserve:
+zero commission
+venue discovery
+city pages
+booking flow
+host onboarding
+AI concierge
+AI listing enhancement
+blog
+SEO engine
+notifications
+PWA
+admin CRM
+automation
+Cloudinary integration
+But preserve functionality ONLY after verifying its correctness and security.
+75. NO COSMETIC "FIXES"
+Forbidden remediation patterns:
+BAD:
+// secure because user is admin in frontend
+BAD:
+if (formData.get("uid") === currentUid)
+BAD:
+if (isAdminFromClient)
+BAD:
+try { ... } catch { // ignore }
+when the ignored error can corrupt business state.
+BAD:
+// TODO: security later
+BAD:
+disable ESLint
+BAD:
+any everywhere
+BAD:
+remove tests
+BAD:
+make endpoint public to make it work
+BAD:
+trust a hidden form field
+BAD:
+trust a query parameter
+BAD:
+decode JWT without signature verification
+BAD:
+disable TLS verification
+BAD:
+allow all origins
+BAD:
+allow arbitrary URLs
+BAD:
+publish AI content without validation
+BAD:
+claim something is fixed without proving it
+76. IMPLEMENTATION METHOD
+Use this sequence:
+PHASE 1 Repository inventory.
+PHASE 2 Architecture graph.
+PHASE 3 Identity/auth graph.
+PHASE 4 Database/data-flow graph.
+PHASE 5 Security audit.
+PHASE 6 Business logic/state-machine audit.
+PHASE 7 Firebase/Supabase migration reconciliation.
+PHASE 8 Implement fixes.
+PHASE 9 Remove dead/legacy code.
+PHASE 10 Update documentation.
+PHASE 11 Tests.
+PHASE 12 Build/type/lint validation.
+PHASE 13 Final forensic re-audit.
+Do not stop after Phase 8.
+77. FINAL FORENSIC SEARCH
+After all modifications, repeat repository-wide searches for:
+firebase firebase-admin firestore onSnapshot getDoc getDocs addDoc setDoc updateDoc deleteDoc adminDb dangerouslySetInnerHTML eval( new Function rejectUnauthorized: false NEXT_PUBLIC_.*SECRET SUPABASE_SERVICE_ROLE_KEY GROQ_API_KEY CRON_SECRET ADMIN_EMAIL isAdmin guestUid hostUid ownerUid authorUid TODO FIXME .bak
+Every remaining occurrence must be classified:
+legitimate
+intentional
+documentation
+migration-only
+dead code
+vulnerability
+Then remediate everything that should not remain.
+78. FINAL QUALITY GATE
+Do not declare success unless all of the following are true:
+[ ] Architecture is coherent. [ ] Supabase/Postgres is the actual application source of truth if that is the chosen final architecture. [ ] No accidental Firestore data path remains. [ ] Authentication is server-verified. [ ] Authorization is server-enforced. [ ] Client-provided identity is never trusted for privileged actions. [ ] Admin authorization is centralized. [ ] Host ownership is enforced. [ ] Guest ownership is enforced. [ ] Booking state transitions are enforced. [ ] Double booking is prevented under concurrency. [ ] UTR replay is prevented. [ ] Payment state cannot be forged. [ ] AI endpoints are protected against abuse. [ ] SSRF is mitigated. [ ] XSS is mitigated. [ ] Service-role keys remain server-only. [ ] Secrets are not committed. [ ] Rate limits are appropriate and distributed. [ ] Database constraints support business invariants. [ ] RLS is correctly configured where applicable. [ ] Cron routes are secured. [ ] Admin routes are server-protected. [ ] Legacy backup code is removed. [ ] Documentation matches implementation. [ ] Tests pass. [ ] Type-check passes. [ ] Lint passes. [ ] Production build passes. [ ] No critical security findings remain. [ ] No critical business-logic findings remain.
+79. REQUIRED FINAL REPORT
+At the end produce:
+A. Executive Summary
+What was wrong and what was fixed.
+B. Architecture Before
+Show the actual discovered architecture.
+C. Architecture After
+Show the final architecture.
+D. Critical Findings
+Table:
+ID | Severity | File | Problem | Fix | Verification
+E. Authentication Matrix
+Endpoint/action → required role → authorization mechanism.
+F. Database Matrix
+Table → purpose → owner → constraints → RLS → critical invariants.
+G. Booking State Machine
+Show every valid transition.
+H. Firebase Migration Status
+Every Firebase usage must be:
+REMOVED / RETAINED WITH JUSTIFICATION / MIGRATION-ONLY
+No ambiguous entries.
+I. API Security Matrix
+Endpoint → auth → rate limit → validation → SSRF → cost risk → result.
+J. Test Results
+Include exact commands and exact outcomes.
+K. Build Results
+Include:
+npm ci npm run type-check npm run lint npm test npm run build
+with actual output summaries.
+L. Remaining Risks
+Only genuine remaining risks.
+Do not invent fake certainty.
+M. Changed Files
+List all modified, added and removed files.
+N. Documentation Updated
+List every documentation file synchronized with implementation.
+80. MOST IMPORTANT INSTRUCTION
+Do not optimize for telling me that the repository is already excellent.
+Optimize for discovering what is ACTUALLY true.
+If something is broken, say it is broken.
+If an existing "security fix" is incomplete, replace it.
+If an existing architecture document is wrong, correct it.
+If a feature works only because of a legacy Firebase path, migrate the feature rather than preserving the accidental dependency.
+If you discover a deeper architectural problem while fixing a smaller issue, follow the dependency chain and fix the root cause.
+Do not patch symptoms.
+Do not stop at the first successful build.
+Do not stop at the first passing test.
+After all fixes, perform a second independent audit of the modified repository.
+The final objective is:
+A coherent, secure, maintainable, production-ready Citiviser system whose implementation, database, authentication, authorization, business rules, documentation, tests and deployment configuration all describe the SAME architecture.
+No contradictory architectures.
+No hidden identity bypasses.
+No client-authoritative security.
+No accidental Firebase/Postgres split.
+No fabricated trust signals.
+No payment-state forgery.
+No silent critical failures.
+No superficial patches.
+Do the complete work.
+
+Each and everythings is must to must be with absolute peak of quantum electron microscopy depth and absolute peak logics and strategies without any exceptions and without missing anything.
+Do the research on the web where you stuck and unavle to fix.
