@@ -253,7 +253,7 @@ function HostAcquisitionPortal() {
   // =========================================================================
   if (!user && !authLoading) return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(generateGodLevelSchema("organization" as any)) }} />
+      {/* Organization schema comes from the root layout — no duplicate here */}
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
       <main className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4 pt-12">
         <div className="text-center max-w-2xl mx-auto">

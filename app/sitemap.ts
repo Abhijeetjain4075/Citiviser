@@ -1,5 +1,17 @@
 // app/sitemap.ts — The Omni-Matrix SEO Sitemap
 // ARCHITECTURE: Infinite pSEO Scaling, Secure Admin Exclusion, Zero-Cache Edge Execution.
+//
+// SCALE PATH (the Airbnb pattern, applied when inventory demands it):
+//   Airbnb serves `sitemap-master-index.xml.gz` — a compressed master index
+//   pointing at many sharded, gzipped child sitemaps. At this codebase's
+//   current scale (hundreds–low thousands of URLs) a single urlset is
+//   correct and simpler; Google's per-sitemap limit is 50,000 URLs / 50MB.
+//   TRIGGER: when the combined URL count approaches ~5,000, switch to
+//   Next.js's built-in sharding — export `generateSitemaps()` from this
+//   file, yield one sitemap id per shard (e.g. /venues/[0..n], /blog, /cities),
+//   and let Next emit /sitemap/{id}.xml — then reference the generated index
+//   from app/robots.ts. Gzip the entries at the CDN/edge. Do not shard early:
+//   a master index adds a crawl hop with zero benefit below that threshold.
 
 import type { MetadataRoute } from "next";
 import { listVenues } from "@/db/repo/venues";

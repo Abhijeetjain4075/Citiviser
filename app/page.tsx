@@ -41,13 +41,12 @@ import SocialProof     from "@/components/SocialProof";
 import Footer        from "@/components/Footer";
 
 // 🌟 RANK ENGINE INTEGRATION
-import { 
-  generateRankMetadata, 
+import {
+  generateRankMetadata,
   generateGodLevelSchema,
-  generateOrganizationSchema, 
-  getSpiderwebLinks, 
-  TARGET_CITIES, 
-  VENUE_CATEGORIES_SEO, 
+  getSpiderwebLinks,
+  TARGET_CITIES,
+  VENUE_CATEGORIES_SEO,
   generateVoiceProps 
 } from "@/lib/rankEngine";
 
@@ -230,13 +229,11 @@ function SpiderwebDirectory() {
 export default async function HomePage() {
   const stats = await getLiveStats();
 
-  // 🌟 Schema 1: The Brand Entity & Search Action Box
-  const websiteSchema = generateGodLevelSchema("website");
-  
-  // 🌟 Schema 2: The Organization Entity (Creates the Knowledge Panel)
-  const orgSchema = generateOrganizationSchema ? generateOrganizationSchema() : generateGodLevelSchema({ type: "Organization", title: "Citiviser", urlPath: "/" });
-
-  // 🌟 Schema 3: The AEO (Answer Engine Optimization) FAQ Schema
+  // SCHEMA STRATEGY (de-duplicated): the root layout (app/layout.tsx)
+  // already emits the Organization + WebSite entities ONCE per page. The
+  // homepage therefore injects ONLY its unique entity — the FAQPage — and
+  // references flow via @id. Duplicating brand entities here produced
+  // 2-3 conflicting definitions per page (measured live).
   const faqData = [
     { question: "Does Citiviser charge a commission fee?", answer: "No. Citiviser is a zero-commission marketplace. You communicate and book directly with the venue owners." },
     { question: "How do I secure a venue booking?", answer: "Once you select a verified venue, you can secure your dates by paying a 20% advance directly via secure UPI. The balance is paid at the venue." },
@@ -252,9 +249,7 @@ export default async function HomePage() {
 
   return (
     <>
-      {/* TRIPLE JSON-LD INJECTION FOR MAXIMUM GOOGLE DOMINANCE */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }} />
+      {/* FAQPage — the page-unique entity (brand entities come from layout) */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
 
       <PWAInstallBanner />

@@ -201,6 +201,16 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     };
   }
 
+  // ── GRAPH ENTITY STRATEGY (single-definition, reference-elsewhere) ────────
+  // The Organization + WebSite entities are defined EXACTLY ONCE per page —
+  // by the root layout's global JSON-LD (app/layout.tsx). Every page-level
+  // @graph below REFERENCES those entities by their @id instead of re-inlining
+  // full copies. Google assembles @id entities across all JSON-LD blocks on
+  // a page, so this is both spec-correct and duplication-free. The previous
+  // behavior inlined a full Organization copy into every page-level graph,
+  // producing 2–3 conflicting-surface duplicate definitions per page.
+  const baseSchema = { "@context": "https://schema.org", "@graph": [] as Record<string, unknown>[] };
+
   const p = props as SchemaProps;
   const fullUrl = sanitizeUrl(p.urlPath || "");
   const fullImageUrl = sanitizeUrl(p.imagePath || "/logo.png");
@@ -208,33 +218,42 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
   const countryWiki = getWikiUrl(p.country || "India");
   const pageId = `${fullUrl}#webpage`;
 
-  const baseSchema = { "@context": "https://schema.org", "@graph": [OrganizationNode] };
-
   if (p.type === "Venue" || p.type === "LocalBusiness" || p.type === "Product") {
     return {
       ...baseSchema,
       "@graph": [
-        ...baseSchema["@graph"],
         {
-          "@type": ["EventVenue", "LocalBusiness", "Product"], "@id": `${fullUrl}#venue`,
+          // Honest typing: a venue listing IS an EventVenue and a
+          // LocalBusiness. "Product" was schema-stretching — a venue is not a
+          // shippable/returnable product.
+          "@type": ["EventVenue", "LocalBusiness"], "@id": `${fullUrl}#venue`,
           url: fullUrl, name: `${p.title || "Venue"} in ${p.city || "India"}`,
           description: p.description, image: fullImageUrl, parentOrganization: { "@id": orgId },
           address: { "@type": "PostalAddress", addressLocality: p.city || "India", addressRegion: p.state || "", addressCountry: p.country || "IN" },
           ...(p.lat && p.lng ? { geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } } : {}),
           areaServed: [{ "@type": "City", name: p.city || "India", sameAs: cityWiki }, { "@type": "Country", name: p.country || "India", sameAs: countryWiki }],
-          
-          openingHoursSpecification: { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], opens: "00:00", closes: "23:59" },
-          paymentAccepted: "Direct UPI, Bank Transfer, Credit Card",
-          
+
+          // Fabricated-hours removal: we do not verify venue opening hours —
+          // emitting 24/7 for every venue was invented data. Re-add only if
+          // hosts can declare hours in their listing form.
+          paymentAccepted: "UPI",
+
+          // Review-snippet honesty (GLM §44): aggregateRating is emitted ONLY
+          // from real guest reviews. The previous call sites fabricated it
+          // from an AI quality score and booking counts — a manual-action risk
+          // under Google's structured-data spam policy.
           ...(p.ratingValue && p.reviewCount && p.reviewCount > 0 ? {
             aggregateRating: { "@type": "AggregateRating", ratingValue: p.ratingValue, reviewCount: p.reviewCount, bestRating: 5 }
           } : {}),
-          
+
           offers: {
             "@type": "AggregateOffer", priceCurrency: "INR", lowPrice: p.priceRange ? p.priceRange.replace(/\D/g, "") : "0",
             offerCount: 1, availability: p.availability === "SoldOut" ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
-            seller: { "@id": orgId },
-            hasMerchantReturnPolicy: { "@type": "MerchantReturnPolicy", returnPolicyCategory: "https://schema.org/Refundable", merchantReturnDays: 7 }
+            seller: { "@id": orgId }
+            // MerchantReturnPolicy removed: a 7-day "return policy" was
+            // invented — venue bookings follow the venue's cancellation
+            // policy (Flexible/Moderate/Strict/Non-Refundable), which is a
+            // different concept Google does not have a venue-specific type for.
           },
           potentialAction: {
             "@type": "ReserveAction",
@@ -244,11 +263,12 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
             ],
             result: { "@type": "Reservation", name: `Book ${p.title}` }
           }
-        },
-        { 
-          "@type": "DataCatalog", "@id": `${DOMAIN}/#catalog`, name: "Citiviser Venue Ledger",
-          dataset: { "@type": "Dataset", "@id": `${fullUrl}#dataset`, name: `Verified Venue Data: ${p.title}`, creator: { "@id": orgId }, isAccessibleForFree: true, distribution: { "@type": "DataDownload", encodingFormat: "application/json", contentUrl: fullUrl } }
         }
+        // DataCatalog/Dataset/DataDownload node removed: this fabricated a
+        // "dataset" signal for a venue listing page. schema.org Dataset is
+        // for actual research/data artifacts; emitting it here was exactly
+        // the spammy-markup pattern Google's structured-data guidelines
+        // penalize, and contradicted the no-fabricated-signals business rule.
       ]
     };
   }
@@ -257,7 +277,6 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     return {
       ...baseSchema,
       "@graph": [
-        ...baseSchema["@graph"],
         {
           "@type": "Event", "@id": `${fullUrl}#event`,
           name: p.title, description: p.description, image: fullImageUrl,
@@ -276,7 +295,6 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     return {
       ...baseSchema,
       "@graph": [
-        ...baseSchema["@graph"],
         { "@type": "WebPage", "@id": pageId, url: fullUrl, name: p.title, description: p.description, isPartOf: { "@id": websiteId }, inLanguage: "en-IN", about: [{ "@id": cityWiki }, { "@id": countryWiki }] },
         ...(p.type === "Article" ? [{
           "@type": ["Article", "TechArticle"], "@id": `${fullUrl}#article`, headline: p.title,
@@ -290,7 +308,7 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     };
   }
 
-  if (p.type === "ProfilePage") return { ...baseSchema, "@graph": [...baseSchema["@graph"], { "@type": "ProfilePage", "@id": pageId, url: fullUrl, name: p.title, isPartOf: { "@id": websiteId }, mainEntity: { "@type": "Person", name: p.authorName, image: fullImageUrl } }] };
+  if (p.type === "ProfilePage") return { ...baseSchema, "@graph": [{ "@type": "ProfilePage", "@id": pageId, url: fullUrl, name: p.title, isPartOf: { "@id": websiteId }, mainEntity: { "@type": "Person", name: p.authorName, image: fullImageUrl } }] };
   if (p.type === "Action") return { "@context": "https://schema.org", "@type": "ReserveAction", target: { "@type": "EntryPoint", urlTemplate: fullUrl, actionPlatform: ["http://schema.org/DesktopWebPlatform", "http://schema.org/MobileWebPlatform"] }, result: { "@type": "Reservation", name: p.title || "Booking" } };
   if (p.type === "FAQ" && p.faqs) return { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: p.faqs.map(faq => ({ "@type": "Question", name: faq.question, acceptedAnswer: { "@type": "Answer", text: faq.answer } })) };
   if (p.type === "ItemList" && p.items) return { "@context": "https://schema.org", "@type": "ItemList", itemListElement: p.items.map((item, i) => ({ "@type": "ListItem", position: i + 1, item: { "@type": "EventVenue", name: item.name, url: sanitizeUrl(item.url), image: item.image ? sanitizeUrl(item.image) : undefined } })) };

@@ -74,16 +74,10 @@ export default async function AnnouncementsPage() {
   const featuredPost = announcements.length > 0 ? announcements[0] : null;
   const gridPosts = announcements.length > 1 ? announcements.slice(1) : [];
 
-  // ── 4. KNOWLEDGE GRAPH: RAW JSON-LD (FIXES VERCEL TS CRASH) ──────────────
-  const orgSchema = {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    "name": "Citiviser",
-    "url": BASE_URL,
-    "logo": `${BASE_URL}/logo.png`,
-    "description": "India's most trusted AI-verified venue booking and hospitality platform."
-  };
-
+  // ── 4. KNOWLEDGE GRAPH: RAW JSON-LD ──────────────────────────────────────
+  // SCHEMA STRATEGY (de-duplicated): only the page-unique CollectionPage
+  // entity is emitted here — the Organization entity comes from the root
+  // layout exactly once per page.
   const collectionSchema = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -103,7 +97,6 @@ export default async function AnnouncementsPage() {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionSchema) }} />
       
       {/* ── 5. UI/UX: CITIVISER CORPORATE THEME + EDITORIAL GRID ── */}

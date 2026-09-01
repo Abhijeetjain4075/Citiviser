@@ -73,14 +73,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // OpenGraph requires underscores (en_IN), which is automatically handled in rankEngine.ts
     <html lang="en-IN" dir="ltr" className="scroll-smooth">
       <head>
-        {/* DNS-Prefetch acts as a hyper-fast fallback for older browsers */}
+        {/* DNS-Prefetch/preconnect: only origins the app actually talks to.
+            (Firebase Auth/Firestore origins removed — that architecture is gone;
+            Firebase Storage is kept for legacy image rows still in the DB.) */}
         <link rel="dns-prefetch" href="https://www.clarity.ms" />
         <link rel="dns-prefetch" href="https://firebasestorage.googleapis.com" />
-        <link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com" />
-        
+        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
+
         <link rel="preconnect" href="https://www.clarity.ms" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossOrigin="anonymous" />
-        <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
         
         {/* 🌟 INVISIBLE KNOWLEDGE GRAPH INJECTION */}
         <script

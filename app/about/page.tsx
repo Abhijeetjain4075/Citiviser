@@ -13,7 +13,6 @@ export const metadata: Metadata = RankEngine.generateRankMetadata({
   keywords:    ["about citiviser", "how citiviser works", "list venue india", "venue booking platform india"],
 });
 
-const orgSchema  = RankEngine.generateOrganizationSchema();
 const pageSchema = RankEngine.generateGodLevelSchema({
   type:        "Article",
   title:       "About Citiviser",
@@ -27,7 +26,6 @@ const pageSchema = RankEngine.generateGodLevelSchema({
 export default function AboutPage() {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(pageSchema) }} />
 
       <section className="bg-[#222222] pt-16 pb-20 px-5">

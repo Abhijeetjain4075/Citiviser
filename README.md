@@ -348,6 +348,20 @@ The app deploys automatically to Vercel on push to `main`. Scheduled jobs run vi
 | `/api/cron/auto-blog` | Daily 13:15 UTC | AI blog generation + verification gate |
 | `/api/seo/index-all` | Daily 14:00 UTC | IndexNow submission |
 
+### Crawl-budget discipline (the Airbnb pattern)
+
+`robots.txt` seals every dashboard, checkout, and capability-URL surface
+(`/guest`, `/host/*` CRM pages, `/booking/*`, `/track/*`, `/preferences`,
+`/notification`, `/auth/*`) from **all** bot families — search, AI search, AI
+training, and social previewers — while the public pages (`/`, `/venues/*`,
+`/blog/*`, `/about`, `/host` acquisition landing) stay open. JSON-LD follows
+the single-definition rule: the `Organization` + `WebSite` entities are
+emitted once per page by the root layout; page-level graphs reference them
+by `@id` and contain only their unique entities. Structured data never
+fabricates ratings (only real guest reviews), opening hours, return policies,
+or dataset signals. When total sitemap URLs approach ~5,000, switch to the
+sharded master-index pattern documented in `app/sitemap.ts`.
+
 For environment setup see **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** and **[docs/POSTGRES.md](./docs/POSTGRES.md)**.
 
 ---
