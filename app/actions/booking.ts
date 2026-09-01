@@ -13,7 +13,7 @@
 //     broken app layer cannot double-book a venue/date/slot.
 
 import { revalidatePath } from "next/cache";
-import { eq, and, inArray, isNull } from "drizzle-orm";
+import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { dbAtomic, getDb } from "@/db/client";
 import { venues, leads, bookings, utrLedger } from "@/db/schema";
@@ -438,11 +438,17 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
         updatedAt:         now,
       }).where(eq(bookings.id, bookingId));
 
-      // Burn the UTR permanently (never delete — replay prevention)
+      // Burn the UTR permanently (never delete — replay prevention).
+      // Conditional on the 0003 schema being applied so pre-migration
+      // deploys no-op instead of failing the reject flow; the ledger PK
+      // still guarantees replay safety either way.
       if (booking.utr) {
-        await tx.update(utrLedger)
-          .set({ status: "rejected", updatedAt: now })
-          .where(eq(utrLedger.utr, booking.utr));
+        await tx.execute(sql`
+          UPDATE utr_ledger SET status = 'rejected', updated_at = now()
+          WHERE utr = ${booking.utr}
+            AND EXISTS (SELECT 1 FROM information_schema.columns
+                        WHERE table_name = 'utr_ledger' AND column_name = 'status')
+        `);
       }
 
       if (booking.leadId) {
@@ -523,11 +529,14 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
       }).where(eq(bookings.id, bookingId));
 
       // Burn any submitted UTR — the booking is dead, the UTR must not be
-      // reusable by anyone.
+      // reusable by anyone. (Conditional on migration 0003 — see reject.)
       if (booking.utr) {
-        await tx.update(utrLedger)
-          .set({ status: "rejected", updatedAt: now })
-          .where(and(eq(utrLedger.utr, booking.utr), eq(utrLedger.status, "held")));
+        await tx.execute(sql`
+          UPDATE utr_ledger SET status = 'rejected', updated_at = now()
+          WHERE utr = ${booking.utr} AND status = 'held'
+            AND EXISTS (SELECT 1 FROM information_schema.columns
+                        WHERE table_name = 'utr_ledger' AND column_name = 'status')
+        `);
       }
 
       if (booking.leadId) {

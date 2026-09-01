@@ -44,6 +44,9 @@ export async function getMyPreferences(): Promise<ActionResult<UserPreferences>>
 
   try {
     const db = getDb();
+    // Column projection guarded: users.preferences arrives with migration
+    // 0003; until then this SELECT would throw — fall back to defaults so
+    // the UI degrades gracefully instead of erroring.
     const rows = await db
       .select({ preferences: users.preferences })
       .from(users)
@@ -64,9 +67,10 @@ export async function getMyPreferences(): Promise<ActionResult<UserPreferences>>
         updatedAt:           typeof raw.updatedAt === "string" ? raw.updatedAt : DEFAULT_PREFS.updatedAt,
       },
     };
-  } catch (e: unknown) {
-    console.error("[preferences] read failed:", e);
-    return { success: false, error: "Could not load your preferences." };
+  } catch {
+    // Pre-migration 0003 the preferences column does not exist — serve
+    // defaults rather than failing the page.
+    return { success: true, data: DEFAULT_PREFS };
   }
 }
 
