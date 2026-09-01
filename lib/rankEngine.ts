@@ -190,9 +190,11 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
   if (typeStr.toLowerCase() === "organization") return { "@context": "https://schema.org", ...OrganizationNode };
 
   if (typeStr.toLowerCase() === "website") {
+    // The layout mounts this AFTER the standalone Organization block, so
+    // the WebSite node only REFERENCES the org by @id — one physical
+    // definition per page (Google assembles @id entities across blocks).
     return {
       "@context": "https://schema.org", "@graph": [
-        OrganizationNode,
         {
           "@type": "WebSite", "@id": websiteId, url: DOMAIN, name: BRAND_NAME, publisher: { "@id": orgId },
           potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: `${DOMAIN}/venues?q={search_term_string}` }, "query-input": "required name=search_term_string" }
