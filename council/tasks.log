@@ -5,3 +5,6 @@
 [2026-07-05] OPEN: Sitemap/noindex consistency — resolved. getProgrammaticSeoEntries() now checks real per-city inventory before submitting a URL, matching the noindex behavior already on app/[city]/page.tsx.
 [2026-07-05] OPEN: pending_utr naming overlap between LeadStatus and BookingStatus — resolved. Removed from BookingStatus (confirmed dead there); remains correct as a LeadStatus value.
 [2026-07-05] OPEN: Vercel Speed Insights score investigation — deferred pending founder sharing the actual per-metric (LCP/CLS/INP) breakdown; broad guessing across the codebase was judged a worse use of effort than targeting the real bottleneck once visible.
+
+[2026-09-01] OPEN: Apply migration 0003_booking_integrity to production DB — `npm run db:migrate` with DATABASE_URL set (Vercel env is API-masked; cannot be run by tooling without owner credentials). Code is forward-compatible until applied. Owner action required.
+[2026-09-01] OPEN: Enable Supabase Realtime for instant notification badges — set NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED=true and add the notifications table to the supabase_realtime publication. Polling fallback keeps the bell live meanwhile.
