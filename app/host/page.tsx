@@ -8,10 +8,8 @@
 import React, { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { collection, query, where, getDocs, doc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/AuthProvider";
-import { createVenue } from "@/app/actions/venue";
+import { createVenue, claimVenue } from "@/app/actions/venue";
 import type { Venue } from "@/types";
 import { formatINR, VENUE_CATEGORIES } from "@/lib/utils";
 import LoginModal from "@/components/LoginModal";
@@ -98,8 +96,11 @@ function HostAcquisitionPortal() {
     if (!user) return;
     setLoading(true);
     try {
-      const snap = await getDocs(query(collection(db, "venues"), where("ownerUid", "==", user.uid)));
-      setVenues(snap.docs.map((d: any) => ({ id: d.id, ...d.data() } as Venue)));
+      // Postgres-backed host listings endpoint (identity from session)
+      const res = await fetch("/api/host/listings", { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to load listings");
+      const data = await res.json();
+      setVenues((data.venues ?? []) as Venue[]);
     } catch (e: any) { 
       console.error(e); 
     } finally { setLoading(false); }
@@ -111,26 +112,25 @@ function HostAcquisitionPortal() {
     loadVenues();
   }, [user, authLoading, loadVenues]);
 
-  // 🌟 PEAK LOGIC: The Claim Interceptor
+  // 🌟 PEAK LOGIC: The Claim Interceptor (Postgres-backed)
   useEffect(() => {
     async function checkClaimId() {
       if (!claimId) return;
       try {
-        const venueRef = doc(db, "venues", claimId);
-        const venueSnap = await getDoc(venueRef);
-        if (venueSnap.exists()) {
-          const data = venueSnap.data();
-          if (data.status === "unclaimed") {
-            setIsClaimMode(true);
-            setFormOpen(true);
-            setForm(f => ({
-              ...f,
-              propertyName: data.propertyName || "",
-              category: data.category || "Banquet Hall",
-              city: data.city || "New Delhi",
-              location: data.location || "",
-            }));
-          }
+        const res = await fetch(`/api/venues/${encodeURIComponent(claimId)}`, { credentials: "include" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const venue = data.venue;
+        if (venue && venue.status === "unclaimed") {
+          setIsClaimMode(true);
+          setFormOpen(true);
+          setForm(f => ({
+            ...f,
+            propertyName: venue.propertyName || "",
+            category: venue.propertyType || "Banquet Hall",
+            city: venue.city || "New Delhi",
+            location: venue.address || "",
+          }));
         }
       } catch (e: any) {
         console.error("Error fetching claim data:", e);
@@ -178,29 +178,27 @@ function HostAcquisitionPortal() {
     // 🌟 PEAK LOGIC: The Dual-Pump Database Strategy
     if (isClaimMode && claimId) {
       try {
-        await updateDoc(doc(db, "venues", claimId), {
-          ownerUid: user.uid,
-          ownerName: form.ownerName,
-          ownerEmail: user.email || "",
-          ownerPhone: form.ownerPhone,
-          ownerUpiId: form.ownerUpiId,
-          propertyName: form.propertyName,
-          description: form.description,
-          category: form.category,
-          listingType: form.listingType,
-          location: form.location,
-          city: form.city,
-          state: form.state,
-          pincode: form.pincode,
-          price: Number(form.price),
-          capacity: Number(form.capacity),
-          maxGuestCapacity: Number(form.capacity),
-          amenities: form.amenities,
-          coverImage: coverImageUrl || "",
-          status: "pending", // Routes to Admin for final UTR/KYC setup
-          updatedAt: serverTimestamp()
+        // SECURITY: claimVenue is a server action — identity comes from the
+        // verified session; the venue must still be unclaimed server-side.
+        // Claims route to the admin moderation queue (status: pending).
+        const claimFd = new FormData();
+        claimFd.append("venueId", claimId);
+        Object.entries(form).forEach(([k, v]) => {
+          if (k === "amenities") {
+            (v as string[]).forEach(a => claimFd.append("amenities", a));
+          } else if (k === "capacity") {
+            claimFd.append("capacity", String(v));
+          } else if (k === "ownerUpiId") {
+            claimFd.append("upiId", String(v));
+          } else {
+            claimFd.append(k, String(v));
+          }
         });
-        
+        if (coverImageUrl) claimFd.append("coverImage", coverImageUrl);
+
+        const res = await claimVenue(claimFd);
+        if (!res.success) throw new Error(res.error || "Claim validation failed.");
+
         setResult({ venueId: claimId });
         setFormOpen(false);
         resetForm();

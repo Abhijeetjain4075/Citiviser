@@ -1,18 +1,15 @@
 "use client";
-// hooks/useUserPreferences.ts
-// ─────────────────────────────────────────────────────────────────────────────
-// Real-time user preference read/write hook.
-// Stores preferences inside the user's Firestore users/{uid} document.
-// Uses { merge: true } so it never accidentally overwrites auth data (email/name).
-// Listens with onSnapshot so the UI (like the For You feed) updates instantly.
-// ─────────────────────────────────────────────────────────────────────────────
+// hooks/useUserPreferences.ts — Postgres-backed preferences hook
+//
+// Migrated from the legacy Firestore users/{uid} onSnapshot/setDoc pair.
+// Preferences live in public.users.preferences (JSONB) and are read/written
+// through server actions that derive identity from the verified session —
+// the client never supplies a UID.
 
 import { useEffect, useState, useCallback } from "react";
-import { doc, onSnapshot, setDoc }          from "firebase/firestore";
-import { db }                               from "@/lib/firebase";
-import { useAuth }                          from "@/components/AuthProvider";
-import { reportError }                      from "@/lib/errorMonitor";
-import type { UserPreferences }             from "@/types";
+import { getMyPreferences, saveMyPreferences } from "@/app/actions/preferences";
+import { reportError } from "@/lib/errorMonitor";
+import type { UserPreferences } from "@/types";
 
 export const DEFAULT_PREFS: UserPreferences = {
   preferredCity:        "",
@@ -26,92 +23,59 @@ export const DEFAULT_PREFS: UserPreferences = {
 };
 
 export function useUserPreferences() {
-  const { user }              = useAuth();
   const [prefs,   setPrefs]   = useState<UserPreferences>(DEFAULT_PREFS);
   const [loading, setLoading] = useState(true);
   const [saving,  setSaving]  = useState(false);
   const [saved,   setSaved]   = useState(false);
 
-  // ── 1. Listen to Preferences in Real-Time ───────────────────────────────────
+  // ── 1. Load preferences on mount ───────────────────────────────────────────
   useEffect(() => {
-    // If no user is logged in, immediately stop loading and return defaults
-    if (!user) { 
-      setPrefs(DEFAULT_PREFS);
-      setLoading(false); 
-      return; 
-    }
-
-    const ref = doc(db, "users", user.uid);
-    
-    const unsub = onSnapshot(
-      ref,
-      (snap) => {
-        if (snap.exists()) {
-          const d = snap.data();
-          setPrefs({
-            preferredCity:        typeof d.preferredCity === "string" ? d.preferredCity : DEFAULT_PREFS.preferredCity,
-            preferredCategories:  Array.isArray(d.preferredCategories) ? d.preferredCategories : DEFAULT_PREFS.preferredCategories,
-            minPrice:             typeof d.minPrice === "number" ? d.minPrice : DEFAULT_PREFS.minPrice,
-            maxPrice:             typeof d.maxPrice === "number" ? d.maxPrice : DEFAULT_PREFS.maxPrice,
-            emailNotifs:          typeof d.emailNotifs === "boolean" ? d.emailNotifs : DEFAULT_PREFS.emailNotifs,
-            smsNotifs:            typeof d.smsNotifs === "boolean" ? d.smsNotifs : DEFAULT_PREFS.smsNotifs,
-            phone:                typeof d.phone === "string" ? d.phone : DEFAULT_PREFS.phone,
-            updatedAt:            typeof d.updatedAt === "string" ? d.updatedAt : DEFAULT_PREFS.updatedAt,
-          });
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await getMyPreferences();
+        if (!cancelled) {
+          if (res.success && res.data) setPrefs(res.data);
         }
-        setLoading(false);
-      },
-      (error) => {
+      } catch (error: any) {
         reportError({
-          message: `Failed to listen to user preferences: ${error.message}`,
-          category: "firestore",
-          uid: user.uid
+          message: `Failed to load user preferences: ${error?.message ?? "unknown"}`,
+          category: "preferences",
         });
-        setLoading(false);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    );
+    };
+    load();
+    return () => { cancelled = true; };
+  }, []);
 
-    return () => unsub();
-  }, [user]);
-
-  // ── 2. Save Preferences (Partial Merge) ─────────────────────────────────────
+  // ── 2. Save Preferences (partial merge) ────────────────────────────────────
   const savePrefs = useCallback(async (updates: Partial<UserPreferences>): Promise<void> => {
-    if (!user) return;
-    
     setSaving(true);
     setSaved(false);
-    
+
     try {
-      await setDoc(
-        doc(db, "users", user.uid),
-        { 
-          ...updates, 
-          updatedAt: new Date().toISOString() 
-        },
-        { merge: true }, // Crucial: prevents wiping out other user data
-      );
-      
+      const result = await saveMyPreferences(updates);
+      if (!result.success) throw new Error(result.error || "Save failed");
+      setPrefs(prev => ({ ...prev, ...updates, updatedAt: new Date().toISOString() }));
       setSaved(true);
       setTimeout(() => setSaved(false), 3000); // Reset success state after 3s
-      
     } catch (error) {
       reportError({
         message: `Failed to save preferences: ${error instanceof Error ? error.message : "Unknown error"}`,
-        category: "firestore",
-        uid: user.uid
+        category: "preferences",
       });
-    } finally { 
-      setSaving(false); 
+    } finally {
+      setSaving(false);
     }
-  }, [user]);
+  }, []);
 
-  return { 
-    prefs, 
-    loading, 
-    saving, 
-    saved, 
-    savePrefs 
+  return {
+    prefs,
+    loading,
+    saving,
+    saved,
+    savePrefs
   };
 }
-
-

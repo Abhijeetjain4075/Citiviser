@@ -153,13 +153,19 @@ export const pipelineRuns = pgTable("pipeline_runs", {
 });
 
 // UTR Ledger — used by submitUTR to prevent double-spend of a UTR across bookings.
-// One row per UTR, with the booking it locked.
+// One row per UTR, with the booking it locked. Rows are NEVER deleted: a
+// submitted UTR is burned forever. `status` tracks the lifecycle:
+//   held     — attached to an active booking (awaiting host verification)
+//   rejected — host refused the payment / booking cancelled; the UTR can
+//              never be reused by any guest on any booking.
 export const utrLedger = pgTable("utr_ledger", {
   utr:         text("utr").primaryKey(),
   bookingId:   text("booking_id").notNull(),
   leadId:      text("lead_id"),
   guestUid:    text("guest_uid").notNull(),
+  status:      text("status").notNull().default("held"),   // "held" | "rejected"
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:   timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // Moderation logs — append-only audit trail for blog/venue/review decisions

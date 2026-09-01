@@ -1,6 +1,7 @@
-// types/index.ts — Citiviser Platform-Wide God-Level TypeScript Definitions
+// types/index.ts — Citiviser Platform-Wide TypeScript Definitions
 // ARCHITECTURE: Zero-Bypass Edition + Unified Global Schema + AI Sync + Soft Deletes
-import type { Timestamp } from "firebase/firestore";
+// NOTE: Post-Supabase-migration there is no Firebase dependency anywhere —
+// timestamps are ISO strings or Date objects (serialized over REST/RPC).
 
 // ── GLOBAL ENUMS & STATUSES ──────────────────────────────────────────────────
 export type VenueCategory   = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
@@ -94,8 +95,8 @@ export interface Venue {
   ownerEmail?:    string;
   ownerName?:     string;
   ownerPhone?:    string;
-  ownerUpiId?:    string; 
-  kycDocumentUrl?: string; 
+  hostUpiId?:     string;
+  kycDocUrl?:     string;
 
   // 🛡️ Governance, SEO, & Analytics
   status:             VenueStatus;
@@ -112,9 +113,9 @@ export interface Venue {
 
   // 🌟 ADDED: Enterprise Operational Tracking & Soft Deletes
   // FIX P3-3: was `any` — no type guarantee on a field used in business logic
-  // (unclaimed venue re-ping cooldown). Firestore SDK writes Timestamp objects;
-  // some legacy docs may have ISO strings from earlier code versions.
-  lastPingedAt?:  Timestamp | string | null; 
+  // (unclaimed venue re-ping cooldown). Stored as an ISO string (Postgres
+  // timestamp serialized) after the Supabase migration.
+  lastPingedAt?:  string | null;
   isDeleted?:     boolean;
   deletedAt?:     any;
 

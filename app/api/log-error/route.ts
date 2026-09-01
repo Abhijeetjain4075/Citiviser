@@ -10,7 +10,11 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   const ip = getClientIP(req);
-  if (!checkRateLimit({ key: `log-error:${ip}`, max: 30, windowMs: 10 * 60 * 1000 })) {
+  // FIX: checkRateLimit is async (Postgres-backed) — the missing await made
+  // `!Promise` always false and the limit never enforced. Unauthenticated
+  // error-log writes are also size-capped below.
+  const rl = await checkRateLimit({ key: `log-error:${ip}`, max: 30, windowMs: 10 * 60 * 1000 });
+  if (!rl.allowed) {
     // Returning 200 so an over-eager client doesn't break the user's experience.
     return NextResponse.json({ ok: true, rateLimited: true });
   }

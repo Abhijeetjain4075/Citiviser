@@ -4,17 +4,22 @@
 // we want their profile data to live in our public.users table so we
 // can FK to it from leads, bookings, notifications, etc.
 //
-// Strategy:
-//   • On every authenticated request, lib/auth.requireAuth() checks
-//     that the JWT is valid (Supabase HS256).
-//   • It then calls ensureUserRow() which uses ON CONFLICT DO UPDATE
-//     to upsert the user into public.users. If the row doesn't exist,
-//     it's created from the JWT claims (uid, email, phone, name,
-//     picture). If it does exist, we update last_seen_at.
-//   • This is the same pattern Firebase Auth + Firestore used, just
-//     with Postgres instead of Firestore.
+// WRITE-AMPLIFICATION POLICY (v2):
+//   The previous implementation ran an upsert with ON CONFLICT DO UPDATE
+//   on EVERY authenticated request — one extra DB write per auth check,
+//   per request, per user. We now:
+//     1. SELECT 1 first (cheap, no write).
+//     2. INSERT only when the row is missing (first sign-in).
+//     3. On existing rows, update last_seen_at at most once per hour
+//        (conditional UPDATE ... WHERE last_seen_at < now() - interval).
+//   Profile fields (email/name/photo) are written ONLY on insert — the
+//   database row is never mutated from JWT claims afterwards, so no
+//   request can rewrite trusted profile or authorization state (GLM §25).
+//   Role/isAdmin/isHost are set exclusively on insert from the JWT/env —
+//   ongoing authorization changes flow through app_metadata (admin.ts),
+//   which lib/auth.ts reads live from the verified token.
 
-import { eq } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { users } from "@/db/schema";
 
@@ -38,32 +43,40 @@ export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
     claims.isAdmin === true ||
     (!!adminEmail && !!emailLower && emailLower === adminEmail);
 
-  // Try to insert. If conflict, update last_seen_at.
+  // 1. Existence check — the common case is a single cheap SELECT.
+  const existing = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`${users.id} = ${claims.uid}`)
+    .limit(1);
+
+  if (existing.length === 0) {
+    // 2. First sign-in: create the row. ON CONFLICT DO NOTHING keeps this
+    //    race-safe if two requests insert concurrently.
+    await db
+      .insert(users)
+      .values({
+        id:            claims.uid,
+        email:         claims.email ?? null,
+        phone:         claims.phone ?? null,
+        name:          claims.name ?? null,
+        photo:         claims.picture ?? null,
+        role:          claims.role ?? (isAdmin ? "admin" : "customer"),
+        isAdmin,
+        isHost:        isAdmin || claims.isHost === true || claims.role === "host",
+        emailVerified: claims.emailVerified ?? false,
+        lastSeenAt:    new Date(),
+      })
+      .onConflictDoNothing({ target: users.id });
+    return;
+  }
+
+  // 3. Existing row: refresh last_seen_at at most once per hour.
   await db
-    .insert(users)
-    .values({
-      id:            claims.uid,
-      email:         claims.email ?? null,
-      phone:         claims.phone ?? null,
-      name:          claims.name ?? null,
-      photo:         claims.picture ?? null,
-      role:          claims.role ?? (isAdmin ? "admin" : "customer"),
-      isAdmin,
-      isHost:        isAdmin || claims.isHost === true || (claims.role === "host"),
-      emailVerified: claims.emailVerified ?? false,
-    })
-    .onConflictDoUpdate({
-      target: users.id,
-      set: {
-        email:      claims.email ?? null,
-        phone:      claims.phone ?? null,
-        name:       claims.name ?? null,
-        photo:      claims.picture ?? null,
-        updatedAt:  new Date(),
-        lastSeenAt: new Date(),
-        isAdmin:    isAdmin || undefined,
-        isHost:     isAdmin || claims.isHost === true || undefined,
-        emailVerified: claims.emailVerified ?? undefined,
-      },
-    });
+    .update(users)
+    .set({ lastSeenAt: new Date() })
+    .where(
+      sql`${users.id} = ${claims.uid}
+          AND (${users.lastSeenAt} IS NULL OR ${users.lastSeenAt} < now() - interval '1 hour')`
+    );
 }

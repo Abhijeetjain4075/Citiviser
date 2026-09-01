@@ -11,6 +11,7 @@ import {
   timestamp,
   boolean,
   integer,
+  jsonb,
   index,
   uniqueIndex,
   pgEnum,
@@ -53,6 +54,10 @@ export const users = pgTable(
     supabaseUid:  text("supabase_uid"),
     firebaseUid:  text("firebase_uid"),
     lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
+
+    // Guest preferences (city, categories, price range, notification toggles)
+    // — migrated from the legacy Firestore users/{uid} document.
+    preferences:  jsonb("preferences"),
   },
   (t) => ({
     emailIdx:     uniqueIndex("users_email_idx").on(t.email).where(sql`${t.email} IS NOT NULL`),

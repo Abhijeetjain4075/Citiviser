@@ -1,115 +1,111 @@
 "use client";
-// app/host/quote/[leadId]/page.tsx — Host Quote Gateway
+// app/host/quote/[leadId]/page.tsx — Host Quote Gateway (Postgres-backed)
 //
-// FIX P0-1: This page previously had ZERO authentication. Anyone with a leadId
-// URL could see guest PII (phone, event details) and submit a forged quote
-// redirecting UPI payment to their own account.
-//
-// NEW SECURITY ARCHITECTURE (selected: Option B — frictionless OTP flow):
-// ─────────────────────────────────────────────────────────────────────────
-// For CLAIMED venues (venue.ownerUid exists):
-//   → Require Google login via useAuth(). Verify user.uid === venue.ownerUid.
-//   → Only the actual venue owner can submit a quote.
-//
-// For UNCLAIMED venues (venue.ownerUid is null):
-//   → Require Firebase Phone Auth OTP verification (free on Spark plan).
-//   → No Citiviser account needed — phone number is the verification factor.
-//   → After OTP: user is signed into Firebase (anonymous → phone user).
-//   → The verified phone UID gets stored as the venue's ownerUid.
-//   → This is frictionless for new hosts who don't have a Citiviser account yet.
-//
-// FIX P1-3: Venue status logic fixed — targetStatus now always uses explicit
-//   logic ("pending" for unclaimed, preserves existing for claimed).
-//   Never reads status from stale client snapshot.
-//
-// FIX P1-6: Storage upload paths changed to include ownerUid:
-//   host_kyc/{uid}/{venueId}_kyc_{timestamp}
-//   venues/{uid}/{venueId}/cover_{timestamp}
-//   This prevents any logged-in user from overwriting any venue's photos.
+// SECURITY MODEL (v2 — Supabase-only):
+//   • Lead + venue load from /api/host/quote-context (IDOR-protected: only
+//     the venue owner may read a lead).
+//   • Identity is ALWAYS the verified Supabase session — the legacy Firebase
+//     phone-OTP anonymous flow (which let a browser assert venue ownership)
+//     is retired. Unclaimed venues are claimed atomically server-side as
+//     part of submitQuote, with the verified caller becoming the owner.
+//   • KYC/cover uploads go to Cloudinary (same unsigned preset as the host
+//     portal); URLs are validated server-side before persistence.
 
-import { useState, useEffect, useRef } from "react";
+// NEW SECURITY ARCHITECTURE (v1 context, preserved for history):
+//   → Host receives secure link with leadId → hosted page loads lead+venue
+//   → Requires Supabase login (owner match, or claim-if-unclaimed)
+//   → Server action validates ownership, quote amount, state, and persists
+//     the quote + claim in one atomic transaction.
+
+import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { doc, getDoc, updateDoc, serverTimestamp, Timestamp } from "firebase/firestore";
-import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { auth, db } from "@/lib/firebase";
-import {
-  signInWithPhoneNumber,
-  RecaptchaVerifier,
-  ConfirmationResult,
-  onAuthStateChanged,
-  User,
-} from "firebase/auth";
+import { submitQuote } from "@/app/actions/booking";
 import { useAuth, type AppUser } from "@/components/AuthProvider";
 import LoginModal from "@/components/LoginModal";
 import type { Lead, Venue } from "@/types";
 import {
   Loader2, CheckCircle, ShieldAlert, UploadCloud, IndianRupee,
-  MapPin, Users, Calendar, Phone, Clock, FileCheck, PartyPopper, Shield,
+  MapPin, Users, Calendar, Clock, FileCheck, PartyPopper, Shield, Phone,
 } from "lucide-react";
+
+const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
+const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
+
+async function uploadToCloudinary(file: File, folder: string): Promise<string> {
+  if (!CLOUD_NAME || !UPLOAD_PRESET) throw new Error("Cloud Storage not configured.");
+  if (file.size > 5 * 1024 * 1024) throw new Error("File exceeds the 5MB limit.");
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("upload_preset", UPLOAD_PRESET);
+  fd.append("folder", folder);
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`, {
+    method: "POST", body: fd,
+  });
+  if (!res.ok) throw new Error("Upload failed. Please try again.");
+  const data = await res.json();
+  return data.secure_url as string;
+}
 
 export default function HostQuoteGateway() {
   const params  = useParams<{ leadId: string }>();
   const leadId  = params?.leadId ?? "";
   const router  = useRouter();
-  const { user: googleUser, loading: authLoading } = useAuth();
+  const { user: sessionUser, loading: authLoading } = useAuth();
 
   const [lead,    setLead]    = useState<Lead | null>(null);
   const [venue,   setVenue]   = useState<Venue | null>(null);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState("");
+  const [showLogin, setShowLogin] = useState(false);
+  const [gatewayStatus, setGatewayStatus] = useState<"open" | "expired" | "already_quoted" | "success">("open");
 
-  // ── OTP Auth state (for unclaimed venues) ────────────────────────────────
-  const [authMode,          setAuthMode]          = useState<"checking" | "otp_required" | "google_required" | "verified">("checking");
-  const [phoneNumber,       setPhoneNumber]       = useState("");
-  const [otpCode,           setOtpCode]           = useState("");
-  const [confirmation,      setConfirmation]      = useState<ConfirmationResult | null>(null);
-  const [otpSent,           setOtpSent]           = useState(false);
-  const [otpLoading,        setOtpLoading]        = useState(false);
-  const [verifiedUser,      setVerifiedUser]      = useState<AppUser | null>(null);
-  // FIX (regression found in "test everything" pass): this page previously
-  // pushed to a route called /login, which does not exist anywhere in this
-  // codebase. Login here works via an inline modal (LoginModal), exactly as
-  // it does on every other page in the app (host/page.tsx, guest/page.tsx,
-  // etc). The button was 404ing for every host trying to log in to quote on
-  // an already-claimed venue since this page shipped.
-  const [showLogin,         setShowLogin]         = useState(false);
-  const recaptchaContainerRef = useRef<HTMLDivElement>(null);
-  const recaptchaVerifierRef  = useRef<RecaptchaVerifier | null>(null);
+  // ── Quote form state ────────────────────────────────────────────────────────
+  const [quoteAmount,   setQuoteAmount]   = useState("");
+  const [upiId,         setUpiId]         = useState("");
+  const [hostPhone,     setHostPhone]     = useState("");
+  const [docFile,       setDocFile]       = useState<File | null>(null);
+  const [photoFile,     setPhotoFile]     = useState<File | null>(null);
+  const [isSubmitting,  setIsSubmitting]  = useState(false);
 
-  // ── Form state ───────────────────────────────────────────────────────────
-  const [quoteAmount,    setQuoteAmount]    = useState("");
-  const [upiId,          setUpiId]          = useState("");
-  const [hostPhone,      setHostPhone]      = useState("");
-  const [docFile,        setDocFile]        = useState<File | null>(null);
-  const [photoFile,      setPhotoFile]      = useState<File | null>(null);
-  const [isSubmitting,   setIsSubmitting]   = useState(false);
-  const [gatewayStatus,  setGatewayStatus]  = useState<"open" | "success" | "expired" | "already_quoted">("open");
+  // Whether the caller must CLAIM the venue (unclaimed) as part of quoting
+  const [isClaimMode, setIsClaimMode] = useState(false);
 
-  const handleFileSelect = (file: File | undefined | null, type: "doc" | "photo") => {
+  const verifiedUser: AppUser | null = sessionUser;
+
+  const handleFileSelect = (file: File | undefined, type: "doc" | "photo") => {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setError(`The selected ${type === "doc" ? "document" : "photo"} exceeds 5MB. Please choose a smaller file.`);
-      return;
-    }
-    setError("");
+    if (file.size > 5 * 1024 * 1024) { setError("File exceeds the 5MB limit."); return; }
     if (type === "doc") setDocFile(file);
     else setPhotoFile(file);
   };
 
-  // ── 1. Fetch lead + venue, then determine auth requirement ────────────────
+  // ── 1. Fetch lead + venue (server-verified: caller must own the venue) ─────
   useEffect(() => {
     if (!leadId) { setError("Invalid link."); setLoading(false); return; }
+    if (authLoading) return;
+    if (!sessionUser) { setLoading(false); return; }
 
     const fetchData = async () => {
       try {
-        const leadSnap = await getDoc(doc(db, "leads", leadId));
-        if (!leadSnap.exists()) { setError("This inquiry does not exist."); setLoading(false); return; }
+        const res = await fetch(`/api/host/quote-context?leadId=${encodeURIComponent(leadId)}`, {
+          credentials: "include",
+        });
+        if (res.status === 403) {
+          setError("This inquiry is not for a venue you own.");
+          setLoading(false);
+          return;
+        }
+        if (!res.ok) {
+          setError("This inquiry does not exist.");
+          setLoading(false);
+          return;
+        }
+        const { lead: fetchedLead, venue: fetchedVenue } = await res.json();
 
-        const fetchedLead = { id: leadSnap.id, ...leadSnap.data() } as Lead;
-        const now         = Date.now();
-        const expiresAtMs = fetchedLead.expiresAt instanceof Timestamp
-          ? fetchedLead.expiresAt.toMillis()
-          : new Date(fetchedLead.expiresAt || now + 86400000).getTime();
+        const now = Date.now();
+        const expiresAtMs = fetchedLead.expiresAt
+          ? new Date(fetchedLead.expiresAt).getTime()
+          : now + 86400000;
 
         if (now > expiresAtMs || fetchedLead.status === "expired" || fetchedLead.status === "rejected") {
           setGatewayStatus("expired"); setLoading(false); return;
@@ -118,132 +114,21 @@ export default function HostQuoteGateway() {
           setGatewayStatus("already_quoted"); setLoading(false); return;
         }
 
-        const venueSnap = await getDoc(doc(db, "venues", fetchedLead.venueId));
-        if (!venueSnap.exists()) { setError("Associated venue not found."); setLoading(false); return; }
-
-        const fetchedVenue = { id: venueSnap.id, ...venueSnap.data() } as Venue;
-        setLead(fetchedLead);
-        setVenue(fetchedVenue);
-
-        // FIX P0-1: Determine auth mode based on venue ownership
-        if (fetchedVenue.ownerUid) {
-          // Claimed venue: need Google login + UID match
-          setAuthMode("google_required");
-        } else {
-          // Unclaimed venue: OTP verification
-          setAuthMode("otp_required");
-        }
+        setLead(fetchedLead as Lead);
+        setVenue(fetchedVenue as Venue);
+        // Unclaimed venue: the caller claims it as part of quoting
+        setIsClaimMode(!fetchedVenue.ownerUid);
+        setLoading(false);
       } catch (err: any) {
-        console.error("Gateway error:", err);
-        setError("Secure connection failed. Please check your internet.");
-      } finally {
+        setError("Failed to load the inquiry. Please try again.");
         setLoading(false);
       }
     };
+
     fetchData();
-  }, [leadId]);
+  }, [leadId, sessionUser, authLoading]);
 
-  // ── 2. Check auth state once data is loaded ──────────────────────────────
-  useEffect(() => {
-    if (!venue || authLoading) return;
-
-    // For claimed venues: check Google login
-    if (venue.ownerUid) {
-      if (!authLoading && googleUser) {
-        if (googleUser.uid === venue.ownerUid) {
-          setVerifiedUser(googleUser);
-          setAuthMode("verified");
-        } else {
-          setError("You are not the registered owner of this venue. Please log in with the correct account.");
-        }
-      }
-    }
-    // Unclaimed venues: OTP flow handles itself
-  }, [venue, googleUser, authLoading]);
-
-  // ── 3. Firebase Phone Auth — send OTP ────────────────────────────────────
-  const handleSendOTP = async () => {
-    if (!phoneNumber || phoneNumber.length < 10) {
-      setError("Please enter a valid 10-digit mobile number.");
-      return;
-    }
-
-    // FIX MED-8: Phone-match check for previously-claimed venues. If the
-    // venue has an ownerPhone on record (from a previous claim that was
-    // then admin-cleared), the entered phone must match — otherwise an
-    // attacker could re-claim a previously-owned venue with any phone
-    // number and intercept its future bookings.
-    if (venue?.ownerPhone) {
-      const storedLast10 = venue.ownerPhone.replace(/\D/g, "").slice(-10);
-      const enteredLast10 = phoneNumber.slice(-10);
-      if (storedLast10 && storedLast10 !== enteredLast10) {
-        setError(
-          `This venue has a registered host number ending in ${storedLast10.slice(-4)}. ` +
-          `Please use the original number or contact support.`
-        );
-        return;
-      }
-    }
-
-    setOtpLoading(true);
-    setError("");
-    try {
-      // Initialize invisible reCAPTCHA (required by Firebase Phone Auth)
-      if (!recaptchaVerifierRef.current && recaptchaContainerRef.current) {
-        recaptchaVerifierRef.current = new RecaptchaVerifier(
-          auth,
-          recaptchaContainerRef.current,
-          { size: "invisible" }
-        );
-      }
-      const formattedPhone = phoneNumber.startsWith("+91") ? phoneNumber : `+91${phoneNumber}`;
-      const result = await signInWithPhoneNumber(auth, formattedPhone, recaptchaVerifierRef.current!);
-      setConfirmation(result);
-      setOtpSent(true);
-    } catch (err: any) {
-      console.error("OTP send error:", err);
-      setError(err?.message ?? "Failed to send OTP. Please check the number and try again.");
-      recaptchaVerifierRef.current?.clear();
-      recaptchaVerifierRef.current = null;
-    } finally {
-      setOtpLoading(false);
-    }
-  };
-
-  // ── 4. Verify OTP ────────────────────────────────────────────────────────
-  const handleVerifyOTP = async () => {
-    if (!confirmation || otpCode.length !== 6) {
-      setError("Please enter the 6-digit OTP.");
-      return;
-    }
-    setOtpLoading(true);
-    setError("");
-    try {
-      const cred = await confirmation.confirm(otpCode);
-      if (cred.user) {
-        const u = cred.user;
-        setVerifiedUser({
-          id: u.uid,
-          uid: u.uid,
-          email: u.email ?? null,
-          phone: u.phoneNumber ?? null,
-          emailVerified: !!u.emailVerified,
-          createdAt: u.metadata.creationTime ?? new Date().toISOString(),
-          updatedAt: u.metadata.lastSignInTime ?? new Date().toISOString(),
-          phoneNumber: u.phoneNumber ?? null,
-          displayName: u.displayName ?? undefined,
-          photoURL: u.photoURL ?? undefined,
-        });
-      }
-      setAuthMode("verified");
-    } catch (err: any) {
-      setError("Invalid OTP. Please check the code and try again.");
-    } finally {
-      setOtpLoading(false);
-    }
-  };
-
-  // ── 5. Submit quote ───────────────────────────────────────────────────────
+  // ── 2. Submit quote (Cloudinary upload + atomic server action) ─────────────
   const handleSubmitQuote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lead || !venue || !verifiedUser) return;
@@ -252,55 +137,34 @@ export default function HostQuoteGateway() {
     if (!upiRegex.test(upiId.trim())) { setError("Invalid UPI ID. Must be a valid VPA (e.g., 9876543210@okicici)."); return; }
     if (hostPhone.length !== 10) { setError("Please enter a valid 10-digit mobile number."); return; }
     const numericQuote = Number(quoteAmount);
-    if (isNaN(numericQuote) || numericQuote < 100) { setError("Minimum quote is ₹100."); return; }
+    if (isNaN(numericQuote) || numericQuote < 500) { setError("Minimum quote is ₹500."); return; }
 
     setIsSubmitting(true);
     setError("");
 
     try {
-      const storage = getStorage(db.app);
-      const uid     = verifiedUser.uid;
-      let uploadedDocUrl   = venue.kycDocumentUrl || "";
+      let uploadedDocUrl   = (venue as any).kycDocUrl || (venue as any).kycDocumentUrl || "";
       let uploadedPhotoUrl = venue.coverImage     || "";
 
-      // FIX P1-6: Storage paths include uid — prevents any user overwriting any venue
-      const uploadTasks: Promise<void>[] = [];
-      if (docFile) {
-        const docRef = ref(storage, `host_kyc/${uid}/${venue.id}_kyc_${Date.now()}`);
-        uploadTasks.push(uploadBytes(docRef, docFile).then(async s => { uploadedDocUrl = await getDownloadURL(s.ref); }));
-      }
-      if (photoFile) {
-        const photoRef = ref(storage, `venues/${uid}/${venue.id}/cover_${Date.now()}`);
-        uploadTasks.push(uploadBytes(photoRef, photoFile).then(async s => { uploadedPhotoUrl = await getDownloadURL(s.ref); }));
-      }
-      if (uploadTasks.length > 0) await Promise.all(uploadTasks);
+      const uid = verifiedUser.uid;
+      if (docFile)   uploadedDocUrl   = await uploadToCloudinary(docFile,   `citiviser/host_kyc/${uid}`);
+      if (photoFile) uploadedPhotoUrl = await uploadToCloudinary(photoFile, `citiviser/venues/${uid}/${venue.id}`);
 
-      // Update lead to quoted
-      await updateDoc(doc(db, "leads", lead.id), {
-        status:          "quoted",
-        hostQuoteAmount: numericQuote,
-        updatedAt:       serverTimestamp(),
-      });
+      const fd = new FormData();
+      fd.append("leadId", lead.id);
+      fd.append("hostQuoteAmount", String(numericQuote));
+      fd.append("upiId", upiId.trim());
+      fd.append("ownerPhone", hostPhone);
+      if (uploadedDocUrl)   fd.append("kycDocUrl", uploadedDocUrl);
+      if (uploadedPhotoUrl) fd.append("coverImage", uploadedPhotoUrl);
 
-      // FIX P1-3: Never read targetStatus from stale client snapshot.
-      // Explicitly set "pending" for unclaimed venues, leave active venues as-is.
-      const targetStatus = venue.ownerUid ? venue.status : "pending";
-
-      await updateDoc(doc(db, "venues", venue.id), {
-        status:     targetStatus,
-        ownerUpiId: upiId.trim(),
-        ownerPhone: hostPhone,
-        // For unclaimed venues: store the verified phone UID as the owner
-        ...(!venue.ownerUid && { ownerUid: uid, ownerPhone: hostPhone }),
-        ...(uploadedDocUrl   && { kycDocumentUrl: uploadedDocUrl }),
-        ...(uploadedPhotoUrl && { coverImage: uploadedPhotoUrl }),
-        updatedAt: serverTimestamp(),
-      });
+      const result = await submitQuote(fd);
+      if (!result.success) throw new Error(result.error || "Failed to submit quote.");
 
       setGatewayStatus("success");
     } catch (err: any) {
       console.error(err);
-      setError("Failed to submit quote. Please try again.");
+      setError(err?.message || "Failed to submit quote. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -314,7 +178,7 @@ export default function HostQuoteGateway() {
   );
 
   // ── Render: Error ─────────────────────────────────────────────────────────
-  if (error && gatewayStatus === "open" && authMode !== "otp_required" && authMode !== "google_required") return (
+  if (error && gatewayStatus === "open" && !verifiedUser) return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5">
       <div className="bg-slate-800 p-8 rounded-3xl border border-red-500/30 text-center max-w-md w-full shadow-2xl">
         <ShieldAlert className="w-12 h-12 text-red-500 mx-auto mb-4" />
@@ -345,82 +209,22 @@ export default function HostQuoteGateway() {
     </div>
   );
 
-  // ── Render: Google login required (claimed venue) ─────────────────────────
-  if (authMode === "google_required" && !verifiedUser) return (
+  // ── Render: Login required ─────────────────────────────────────────────────
+  if (!verifiedUser) return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5">
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} forceType="host" />
       <div className="bg-slate-800 p-8 rounded-3xl border border-blue-500/30 text-center max-w-md w-full shadow-2xl">
         <Shield className="w-12 h-12 text-blue-500 mx-auto mb-4" />
         <h2 className="text-xl font-black text-white mb-2">Host Login Required</h2>
-        <p className="text-slate-400 text-sm mb-6">This venue is claimed. Please log in with the account registered as the venue owner.</p>
-        {error && <p className="text-red-400 text-xs mb-4 bg-red-500/10 p-3 rounded-xl">{error}</p>}
+        <p className="text-slate-400 text-sm mb-6">
+          Sign in to submit your quote. If this venue is unclaimed, signing in lets you claim it instantly.
+        </p>
         <button
           onClick={() => setShowLogin(true)}
           className="w-full py-4 bg-blue-600 text-white font-black rounded-xl shadow-lg"
         >
-          Login with Google
+          Sign In
         </button>
-      </div>
-    </div>
-  );
-
-  // ── Render: OTP verification required (unclaimed venue) ──────────────────
-  if (authMode === "otp_required" && !verifiedUser) return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5">
-      {/* Invisible reCAPTCHA container (required by Firebase Phone Auth) */}
-      <div ref={recaptchaContainerRef} />
-      <div className="bg-slate-800 p-8 rounded-3xl border border-blue-500/30 text-center max-w-md w-full shadow-2xl">
-        <Phone className="w-12 h-12 text-blue-500 mx-auto mb-4" />
-        <h2 className="text-xl font-black text-white mb-2">Verify Your Identity</h2>
-        <p className="text-slate-400 text-sm mb-6">
-          Enter your mobile number to receive a free OTP. This verifies you as the venue representative.
-        </p>
-        {!otpSent ? (
-          <div className="space-y-4">
-            <div className="flex items-center bg-slate-900 border border-slate-700 rounded-xl overflow-hidden">
-              <span className="px-4 text-slate-400 font-bold text-sm border-r border-slate-700">+91</span>
-              <input
-                type="tel"
-                maxLength={10}
-                value={phoneNumber}
-                onChange={e => setPhoneNumber(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                placeholder="10-digit mobile number"
-                className="flex-1 bg-transparent px-4 py-4 text-white font-bold text-sm outline-none"
-              />
-            </div>
-            {error && <p className="text-red-400 text-xs bg-red-500/10 p-3 rounded-xl">{error}</p>}
-            <button
-              onClick={handleSendOTP}
-              disabled={otpLoading}
-              className="w-full py-4 bg-blue-600 text-white font-black rounded-xl disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {otpLoading ? <><Loader2 className="w-5 h-5 animate-spin" /> Sending OTP…</> : "Send OTP — Free"}
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <p className="text-green-400 text-sm font-bold">OTP sent to +91{phoneNumber}</p>
-            <input
-              type="text"
-              maxLength={6}
-              value={otpCode}
-              onChange={e => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              placeholder="Enter 6-digit OTP"
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-4 text-white font-bold text-center text-xl tracking-[0.5em] outline-none focus:border-blue-500"
-            />
-            {error && <p className="text-red-400 text-xs bg-red-500/10 p-3 rounded-xl">{error}</p>}
-            <button
-              onClick={handleVerifyOTP}
-              disabled={otpLoading || otpCode.length !== 6}
-              className="w-full py-4 bg-blue-600 text-white font-black rounded-xl disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {otpLoading ? <><Loader2 className="w-5 h-5 animate-spin" /> Verifying…</> : "Verify OTP"}
-            </button>
-            <button onClick={() => { setOtpSent(false); setOtpCode(""); setError(""); }} className="text-slate-400 text-xs hover:text-white">
-              Change number
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -440,6 +244,11 @@ export default function HostQuoteGateway() {
               0% Commission
             </span>
           </div>
+          {isClaimMode && (
+            <p className="mt-3 text-xs font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-2 inline-block">
+              This venue is unclaimed — submitting your quote claims it for your account (subject to admin review).
+            </p>
+          )}
         </div>
 
         {lead && (
@@ -461,10 +270,10 @@ export default function HostQuoteGateway() {
               <div className="col-span-2 pt-4 border-t border-slate-800">
                 <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-3"><MapPin className="w-3.5 h-3.5" /> Event Rules</p>
                 <div className="flex flex-wrap gap-2">
-                  {lead.djRequired      && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">DJ Required</span>}
-                  {lead.alcoholServed   && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">Alcohol Served</span>}
-                  {lead.outsideCatering && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">Outside Catering</span>}
-                  {!lead.djRequired && !lead.alcoholServed && !lead.outsideCatering && <span className="text-slate-500 text-[11px] font-bold uppercase tracking-wider">Standard Parameters</span>}
+                  {(lead as any).djRequired      && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">DJ Required</span>}
+                  {(lead as any).alcoholServed   && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">Alcohol Served</span>}
+                  {(lead as any).outsideCatering && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">Outside Catering</span>}
+                  {!(lead as any).djRequired && !(lead as any).alcoholServed && !(lead as any).outsideCatering && <span className="text-slate-500 text-[11px] font-bold uppercase tracking-wider">Standard Parameters</span>}
                 </div>
               </div>
             </div>
@@ -481,7 +290,7 @@ export default function HostQuoteGateway() {
               <div className="relative">
                 <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 font-black text-2xl">₹</span>
                 <input
-                  type="number" required min={100}
+                  type="number" required min={500}
                   value={quoteAmount}
                   onChange={e => setQuoteAmount(e.target.value)}
                   className="w-full bg-slate-900 border-2 border-slate-700 rounded-2xl pl-12 pr-4 py-5 text-2xl font-black text-white outline-none focus:border-blue-500"
@@ -535,7 +344,7 @@ export default function HostQuoteGateway() {
               type="submit" disabled={isSubmitting}
               className="w-full py-6 bg-blue-600 hover:bg-blue-500 text-white text-base font-black uppercase tracking-widest rounded-xl shadow-[0_8px_30px_rgba(37,99,235,0.3)] transition-all active:scale-95 flex items-center justify-center gap-3 disabled:opacity-50"
             >
-              {isSubmitting ? <><Loader2 className="w-6 h-6 animate-spin" /> Submitting…</> : "Verify & Submit Quote"}
+              {isSubmitting ? <><Loader2 className="w-6 h-6 animate-spin" /> Submitting...</> : "Verify & Submit Quote"}
             </button>
           </form>
         </div>
@@ -543,4 +352,3 @@ export default function HostQuoteGateway() {
     </main>
   );
 }
-

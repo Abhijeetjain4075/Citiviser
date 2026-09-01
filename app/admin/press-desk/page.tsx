@@ -12,9 +12,8 @@
  */
 
 import React, { useState, useEffect } from "react";
-import { db } from "@/lib/firebase"; 
-import { collection, addDoc } from "firebase/firestore"; 
 import { useAuth } from "@/components/AuthProvider";
+import { publishAnnouncement } from "@/app/actions/admin";
 import { ShieldAlert, Send, Image as ImageIcon, Loader2, CheckCircle2 } from "lucide-react";
 
 // ── 1. SECURE CONFIGURATION (Pulls from Vercel ENVs) ─────────────────────────
@@ -47,12 +46,6 @@ export default function PressDesk() {
     if (authLoading) return;
     setIsAuthorized(!!user && isAdmin);
   }, [user, isAdmin, authLoading]);
-
-  // ── 3. UNIQUE SLUG GENERATOR ───────────────────────────────────────────────
-  const generateSlug = (text: string) => {
-    const baseSlug = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
-    return `${baseSlug}-${Math.floor(1000 + Math.random() * 9000)}`;
-  };
 
   // ── 4. CLOUDINARY UPLOAD ENGINE ────────────────────────────────────────────
   const uploadToCloudinary = async (file: File): Promise<string> => {
@@ -108,23 +101,21 @@ export default function PressDesk() {
         }
       }
 
-      const announcementData = {
-        title,
-        slug: generateSlug(title),
-        excerpt,
-        content,
-        coverImage: finalImageUrl || null,
-        category: "Official Announcement",
-        status: "published", 
-        aiApproved: true,    
-        authorId: user.uid,
-        authorName: "Citiviser Press",
-        createdAt: new Date().toISOString(), 
-        publishedAt: new Date().toISOString(),
-      };
+      const announcementData = new FormData();
+      announcementData.append("title", title);
+      announcementData.append("excerpt", excerpt);
+      announcementData.append("content", content);
+      if (finalImageUrl) announcementData.append("coverImage", finalImageUrl);
 
-      // Push to Firebase
-      await addDoc(collection(db, "blogs"), announcementData);
+      // Push to Postgres via the admin-gated server action (identity and
+      // authorization are re-verified server-side; content is sanitized
+      // before persistence).
+      const result = await publishAnnouncement(announcementData);
+      if (!result.success) {
+        alert(`Publish Failed: ${result.error || "Unknown Error"}`);
+        setIsPublishing(false);
+        return;
+      }
       
       // Hard Redirect to clear memory
       window.location.href = "/announcements";

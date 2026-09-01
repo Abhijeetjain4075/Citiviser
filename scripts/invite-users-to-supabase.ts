@@ -21,7 +21,7 @@
 //
 // Usage:
 //   1. npm run db:migrate          # apply the supabase_auth migration
-//   2. npx tsx scripts/migrate-from-firebase.ts
+//   2. npx tsx scripts/invite-users-to-supabase.ts
 //   3. npx tsx scripts/invite-users-to-supabase.ts
 //
 // Output:

@@ -6,8 +6,9 @@
 
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { submitBlog } from "@/app/actions/blog";
+import { useAuth } from "@/components/AuthProvider";
+import LoginModal from "@/components/LoginModal";
 import { CheckCircle2, ShieldCheck, X, Image as ImageIcon, AlertCircle, Save, BarChart, Info } from "lucide-react";
 
 // DYNAMIC IMPORT: React 19 Compatible Quill (Lazy loaded for Core Web Vitals)
@@ -56,6 +57,8 @@ export default function MediumStyleWritingStudio() {
   const [success, setSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [showLogin, setShowLogin] = useState(false);
+  const { user } = useAuth();
 
   // ── CONTENT & E-E-A-T STATES ──
   const [title, setTitle] = useState("");
@@ -142,7 +145,15 @@ export default function MediumStyleWritingStudio() {
 
   const handleFinalSubmit = async () => {
     setErrorMsg("");
-    
+
+    // ── SECURITY: submission requires a verified account. The author
+    // identity is derived server-side from the session — client-supplied
+    // author UIDs were previously spoofable. ──
+    if (!user) {
+      setShowLogin(true);
+      return setErrorMsg("Please sign in to publish your article.");
+    }
+
     // ── STRICT BEGINNER LOGIC GUARDS ──
     if (wordCount < 100) return setErrorMsg("Your story is too short. Google prefers articles with at least 300 words. Keep writing!");
     if (!authorName.trim() || !authorBio.trim()) return setErrorMsg("Google requires your Name and Bio to verify author trust (E-E-A-T).");
@@ -151,21 +162,23 @@ export default function MediumStyleWritingStudio() {
 
     setIsSubmitting(true);
     try {
-      const cleanTags = tags.replace(/#/g, "").split(",").map(t => t.trim().toLowerCase()).filter(Boolean);
-      const blogRef = doc(db, "blogs", slug);
-      
-      await setDoc(blogRef, {
-        title: title.trim(), slug, category, excerpt: excerpt.trim(), coverImage: coverImage.trim(), 
-        tags: cleanTags, body, status: "pending_ai", authorName: authorName.trim(), authorBio: authorBio.trim(),
-        aiApproved: false, seoTitle: `${title.trim()} | Citiviser Venue Guide`, readTime,
-        createdAt: serverTimestamp(), views: 0
-      }, { merge: true });
+      const fd = new FormData();
+      fd.append("title", title.trim());
+      fd.append("excerpt", excerpt.trim());
+      fd.append("body", body);
+      fd.append("category", category);
+      fd.append("coverImage", coverImage.trim());
+      fd.append("tags", tags);
+      fd.append("authorName", authorName.trim());
+
+      const result = await submitBlog(fd);
+      if (!result.success) throw new Error(result.error || "Submission failed.");
 
       localStorage.removeItem("citiviser_draft_v2");
       setSuccess(true);
-      setTimeout(() => router.push(`/blog`), 4000);
+      setTimeout(() => router.push(`/blog${result.data?.slug ? `/${result.data.slug}` : ""}`), 4000);
     } catch (error: any) {
-      setErrorMsg("Connection secured but upload failed. Please check your network.");
+      setErrorMsg(error?.message || "Connection secured but upload failed. Please check your network.");
       setIsSubmitting(false);
     }
   };
@@ -174,7 +187,9 @@ export default function MediumStyleWritingStudio() {
 
   if (success) {
     return (
-      <main className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-5">
+      <>
+        <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+        <main className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-5">
         <div className="bg-white p-10 md:p-14 rounded-[3rem] shadow-2xl border border-slate-100 max-w-xl w-full text-center animate-in zoom-in-95 duration-700">
           <div className="w-24 h-24 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-8 shadow-inner">
             <CheckCircle2 className="w-12 h-12 text-green-600" />
@@ -187,11 +202,13 @@ export default function MediumStyleWritingStudio() {
             <div className="bg-green-500 h-full w-full animate-[progress_3.5s_ease-in-out]" />
           </div>
         </div>
-      </main>
+        </main>
+        </>
     );
   }
     return (
     <main className="min-h-screen bg-white pb-32">
+      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
       
       {/* ── MOBILE-FIRST MEDIUM CSS OVERRIDES ── */}
       <style dangerouslySetInnerHTML={{__html: `

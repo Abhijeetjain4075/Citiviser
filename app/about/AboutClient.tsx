@@ -1,10 +1,7 @@
 "use client";
-
 // ARCHITECTURE: Strict Silo RBAC, Client-Side Interceptors, Auth Wall
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/AuthProvider";
 import LoginModal from "@/components/LoginModal";
 import { AlertCircle } from "lucide-react";
@@ -40,34 +37,24 @@ const INVESTOR_POINTS = [
 
 export default function AboutClient() {
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user, role: authRole, loading: authLoading } = useAuth();
   
   const [active, setActive] = useState<Tab>("guest");
   const [showLogin, setShowLogin] = useState(false);
   const [role, setRole] = useState<"guest" | "host" | null>(null);
   const [siloError, setSiloError] = useState("");
 
-  // 🌟 STRICT SILO: Fetch Role Securely
+  // 🌟 STRICT SILO: Role comes straight from the verified auth context
+  // (Supabase claims / ADMIN_EMAIL). The legacy per-user Firestore read is
+  // gone — one identity source, zero extra network round-trips.
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
       setRole(null);
       return;
     }
-    let isMounted = true;
-    const fetchRole = async () => {
-      try {
-        const snap = await getDoc(doc(db, "users", user.uid));
-        if (snap.exists() && isMounted) {
-          setRole(snap.data().role || "guest");
-        }
-      } catch (err: any) {
-        console.error("Role Sync Error", err);
-      }
-    };
-    fetchRole();
-    return () => { isMounted = false; };
-  }, [user, authLoading]);
+    setRole(authRole === "host" || authRole === "admin" ? "host" : "guest");
+  }, [user, authLoading, authRole]);
 
   // 🌟 CLICK INTERCEPTORS
   const handleGuestAction = (e: React.MouseEvent) => {

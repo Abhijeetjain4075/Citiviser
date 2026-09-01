@@ -17,6 +17,7 @@
 - [Available Scripts](#available-scripts)
 - [Routes](#routes)
 - [Architecture](#architecture)
+- [Security Model](#security-model)
 - [Deployment](#deployment)
 - [Contributing](#contributing)
 - [License](#license)
@@ -30,10 +31,11 @@ Citiviser is a booking platform that helps users discover and book event venues 
 
 Key differentiators:
 
-- **Zero commission** — guests pay hosts directly via UPI
+- **Zero commission** — guests pay hosts directly via UPI. Guest commission 0%, host commission 0%, platform fee ₹0. Citiviser never holds guest funds.
 - **AI-verified listings** — venue data, photos, and content are scored and validated using AI
 - **Instant discovery** — filter by city, capacity, budget, and venue type
-- **Host-friendly** — lightweight onboarding with AI-assisted listing creation
+- **Host-friendly** — lightweight mobile-first onboarding with AI-assisted listing creation
+- **Manual payment verification** — the host — never an algorithm — confirms a booking after checking their own bank statement for the guest's UTR
 
 ---
 
@@ -42,28 +44,31 @@ Key differentiators:
 ### For Guests
 - Browse and filter verified venues by city, type, capacity, and budget
 - View detailed venue pages with photos, AI scores, and amenities
-- 5-step booking flow: details → review → pay → UTR → confirmed
+- Lead-based quote flow: inquire → host quotes → pay 20% advance via UPI → submit UTR → host confirms
+- Direct-flow booking with concrete date + time slot
 - Personalized feed based on city and venue-type preferences
 - Recently viewed venues, share bar, and PWA install support
 - "My Bookings" dashboard to track status and cancel
 
 ### For Hosts
 - AI-enhanced venue listing creation
+- Claim unclaimed (OSM-scraped) venues with a verified session
 - Photo upload via Cloudinary with AI image analysis
-- Edit listings, manage bookings, and view guest enquiries
+- Quote management, UTR verification, booking confirm/cancel
+- Free CRM: listings + bookings dashboards
 
 ### For Admins
-- AI-driven CRM at `/admin` (restricted to admin email)
+- AI-driven CRM at `/admin` (server-verified admin role)
 - Approve/reject pending venue listings
-- Confirm bookings after UTR verification
-- Moderate blog posts and platform data
+- Verify blog submissions and publish announcements
+- Lead management, error-log triage, team role management
 
 ### Platform-wide
-- Blog/journal with AI-scored articles
-- Realtime toast notifications and notification bell
+- Blog/journal with AI-scored articles (server-sanitized HTML, allowlisted)
+- Live notification bell (Supabase Realtime when enabled, authenticated polling otherwise)
 - Global error boundary + error monitoring
-- SEO: schema.org markup, sitemap, RSS feed (`/feed.xml`), robots.txt, IndexNow
-- PWA support with service worker and install banner
+- SEO: schema.org markup, sitemap, RSS feed (`/feed.xml`), robots.txt, IndexNow — **no fabricated ratings, reviews, or inventory** (empty city pages are `noindex`)
+- PWA support with service worker (network-only passthrough; nothing private is cached)
 - Email (Resend) and SMS (Fast2SMS) notifications
 
 ---
@@ -72,18 +77,21 @@ Key differentiators:
 
 | Layer | Technology |
 |---|---|
-| Framework | [Next.js 16](https://nextjs.org) (App Router) |
+| Framework | [Next.js 16](https://nextjs.org) (App Router, Turbopack) |
 | Language | TypeScript |
 | UI | React 19, Tailwind CSS 3, Lucide icons |
-| Auth | Firebase Auth (Google sign-in) |
-| Database | Cloud Firestore |
-| Storage | Firebase Storage + Cloudinary (images) |
-| AI | Groq SDK (LLM inference) |
-| Forms | React Hook Form + Zod |
-| Email | Resend + Nodemailer |
+| Auth | **Supabase Auth** (Google OAuth + magic-link email OTP + phone) |
+| Database | **PostgreSQL (Supabase Postgres)** via Drizzle ORM |
+| Storage | Cloudinary (images) |
+| AI | Groq SDK (LLM inference, server-side only) |
+| Validation | Zod (every server action + API input) |
+| Email | Resend |
 | SMS | Fast2SMS (India) |
 | Analytics | Vercel Analytics, Speed Insights, Microsoft Clarity |
+| Observability | Sentry (optional), audit_log table, /api/health |
 | Deployment | Vercel |
+
+> **Note:** Firebase (Auth/Firestore/Storage) was fully removed from the production architecture. The `users.firebase_uid` column exists only as a legacy identity backfill from the one-time data migration.
 
 ---
 
@@ -92,14 +100,15 @@ Key differentiators:
 ```
 citiviser/
 ├── app/                     # Next.js App Router pages & API routes
-│   ├── [city]/              # Dynamic city landing pages
-│   ├── actions/             # Server actions
-│   ├── admin/               # Admin CRM (restricted)
-│   ├── api/                 # API routes
+│   ├── [city]/              # Dynamic city landing pages (noindex when empty)
+│   ├── actions/             # Server actions (booking, venue, blog, admin, leads, preferences)
+│   ├── admin/               # Admin CRM (server-verified via requireAdmin)
+│   ├── api/                 # API routes (venues, bookings, notifications, cron, AI, health…)
+│   ├── auth/callback/       # Supabase OAuth code exchange
 │   ├── blog/                # Blog listing + write/read
-│   ├── booking/             # 5-step booking flow
+│   ├── booking/             # Checkout flow (quote → UPI → UTR)
 │   ├── guest/               # My bookings dashboard
-│   ├── host/                # Host listings & bookings
+│   ├── host/                # Host listings, bookings, quote gateway
 │   ├── venues/              # Browse + detail pages
 │   ├── feed.xml/            # RSS feed
 │   ├── robots.ts            # robots.txt generator
@@ -107,45 +116,32 @@ citiviser/
 │   ├── layout.tsx           # Root layout
 │   └── page.tsx             # Homepage
 ├── components/              # Shared React components
-│   ├── AIAssistant.tsx
-│   ├── AuthProvider.tsx
-│   ├── HeroSection.tsx
-│   ├── PersonalizedFeed.tsx
-│   ├── VenueCard.tsx
-│   └── ...
-├── hooks/                   # Custom React hooks
-│   ├── useRealtime.ts
-│   ├── useRecentlyViewed.ts
-│   └── useUserPreferences.ts
-├── lib/                     # Core libraries & integrations
-│   ├── auth.ts              # Auth helpers
-│   ├── firebase.ts          # Firebase client SDK
-│   ├── firebaseAdmin.ts     # Firebase Admin SDK
-│   ├── groq.ts              # Groq AI client
-│   ├── email.ts             # Resend integration
-│   ├── sms.ts               # Fast2SMS integration
-│   ├── notifications.ts     # In-app notifications
-│   ├── rankEngine.ts        # Venue ranking logic
-│   ├── schema.ts            # SEO schema builders
-│   ├── indexnow.ts          # IndexNow submission
-│   ├── errorMonitor.ts      # Error tracking
-│   └── utils.ts
-├── automation/              # Standalone automation scripts
-│   ├── discoverVenues.ts
-│   ├── extractContacts.ts
-│   └── saveToSheets.ts
+├── hooks/                   # useRealtime (Supabase Realtime/polling), useUserPreferences, …
+├── lib/
+│   ├── auth.ts              # requireAuth/requireAdmin — verified Supabase JWT (HS256, jose)
+│   ├── edgeAuth.ts          # Edge-runtime JWT verification (proxy.ts)
+│   ├── supabase/            # server.ts (service-role), client.ts (anon), mirror.ts (auth mirror)
+│   ├── sanitizeServer.ts    # Server-side HTML sanitization (isomorphic-dompurify)
+│   ├── sanitize.tsx         # Client-side SafeHtml component (defense layer 2)
+│   ├── safeUrl.ts           # SSRF guard for outbound scrapes
+│   ├── groq.ts              # Groq AI client (server-only)
+│   ├── rateLimit.ts         # Distributed Postgres rate limiting
+│   ├── audit.ts             # Audit logging
+│   └── …
+├── db/
+│   ├── schema/              # Drizzle schema (users, venues, leads, bookings, blogs, notifications…)
+│   ├── repo/                # Data access layer
+│   ├── migrations/          # SQL migrations (0000–0003)
+│   ├── client.ts            # postgres-js connection (pooler-safe)
+│   └── transaction.ts       # dbAtomic() — real BEGIN/COMMIT transactions
+├── automation/              # Venue discovery, contact extraction (SSRF-guarded), Sheets export
+├── scripts/                 # migrate.ts, seed.ts, invite-users-to-supabase.ts
 ├── types/                   # Shared TypeScript types
-├── public/                  # Static assets, PWA manifest, icons
-├── firestore.rules          # Firestore security rules
-├── firestore.indexes.json   # Composite indexes
-├── storage.rules            # Firebase Storage rules
-├── proxy.ts                 # Proxy config
-├── vercel.json              # Vercel config
-├── next.config.mjs          # Next.js config
-├── tailwind.config.ts       # Tailwind config
-├── README.md                # This file
-└── docs/                    # Additional documentation
-    └── DEPLOYMENT.md        # Deployment guide
+├── proxy.ts                 # Edge middleware: admin/auth route protection + security headers
+├── vercel.json              # Vercel config + cron schedules
+├── next.config.mjs          # Next.js config + CSP + security headers
+├── drizzle.config.ts        # Drizzle Kit config
+└── docs/                    # PRD, TRD, DESIGN, DATABASE, DEPLOYMENT…
 ```
 
 ---
@@ -155,10 +151,10 @@ citiviser/
 ### Prerequisites
 
 - **Node.js** ≥ 20
-- **npm** (or pnpm/yarn)
-- A **Firebase** project (Auth + Firestore + Storage enabled)
-- A **Groq** API key
-- A **Cloudinary** account (for image uploads)
+- **npm**
+- A **Supabase** project (Auth + Postgres enabled)
+- A **Groq** API key (AI features)
+- A **Cloudinary** account (image uploads)
 - *(Optional)* Resend + Fast2SMS keys for notifications
 
 ### Setup
@@ -178,9 +174,14 @@ citiviser/
    ```bash
    cp .env.example .env.local
    ```
-   Fill in your Firebase, Groq, and Cloudinary credentials (see [Environment Variables](#environment-variables) below).
+   Fill in your Supabase, Groq, and Cloudinary credentials (see below).
 
-4. **Run the dev server**
+4. **Apply database migrations**
+   ```bash
+   npm run db:migrate
+   ```
+
+5. **Run the dev server**
    ```bash
    npm run dev
    ```
@@ -192,40 +193,40 @@ citiviser/
 
 Copy `.env.example` to `.env.local` and fill in the values.
 
-### Firebase Client (frontend-safe)
-| Variable | Description |
-|---|---|
-| `NEXT_PUBLIC_FIREBASE_API_KEY` | Firebase Web API key |
-| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | Auth domain |
-| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | Project ID |
-| `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | Storage bucket |
-| `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | Sender ID |
-| `NEXT_PUBLIC_FIREBASE_APP_ID` | App ID |
-
-### Firebase Admin (server-only — keep secret)
-| Variable | Description |
-|---|---|
-| `FIREBASE_ADMIN_PROJECT_ID` | Project ID |
-| `FIREBASE_ADMIN_CLIENT_EMAIL` | Service account email |
-| `FIREBASE_ADMIN_PRIVATE_KEY` | Service account private key (full PEM) |
+### Supabase
+| Variable | Scope | Description |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | public | Project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | Anonymous key (browser client) |
+| `SUPABASE_SERVICE_ROLE_KEY` | **server-only** | Service role key — bypasses RLS; never expose |
+| `SUPABASE_JWT_SECRET` | **server-only** | HS256 secret used to verify session JWTs (required in production) |
+| `NEXT_PUBLIC_SUPABASE_PROJECT_REF` | public | Optional; derived from the URL when unset |
+| `NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED` | public | Optional; `true` enables Supabase Realtime channels for notifications |
+| `DATABASE_URL` | **server-only** | Postgres connection string (use the Supabase transaction pooler URL on Vercel) |
 
 ### AI & Media
 | Variable | Description |
 |---|---|
 | `GROQ_API_KEY` | Groq API key (server-only) |
+| `GROQ_MODEL_FAST` / `GROQ_MODEL_SMART` / `GROQ_MODEL_VISION` | Optional model overrides |
 | `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
 | `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Unsigned upload preset |
 
 ### App & Notifications
 | Variable | Description |
 |---|---|
-| `NEXT_PUBLIC_APP_URL` | Public site URL (e.g. `http://localhost:3000`) |
-| `ADMIN_EMAIL` | Admin email address |
+| `NEXT_PUBLIC_APP_URL` / `NEXT_PUBLIC_BASE_URL` | Public site URL |
+| `ADMIN_EMAIL` | Bootstrap admin (break-glass; see Security Model) |
+| `NEXT_PUBLIC_ADMIN_EMAIL` | Same value, mirrored for client-side UI gating only |
 | `RESEND_API_KEY` | Resend API key (email) |
 | `EMAIL_FROM` | "From" address for outbound emails |
 | `FAST2SMS_API_KEY` | Fast2SMS API key (India SMS) |
+| `CRON_SECRET` | Bearer secret protecting `/api/cron/*`, scraper, and SEO routes |
+| `GOOGLE_SHEET_WEBHOOK_URL` | Lead-capture webhook (automation) |
+| `INDEXNOW_API_KEY` / `INDEXNOW_HOST` | IndexNow SEO pings |
+| `SENTRY_DSN` | Optional Sentry error reporting |
 
-> **Never commit `.env.local` or production secrets.** They are gitignored by default.
+> **Never commit `.env.local` or production secrets.** Server secrets must never be exposed through `NEXT_PUBLIC_*`.
 
 ---
 
@@ -238,6 +239,10 @@ Copy `.env.example` to `.env.local` and fill in the values.
 | `npm run start` | Start production server (after build) |
 | `npm run lint` | Run ESLint |
 | `npm run type-check` | Run TypeScript compiler (no emit) |
+| `npm test` | Run Vitest suites |
+| `npm run db:migrate` | Apply pending Drizzle migrations |
+| `npm run db:generate` | Generate a migration from schema changes |
+| `npm run db:seed` | Seed sample data (SEED_DATABASE=true) |
 
 ---
 
@@ -248,20 +253,36 @@ Copy `.env.example` to `.env.local` and fill in the values.
 | `/` | Homepage — featured venues, stats, city explorer, blogs |
 | `/venues` | Browse + filter all venues |
 | `/venues/[slug]` | Venue detail with photos, reviews, book CTA |
-| `/[city]` | City landing page |
-| `/booking/[venueId]` | 5-step booking flow |
-| `/blog` | Blog listing + AI-verified write form |
-| `/blog/[slug]` | Full blog article |
-| `/guest` | Guest dashboard — my bookings |
-| `/host` | List a property + my listings |
-| `/host/listings` | Edit listings, manage photos |
-| `/host/bookings` | Bookings on your venues |
-| `/admin` | Admin CRM (restricted to `ADMIN_EMAIL`) |
-| `/preferences` | User preferences (city, venue type) |
-| `/notification` | Notification center |
+| `/[city]` | City landing page (noindex until real inventory exists) |
+| `/booking/[venueId]?leadId=…` | Secure checkout: review quote → UPI advance → UTR |
+| `/blog` · `/blog/[slug]` · `/blog/write` | Blog listing, article, write studio |
+| `/guest` · `/user/bookings` | Guest dashboard — my bookings |
+| `/host` · `/host/listings` · `/host/bookings` | Host portal |
+| `/host/quote/[leadId]` | Host quote gateway (owner-verified) |
+| `/admin/*` | Admin CRM (server-verified admin role) |
+| `/preferences` · `/notification` | User preferences & notification center |
 | `/contact`, `/help-center`, `/announcements` | Support pages |
-| `/terms`, `/privacy` | Legal pages |
+| `/terms`, `/privacy`, `/security-policy` | Legal & security pages |
 | `/feed.xml`, `/sitemap.xml`, `/robots.txt` | SEO endpoints |
+
+### API routes
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /api/venues` · `GET /api/venues/[id]` | public | Published venues (public column projection only) |
+| `GET /api/bookings?role=guest\|host` | session | Caller's bookings |
+| `GET /api/notifications` | session | Caller's notifications |
+| `GET /api/booking-context?venueId&leadId` | session+owner | Checkout data (IDOR-protected) |
+| `GET /api/host/listings` | session | Host's venues (GET) + image updates (PATCH, owner-checked) |
+| `GET /api/host/quote-context?leadId` | session+owner | Quote workspace data |
+| `GET /api/admin/leads` (GET/PATCH) | admin | Lead CRM |
+| `POST /api/ai-chat` | public + rate limit | Civi AI concierge (SSE streaming, tool-calling) |
+| `POST /api/agent-search` | public + rate limit | Agentic venue search |
+| `POST /api/enhance-listing` · `/api/verify-blog` · `/api/analyze-image` | session + rate limit | AI utilities (server-side Groq) |
+| `POST /api/contact` | public + rate limit | Contact form (Resend, HTML-escaped) |
+| `POST /api/log-error` | public + rate limit | Frontend error sink |
+| `GET /api/health` | public | Liveness + DB readiness report |
+| `GET /api/cron/auto-blog` · `/api/cron/runPipeline` · `/api/scraper/fuel-pump` · `/api/seo/index-all` | `Bearer CRON_SECRET` | Scheduled jobs (Vercel Cron) |
 
 ---
 
@@ -270,40 +291,64 @@ Copy `.env.example` to `.env.local` and fill in the values.
 ### High-level data flow
 
 ```
- ┌──────────────┐    Auth (Google)    ┌─────────────┐
- │   Browser    │ ───────────────────▶│  Firebase   │
- │ (Next.js UI) │◀─── Realtime feed ──│  Auth+Store │
- └──────┬───────┘                      └─────────────┘
+ ┌──────────────┐   Supabase Auth   ┌──────────────────┐
+ │   Browser    │ ─────────────────▶│  Supabase Auth   │
+ │ (Next.js UI) │◀— session cookie —│  (Google/OTP)    │
+ └──────┬───────┘                   └──────────────────┘
         │
-        │ Server Actions / API routes
+        │ Server Actions / API routes (identity from verified JWT)
         ▼
- ┌──────────────────┐   AI verify   ┌──────────┐
- │  Next.js Server  │──────────────▶│   Groq   │
- │  (App Router)    │◀──────────────│   LLM    │
- └────┬─────┬───────┘               └──────────┘
-      │     │
-      │     └──── Email (Resend) / SMS (Fast2SMS)
-      ▼
- ┌──────────────┐
- │  Cloudinary  │ ← image uploads
- └──────────────┘
+ ┌──────────────────┐  centralized authz  ┌──────────────┐
+ │  Next.js Server  │ ───────────────────▶│ Drizzle ORM  │
+ │  (App Router)    │                     └──────┬───────┘
+ └────┬─────┬───────┘                            ▼
+      │     │                          ┌──────────────────┐
+      │     └─ Email (Resend) / SMS    │ Supabase Postgres│
+      │        (Fast2SMS)              │ (+ RLS policies) │
+      ▼                                └──────────────────┘
+ ┌──────────────┐   AI inference   ┌──────────┐
+ │  Cloudinary  │                  │   Groq   │
+ │  (uploads)   │                  │   LLM    │
+ └──────────────┘                  └──────────┘
 ```
 
-### Notable modules
-- **`lib/rankEngine.ts`** — venue ranking & AI scoring logic
-- **`lib/groq.ts`** — Groq LLM client used for listing verification, blog scoring, AI assistant
-- **`lib/schema.ts`** — schema.org JSON-LD generators for SEO
-- **`lib/notifications.ts`** — unified in-app + email + SMS notification dispatch
-- **`firestore.rules`** — security rules enforcing host/guest/admin access
-- **`automation/`** — standalone scripts for venue discovery, contact extraction, and Sheets export
+### Core principles
+
+1. **One source of truth**: Supabase Postgres owns all application data; Supabase Auth owns identity. There is no second database.
+2. **Identity is never client-authoritative**: every privileged operation derives the actor from the verified session (`requireAuth()` → verified HS256 JWT). Client-supplied UIDs are treated as untrusted data at most.
+3. **Server-side authorization**: ownership and role checks run server-side on every mutation; page-level gating is UX only.
+4. **Database-enforced invariants**: double-booking is prevented by a partial unique index (`bookings_active_slot_unique`), not just app checks; UTR ledger rows are immutable — a submitted UTR is burned forever.
+5. **Zero commission, always**: `platformFee = 0` in every booking row; guests pay hosts directly via UPI; the host manually verifies each payment.
+
+---
+
+## Security Model
+
+- **Authentication** — Supabase Auth (Google OAuth + email OTP). Sessions are HS256 JWTs verified server-side with `SUPABASE_JWT_SECRET` via `jose` on every privileged call (`lib/auth.ts`) and at the edge for protected route groups (`proxy.ts` + `lib/edgeAuth.ts`).
+- **Roles** — `customer` / `host` / `admin`, stored in Supabase `app_metadata.role` (writable only with the service-role key). `ADMIN_EMAIL` is a documented break-glass bootstrap; it cannot be revoked via the API.
+- **Authorization** — centralized `requireAuth` / `requireAdmin` / `requireHostOrAdmin`; ownership re-verified per record (e.g. `booking.ownerUid === caller.uid`).
+- **Booking integrity** — atomic transactions with `SELECT … FOR UPDATE` row locks; a partial unique index makes double-booking impossible at the DB level; UTR replay is prevented by an immutable ledger.
+- **XSS** — user HTML is sanitized server-side at write time (`lib/sanitizeServer.ts`, isomorphic-dompurify allowlist) and again at render time (`lib/sanitize.tsx`, DOMPurify). JSON-LD is generated from trusted data only.
+- **SSRF** — all outbound scrapes pass `lib/safeUrl.ts` (protocol allowlist, private-range blocking, size caps, redirect caps).
+- **Rate limiting** — distributed, Postgres-backed (`rate_limits` table) per endpoint; AI endpoints have explicit per-IP budgets.
+- **Secrets** — service-role key, JWT secret, Groq/Resend/Fast2SMS keys are server-only (`server-only` imports enforced at build time).
+- **RLS** — Supabase row-level-security policies are enabled as defense-in-depth on all sensitive tables (the app connects as the table owner; policies confine any accidental anon/authenticated access).
+- **Audit** — privileged actions append to `audit_log` / `moderation_logs`.
 
 ---
 
 ## Deployment
 
-The app deploys automatically to Vercel on push to `main`.
+The app deploys automatically to Vercel on push to `main`. Scheduled jobs run via Vercel Cron (see `vercel.json`):
 
-For full deployment instructions (Vercel env vars, Firebase Console setup, security rules, indexes, Storage), see **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)**.
+| Path | Schedule | Job |
+|---|---|---|
+| `/api/scraper/fuel-pump` | Mon/Wed/Fri 03:00 UTC | OSM venue discovery (SSRF-guarded) |
+| `/api/cron/runPipeline` | Daily 04:00 UTC | Lead pipeline → Google Sheets |
+| `/api/cron/auto-blog` | Daily 13:15 UTC | AI blog generation + verification gate |
+| `/api/seo/index-all` | Daily 14:00 UTC | IndexNow submission |
+
+For environment setup see **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** and **[docs/POSTGRES.md](./docs/POSTGRES.md)**.
 
 ---
 
@@ -314,16 +359,8 @@ Contributions are welcome! Whether it's bug fixes, new features, docs, or tests:
 1. Fork the repo
 2. Create a feature branch (`git checkout -b feat/your-feature`)
 3. Commit using clear messages (e.g. `feat: add map view to venues`)
-4. Run `npm run lint` and `npm run type-check` before pushing
+4. Run `npm run lint && npm run type-check && npm test` before pushing
 5. Open a Pull Request describing the change and motivation
-
-### Good first issues
-- Add empty-state messaging for cities with zero venues
-- Add text search on `/venues`
-- Add a map view for venue browsing
-- Improve mobile responsiveness on booking flow
-- Expand test coverage (none currently exists)
-- Add a CI workflow (lint + type-check + build)
 
 ---
 

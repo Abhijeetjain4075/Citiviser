@@ -1,37 +1,79 @@
 "use server";
-// app/actions/admin.ts — Multi-admin management via Firebase custom claims
+// app/actions/admin.ts — Multi-admin management (Supabase app_metadata)
 //
-// Firebase custom claims can only be set server-side via the Admin SDK --
-// there is no client mechanism for this, by design. These actions are the
-// only way admin status is ever granted or revoked.
+// AUTHORITATIVE ROLE MODEL (GLM §11/§26):
+//   Admin/host status lives in Supabase Auth `app_metadata.role`. Only the
+//   service-role key can write app_metadata — there is no client mechanism,
+//   by design, so these server actions are the ONLY way admin status is
+//   ever granted or revoked.
+//   • lib/auth.ts reads app_metadata.role (or app_metadata.role === 'admin')
+//     from the verified JWT on every request.
+//   • The bootstrap ADMIN_EMAIL env var remains as emergency break-glass
+//     access; it is documented in docs/DEPLOYMENT.md and can never be
+//     altered from the client.
+//   • The previous implementation set FIREBASE custom claims — a system
+//     that nothing reads anymore after the Supabase migration. Dead
+//     privilege surface; removed.
 //
-// IMPORTANT UX NOTE: setting a custom claim does NOT immediately appear in
-// a user's current session. Their Firebase ID token must refresh first --
-// either they sign out and back in, or their client force-refreshes the
-// token (components/AuthProvider.tsx already does this automatically every
-// 55 minutes). A newly-promoted admin should be told this explicitly rather
-// than assume access is instant.
+// IMPORTANT UX NOTE: app_metadata changes do NOT appear in the target
+// user's current session — their JWT must refresh (sign out/in, or the
+// automatic token refresh). Tell newly-promoted admins this explicitly.
 
-import { getAdminAuth } from "@/lib/firebaseAdmin";
-import { requireAdmin } from "@/lib/auth";
-import type { ActionResult } from "@/types";
 import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { getSupabaseServer } from "@/lib/supabase/server";
+import { createBlog } from "@/db/repo/blogs";
+import { dbAtomic } from "@/db/client";
+import { venues } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { generateId } from "@/lib/id";
+import { sanitizeUserHtml } from "@/lib/sanitizeServer";
+import type { ActionResult } from "@/types";
 
 const EmailSchema = z.object({
-  targetEmail: z.string().trim().email("Invalid email address"),
+  targetEmail: z.string().trim().email("Invalid email address").max(200),
 });
+
+/** Look up a Supabase auth user by (lowercased) email via the service-role client. */
+async function findUserByEmail(email: string): Promise<{ id: string; email: string | null; role?: string } | null> {
+  const supabase = getSupabaseServer();
+  // supabase-js has no direct email lookup — page through the user list.
+  // Admin teams are small; 3 pages of 200 is plenty and bounded.
+  for (let page = 1; page <= 3; page++) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw new Error(`Supabase admin lookup failed: ${error.message}`);
+    const hit = data.users.find((u) => (u.email ?? "").toLowerCase() === email.toLowerCase());
+    if (hit) {
+      return {
+        id: hit.id,
+        email: hit.email ?? null,
+        role: (hit.app_metadata as { role?: string } | null)?.role,
+      };
+    }
+    if (data.users.length < 200) break;
+  }
+  return null;
+}
+
+async function setAppMetadataRole(userId: string, role: "admin" | "host" | null, preserve: Record<string, unknown>) {
+  const supabase = getSupabaseServer();
+  const appMetadata = { ...preserve } as Record<string, unknown>;
+  if (role === null) delete appMetadata.role;
+  else appMetadata.role = role;
+
+  const { error } = await supabase.auth.admin.updateUserById(userId, { app_metadata: appMetadata });
+  if (error) throw new Error(`Failed to update authorization metadata: ${error.message}`);
+}
 
 // ── Grant admin access to another user by email ──────────────────────────────
 export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
-  const adminAuth = getAdminAuth();
-  if (!adminAuth) {
-    return { success: false, error: "Legacy Firebase auth is not configured on this deployment." };
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
   }
-
-  // Only an existing admin (via claim or bootstrap email -- see lib/auth.ts)
-  // can grant admin to someone else. This check uses the SERVER-verified
-  // session cookie, never a client-supplied flag.
-  const caller = await requireAdmin();
 
   const parsed = EmailSchema.safeParse({
     targetEmail: formData.get("targetEmail")?.toString() || "",
@@ -41,34 +83,65 @@ export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
   const { targetEmail } = parsed.data;
 
   try {
-    const targetUser = await adminAuth.getUserByEmail(targetEmail);
-
-    // Preserve any existing custom claims rather than overwriting them
-    const existingClaims = targetUser.customClaims || {};
-    await adminAuth.setCustomUserClaims(targetUser.uid, { ...existingClaims, admin: true });
-
-    return {
-      success: true,
-      // Surfaced to the UI so the caller knows this isn't instant
-      error: undefined,
-    };
-  } catch (e: unknown) {
-    if (e instanceof Error && e.message.includes("no user record")) {
+    const targetUser = await findUserByEmail(targetEmail);
+    if (!targetUser) {
       return { success: false, error: `No account found for ${targetEmail}. They must have signed in at least once before being promoted.` };
     }
+
+    const existing = await getPreservedMetadata(targetUser.id);
+    await setAppMetadataRole(targetUser.id, "admin", existing);
+
+    return { success: true };
+  } catch (e: unknown) {
     console.error("[setAdminClaim] Failed:", e);
-    return { success: false, error: "Failed to grant admin access. Please try again." };
+    return { success: false, error: e instanceof Error ? e.message : "Failed to grant admin access. Please try again." };
   }
+}
+
+// ── Grant host role (used by admin team/venue-ops tooling) ───────────────────
+export async function setHostRole(formData: FormData): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+  }
+
+  const parsed = EmailSchema.safeParse({
+    targetEmail: formData.get("targetEmail")?.toString() || "",
+  });
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+
+  try {
+    const targetUser = await findUserByEmail(parsed.data.targetEmail);
+    if (!targetUser) return { success: false, error: `No account found for ${parsed.data.targetEmail}.` };
+    const existing = await getPreservedMetadata(targetUser.id);
+    await setAppMetadataRole(targetUser.id, "host", existing);
+    return { success: true };
+  } catch (e: unknown) {
+    console.error("[setHostRole] Failed:", e);
+    return { success: false, error: e instanceof Error ? e.message : "Failed to grant host role." };
+  }
+}
+
+/** Read existing app_metadata so we preserve unrelated keys on update. */
+async function getPreservedMetadata(userId: string): Promise<Record<string, unknown>> {
+  const supabase = getSupabaseServer();
+  const { data, error } = await supabase.auth.admin.getUserById(userId);
+  if (error || !data?.user) return {};
+  const md = data.user.app_metadata as Record<string, unknown> | null;
+  // Never propagate a stale role — it is set explicitly by the caller.
+  const { role, ...rest } = md ?? {};
+  return rest;
 }
 
 // ── Revoke admin access from another user by email ────────────────────────────
 export async function removeAdminClaim(formData: FormData): Promise<ActionResult> {
-  const adminAuth = getAdminAuth();
-  if (!adminAuth) {
-    return { success: false, error: "Legacy Firebase auth is not configured on this deployment." };
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
   }
-
-  const caller = await requireAdmin();
 
   const parsed = EmailSchema.safeParse({
     targetEmail: formData.get("targetEmail")?.toString() || "",
@@ -77,51 +150,187 @@ export async function removeAdminClaim(formData: FormData): Promise<ActionResult
 
   const { targetEmail } = parsed.data;
 
-  // Safeguard: prevent a caller from revoking their own admin status,
-  // which could otherwise lead to an accidental self-lockout if they are
-  // not the bootstrap ADMIN_EMAIL account.
-  if (caller.email === targetEmail) {
+  // Safeguard: prevent self-lockout.
+  if ((caller.email ?? "").toLowerCase() === targetEmail.toLowerCase()) {
     return { success: false, error: "You cannot revoke your own admin access. Ask another admin to do this." };
   }
 
   try {
-    const targetUser = await adminAuth.getUserByEmail(targetEmail);
-    const existingClaims = targetUser.customClaims || {};
-    const { admin, ...rest } = existingClaims;
-    await adminAuth.setCustomUserClaims(targetUser.uid, rest);
+    // Break-glass: the bootstrap ADMIN_EMAIL account cannot be demoted via
+    // the API — it would regain access on next sign-in anyway, so revoking
+    // it silently would be misleading. Checked before the lookup so the
+    // invariant holds regardless of Supabase state.
+    const bootstrapEmail = (process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL || "").toLowerCase();
+    if (bootstrapEmail && targetEmail.toLowerCase() === bootstrapEmail) {
+      return { success: false, error: "The bootstrap admin account cannot be demoted (break-glass access)." };
+    }
+
+    const targetUser = await findUserByEmail(targetEmail);
+    if (!targetUser) return { success: false, error: `No account found for ${targetEmail}.` };
+
+    const existing = await getPreservedMetadata(targetUser.id);
+    await setAppMetadataRole(targetUser.id, null, existing);
 
     return { success: true };
   } catch (e: unknown) {
-    if (e instanceof Error && e.message.includes("no user record")) {
-      return { success: false, error: `No account found for ${targetEmail}.` };
-    }
     console.error("[removeAdminClaim] Failed:", e);
-    return { success: false, error: "Failed to revoke admin access. Please try again." };
+    return { success: false, error: e instanceof Error ? e.message : "Failed to revoke admin access. Please try again." };
   }
 }
 
-// ── Check a user's current admin claim status (for the management UI) ────────
+// ── Check a user's current admin status (for the management UI) ──────────────
 export async function checkAdminStatus(formData: FormData): Promise<ActionResult<{ isAdmin: boolean; uid: string }>> {
-  const adminAuth = getAdminAuth();
-  if (!adminAuth) {
-    return { success: false, error: "Legacy Firebase auth is not configured on this deployment." };
+  try {
+    await requireAdmin();
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
   }
-
-  await requireAdmin();
 
   const targetEmail = formData.get("targetEmail")?.toString() || "";
   if (!targetEmail) return { success: false, error: "Email is required." };
 
   try {
-    const targetUser = await adminAuth.getUserByEmail(targetEmail);
+    const targetUser = await findUserByEmail(targetEmail);
+    if (!targetUser) return { success: false, error: `No account found for ${targetEmail}.` };
     return {
       success: true,
-      data: { isAdmin: targetUser.customClaims?.admin === true, uid: targetUser.uid },
+      data: { isAdmin: targetUser.role === "admin", uid: targetUser.id },
     };
   } catch (e: unknown) {
-    if (e instanceof Error && e.message.includes("no user record")) {
-      return { success: false, error: `No account found for ${targetEmail}.` };
-    }
+    console.error("[checkAdminStatus] Failed:", e);
     return { success: false, error: "Lookup failed." };
+  }
+}
+
+// ── Publish an official announcement (press desk) ────────────────────────────
+// Replaces the legacy client-side Firestore addDoc in press-desk. The admin
+// identity comes from the verified session; content is sanitized server-side;
+// the post is stored in the canonical Postgres blogs table under
+// "Platform Updates" (the canonical home for official news) and appears on
+// /announcements, which reads published Platform Updates from Postgres.
+const AnnouncementSchema = z.object({
+  title:   z.string().trim().min(8, "Title too short").max(120),
+  excerpt: z.string().trim().min(20, "Excerpt too short").max(200),
+  content: z.string().trim().min(50, "Content too short").max(50000),
+  coverImage: z.string().trim().url().optional().or(z.literal("")),
+});
+
+export async function publishAnnouncement(formData: FormData): Promise<ActionResult<{ slug: string }>> {
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+  }
+
+  const parsed = AnnouncementSchema.safeParse({
+    title:      formData.get("title")?.toString() || "",
+    excerpt:    formData.get("excerpt")?.toString() || "",
+    content:    formData.get("content")?.toString() || "",
+    coverImage: formData.get("coverImage")?.toString() || "",
+  });
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+  const data = parsed.data;
+
+  const safeContent = sanitizeUserHtml(data.content);
+  const base = data.title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70);
+  const slug = `${base || "announcement"}-${Math.random().toString(36).substring(2, 7)}`;
+  const now = new Date();
+
+  try {
+    const id = await createBlog({
+      title:      data.title,
+      slug,
+      excerpt:    data.excerpt,
+      body:       safeContent,
+      coverImage: data.coverImage || null,
+      category:   "Platform Updates",
+      status:     "published",
+      authorUid:  caller.uid,
+      authorName: "Citiviser Press",
+      publishedAt: now,
+      aiGenerated: false,
+    });
+    if (!id) throw new Error("Insert failed");
+
+    revalidatePath("/announcements");
+    revalidatePath("/blog");
+    revalidatePath("/", "layout");
+    return { success: true, data: { slug } };
+  } catch (e: unknown) {
+    console.error("[publishAnnouncement] Failed:", e);
+    return { success: false, error: "Failed to publish announcement." };
+  }
+}
+
+// ── Admin add-venue (Postgres) ───────────────────────────────────────────────
+// Replaces the legacy Firestore adminDb.collection("venues").add(). Admin
+// creates a venue that is directly published (admin-seeded inventory), with
+// the slug generated the same way the public flow does it.
+const AdminVenueSchema = z.object({
+  propertyName: z.string().trim().min(5, "Property name must be at least 5 characters").max(120),
+  city:         z.string().trim().min(2, "City is required").max(80),
+  category:     z.string().trim().min(1, "Category is required").max(40),
+  price:        z.coerce.number().min(0),
+  ownerEmail:   z.string().trim().email("Invalid email").or(z.literal("")).optional(),
+  ownerPhone:   z.string().trim().max(15).optional(),
+});
+
+export async function adminCreateVenue(formData: FormData): Promise<ActionResult<{ venueId: string }>> {
+  try {
+    await requireAdmin();
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+  }
+
+  const parsed = AdminVenueSchema.safeParse({
+    propertyName: formData.get("propertyName")?.toString() || "",
+    city:         formData.get("city")?.toString() || "",
+    category:     formData.get("category")?.toString() || "",
+    price:        formData.get("price") || 0,
+    ownerEmail:   formData.get("ownerEmail")?.toString() || "",
+    ownerPhone:   formData.get("ownerPhone")?.toString() || "",
+  });
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+  const data = parsed.data;
+
+  try {
+    const venueId = await dbAtomic(async (tx) => {
+      const id = generateId("venue");
+      const slug = `${data.propertyName.toLowerCase()}-${data.city.toLowerCase()}`
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      // Slug uniqueness: append short random suffix if taken
+      const existing = await tx.select({ id: venues.id }).from(venues).where(eq(venues.slug, slug)).limit(1);
+      const finalSlug = existing.length > 0 ? `${slug}-${id.slice(-6)}` : slug;
+
+      await tx.insert(venues).values({
+        id,
+        slug:         finalSlug,
+        propertyName: data.propertyName,
+        propertyType: (data.category as any) in { "Banquet Hall":1,"Farmhouse":1,"Resort":1,"Conference Room":1,"Marriage Garden":1,"Homestay":1,"Rooftop":1,"Lawn":1,"Hotel":1,"Other":1 }
+          ? (data.category as any)
+          : "Other",
+        city:         data.city,
+        country:      "India",
+        price:        String(data.price),
+        ownerEmail:   data.ownerEmail || null,
+        ownerPhone:   data.ownerPhone || null,
+        status:       "published",
+        verified:     true,
+        listingType:  "Venue",
+        images:       [],
+        amenities:    [],
+      });
+      return id;
+    });
+
+    revalidatePath("/");
+    revalidatePath("/venues");
+    revalidatePath("/admin");
+    return { success: true, data: { venueId } };
+  } catch (e: unknown) {
+    console.error("[adminCreateVenue] Failed:", e);
+    return { success: false, error: e instanceof Error ? e.message : "Failed to create venue." };
   }
 }

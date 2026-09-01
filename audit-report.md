@@ -1,5 +1,14 @@
 # Citiviser — Full Stack Audit & Database Migration
 
+> **SUPERSEDED-NOTICE-2026:** This document predates the completed
+> Firebase → Supabase/PostgreSQL migration and contains outdated architecture
+> claims (Firestore collections, Firebase Auth, Firebase Storage, Firebase
+> deploy workflows). The authoritative current architecture is:
+> **Supabase Auth + PostgreSQL (Drizzle ORM) + Cloudinary + Groq**, with
+> identity verified server-side (Supabase JWT) and all data in Postgres.
+> This file is retained for historical design rationale only; where it
+> conflicts with the code or `README.md`, the code wins.
+
 > **Branch:** `mavis` · **PR:** https://github.com/Abhijeetjain4075/Citiviser/pull/new/mavis
 > **Commits:** 7 focused, independently reviewable commits
 > **Main:** untouched

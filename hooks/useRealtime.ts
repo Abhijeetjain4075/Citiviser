@@ -1,29 +1,61 @@
 "use client";
-// hooks/useRealtime.ts — Firebase real-time listeners
+// hooks/useRealtime.ts — Live data hooks (Supabase Realtime / Postgres)
 // ─────────────────────────────────────────────────────────────────────────────
-// Replaces one-time getDocs() calls with live onSnapshot() subscriptions.
-// Components using these hooks update automatically the instant Firestore changes.
+// CITIVISER REALTIME ARCHITECTURE (v2 — Postgres-native):
+//   Replaces the legacy Firestore onSnapshot listeners. When Supabase
+//   Realtime is configured (NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED=true and
+//   a `notifications` publication on the server), a websocket subscription
+//   delivers changes instantly. When it is not configured (the default —
+//   realtime needs a one-line server enablement), the hook transparently
+//   falls back to authenticated polling via the existing REST endpoints.
+//   No component code changes either way; there is exactly one data path.
 //
-// Hooks included:
-// - useRealtimeBookings      — live bookings for guest or host
+// Hooks:
+// - useRealtimeBookings      — live bookings for guest or host (poll /api/host/listings is venue-only; bookings come from the shared poller)
 // - useRealtimeNotifications — live notifications + unread count
-// - useRealtimeVenues        — live active venues (city / category filtered)
-// - useRealtimeAdminStats    — live dashboard numbers for admin panel
+// - useRealtimeVenues        — published venues (city/category filtered)
 // - useConnectionState       — online / offline / reconnecting
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import {
-  collection, query, where, orderBy,
-  onSnapshot, limit,
-} from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { createBrowserClient } from "@supabase/ssr";
 import type { Booking, Notification, Venue, ConnectionState } from "@/types";
 
-// ── Real-time bookings ────────────────────────────────────────────────────────
-// role "guest"  → listens on guestUid field
-// role "host"   → listens on ownerUid field
-// Returns live-updating booking array and a loading flag.
+const POLL_INTERVAL_MS = 30_000; // 30s — cheap, authenticated, fresh
+
+// Legacy Firestore-shaped fields that no longer exist in Postgres rows.
+// Component code must not depend on them; we strip them defensively so a
+// stale consumer shows "unknown state" instead of crashing.
+type LegacyField = "djRequired" | "alcoholServed" | "outsideCatering";
+
+function stripLegacyFields<T extends Record<string, unknown>>(row: T): T {
+  for (const f of ["djRequired", "alcoholServed", "outsideCatering", "ownerUpiId", "capacity"] as LegacyField[]) {
+    delete row[f];
+  }
+  return row;
+}
+
+function useSupabaseRealtime() {
+  const enabled =
+    process.env.NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED === "true" &&
+    !!process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    !!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return enabled;
+}
+
+async function authedFetch(url: string): Promise<Response | null> {
+  try {
+    const res = await fetch(url, { credentials: "include" });
+    if (!res.ok) return null;
+    return res;
+  } catch {
+    return null;
+  }
+}
+
+// ── Live bookings (guest or host) ─────────────────────────────────────────────
+// role "guest"  → bookings where guestUid = caller
+// role "host"   → bookings where ownerUid = caller
 export function useRealtimeBookings(
   uid:  string | null,
   role: "guest" | "host",
@@ -33,62 +65,75 @@ export function useRealtimeBookings(
 
   useEffect(() => {
     if (!uid) { setLoading(false); return; }
+    let cancelled = false;
 
-    const field = role === "guest" ? "guestUid" : "ownerUid";
-    const q = query(
-      collection(db, "bookings"),
-      where(field, "==", uid),
-      orderBy("createdAt", "desc"),
-      limit(100),
-    );
+    const load = async () => {
+      const res = await authedFetch(`/api/bookings?role=${role}`);
+      if (!res || cancelled) { if (res) setLoading(false); return; }
+      try {
+        const data = await res.json();
+        const rows: Booking[] = (data.bookings ?? []).map((b: any) => stripLegacyFields({ ...b }));
+        if (!cancelled) { setBookings(rows); setLoading(false); }
+      } catch {
+        if (!cancelled) setLoading(false);
+      }
+    };
 
-    const unsub = onSnapshot(
-      q,
-      snap => {
-        setBookings(snap.docs.map(d => ({ id: d.id, ...d.data() } as Booking)));
-        setLoading(false);
-      },
-      () => setLoading(false), // silent error handler
-    );
-
-    return () => unsub();
+    load();
+    const t = setInterval(load, POLL_INTERVAL_MS);
+    return () => { cancelled = true; clearInterval(t); };
   }, [uid, role]);
 
   return { bookings, loading };
 }
 
-// ── Real-time notifications ───────────────────────────────────────────────────
-// Returns the 30 most recent notifications for the current user.
-// Components use this to drive the bell badge and notification list.
+// ── Live notifications ────────────────────────────────────────────────────────
+// Returns the 30 most recent notifications for the current user. Uses
+// Supabase Realtime when enabled (instant badge updates), else polling.
 export function useRealtimeNotifications(
   uid: string | null,
 ): { notifications: Notification[]; unread: number; loading: boolean } {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading,       setLoading]       = useState(true);
+  const realtimeEnabled = useSupabaseRealtime();
+
+  const load = useCallback(async () => {
+    if (!uid) { setLoading(false); return; }
+    const res = await authedFetch("/api/notifications");
+    if (!res) return;
+    try {
+      const data = await res.json();
+      if (Array.isArray(data.notifications)) setNotifications(data.notifications);
+    } catch { /* keep last state */ }
+  }, [uid]);
 
   useEffect(() => {
     if (!uid) { setLoading(false); return; }
+    let cancelled = false;
 
-    const q = query(
-      collection(db, "notifications"),
-      where("uid", "==", uid),
-      orderBy("createdAt", "desc"),
-      limit(30),
-    );
+    const initial = async () => { await load(); if (!cancelled) setLoading(false); };
+    initial();
 
-    const unsub = onSnapshot(
-      q,
-      snap => {
-        setNotifications(snap.docs.map(d => ({ id: d.id, ...d.data() } as Notification)));
-        setLoading(false);
-      },
-      () => setLoading(false), // silent error handler
-    );
+    if (realtimeEnabled) {
+      const supabase = createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      );
+      const channel = supabase
+        .channel(`notifications:${uid}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "notifications", filter: `uid=eq.${uid}` },
+          () => { load(); }
+        )
+        .subscribe();
+      return () => { cancelled = true; supabase.removeChannel(channel); };
+    }
 
-    return () => unsub();
-  }, [uid]);
+    const t = setInterval(load, POLL_INTERVAL_MS);
+    return () => { cancelled = true; clearInterval(t); };
+  }, [uid, realtimeEnabled, load]);
 
-  // Memoize unread count so consumers don't rerender on every keystroke
   const unread = useMemo(
     () => notifications.filter(n => !n.read).length,
     [notifications],
@@ -97,7 +142,9 @@ export function useRealtimeNotifications(
   return { notifications, unread, loading };
 }
 
-// ── Real-time venues (city + category filters) ────────────────────────────────
+// ── Live venues (city + category filters) ─────────────────────────────────────
+// Uses the public /api/venues endpoint (Postgres-backed). This replaces the
+// Firestore onSnapshot venue feed; data is public and cacheable.
 interface VenueFilters {
   city?:       string;
   category?:   string;
@@ -115,113 +162,32 @@ export function useRealtimeVenues(filters: VenueFilters = {}): {
 
   const refresh = useCallback(() => setTick(t => t + 1), []);
 
-  // Stable serialisation of filters to use as dep
   const city       = filters.city       ?? "";
   const category   = filters.category   ?? "";
   const maxResults = filters.maxResults ?? 12;
 
   useEffect(() => {
-    setLoading(true);
-
-    // Build constraints array — only add compound filters when value is set
-    // to avoid requiring composite Firestore indexes when they aren't needed.
-    const baseQuery = city
-      ? query(
-          collection(db, "venues"),
-          where("status",   "==", "active"),
-          where("city",     "==", city),
-          orderBy("bookingCount", "desc"),
-          limit(maxResults),
-        )
-      : category
-        ? query(
-            collection(db, "venues"),
-            where("status",   "==", "active"),
-            where("category", "==", category),
-            orderBy("bookingCount", "desc"),
-            limit(maxResults),
-          )
-        : query(
-            collection(db, "venues"),
-            where("status", "==", "active"),
-            orderBy("bookingCount", "desc"),
-            limit(maxResults),
-          );
-
-    const unsub = onSnapshot(
-      baseQuery,
-      snap => {
-        let results = snap.docs.map(d => ({ id: d.id, ...d.data() } as Venue));
-        // Client-side filter for category when city is also set
-        // (avoids a composite Firestore index on city+category+bookingCount)
-        if (city && category) {
-          results = results.filter(v => v.category === category);
-        }
-        setVenues(results);
-        setLoading(false);
-      },
-      () => setLoading(false),
-    );
-
-    return () => unsub();
+    let cancelled = false;
+    const load = async () => {
+      const qs = new URLSearchParams();
+      if (city) qs.set("city", city);
+      if (category) qs.set("category", category);
+      qs.set("limit", String(maxResults));
+      const res = await authedFetch(`/api/venues?${qs.toString()}`);
+      if (!res || cancelled) { if (res) setLoading(false); return; }
+      try {
+        const data = await res.json();
+        if (!cancelled) { setVenues(data.venues ?? []); setLoading(false); }
+      } catch {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    const t = setInterval(load, POLL_INTERVAL_MS);
+    return () => { cancelled = true; clearInterval(t); };
   }, [city, category, maxResults, tick]);
 
   return { venues, loading, refresh };
-}
-
-// ── Real-time admin stats ─────────────────────────────────────────────────────
-// Powers live dashboard counters — refreshes whenever the underlying
-// Firestore collections change.
-interface AdminStats {
-  pendingVenues:   number;
-  pendingBookings: number;
-  activeVenues:    number;
-  totalBlogs:      number;
-  loading:         boolean;
-}
-
-export function useRealtimeAdminStats(): AdminStats {
-  const [pendingVenues,   setPendingVenues]   = useState(0);
-  const [pendingBookings, setPendingBookings] = useState(0);
-  const [activeVenues,    setActiveVenues]    = useState(0);
-  const [totalBlogs,      setTotalBlogs]      = useState(0);
-  const [loading,         setLoading]         = useState(true);
-
-  useEffect(() => {
-    // 4 separate listeners — Firestore can't aggregate across collections
-    const unsubPendingV = onSnapshot(
-      query(collection(db, "venues"),   where("status", "==", "pending")),
-      s => { setPendingVenues(s.size);   setLoading(false); },
-      () => setLoading(false),
-    );
-
-    const unsubPendingB = onSnapshot(
-      query(collection(db, "bookings"), where("status", "==", "utr_submitted")),
-      s => setPendingBookings(s.size),
-      () => {},
-    );
-
-    const unsubActiveV = onSnapshot(
-      query(collection(db, "venues"),   where("status", "==", "active")),
-      s => setActiveVenues(s.size),
-      () => {},
-    );
-
-    const unsubBlogs = onSnapshot(
-      query(collection(db, "blogs"),    where("status", "==", "published")),
-      s => setTotalBlogs(s.size),
-      () => {},
-    );
-
-    return () => {
-      unsubPendingV();
-      unsubPendingB();
-      unsubActiveV();
-      unsubBlogs();
-    };
-  }, []);
-
-  return { pendingVenues, pendingBookings, activeVenues, totalBlogs, loading };
 }
 
 // ── Online / offline / reconnecting state ─────────────────────────────────────
@@ -256,4 +222,3 @@ export function useConnectionState(): ConnectionState {
 
   return state;
 }
-

@@ -39,23 +39,30 @@ const nextConfig = {
   // 4. ENTERPRISE SECURITY HEADERS
   async headers() {
     // CSP is the primary browser-enforced defense layer against XSS attacks.
-    // Post-migration updates:
-    //   • Removed `*.firebaseio.com` (Firestore WebSocket) — no longer used.
-    //   • Added Sentry, Groq, Cloudinary, reCAPTCHA explicit origins.
+    // Post-Supabase-migration notes:
+    //   • Removed `*.firebaseio.com` (Firestore WebSocket) and the Firebase
+    //     Auth endpoints (identitytoolkit/securetoken) — the app no longer
+    //     talks to Firebase Auth or Firestore. Firebase Storage image hosts
+    //     remain in img-src/remotePatterns ONLY because historic DB rows may
+    //     still reference those URLs; remove once data is re-hosted.
+    //   • 'unsafe-eval' is retained for Turbopack/Next.js dev + React refresh
+    //     in development; 'unsafe-inline' is required by Next.js's inline
+    //     bootstrap scripts and Tailwind inline styles until nonce-based
+    //     CSP is adopted (documented in docs/TRD.md).
     const cspDirectives = [
       "default-src 'self'",
-      // API endpoints: Supabase Auth, Groq, Sentry, Cloudinary, and Google APIs.
-      "connect-src 'self' https://*.supabase.co https://*.supabase.in https://*.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.cloudinary.com https://api.groq.com https://*.sentry.io https://*.clarity.ms",
-      // Scripts: self + Firebase client SDK + Clarity analytics.
-      "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://*.clarity.ms",
+      // API endpoints: Supabase Auth/DB, Groq, Sentry, Cloudinary, Google APIs.
+      "connect-src 'self' https://*.supabase.co https://*.supabase.in https://*.googleapis.com https://api.cloudinary.com https://api.groq.com https://*.sentry.io https://*.clarity.ms wss://*.supabase.co",
+      // Scripts: self + Clarity analytics. (Firebase SDK script hosts removed.)
+      "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://*.clarity.ms",
       // Styles: self + Google Fonts + inline (Tailwind).
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       // Fonts: Google Fonts.
       "font-src 'self' https://fonts.gstatic.com data:",
       // Images: Firebase Storage + Google profile photos + Unsplash + Cloudinary + Pollinations.
       "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://images.unsplash.com https://res.cloudinary.com https://gen.pollinations.ai https://www.gstatic.com https://c.clarity.ms",
-      // Frames: Google reCAPTCHA + Microsoft Clarity.
-      "frame-src 'self' https://www.google.com https://accounts.google.com https://www.recaptcha.net https://*.clarity.ms",
+      // Frames: Google OAuth popup + Microsoft Clarity.
+      "frame-src 'self' https://accounts.google.com https://*.clarity.ms",
       // Media: PWA assets.
       "media-src 'self' blob:",
       // Manifest: PWA manifest.
@@ -109,12 +116,11 @@ const nextConfig = {
   },
 
   // 5. BACKEND REQUIREMENTS — these packages are loaded at runtime via
-  // `require()` rather than being bundled by Turbopack. firebase-admin
-  // and @neondatabase/serverless have native bindings that the bundler
-  // mishandles; @sentry/nextjs is an optional dependency that the app
-  // loads dynamically when SENTRY_DSN is set.
+  // `require()` rather than being bundled by Turbopack. @neondatabase/
+  // serverless has native bindings that the bundler mishandles;
+  // @sentry/nextjs is an optional dependency that the app loads dynamically
+  // when SENTRY_DSN is set.
   serverExternalPackages: [
-    "firebase-admin",
     "@neondatabase/serverless",
     "@sentry/nextjs",
   ],

@@ -2,13 +2,10 @@
 // ARCHITECTURE: Fully Parallel AI Matrix, Perfect Payload Encoding, Serverless Optimized
 
 import { NextResponse } from "next/server";
-// scraper state: store as a single key in a system_settings table (later)
-// or just keep in-memory for now (the cron re-runs every hour and
-// the current index is non-critical state).
 import axios from "axios";
 import * as cheerio from "cheerio";
-import https from "https";
 import { verifyAndEnrichScrapedVenue } from "@/lib/groq";
+import { safeScrapeUrl } from "@/lib/safeUrl";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // 🌟 Vercel Strict Serverless Limit
@@ -125,13 +122,18 @@ function categorizeVenue(tags: any, name: string): { category: string; vertical:
 // ── 3. ASYNC CONTACT HUNTER (Serverless Optimized) ────────────────────────
 async function fastContactScraper(url: string | null): Promise<{ email: string; phone: string }> {
   if (!url) return { email: "", phone: "" };
-  const targetUrl = url.startsWith("http") ? url : `https://${url}`;
+
+  // SSRF GUARD: OSM-supplied website tags are semi-trusted — validate before
+  // any outbound request (blocks metadata/localhost/private ranges).
+  const safe = safeScrapeUrl(url);
+  if (!safe.ok || !safe.url) return { email: "", phone: "" };
   
   try {
-    const { data } = await axios.get(targetUrl, {
+    const { data } = await axios.get(safe.url, {
       timeout: 3500, // Hard kill external fetches to protect Vercel limits
-      // FIX P0-4: Removed rejectUnauthorized:false — SSL bypass allowed MITM attacks
-      // on scraped venue data (phone numbers, emails) which could be silently falsified.
+      maxContentLength: 512 * 1024,
+      maxBodyLength: 512 * 1024,
+      maxRedirects: 2,
       headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/8.2", "Accept": "text/html" }
     });
 

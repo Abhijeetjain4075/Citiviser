@@ -7,18 +7,20 @@ import slugify from "slugify";
 
 export interface CreateBlogInput {
   title:        string;
-  subtitle?:    string;
+  slug?:        string;     // optional caller-provided slug (else derived from title+id)
   body:         string;
   excerpt?:     string;
-  coverImage?:  string;
+  coverImage?:  string | null;
   category?:    "Venue Guide" | "Wedding Tips" | "Corporate Events"
               | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
   status?:      "draft" | "pending_review" | "pending" | "published" | "rejected";
-  authorUid?:   string;
-  authorName?:  string;
+  authorUid?:   string | null;
+  authorName?:  string | null;
+  publishedAt?: Date | null;
   aiGenerated?: boolean;
   aiPrompt?:    string;
   aiModel?:     string;
+  subtitle?:    string;
   seoTitle?:       string;
   seoDescription?: string;
   seoKeywords?:    string[];
@@ -27,7 +29,7 @@ export interface CreateBlogInput {
 export async function createBlog(input: CreateBlogInput) {
   const db = getDb();
   const id = generateId("blog");
-  const slug = `${slugify(input.title, { lower: true, strict: true })}-${id.slice(-6)}`;
+  const slug = input.slug ?? `${slugify(input.title, { lower: true, strict: true })}-${id.slice(-6)}`;
   const readTimeMin = Math.max(1, Math.round(input.body.split(/\s+/).length / 200));
 
   await db.insert(blogs).values({
@@ -49,7 +51,7 @@ export async function createBlog(input: CreateBlogInput) {
     seoDescription: input.seoDescription ?? null,
     seoKeywords:    input.seoKeywords ?? [],
     readTimeMin,
-    publishedAt:  input.status === "published" ? new Date() : null,
+    publishedAt:  input.publishedAt ?? (input.status === "published" ? new Date() : null),
   });
   return id;
 }

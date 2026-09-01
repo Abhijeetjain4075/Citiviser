@@ -1,31 +1,61 @@
 // app/api/venues/route.ts
 //
 // Public venues API. Returns the list of published venues with
-// optional ?city, ?category, ?limit filters. The previous
-// PersonalizedFeed component used Firestore onSnapshot; this
-// REST endpoint replaces that with a Postgres query via Drizzle.
+// optional ?city, ?category, ?limit filters. Postgres-backed via Drizzle.
+// SECURITY: explicit public column projection — the list endpoint must
+// never leak host contact/payment rows (ownerEmail, ownerPhone, hostUpiId,
+// ownerUid, seo internals). Mirrors the [id] route's projection.
 
 import { NextRequest, NextResponse } from "next/server";
-import { listVenues } from "@/db/repo/venues";
+import { getDb } from "@/db/client";
+import { venues } from "@/db/schema";
+import { and, desc, eq, isNull } from "drizzle-orm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const PUBLIC_COLUMNS = {
+  id:               venues.id,
+  slug:             venues.slug,
+  propertyName:     venues.propertyName,
+  propertyType:     venues.propertyType,
+  listingType:      venues.listingType,
+  city:             venues.city,
+  state:            venues.state,
+  price:            venues.price,
+  priceUnit:        venues.priceUnit,
+  minGuestCapacity: venues.minGuestCapacity,
+  maxGuestCapacity: venues.maxGuestCapacity,
+  coverImage:       venues.coverImage,
+  images:           venues.images,
+  amenities:        venues.amenities,
+  description:      venues.description,
+  shortDesc:        venues.shortDesc,
+  verified:         venues.verified,
+  featured:         venues.featured,
+  cancellationPolicy: venues.cancellationPolicy,
+  status:           venues.status,
+  createdAt:        venues.createdAt,
+};
+
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
-  const limit = Math.min(Number(sp.get("limit") ?? 12), 50);
+  const limit = Math.min(Number(sp.get("limit") ?? 12) || 12, 50);
   try {
-    const result = await listVenues({
-      status:   "published" as const,
-      city:     sp.get("city")     ?? undefined,
-      propertyType: sp.get("category") ?? undefined,
-      limit,
-    });
+    const db = getDb();
+    const conds = [eq(venues.status, "published"), isNull(venues.deletedAt)];
+    const city = sp.get("city");
+    const category = sp.get("category");
+    if (city) conds.push(eq(venues.city, city.slice(0, 80)));
+    if (category) conds.push(eq(venues.propertyType, category as any));
+    const result = await db
+      .select(PUBLIC_COLUMNS)
+      .from(venues)
+      .where(and(...conds))
+      .orderBy(desc(venues.createdAt))
+      .limit(limit);
     return NextResponse.json({ venues: result });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err.message ?? String(err), cause: err.cause?.message ?? "", code: err.code },
-      { status: 500 }
-    );
+  } catch {
+    return NextResponse.json({ error: "Failed to list venues" }, { status: 500 });
   }
 }

@@ -6,7 +6,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // from admin.ts's business logic. Each test configures it to either
 // resolve (simulating a genuinely authorized caller) or reject (simulating
 // an unauthorized one), so these tests focus on what's unique to admin.ts:
-// claim preservation, self-lockout prevention, and error handling.
+// app_metadata role management, self-lockout prevention, break-glass
+// protection, and error handling.
 // ─────────────────────────────────────────────────────────────────────────
 
 const mockRequireAdmin = vi.fn();
@@ -15,28 +16,40 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 interface MockUserRecord {
-  uid: string;
-  email: string;
-  customClaims?: Record<string, any>;
+  id: string;
+  email: string | null;
+  app_metadata: Record<string, any>;
 }
 
 let users: Record<string, MockUserRecord>;
-const setCustomClaimsCalls: Array<{ uid: string; claims: any }> = [];
+const updateUserCalls: Array<{ userId: string; attrs: any }> = [];
 
-vi.mock("@/lib/firebaseAdmin", () => ({
-  // Lazy accessor API (getAdminAuth) — the old eager `adminAuth` export
-  // crashed module evaluation when Firebase credentials were absent,
-  // which took down builds and unrelated routes. Tests return a mock
-  // Auth handle exactly as the real lazy accessor would.
-  getAdminAuth: () => ({
-    getUserByEmail: async (email: string) => {
-      const found = Object.values(users).find(u => u.email === email);
-      if (!found) throw new Error("There is no user record corresponding to the provided identifier.");
-      return found;
-    },
-    setCustomUserClaims: async (uid: string, claims: any) => {
-      setCustomClaimsCalls.push({ uid, claims });
-      if (users[uid]) users[uid].customClaims = claims;
+vi.mock("@/lib/supabase/server", () => ({
+  // Service-role Supabase client mock — the real one requires
+  // SUPABASE_SERVICE_ROLE_KEY and network access.
+  getSupabaseServer: () => ({
+    auth: {
+      admin: {
+        listUsers: async ({ page }: { page: number }) => {
+          const all = Object.values(users);
+          const perPage = 200;
+          const start = (page - 1) * perPage;
+          return { data: { users: all.slice(start, start + perPage) }, error: null };
+        },
+        getUserById: async (userId: string) => {
+          const u = users[userId];
+          return u
+            ? { data: { user: { app_metadata: u.app_metadata } }, error: null }
+            : { data: null, error: { message: "not found" } };
+        },
+        updateUserById: async (userId: string, attrs: any) => {
+          updateUserCalls.push({ userId, attrs });
+          if (users[userId] && attrs.app_metadata) {
+            users[userId].app_metadata = attrs.app_metadata;
+          }
+          return { data: {}, error: null };
+        },
+      },
     },
   }),
 }));
@@ -51,26 +64,27 @@ function fd(fields: Record<string, string>) {
 
 beforeEach(() => {
   users = {
-    host1: { uid: "host1", email: "host@example.com", customClaims: { someOtherClaim: true } },
-    admin1: { uid: "admin1", email: "admin@example.com", customClaims: { admin: true } },
+    host1: { id: "host1", email: "host@example.com", app_metadata: { someOtherClaim: true } },
+    admin1: { id: "admin1", email: "admin@example.com", app_metadata: { role: "admin" } },
   };
-  setCustomClaimsCalls.length = 0;
+  updateUserCalls.length = 0;
   mockRequireAdmin.mockReset();
 });
 
 describe("setAdminClaim", () => {
   it("propagates rejection when the caller is not authorized (requireAdmin's own boundary)", async () => {
-    mockRequireAdmin.mockRejectedValue(new Error("Unauthorised: Admin access required."));
-    await expect(setAdminClaim(fd({ targetEmail: "host@example.com" }))).rejects.toThrow(/unauthor/i);
-    // Critically: no claim should have been touched if the caller was rejected
-    expect(setCustomClaimsCalls).toHaveLength(0);
+    mockRequireAdmin.mockRejectedValue(new Error("Admin access required."));
+    const res = await setAdminClaim(fd({ targetEmail: "host@example.com" }));
+    expect(res.success).toBe(false);
+    // Critically: no metadata should have been touched if the caller was rejected
+    expect(updateUserCalls).toHaveLength(0);
   });
 
-  it("rejects an invalid email format before calling Firebase at all", async () => {
+  it("rejects an invalid email format before calling Supabase at all", async () => {
     mockRequireAdmin.mockResolvedValue({ email: "admin@example.com" });
     const result = await setAdminClaim(fd({ targetEmail: "not-an-email" }));
     expect(result.success).toBe(false);
-    expect(setCustomClaimsCalls).toHaveLength(0);
+    expect(updateUserCalls).toHaveLength(0);
   });
 
   it("returns a clear, actionable error when no account exists for the target email", async () => {
@@ -80,23 +94,25 @@ describe("setAdminClaim", () => {
     expect(result.error).toMatch(/no account found/i);
   });
 
-  it("preserves existing custom claims rather than overwriting them when granting admin", async () => {
+  it("sets role=admin via app_metadata when granting admin", async () => {
     mockRequireAdmin.mockResolvedValue({ email: "admin@example.com" });
     const result = await setAdminClaim(fd({ targetEmail: "host@example.com" }));
     expect(result.success).toBe(true);
 
-    const call = setCustomClaimsCalls.find(c => c.uid === "host1");
+    const call = updateUserCalls.find(c => c.userId === "host1");
     expect(call).toBeDefined();
-    expect(call!.claims.admin).toBe(true);
-    expect(call!.claims.someOtherClaim).toBe(true); // pre-existing claim preserved, not clobbered
+    expect(call!.attrs.app_metadata.role).toBe("admin");
+    // pre-existing unrelated metadata preserved, not clobbered
+    expect(call!.attrs.app_metadata.someOtherClaim).toBe(true);
   });
 });
 
 describe("removeAdminClaim", () => {
   it("propagates rejection when the caller is not authorized", async () => {
-    mockRequireAdmin.mockRejectedValue(new Error("Unauthorised: Admin access required."));
-    await expect(removeAdminClaim(fd({ targetEmail: "admin@example.com" }))).rejects.toThrow();
-    expect(setCustomClaimsCalls).toHaveLength(0);
+    mockRequireAdmin.mockRejectedValue(new Error("Admin access required."));
+    const res = await removeAdminClaim(fd({ targetEmail: "admin@example.com" }));
+    expect(res.success).toBe(false);
+    expect(updateUserCalls).toHaveLength(0);
   });
 
   // The self-lockout safeguard: without this, an admin could accidentally
@@ -106,19 +122,29 @@ describe("removeAdminClaim", () => {
     const result = await removeAdminClaim(fd({ targetEmail: "admin@example.com" }));
     expect(result.success).toBe(false);
     expect(result.error).toMatch(/cannot revoke your own/i);
-    expect(setCustomClaimsCalls).toHaveLength(0);
+    expect(updateUserCalls).toHaveLength(0);
   });
 
-  it("removes only the admin claim, preserving every other existing claim", async () => {
-    users.admin2 = { uid: "admin2", email: "admin2@example.com", customClaims: { admin: true, someOtherClaim: "keep-me" } };
+  it("removes only the role key, preserving every other existing metadata entry", async () => {
+    users.admin2 = { id: "admin2", email: "admin2@example.com", app_metadata: { role: "admin", someOtherClaim: "keep-me" } };
     mockRequireAdmin.mockResolvedValue({ email: "admin@example.com" }); // different admin doing the revoking
     const result = await removeAdminClaim(fd({ targetEmail: "admin2@example.com" }));
     expect(result.success).toBe(true);
 
-    const call = setCustomClaimsCalls.find(c => c.uid === "admin2");
+    const call = updateUserCalls.find(c => c.userId === "admin2");
     expect(call).toBeDefined();
-    expect(call!.claims.admin).toBeUndefined();
-    expect(call!.claims.someOtherClaim).toBe("keep-me");
+    expect(call!.attrs.app_metadata.role).toBeUndefined();
+    expect(call!.attrs.app_metadata.someOtherClaim).toBe("keep-me");
+  });
+
+  it("refuses to demote the bootstrap ADMIN_EMAIL break-glass account", async () => {
+    process.env.ADMIN_EMAIL = "admin1@example.com";
+    mockRequireAdmin.mockResolvedValue({ email: "someoneelse@example.com" });
+    const result = await removeAdminClaim(fd({ targetEmail: "admin1@example.com" }));
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/break-glass/i);
+    expect(updateUserCalls).toHaveLength(0);
+    delete process.env.ADMIN_EMAIL;
   });
 
   it("returns a clear error when no account exists for the target email", async () => {
@@ -131,18 +157,19 @@ describe("removeAdminClaim", () => {
 
 describe("checkAdminStatus", () => {
   it("propagates rejection when the caller is not authorized", async () => {
-    mockRequireAdmin.mockRejectedValue(new Error("Unauthorised: Admin access required."));
-    await expect(checkAdminStatus(fd({ targetEmail: "admin@example.com" }))).rejects.toThrow();
+    mockRequireAdmin.mockRejectedValue(new Error("Admin access required."));
+    const res = await checkAdminStatus(fd({ targetEmail: "admin@example.com" }));
+    expect(res.success).toBe(false);
   });
 
-  it("correctly reports true for a user with the admin claim set", async () => {
+  it("correctly reports true for a user with the admin role", async () => {
     mockRequireAdmin.mockResolvedValue({ email: "admin@example.com" });
     const result = await checkAdminStatus(fd({ targetEmail: "admin@example.com" }));
     expect(result.success).toBe(true);
     expect(result.data?.isAdmin).toBe(true);
   });
 
-  it("correctly reports false for a user without the admin claim", async () => {
+  it("correctly reports false for a user without the admin role", async () => {
     mockRequireAdmin.mockResolvedValue({ email: "admin@example.com" });
     const result = await checkAdminStatus(fd({ targetEmail: "host@example.com" }));
     expect(result.success).toBe(true);

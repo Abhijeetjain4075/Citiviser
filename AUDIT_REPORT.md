@@ -1,5 +1,14 @@
 # Citiviser — Architecture Truth Report
 
+> **SUPERSEDED-NOTICE-2026:** This document predates the completed
+> Firebase → Supabase/PostgreSQL migration and contains outdated architecture
+> claims (Firestore collections, Firebase Auth, Firebase Storage, Firebase
+> deploy workflows). The authoritative current architecture is:
+> **Supabase Auth + PostgreSQL (Drizzle ORM) + Cloudinary + Groq**, with
+> identity verified server-side (Supabase JWT) and all data in Postgres.
+> This file is retained for historical design rationale only; where it
+> conflicts with the code or `README.md`, the code wins.
+
 **Generated:** 2026-08-13
 **Status:** Authoritative — one coherent production architecture. No more competing data paths.
 

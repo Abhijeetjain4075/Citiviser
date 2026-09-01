@@ -12,7 +12,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowLeft, UploadCloud, Building2 } from "lucide-react";
 
-import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAdmin } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -39,47 +38,22 @@ async function verifySuperAdmin() {
   return admin;
 }
 
-// ── SERVER ACTION: FORCE PUBLISH VENUE ───────────────────────────────────────
+// ── SERVER ACTION: FORCE PUBLISH VENUE (Postgres) ────────────────────────────
 async function forcePublishVenue(formData: FormData) {
   "use server";
   
   // 1. Check Auth OUTSIDE the try/catch to prevent swallowing the NEXT_REDIRECT
   await verifySuperAdmin(); 
 
-  try {
-    const propertyName = formData.get("propertyName") as string;
-    const city = formData.get("city") as string;
-    
-    // 2. Perfected SEO Slug Generation (Strips double hyphens and trailing edges)
-    const slug = `${propertyName.toLowerCase()}-${city.toLowerCase()}`
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-
-    const newVenue = {
-      propertyName: propertyName.trim(),
-      slug,
-      city: city.trim(),
-      category: formData.get("category") as string,
-      price: Number(formData.get("price")) || 0,
-      ownerEmail: (formData.get("ownerEmail") as string).trim(), 
-      ownerPhone: (formData.get("ownerPhone") as string).trim(),
-      status: "active", 
-      bookingCount: 0,
-      aiScore: 99, 
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      images: [] 
-    };
-
-    // 3. Push to database
-    await adminDb.collection("venues").add(newVenue);
-    
-  } catch (error: any) {
-    console.error("Failed to upload venue:", error);
-    // You could throw here to show an error state to the user if desired
+  // 2. Push to Postgres via the admin-gated action (validates inputs,
+  //    generates a collision-safe slug, publishes directly)
+  const { adminCreateVenue } = await import("@/app/actions/admin");
+  const result = await adminCreateVenue(formData);
+  if (!result.success) {
+    console.error("Failed to create venue:", result.error);
   }
   
-  // 4. Revalidate cache and redirect back to dashboard
+  // 3. Revalidate cache and redirect back to dashboard
   revalidatePath("/");
   revalidatePath("/admin");
   redirect("/admin");

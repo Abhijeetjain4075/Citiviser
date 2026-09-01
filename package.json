@@ -16,7 +16,6 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
-    "db:migrate:firebase": "tsx scripts/migrate-from-firebase.ts",
     "auth:invite:supabase": "tsx scripts/invite-users-to-supabase.ts"
   },
   "dependencies": {
@@ -34,8 +33,6 @@
     "date-fns": "^4.1.0",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
-    "firebase": "^11.7.1",
-    "firebase-admin": "^13.4.0",
     "groq-sdk": "^0.15.0",
     "isomorphic-dompurify": "^3.19.0",
     "jose": "^6.2.5",

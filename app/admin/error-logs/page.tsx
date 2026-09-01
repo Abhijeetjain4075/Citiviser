@@ -112,7 +112,7 @@ export default async function ErrorLogsPage() {
     stack:     r.stack ?? null,
     url:       r.url ?? null,
     category:  r.category ?? "unknown",
-    createdAt: r.createdAt instanceof Date ? r.createdAt.getTime() : new Date(r.createdAt ?? Date.now()).getTime(),
+    createdAt: r.createdAt instanceof Date ? r.createdAt.getTime() : new Date(r.createdAt ?? 0).getTime(),
   }));
 
   const counts: Record<string, number> = {};

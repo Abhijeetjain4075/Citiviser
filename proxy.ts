@@ -1,17 +1,18 @@
 // proxy.ts — Next.js 16 Server-Side Network Boundary (Edge runtime)
 //
-// CRITICAL SECURITY UPGRADE: the previous version decoded the JWT
-// payload with atob() and trusted the `admin` claim WITHOUT verifying
-// the signature. An attacker with browser devtools could craft a
-// `citiviser_token` cookie containing a JWT with `{admin: true}` and
-// bypass the admin gate entirely. The HttpOnly flag only prevents JS
-// from reading the cookie — it does NOT prevent the user from
-// WRITING their own value.
+// SECURITY MODEL: the edge verifies the Supabase JWT signature (HS256,
+// SUPABASE_JWT_SECRET) via lib/edgeAuth.ts before any protected route is
+// served. The original implementation decoded the JWT payload with atob()
+// and trusted the `admin` claim WITHOUT verifying the signature — an
+// attacker could craft a `citiviser_token` cookie containing `{admin:true}`
+// and bypass the admin gate. The HttpOnly flag only prevents JS from
+// READING a cookie; it does not prevent the user from WRITING their own
+// value. Signature verification kills that class of attack at the edge.
 //
-// This rewrite uses lib/edgeAuth.ts, which verifies the JWT signature
-// against Firebase's published JWKS (cached for 1h). A forged token
-// fails signature verification and the request is rejected at the
-// edge.
+// NOTE: edge verification is a UX/defense-in-depth layer. Every privileged
+// server action and API route re-verifies the session server-side
+// (requireAuth/requireAdmin in lib/auth.ts) — the page-level gate never
+// stands alone.
 
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";

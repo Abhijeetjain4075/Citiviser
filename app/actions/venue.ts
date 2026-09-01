@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { dbAtomic } from "@/db/client";
 import { venues } from "@/db/schema";
 import { createVenue as repoCreateVenue } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
@@ -28,13 +29,24 @@ const VenueSchema = z.object({
   advancePercentage: z.coerce.number().min(1).max(100).default(20),
   minGuestCapacity:  z.coerce.number().min(1).default(1),
   maxGuestCapacity:  z.coerce.number().min(1, "Maximum capacity is required"),
-  amenities:         z.array(z.string().trim()).min(1, "Select at least one amenity"),
+  amenities:         z.array(z.string().trim()).min(1, "Select at least one amenity").max(30),
   ownerUid:          z.string().trim().min(1,  "Owner UID missing"),
   ownerEmail:        z.string().trim().email("Invalid email address"),
   ownerName:         z.string().trim().min(1,  "Owner name missing"),
   ownerPhone:        z.string().trim().min(10, "Phone number must be at least 10 digits"),
   upiId:             z.string().trim().min(5,  "A valid UPI ID is required to receive direct payments"),
 });
+
+// Only https image URLs accepted for covers (GLM §21 URL validation).
+function isSafeHttpsUrl(value: string | null | undefined): boolean {
+  if (!value || typeof value !== "string") return false;
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" && !!u.hostname;
+  } catch {
+    return false;
+  }
+}
 
 export async function createVenue(
   formData: FormData
@@ -67,10 +79,18 @@ export async function createVenue(
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
 
   const data = parsed.data;
+  // SECURITY: ownerUid/ownerEmail from the form are display-only. The
+  // authoritative owner is the authenticated caller — the server rejects a
+  // mismatch (a signed-in host cannot create a venue owned by someone else)
+  // and never stores a client-asserted UID that differs from the session.
   if (data.ownerUid !== caller.uid) {
     return { success: false, error: "Unauthorized. ownerUid must match the authenticated user." };
   }
+  const ownerEmail = caller.email || data.ownerEmail;
   const coverImage = formData.get("coverImage")?.toString() || "";
+  if (coverImage && !isSafeHttpsUrl(coverImage)) {
+    return { success: false, error: "Cover image must be a valid https URL." };
+  }
 
   try {
     // AI enhancement
@@ -110,7 +130,7 @@ export async function createVenue(
       amenities:         data.amenities,
       ownerName:         data.ownerName,
       ownerPhone:        data.ownerPhone,
-      ownerEmail:        data.ownerEmail,
+      ownerEmail,
       hostUpiId:         data.upiId,
       listingType:       data.listingType,
     });
@@ -176,5 +196,125 @@ export async function updateVenueStatus(
     return { success: true };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message : "Update failed." };
+  }
+}
+
+// ── CLAIM an unclaimed (scraped/imported) venue ───────────────────────────────
+// SECURITY: replaces the legacy client-side Firestore updateDoc that let any
+// visitor claim a venue by writing ownerUid from the browser. Identity comes
+// from the session; the venue must exist, be unclaimed, and stay unclaimed
+// for the duration of the atomic transaction (row lock).
+export async function claimVenue(formData: FormData): Promise<ActionResult<{ venueId: string }>> {
+  let caller;
+  try {
+    caller = await requireAuth();
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Please sign in to claim a venue." };
+  }
+
+  const venueId = formData.get("venueId")?.toString() || "";
+  if (!venueId) return { success: false, error: "Missing venueId." };
+
+  const raw = {
+    propertyName:    (formData.get("propertyName")?.toString() || "").trim(),
+    description:     (formData.get("description")?.toString() || "").trim(),
+    location:        (formData.get("location")?.toString() || "").trim(),
+    city:            (formData.get("city")?.toString() || "").trim(),
+    state:           (formData.get("state")?.toString() || "").trim(),
+    pincode:         (formData.get("pincode")?.toString() || "").trim(),
+    price:           formData.get("price"),
+    maxGuestCapacity: formData.get("capacity"),
+    amenities:       formData.getAll("amenities") as string[],
+    ownerPhone:      (formData.get("ownerPhone")?.toString() || "").trim(),
+    upiId:           (formData.get("upiId")?.toString() || "").trim(),
+    listingType:     formData.get("listingType")?.toString() || "Venue",
+    coverImage:      formData.get("coverImage")?.toString() || "",
+  };
+
+  const ClaimSchema = z.object({
+    propertyName:    z.string().trim().min(5,  "Property name must be at least 5 characters").max(120),
+    description:     z.string().trim().min(20, "Please add a short description (20+ characters)").max(5000),
+    location:        z.string().trim().min(5,  "Please enter a street address").max(300),
+    city:            z.string().trim().min(2,  "City is required").max(80),
+    state:           z.string().trim().min(2,  "State is required").max(80),
+    pincode:         z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
+    price:           z.coerce.number().min(500, "Price must be at least ₹500"),
+    maxGuestCapacity: z.coerce.number().min(1, "Capacity is required"),
+    amenities:       z.array(z.string().trim()).min(1, "Select at least one amenity").max(30),
+    ownerPhone:      z.string().trim().regex(/^\d{10}$/, "Enter a valid 10-digit phone number"),
+    upiId:           z.string().trim().min(5,  "A valid UPI ID is required").max(120),
+    listingType:     z.enum(["Venue", "Stay"]),
+    coverImage:      z.string().trim().url("Invalid image URL").optional().or(z.literal("")),
+  });
+  const parsed = ClaimSchema.safeParse(raw);
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+  const data = parsed.data;
+  if (data.coverImage && !isSafeHttpsUrl(data.coverImage)) {
+    return { success: false, error: "Cover image must be a valid https URL." };
+  }
+
+  try {
+    const db = getDb();
+    const claimed = await dbAtomic(async (tx) => {
+      const rows = await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1).for("update");
+      if (rows.length === 0) throw new Error("Venue not found.");
+      const venue = rows[0];
+      if (venue.status !== "unclaimed") throw new Error("This venue has already been claimed.");
+      if (venue.ownerUid) throw new Error("This venue already has an owner.");
+
+      await tx.update(venues).set({
+        // Ownership — ALWAYS the verified caller
+        ownerUid:   caller.uid,
+        ownerEmail: caller.email ?? "",
+        ownerName:  caller.name ?? caller.email?.split("@")[0] ?? "Host",
+        ownerPhone: data.ownerPhone,
+        hostUpiId:  data.upiId,
+        // Listing data provided by the claimer
+        propertyName:    data.propertyName,
+        description:     data.description,
+        address:         data.location,
+        city:            data.city,
+        state:           data.state,
+        pincode:         data.pincode,
+        price:           String(data.price),
+        maxGuestCapacity: data.maxGuestCapacity,
+        amenities:       data.amenities,
+        listingType:     data.listingType,
+        coverImage:      data.coverImage || venue.coverImage,
+        images:          data.coverImage ? [data.coverImage, ...(venue.images ?? [])].slice(0, 10) : venue.images,
+        // Moderation: claims go to the admin review queue, never auto-publish
+        status:          "pending",
+        updatedAt:       new Date(),
+      }).where(eq(venues.id, venueId));
+      return true;
+    });
+
+    if (claimed) {
+      // Notify admins for moderation (best-effort)
+      const adminEmail = process.env.ADMIN_EMAIL;
+      if (adminEmail) {
+        try {
+          const { getUserByEmail } = await import("@/db/repo/users");
+          const adminUser = await getUserByEmail(adminEmail);
+          if (adminUser) {
+            await dispatchNotification({
+              uid:     adminUser.id,
+              type:    "venue_approved",
+              title:   "Venue claim submitted for review",
+              message: `${data.propertyName} in ${data.city} was claimed and needs moderation.`,
+              link:    "/admin",
+            });
+          }
+        } catch (notifyErr: any) {
+          console.warn("[claimVenue] admin notification failed:", notifyErr);
+        }
+      }
+      revalidatePath("/");
+      revalidatePath("/venues");
+      return { success: true, data: { venueId } };
+    }
+    return { success: false, error: "Claim failed." };
+  } catch (e: unknown) {
+    return { success: false, error: e instanceof Error ? e.message : "Claim failed." };
   }
 }

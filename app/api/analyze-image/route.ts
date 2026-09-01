@@ -9,34 +9,43 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { analyzeVenueImage }         from "@/lib/groq";
-import { requireAuth }                 from "@/lib/auth"; 
+import { requireAuth }                 from "@/lib/auth";
+import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // ── Configuration ─────────────────────────────────────────────────────────────
-// Add your specific storage domains here to prevent API abuse
+// Exact-host allowlist. FIX: the previous `hostname.endsWith(domain)` match
+// allowed attacker domains like `evil-firebasestorage.googleapis.com` to
+// pass. Hostnames must now match exactly (or be a direct subdomain of an
+// entry prefixed with a dot).
 const ALLOWED_DOMAINS = [
-  "firebasestorage.googleapis.com", 
-  "res.cloudinary.com",             
-  "citiviser.vercel.app"            
+  "firebasestorage.googleapis.com",
+  "res.cloudinary.com",
+  "citiviser.vercel.app"
 ];
 const MAX_FILE_SIZE_MB = 10;
+const MAX_PER_HOUR     = 30; // authenticated per-IP AI budget
+
+function isHostAllowed(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return ALLOWED_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+}
 
 export async function POST(req: NextRequest) {
   try {
     // ── 1. Authentication Check ───────────────────────────────────────────────
-    // Protects your API credits by ensuring only logged-in hosts can trigger Groq
-    const authHeader = req.headers.get("authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
-    }
-
-    // token is now in the cookie; requireAuth() reads it directly
     try {
       await requireAuth();
     } catch {
-      return NextResponse.json({ error: "Invalid or expired session token." }, { status: 401 });
+      return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
+    }
+
+    // ── 1b. Per-IP rate limit (AI cost control) ──────────────────────────────
+    const rl = await checkRateLimit({ key: `analyze-image:${getClientIP(req)}`, max: MAX_PER_HOUR, windowMs: 60 * 60 * 1000 });
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Rate limit reached. Please try again later." }, { status: 429 });
     }
 
     // ── 2. Request Parsing ────────────────────────────────────────────────────
@@ -47,18 +56,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Valid imageUrl is required." }, { status: 400 });
     }
 
-    // ── 3. Domain Whitelisting ────────────────────────────────────────────────
+    // ── 3. URL Validation (protocol + exact-host allowlist) ───────────────────
     let urlObj: URL;
-    try { 
-      urlObj = new URL(imageUrl); 
-    } catch { 
-      return NextResponse.json({ error: "Malformed image URL." }, { status: 400 }); 
+    try {
+      urlObj = new URL(imageUrl);
+    } catch {
+      return NextResponse.json({ error: "Malformed image URL." }, { status: 400 });
     }
-
-    const isDomainAllowed = ALLOWED_DOMAINS.some(domain => urlObj.hostname.endsWith(domain));
-    if (!isDomainAllowed) {
-      return NextResponse.json({ 
-        error: "Security Block: Image domain not allowed." 
+    if (urlObj.protocol !== "https:") {
+      return NextResponse.json({ error: "Only https image URLs are allowed." }, { status: 400 });
+    }
+    if (!isHostAllowed(urlObj.hostname)) {
+      return NextResponse.json({
+        error: "Security Block: Image domain not allowed."
       }, { status: 403 });
     }
 
@@ -89,10 +99,9 @@ export async function POST(req: NextRequest) {
     const result = await analyzeVenueImage(imageUrl);
     return NextResponse.json(result);
 
-  } catch (err: any) {
+  } catch (err) {
     console.error("[Image Analysis Error]:", err);
-    const message = err instanceof Error ? err.message : "Internal analysis failure";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Internal analysis failure" }, { status: 500 });
   }
   }
 

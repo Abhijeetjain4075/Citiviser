@@ -14,7 +14,7 @@
 //   categorizeError(msg)   Classify an error message string → ErrorCategory.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type ErrorCategory = "chunk" | "network" | "auth" | "firestore" | "render" | "unknown";
+export type ErrorCategory = "chunk" | "network" | "auth" | "firestore" | "database" | "preferences" | "scraper" | "render" | "unknown";
 
 export interface ErrorReport {
   message:   string;

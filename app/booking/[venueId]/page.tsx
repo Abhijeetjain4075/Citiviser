@@ -2,8 +2,6 @@
 
 import { useState, useEffect, Suspense } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/AuthProvider";
 import { submitUTR } from "@/app/actions/booking";
 import type { Venue, Lead } from "@/types";
@@ -56,23 +54,24 @@ function BookingPaymentGateway() {
 
     const fetchAndVerifyData = async () => {
       try {
-        const [venueSnap, leadSnap] = await Promise.all([
-          getDoc(doc(db, "venues", venueId)),
-          getDoc(doc(db, "leads", leadId))
-        ]);
-
-        if (!venueSnap.exists() || !leadSnap.exists()) {
-          setError("Data not found. The quote may have expired.");
+        // Postgres-backed context endpoint (IDOR-protected: only the lead
+        // owner can read it). Replaces the legacy Firestore getDoc pair.
+        const res = await fetch(`/api/booking-context?venueId=${encodeURIComponent(venueId)}&leadId=${encodeURIComponent(leadId)}`, {
+          credentials: "include",
+        });
+        if (res.status === 401) {
+          setShowLogin(true);
           return;
         }
-
-        const fetchedLead = { id: leadSnap.id, ...leadSnap.data() } as Lead;
-        
-        // 🚨 FIREWALL 1: Cross-Account Hijack Prevention
-        if (fetchedLead.guestUid !== user.uid) {
+        if (res.status === 403) {
           setError("Unauthorized. You do not have permission to view this quote.");
           return;
         }
+        if (!res.ok) {
+          setError("Data not found. The quote may have expired.");
+          return;
+        }
+        const { venue: fetchedVenue, lead: fetchedLead } = await res.json();
 
         // 🚨 FIREWALL 2: Double-Pay Trap Prevention
         if (["pending_utr", "accepted", "confirmed"].includes(fetchedLead.status)) {
@@ -86,8 +85,8 @@ function BookingPaymentGateway() {
           return;
         }
 
-        setVenue({ id: venueSnap.id, ...venueSnap.data() } as Venue);
-        setLead(fetchedLead);
+        setVenue(fetchedVenue as Venue);
+        setLead(fetchedLead as Lead);
       } catch (err: any) {
         setError("Failed to connect to the secure database.");
       } finally {
@@ -102,13 +101,13 @@ function BookingPaymentGateway() {
   const amounts = lead?.hostQuoteAmount ? calcBookingAmounts(lead.hostQuoteAmount) : null;
 
   const upiUri = venue && amounts ? 
-    `upi://pay?pa=${venue.ownerUpiId}&pn=${encodeURIComponent(venue.ownerName || "Verified Host")}&am=${amounts.advanceAmount}&cu=INR&tn=Citiviser_${lead?.id?.slice(0,6)}` 
+    `upi://pay?pa=${venue.hostUpiId}&pn=${encodeURIComponent(venue.ownerName || "Verified Host")}&am=${amounts.advanceAmount}&cu=INR&tn=Citiviser_${lead?.id?.slice(0,6)}` 
     : "";
 
   const copyUPI = async () => {
-    if (!venue?.ownerUpiId) return;
+    if (!venue?.hostUpiId) return;
     try {
-      await navigator.clipboard.writeText(venue.ownerUpiId);
+      await navigator.clipboard.writeText(venue.hostUpiId);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {}
@@ -119,7 +118,7 @@ function BookingPaymentGateway() {
     setLoading(true);
     setError("");
 
-    // FIX: Accept alphanumeric UTRs (HDFC, ICICI, Axis use letters too)
+    // Accept alphanumeric UTRs (HDFC, ICICI, Axis use letters too)
     if (!/^[a-zA-Z0-9]{12}$/.test(utr)) {
       setError("UTR must be exactly 12 characters (digits or letters).");
       setLoading(false);
@@ -130,7 +129,8 @@ function BookingPaymentGateway() {
     fd.append("leadId", lead.id);
     fd.append("venueId", venueId);
     fd.append("utr", utr);
-    fd.append("guestUid", user.uid);
+    // SECURITY: guestUid is no longer sent — the server derives identity
+    // from the verified session.
     
     const res = await submitUTR(fd); 
     if (res.success) {
@@ -210,11 +210,11 @@ function BookingPaymentGateway() {
                   </div>
                   <div className="flex justify-between items-center">
                     <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">Parameters</dt>
-                    <dd className="font-bold text-slate-700 flex gap-2">
-                      {lead.djRequired && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">DJ</span>}
-                      {lead.alcoholServed && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Alcohol</span>}
-                      {lead.outsideCatering && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Food</span>}
-                    </dd>
+                      <dd className="font-bold text-slate-700 flex gap-2">
+                        {(lead as any).djRequired && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">DJ</span>}
+                        {(lead as any).alcoholServed && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Alcohol</span>}
+                        {(lead as any).outsideCatering && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Food</span>}
+                      </dd>
                   </div>
                 </dl>
               </div>
@@ -298,7 +298,7 @@ function BookingPaymentGateway() {
                   value={utr}
                   maxLength={12}
                   placeholder="12-Digit Ref No."
-                  onChange={e => setUtr(e.target.value.replace(/\D/g, ""))}
+                  onChange={e => setUtr(e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase())}
                   className="w-full border-2 border-slate-200 rounded-2xl px-4 py-6 text-3xl font-mono font-black text-center tracking-[0.25em] outline-none focus:border-blue-600 bg-slate-50 focus:bg-white transition-all shadow-inner"
                 />
                 <p className={`text-xs font-black text-center mt-4 uppercase tracking-widest ${utr.length === 12 ? 'text-green-500' : 'text-slate-400'}`}>

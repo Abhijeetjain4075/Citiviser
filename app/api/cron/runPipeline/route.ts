@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebaseAdmin";
 import { discoverVenuesDynamically } from "@/automation/discoverVenues";
 import { extractContactsDynamically } from "@/automation/extractContacts";
 import { saveLeadToSheet } from "@/automation/saveToSheets";
