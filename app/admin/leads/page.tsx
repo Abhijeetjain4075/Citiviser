@@ -171,6 +171,8 @@ ${magicLink}
                     <div className="flex gap-2">
                       <input
                         type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
                         placeholder="10-Digit Mobile"
                         value={vendorPhones[lead.id] || ""}
                         onChange={(e) => handlePhoneChange(lead.id, e.target.value)}

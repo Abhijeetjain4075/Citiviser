@@ -46,6 +46,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5, // WCAG AAA requirement: Must allow users to zoom up to 500%
+  viewportFit: "cover", // let content extend under notches/dynamic island; safe-area padding applied in CSS
   themeColor: "#0A4D92",
   colorScheme: "light",
 };

@@ -270,12 +270,26 @@ function BookingPaymentGateway() {
               </div>
 
               <div className="sm:hidden pt-2">
-                <a 
+                <a
                   href={upiUri}
                   className="w-full py-5 bg-green-500 text-white font-black rounded-xl shadow-[0_8px_20px_rgba(34,197,94,0.3)] active:scale-95 transition-all flex items-center justify-center gap-2 text-[15px]"
                 >
                   <Smartphone className="w-5 h-5" /> Open UPI App to Pay
                 </a>
+                {/* Paying from a second device? Reveal the QR on mobile too. */}
+                <details className="mt-3">
+                  <summary className="text-center text-xs font-black text-slate-500 uppercase tracking-widest cursor-pointer select-none py-2">
+                    Paying from another phone? Show QR
+                  </summary>
+                  <div className="mx-auto w-fit p-4 bg-white border-2 border-dashed border-slate-200 rounded-3xl mt-2">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}&margin=10`}
+                      alt="Scan to pay via UPI from another device"
+                      className="w-40 h-40 rounded-xl object-contain mx-auto"
+                      loading="lazy"
+                    />
+                  </div>
+                </details>
               </div>
 
               <button onClick={() => setStep(3)} className="w-full py-5 bg-slate-100 text-slate-700 font-black rounded-xl hover:bg-slate-200 active:scale-95 transition-all flex items-center justify-center gap-2 text-[15px]">
@@ -297,6 +311,11 @@ function BookingPaymentGateway() {
                   type="text"
                   value={utr}
                   maxLength={12}
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   placeholder="12-Digit Ref No."
                   onChange={e => setUtr(e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase())}
                   className="w-full border-2 border-slate-200 rounded-2xl px-4 py-6 text-3xl font-mono font-black text-center tracking-[0.25em] outline-none focus:border-blue-600 bg-slate-50 focus:bg-white transition-all shadow-inner"

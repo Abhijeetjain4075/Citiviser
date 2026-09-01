@@ -59,8 +59,10 @@ const nextConfig = {
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       // Fonts: Google Fonts.
       "font-src 'self' https://fonts.gstatic.com data:",
-      // Images: Firebase Storage + Google profile photos + Unsplash + Cloudinary + Pollinations.
-      "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://images.unsplash.com https://res.cloudinary.com https://gen.pollinations.ai https://www.gstatic.com https://c.clarity.ms",
+      // Images: Firebase Storage (legacy rows) + Google profile photos + Unsplash + Cloudinary + Pollinations
+      // + qrserver (desktop UPI QR generation on the booking checkout —
+      // blocked by CSP before, breaking the desktop payment flow).
+      "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://images.unsplash.com https://res.cloudinary.com https://gen.pollinations.ai https://www.gstatic.com https://c.clarity.ms https://api.qrserver.com",
       // Frames: Google OAuth popup + Microsoft Clarity.
       "frame-src 'self' https://accounts.google.com https://*.clarity.ms",
       // Media: PWA assets.

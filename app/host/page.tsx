@@ -534,7 +534,7 @@ function HostAcquisitionPortal() {
                         <label htmlFor="price" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Base Price (₹) <span className="text-red-500">*</span></label>
                         <div className="relative">
                           <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
-                          <input id="price" type="number" min="1" value={form.price} onChange={e => setForm(f=>({...f,price:e.target.value}))}
+                          <input id="price" type="number" min="1" inputMode="numeric" value={form.price} onChange={e => setForm(f=>({...f,price:e.target.value}))}
                             placeholder="50000"
                             className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-9 pr-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                         </div>
@@ -542,14 +542,14 @@ function HostAcquisitionPortal() {
                       <div>
                         <label htmlFor="capacity" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Max Capacity <span className="text-red-500">*</span></label>
                         <div className="relative">
-                          <input id="capacity" type="number" min="1" value={form.capacity} onChange={e => setForm(f=>({...f,capacity:e.target.value}))}
+                          <input id="capacity" type="number" min="1" inputMode="numeric" value={form.capacity} onChange={e => setForm(f=>({...f,capacity:e.target.value}))}
                             placeholder="500"
                             className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                         </div>
                       </div>
                       <div>
                         <label htmlFor="ownerPhone" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Direct Phone <span className="text-red-500">*</span></label>
-                        <input id="ownerPhone" type="tel" value={form.ownerPhone} onChange={e => setForm(f=>({...f,ownerPhone:e.target.value}))}
+                        <input id="ownerPhone" type="tel" inputMode="numeric" autoComplete="tel-national" value={form.ownerPhone} onChange={e => setForm(f=>({...f,ownerPhone:e.target.value}))}
                           placeholder="9876543210"
                           className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                       </div>
@@ -566,7 +566,7 @@ function HostAcquisitionPortal() {
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
                           <label htmlFor="ownerUpiId" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Host UPI ID <span className="text-red-500">*</span></label>
-                          <input id="ownerUpiId" type="text" value={form.ownerUpiId} onChange={e => setForm(f=>({...f,ownerUpiId:e.target.value}))}
+                          <input id="ownerUpiId" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={form.ownerUpiId} onChange={e => setForm(f=>({...f,ownerUpiId:e.target.value}))}
                             placeholder="e.g. 9876543210@ybl"
                             className="w-full bg-white border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:border-[#0A4D92] transition-colors" />
                         </div>

@@ -10,14 +10,79 @@
 }
 
 @layer base {
-  * { 
-    box-sizing: border-box; 
-    margin: 0; 
-    padding: 0; 
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
     /* Kills the ugly blue flash when tapping buttons on Android */
-    -webkit-tap-highlight-color: transparent; 
+    -webkit-tap-highlight-color: transparent;
   }
-  
+
+  /* ── CROSS-DEVICE COMPATIBILITY LAYER ─────────────────────────────────── */
+
+  /* 1. iOS Safari auto-zoom: focusing an input with font-size < 16px zooms
+        the whole viewport. Normalize ALL form controls to ≥16px (desktop
+        unaffected — sizes below were 14px-ish, visually negligible). */
+  input, select, textarea {
+    font-size: 16px;
+  }
+
+  /* 2. Notch / dynamic-island / home-indicator safety: viewport-fit=cover
+        lets content slide under system UI; this padding keeps tappable
+        chrome out of it. Zero effect on desktop. */
+  body {
+    padding-left:  env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  /* 3. Sticky headers/footers must clear the iOS notch + URL bar. */
+  header[class*="sticky"], footer[class*="sticky"], .sticky-top-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .sticky-bottom-safe,
+  [class*="fixed bottom-"] {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* 4. Physical-device touch comfort: 44×44px minimum hit targets on
+        coarse pointers (phones/tablets) without changing desktop layout. */
+  @media (pointer: coarse) {
+    a[href], button, [role="button"], input[type="submit"], label[for] {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    /* Inline chips/badges and pagination dots are not primary targets —
+       exempt them so dense lists don't balloon. */
+    [data-touch-exempt], .chip, .badge {
+      min-height: 0;
+      min-width: 0;
+    }
+  }
+
+  /* 5. Small-phone guards (< 360px): keep long monetary/UTR strings and
+        grids from overflowing the viewport. */
+  @media (max-width: 359px) {
+    html { font-size: 15px; }
+    .container { padding-left: 12px; padding-right: 12px; }
+  }
+
+  /* 6. Very wide desktops: cap line length for readability on
+        text-heavy pages (no layout shift — pure max-width). */
+  @media (min-width: 1920px) {
+    .prose { max-width: 72ch; }
+  }
+
+  /* 7. Phone-number / OTP / UTR fields get the numeric keypad on iOS,
+        decimal keypad for currency amounts (also a desktop no-op). */
+  input[inputmode="numeric"], input[inputmode="tel"] {
+    -moz-appearance: textfield;
+  }
+  input[inputmode="decimal"]::-webkit-outer-spin-button,
+  input[inputmode="decimal"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
   html { 
     /* Stops phones from artificially zooming in on text */
     -webkit-text-size-adjust: 100%;

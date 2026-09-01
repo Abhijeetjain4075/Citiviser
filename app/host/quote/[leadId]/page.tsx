@@ -290,7 +290,7 @@ export default function HostQuoteGateway() {
               <div className="relative">
                 <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 font-black text-2xl">₹</span>
                 <input
-                  type="number" required min={500}
+                  type="number" required min={500} inputMode="numeric"
                   value={quoteAmount}
                   onChange={e => setQuoteAmount(e.target.value)}
                   className="w-full bg-slate-900 border-2 border-slate-700 rounded-2xl pl-12 pr-4 py-5 text-2xl font-black text-white outline-none focus:border-blue-500"
@@ -312,7 +312,7 @@ export default function HostQuoteGateway() {
               <div>
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">WhatsApp Number *</label>
                 <input
-                  type="tel" required maxLength={10}
+                  type="tel" required maxLength={10} inputMode="numeric" autoComplete="tel-national"
                   value={hostPhone}
                   onChange={e => setHostPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-4 text-sm font-bold text-white outline-none focus:border-blue-500"
