@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { bookings } from "@/db/schema";
-import { eq, desc, and, isNull, or } from "drizzle-orm";
+import { eq, desc, and, isNull } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 
 export const runtime = "nodejs";

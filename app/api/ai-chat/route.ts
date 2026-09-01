@@ -207,7 +207,7 @@ export async function POST(req: NextRequest) {
 - Host Commission: 0%. Citiviser charges hosts NOTHING. This is our core differentiator.
 - Payments: Direct UPI from guest to host. No middleman. No holding of funds.
 - Verification: 100% AI-Verified listings — no fake venues.
-- Advance: 20% non-refundable advance to lock the slot. Balance paid on event day.
+- Advance: 20% advance locks the slot, paid directly to the host via UPI. Cancellations follow the venue's cancellation policy — partial refunds may apply when cancelled well before the event (72h/24h windows). Never promise a guaranteed refund or call the advance strictly non-refundable. Balance paid on event day.
 
 === PAGE CONTEXT ===
 User is currently on: "${body.pageContext || "Home"}"

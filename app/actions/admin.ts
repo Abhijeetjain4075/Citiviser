@@ -26,7 +26,7 @@ import { getSupabaseServer } from "@/lib/supabase/server";
 import { createBlog } from "@/db/repo/blogs";
 import { dbAtomic } from "@/db/client";
 import { venues } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { generateId } from "@/lib/id";
 import { sanitizeUserHtml } from "@/lib/sanitizeServer";
 import type { ActionResult } from "@/types";
@@ -202,7 +202,65 @@ export async function checkAdminStatus(formData: FormData): Promise<ActionResult
   }
 }
 
-// ── Publish an official announcement (press desk) ────────────────────────────
+// ── Reset a poisoned venue claim (moderation reversal) ───────────────────────
+// The claim flows (claimVenue / submitQuote unclaimed path) are guarded by
+// moderation, but moderation is useless without a reversal mechanism: a
+// malicious claimer could otherwise permanently lock the real host out of
+// claiming their venue. This resets an unclaimed-listing back to unclaimed.
+// Only works on venues that have NO active bookings.
+const ResetClaimSchema = z.object({
+  venueId: z.string().trim().min(1).max(120),
+});
+
+export async function adminResetVenueClaim(formData: FormData): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+  }
+
+  const parsed = ResetClaimSchema.safeParse({ venueId: formData.get("venueId")?.toString() || "" });
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+
+  try {
+    await dbAtomic(async (tx) => {
+      const rows = await tx.select().from(venues).where(eq(venues.id, parsed.data.venueId)).limit(1).for("update");
+      if (rows.length === 0) throw new Error("Venue not found.");
+      const venue = rows[0];
+      if (venue.ownerUid === null) throw new Error("Venue is already unclaimed.");
+
+      // Never sever a venue with live bookings — those carry host UPI +
+      // contact data that a reset would orphan.
+      const { bookings } = await import("@/db/schema");
+      const active = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(and(
+          eq(bookings.venueId, venue.id),
+          sql`${bookings.status} IN ('slot_locked', 'utr_submitted', 'confirmed')`
+        ))
+        .limit(1);
+      if (active.length > 0) throw new Error("Venue has active bookings — resolve them before resetting the claim.");
+
+      await tx.update(venues).set({
+        ownerUid:   null,
+        ownerEmail: null,
+        ownerPhone: null,
+        ownerName:  null,
+        hostUpiId:  null,
+        status:     "unclaimed",
+        updatedAt:  new Date(),
+      }).where(eq(venues.id, venue.id));
+    });
+
+    revalidatePath("/admin");
+    revalidatePath("/venues");
+    return { success: true };
+  } catch (e: unknown) {
+    console.error("[adminResetVenueClaim] Failed:", e);
+    return { success: false, error: e instanceof Error ? e.message : "Failed to reset venue claim." };
+  }
+}
 // Replaces the legacy client-side Firestore addDoc in press-desk. The admin
 // identity comes from the verified session; content is sanitized server-side;
 // the post is stored in the canonical Postgres blogs table under

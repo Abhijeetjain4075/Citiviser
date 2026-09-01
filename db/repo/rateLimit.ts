@@ -32,6 +32,15 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
   const resetAt  = now + opts.windowMs;
   const safeKey  = opts.key.replace(/[^a-zA-Z0-9_:-]/g, "_").slice(0, 200);
 
+  // Self-healing storage: rate_limits rows are otherwise immortal and grow
+  // unboundedly on a free-tier DB. Purge expired rows on ~1% of calls
+  // (probabilistic, so no request pays a consistent cleanup tax) with a
+  // hard 24h grace after expiry so in-flight windows stay observable.
+  if (Math.random() < 0.01) {
+    getSql()`DELETE FROM rate_limits WHERE reset_at < now() - interval '24 hours'`
+      .catch((e) => console.warn("[rateLimit] cleanup failed:", e));
+  }
+
   try {
     const result = await getSql()`
       INSERT INTO rate_limits (key, count, reset_at, updated_at)

@@ -196,38 +196,12 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
   }
 }
 
-// ── 3. NOTIFY HOST OF NEW LEAD ────────────────────────────────────────────────
-// SECURITY: no longer trusts guestName/eventDate/guestPhone from FormData.
-// All displayed fields are read from the verified lead row in Postgres; the
-// action merely triggers a notification for an existing lead. Any
-// authenticated user may call it (the client used it post-inquiry), but the
-// payload is fully server-derived so spoofing is impossible.
-export async function notifyHostOfNewLead(formData: FormData): Promise<ActionResult> {
-  const leadId = formData.get("leadId")?.toString() || "";
-
-  if (!leadId) return { success: false, error: "Missing leadId." };
-
-  try {
-    const db = getDb();
-    const leadRows = await db.select().from(leads).where(eq(leads.id, leadId)).limit(1);
-    if (leadRows.length === 0) return { success: false, error: "Lead not found." };
-    const lead = leadRows[0];
-
-    if (!lead.ownerUid) return { success: true };
-
-    await dispatchNotification({
-      uid:     lead.ownerUid,
-      type:    "booking_created",
-      title:   "New inquiry received! 🔔",
-      message: `${lead.guestName} wants to book on ${lead.eventDate}. Submit your quote now before it expires.`,
-      link:    `/host/quote/${lead.id}`,
-    });
-    return { success: true };
-  } catch (e: unknown) {
-    console.error("notifyHostOfNewLead failed:", e);
-    return { success: false, error: e instanceof Error ? e.message : "Notification dispatch failed." };
-  }
-}
+// ── 3. NOTIFY HOST OF NEW LEAD — REMOVED ─────────────────────────────────────
+// Deleted during the forensic re-audit: this action had zero UI consumers
+// (submitLead in app/actions/leads.ts already dispatches the host
+// notification server-side, post-persist) and was an unauthenticated
+// notification-flood vector against any host's inbox. Dead code that is
+// also an attack surface is removed, not patched.
 
 // ── 4. SUBMIT UTR ─────────────────────────────────────────────────────────────
 export async function submitUTR(formData: FormData): Promise<ActionResult> {
@@ -289,6 +263,9 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       const venue = venueRows[0];
       if (venue.id !== lead.venueId) throw new Error("Venue does not match this inquiry.");
       if (!venue.hostUpiId) throw new Error("This venue cannot accept payments at this time. Please contact support.");
+      // Ownerless-but-published venues have nobody to receive the UPI
+      // advance — fail with an honest message instead of a cryptic FK error.
+      if (!venue.ownerUid) throw new Error("This venue is not accepting payments yet. Please contact support.");
 
       // C. Conflict check
       const conflict = await tx
@@ -642,11 +619,14 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
 }
 
 // ── 8. LINK ANONYMOUS LEAD TO REAL ACCOUNT ────────────────────────────────────
-// SECURITY (GLM §4): the previous version trusted anonUid/realUid from the
-// client — anyone could steal a lead by claiming any anonUid→realUid pair.
-// Identity is now derived from the session: the server locates the caller's
-// own anonymous leads (matched by guestPhone) and re-owns them to the
-// verified account. No client-supplied UID is accepted.
+// SECURITY MODEL (v3 — capability-based): the unguessable leadId (generateId
+// random token, same secret that guards /track/[leadId]) IS the capability.
+// The previous phone-match check was client-supplied FormData — knowing a
+// guest's phone number (semi-public) would have authorized a hijack. Rules:
+//   • The lead must be anonymous (guestUid IS NULL) or already owned by the
+//     caller (idempotent re-link).
+//   • The caller's verified identity becomes the owner.
+//   • A supplied phone is treated as optional METADATA (never authorization).
 export async function linkAnonLeadToRealUser(formData: FormData): Promise<ActionResult> {
   let caller;
   try {
@@ -665,12 +645,10 @@ export async function linkAnonLeadToRealUser(formData: FormData): Promise<Action
       if (leadRows.length === 0) throw new Error("Lead not found.");
       const lead = leadRows[0];
 
-      // Ownership proof: the anonymous lead must carry the caller's verified
-      // phone number (leads are created with the guest's phone) or already
-      // belong to the caller.
-      const phoneMatches = lead.guestPhone.replace(/\D/g, "").endsWith(phone) && phone.length === 10;
-      if (lead.guestUid !== caller.uid && !phoneMatches) {
-        throw new Error("Unauthorised — this lead cannot be linked to your account.");
+      // Capability check: anonymous leads are claimable via their secret
+      // leadId; already-owned leads re-link only for their owner.
+      if (lead.guestUid !== null && lead.guestUid !== caller.uid) {
+        throw new Error("Unauthorised — this inquiry already belongs to another account.");
       }
       if (lead.guestUid === caller.uid) return; // idempotent no-op
       if (["accepted", "rejected", "archived"].includes(lead.status)) {
@@ -681,6 +659,8 @@ export async function linkAnonLeadToRealUser(formData: FormData): Promise<Action
       await tx.update(leads).set({
         guestUid:  caller.uid,
         guestEmail: caller.email ?? lead.guestEmail,
+        // Optional metadata refinement — NOT an authorization factor
+        ...(phone.length === 10 ? { guestPhone: phone } : {}),
         updatedAt: now,
       }).where(eq(leads.id, leadId));
 
@@ -690,7 +670,7 @@ export async function linkAnonLeadToRealUser(formData: FormData): Promise<Action
 
     return { success: true };
   } catch (e: unknown) {
-    return { success: false, error: e instanceof Error ? e.message : "UID migration failed." };
+    return { success: false, error: e instanceof Error ? e.message : "Lead link failed." };
   }
 }
 

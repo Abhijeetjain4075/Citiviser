@@ -21,7 +21,13 @@ import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { createBrowserClient } from "@supabase/ssr";
 import type { Booking, Notification, Venue, ConnectionState } from "@/types";
 
-const POLL_INTERVAL_MS = 30_000; // 30s — cheap, authenticated, fresh
+const POLL_INTERVAL_MS   = 30_000; // 30s — cheap, authenticated, fresh
+const POLL_INTERVAL_BG_MS = 120_000; // hidden tabs poll 4× slower (mobile battery + data)
+
+function getPollInterval(): number {
+  if (typeof document === "undefined") return POLL_INTERVAL_MS;
+  return document.hidden ? POLL_INTERVAL_BG_MS : POLL_INTERVAL_MS;
+}
 
 // Legacy Firestore-shaped fields that no longer exist in Postgres rows.
 // Component code must not depend on them; we strip them defensively so a
@@ -80,8 +86,23 @@ export function useRealtimeBookings(
     };
 
     load();
-    const t = setInterval(load, POLL_INTERVAL_MS);
-    return () => { cancelled = true; clearInterval(t); };
+
+    // Visibility-aware adaptive polling: re-armed on every fire so the
+    // interval reflects current tab state; hidden tabs slow to 120s,
+    // and returning to the tab polls immediately.
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const arm = () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => { load(); arm(); }, getPollInterval());
+    };
+    const onVisible = () => { if (!document.hidden) load(); };
+    arm();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      if (t) clearTimeout(t);
+    };
   }, [uid, role]);
 
   return { bookings, loading };
@@ -130,9 +151,10 @@ export function useRealtimeNotifications(
       return () => { cancelled = true; supabase.removeChannel(channel); };
     }
 
-    const t = setInterval(load, POLL_INTERVAL_MS);
+    const t = setInterval(load, getPollInterval());
     return () => { cancelled = true; clearInterval(t); };
   }, [uid, realtimeEnabled, load]);
+
 
   const unread = useMemo(
     () => notifications.filter(n => !n.read).length,
@@ -183,8 +205,21 @@ export function useRealtimeVenues(filters: VenueFilters = {}): {
       }
     };
     load();
-    const t = setInterval(load, POLL_INTERVAL_MS);
-    return () => { cancelled = true; clearInterval(t); };
+    load();
+
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const arm = () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => { load(); arm(); }, getPollInterval());
+    };
+    const onVisible = () => { if (!document.hidden) load(); };
+    arm();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      if (t) clearTimeout(t);
+    };
   }, [city, category, maxResults, tick]);
 
   return { venues, loading, refresh };

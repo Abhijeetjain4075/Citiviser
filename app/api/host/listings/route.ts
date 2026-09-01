@@ -33,12 +33,31 @@ export async function PATCH(req: NextRequest) {
   if (typeof id !== "string" || !Array.isArray(images)) {
     return NextResponse.json({ error: "id and images[] required" }, { status: 400 });
   }
+  // Input validation: ownership proves WHO writes, not WHAT they write.
+  // Without this, an unbounded array of arbitrary URLs (oversized payloads,
+  // tracking pixels, phishing hosts, javascript:-adjacent tricks) flows
+  // straight into <img src> on public venue pages.
+  const MAX_IMAGES   = 12;
+  const MAX_URL_LEN  = 500;
+  const httpsUrl = (u: string) => {
+    try { const p = new URL(u); return p.protocol === "https:" && !!p.hostname; } catch { return false; }
+  };
+  const cleaned: string[] = [];
+  for (const raw of images.slice(0, MAX_IMAGES + 1)) {
+    if (typeof raw !== "string" || raw.length > MAX_URL_LEN || !httpsUrl(raw)) {
+      return NextResponse.json({ error: "Every image must be a https URL (max 500 chars)." }, { status: 400 });
+    }
+    cleaned.push(raw);
+  }
+  if (cleaned.length > MAX_IMAGES) {
+    return NextResponse.json({ error: `At most ${MAX_IMAGES} images per venue.` }, { status: 400 });
+  }
   // Ensure the caller actually owns this venue
   const db = getDb();
   const [own] = await db.select({ id: venues.id, ownerUid: venues.ownerUid }).from(venues).where(eq(venues.id, id)).limit(1);
   if (!own || own.ownerUid !== caller.uid) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  await db.update(venues).set({ images: images as any, updatedAt: new Date() }).where(eq(venues.id, id));
+  await db.update(venues).set({ images: cleaned, updatedAt: new Date() }).where(eq(venues.id, id));
   return NextResponse.json({ ok: true });
 }

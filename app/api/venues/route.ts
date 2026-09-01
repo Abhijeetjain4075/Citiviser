@@ -10,9 +10,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { venues } from "@/db/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
+import { VENUE_CATEGORIES } from "@/lib/utils";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+// Enum-aligned category filter: an invalid ?category previously threw a
+// Postgres invalid-input-value error and 500'd the whole listing request.
+const VALID_CATEGORIES = new Set<string>(VENUE_CATEGORIES as readonly string[]);
 
 const PUBLIC_COLUMNS = {
   id:               venues.id,
@@ -47,7 +52,7 @@ export async function GET(req: NextRequest) {
     const city = sp.get("city");
     const category = sp.get("category");
     if (city) conds.push(eq(venues.city, city.slice(0, 80)));
-    if (category) conds.push(eq(venues.propertyType, category as any));
+    if (category && VALID_CATEGORIES.has(category)) conds.push(eq(venues.propertyType, category as any));
     const result = await db
       .select(PUBLIC_COLUMNS)
       .from(venues)

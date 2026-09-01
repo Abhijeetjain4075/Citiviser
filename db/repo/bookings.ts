@@ -227,6 +227,13 @@ export async function reownAnonToUser(anonUid: string, realUid: string) {
 }
 export async function getPipelineSave(key: string) {
   const db = getDb();
+  // Self-healing: purge expired dedupe rows on ~1% of lookups (the table
+  // has a 30-day TTL by design but had no deletion path — unbounded growth).
+  if (Math.random() < 0.01) {
+    db.delete(pipelineSaves)
+      .where(sql`${pipelineSaves.expiresAt} < now() - interval '7 days'`)
+      .catch((e) => console.warn("[pipelineSaves] cleanup failed:", e));
+  }
   const rows = await db.select().from(pipelineSaves).where(eq(pipelineSaves.key, key)).limit(1);
   return rows[0] ?? null;
 }
