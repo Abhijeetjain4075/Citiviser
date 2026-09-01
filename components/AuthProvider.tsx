@@ -14,6 +14,7 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { getSupabaseBrowser, isSupabaseConfigured } from "@/lib/supabase/client";
+import { toast } from "@/components/Toast";
 
 type Role = "admin" | "host" | "customer" | "guest";
 type Session = { user: import("@supabase/supabase-js").User } | null;
@@ -131,9 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginGoogle = async (next = "/") => {
     if (!supabase) {
-      if (typeof window !== "undefined") {
-        alert("Sign-in is temporarily unavailable. Supabase is not configured on this deployment.");
-      }
+      toast.info("Sign-in is temporarily unavailable on this deployment. Please try again later.");
       return;
     }
     const { error } = await supabase.auth.signInWithOAuth({
@@ -145,9 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginEmail = async (email: string, options: LoginOptions = {}) => {
     if (!supabase) {
-      if (typeof window !== "undefined") {
-        alert("Sign-in is temporarily unavailable. Supabase is not configured on this deployment.");
-      }
+      toast.info("Sign-in is temporarily unavailable on this deployment. Please try again later.");
       return;
     }
     const { error } = await supabase.auth.signInWithOtp({

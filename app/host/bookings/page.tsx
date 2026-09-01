@@ -13,10 +13,13 @@ import { cancelBooking, confirmBooking, hostRejectBooking } from "@/app/actions/
 import type { Booking }                      from "@/types";
 import { formatINR, formatDate }             from "@/lib/utils";
 import LoginModal                            from "@/components/LoginModal";
+import RejectUTRModal                        from "@/components/RejectUTRModal";
+import { toast }                             from "@/components/Toast";
+import { useEscapeKey }                      from "@/hooks/useEscapeKey";
 
-import { 
-  Calendar, Phone, Mail, TrendingUp, ChevronRight, Search, 
-  FileText, CheckCircle2, Clock, XCircle, RefreshCw, AlertCircle, ShieldCheck
+import {
+  Calendar, Phone, Mail, TrendingUp, ChevronRight, Search,
+  FileText, CheckCircle2, Clock, XCircle, RefreshCw, AlertCircle, ShieldCheck, ShieldAlert
 } from "lucide-react";
 
 import * as RankEngine from "@/lib/rankEngine";
@@ -63,6 +66,7 @@ export default function HostBookingsPage() {
   
   // 🌟 FIX: Dynamic resolution guarantees the modal data is never stale
   const activeBooking = selectedId ? bookings.find(b => b.id === selectedId) : null;
+  useEscapeKey(!!activeBooking, () => setSelectedId(null));
   const filtered = filter === "all" ? bookings : bookings.filter(b => b.status === filter);
 
   // Financial calculations
@@ -76,32 +80,46 @@ export default function HostBookingsPage() {
     setProcessing(`confirm-${id}`);
     const fd = new FormData();
     fd.append("bookingId", id);
-    fd.append("hostUid", user.uid); // Security validation
-    
-    await confirmBooking(fd); 
+    // SECURITY: hostUid is not sent — the server derives identity from the
+    // verified session (requireAuth) and checks booking ownership there.
+
+    const result = await confirmBooking(fd);
+    if (!result.success) {
+      toast.error(result.error || "Failed to confirm booking.");
+    } else {
+      toast.success("Booking confirmed! The guest has been notified.");
+    }
     setProcessing(null);
   };
 
-  const handleRejectUTR = async (id: string) => {
+  // UTR rejection is a destructive, money-adjacent action — confirmed via
+  // the custom RejectUTRModal (was: native confirm(), blocking + unstyled).
+  const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
+  const activeRejectBooking = rejectTargetId ? bookings.find(b => b.id === rejectTargetId) : null;
+  useEscapeKey(!!activeRejectBooking, () => setRejectTargetId(null));
+
+  const handleRejectUTRConfirmed = async (id: string, reason: string) => {
     if (!user) return;
-    if (!confirm("Are you sure you want to reject this UTR? This will cancel the guest's booking.")) return;
 
     setProcessing(`reject-${id}`);
     const fd = new FormData();
     fd.append("bookingId", id);
-    fd.append("hostUid", user.uid);
+    if (reason) fd.append("reason", reason);
 
     // FIX: previously this called cancelBooking(), which verifies the caller
     // is the *guest* (booking.guestUid === guestUid) — so the reject button
     // silently failed with "Unauthorised action." every time. hostRejectBooking
-    // is the host-side counterpart: verifies booking.ownerUid === hostUid,
-    // transitions to cancelled, releases the UTR ledger entry, and notifies
+    // is the host-side counterpart: verifies booking.ownerUid === caller,
+    // transitions to cancelled, burns the UTR ledger entry, and notifies
     // the guest.
     const result = await hostRejectBooking(fd);
     if (!result.success) {
-      alert(result.error || "Failed to reject UTR.");
+      toast.error(result.error || "Failed to reject UTR.");
+    } else {
+      toast.success("UTR rejected. The slot is released and the guest has been notified.");
     }
     setProcessing(null);
+    setRejectTargetId(null);
     setSelectedId(null);
   };
 
@@ -178,7 +196,7 @@ export default function HostBookingsPage() {
                   </div>
                   <div className="flex gap-3">
                     <button 
-                      onClick={() => handleRejectUTR(activeBooking.id)}
+                      onClick={() => setRejectTargetId(activeBooking.id)}
                       disabled={!!processing}
                       className="flex-1 py-3 bg-white border-2 border-red-100 text-red-600 font-black rounded-xl hover:bg-red-50 transition-all active:scale-95 disabled:opacity-50"
                     >
@@ -244,6 +262,43 @@ export default function HostBookingsPage() {
           </div>
         </div>
       )}
+
+      {/* ── 1b. UTR REJECTION CONFIRM MODAL (custom, replaces native confirm) ── */}
+      {activeRejectBooking && (
+        <div
+          className="fixed inset-0 z-[60] bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={e => { if (e.target === e.currentTarget) setRejectTargetId(null); }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reject-utr-title"
+        >
+          <div className="bg-white rounded-[2rem] w-full max-w-md shadow-2xl animate-fade-in overflow-hidden border border-red-100">
+            <div className="p-6 space-y-5">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center flex-shrink-0">
+                  <ShieldAlert className="w-6 h-6 text-red-500" />
+                </div>
+                <div>
+                  <h3 id="reject-utr-title" className="font-black text-xl text-slate-900">Reject this UTR?</h3>
+                  <p className="text-sm text-slate-500 leading-relaxed mt-1">
+                    This cancels <span className="font-bold text-slate-700">{activeRejectBooking.guestName}</span>&apos;s booking for{" "}
+                    <span className="font-bold text-slate-700">{activeRejectBooking.venueName}</span> on{" "}
+                    <span className="font-bold text-slate-700">{activeRejectBooking.eventDate}</span>. The slot is released and the
+                    UTR <span className="font-mono text-xs">{activeRejectBooking.utr}</span> is permanently burned — it can never be reused.
+                  </p>
+                </div>
+              </div>
+
+              <RejectUTRModal
+                onCancel={() => setRejectTargetId(null)}
+                onConfirm={(reason: string) => handleRejectUTRConfirmed(activeRejectBooking.id, reason)}
+                processing={processing === `reject-${activeRejectBooking.id}`}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
                         {/* ── 2. SAAS DASHBOARD (The Hub) ── */}
       <div className="bg-[#0b1120] py-16 md:py-20 relative overflow-hidden border-b border-white/10">
         <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>

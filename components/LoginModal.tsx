@@ -14,6 +14,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { X, AlertCircle, Loader2, Building2, User } from "lucide-react";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import Image from "next/image";
 
 interface LoginModalProps {
@@ -25,6 +26,9 @@ interface LoginModalProps {
 export default function LoginModal({ open, onClose, forceType }: LoginModalProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+
+  // Standard dialog a11y: Escape closes the modal.
+  useEscapeKey(open, onClose);
 
   const { configured, loginGoogle, loginEmail } = useAuth();
 

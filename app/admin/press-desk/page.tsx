@@ -14,6 +14,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { publishAnnouncement } from "@/app/actions/admin";
+import { toast } from "@/components/Toast";
 import { ShieldAlert, Send, Image as ImageIcon, Loader2, CheckCircle2 } from "lucide-react";
 
 // ── 1. SECURE CONFIGURATION (Pulls from Vercel ENVs) ─────────────────────────
@@ -50,7 +51,7 @@ export default function PressDesk() {
   // ── 4. CLOUDINARY UPLOAD ENGINE ────────────────────────────────────────────
   const uploadToCloudinary = async (file: File): Promise<string> => {
     if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_UPLOAD_PRESET) {
-      alert("Missing Cloudinary Environment Variables in Vercel!");
+      toast.error("Missing Cloudinary environment variables — uploads are disabled on this deployment.");
       return "";
     }
 
@@ -68,7 +69,7 @@ export default function PressDesk() {
       const data = await res.json();
 
       if (!res.ok) {
-        alert(`Cloudinary Error: ${data.error?.message || "Unknown error"}`);
+        toast.error(`Image upload failed: ${data.error?.message || "Unknown error"}. Please try again.`);
         setUploadingImage(false);
         return "";
       }
@@ -77,7 +78,7 @@ export default function PressDesk() {
       return data.secure_url;
     } catch (err: any) {
       setUploadingImage(false);
-      alert("Network error: Check your connection.");
+      toast.error("Network error while uploading the image. Check your connection.");
       return "";
     }
   };
@@ -85,8 +86,8 @@ export default function PressDesk() {
   // ── 5. FINAL PUBLISH LOGIC (ANTI-HANG VERSION) ─────────────────────────────
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return alert("Session expired — please log in again.");
-    if (!title || !content || !excerpt) return alert("All text fields are required.");
+    if (!user) return toast.error("Session expired — please sign in again.");
+    if (!title || !content || !excerpt) return toast.error("All text fields are required before publishing.");
     
     setIsPublishing(true);
 
@@ -112,7 +113,7 @@ export default function PressDesk() {
       // before persistence).
       const result = await publishAnnouncement(announcementData);
       if (!result.success) {
-        alert(`Publish Failed: ${result.error || "Unknown Error"}`);
+        toast.error(`Publish failed: ${result.error || "Unknown error"}`);
         setIsPublishing(false);
         return;
       }
@@ -122,7 +123,7 @@ export default function PressDesk() {
       
     } catch (error: any) {
       console.error("Critical Publish Error:", error);
-      alert(`Publish Failed: ${error.message || "Unknown Error"}`); 
+      toast.error(`Publish failed: ${error?.message || "Unknown error"}`);
       setIsPublishing(false);
     }
   };

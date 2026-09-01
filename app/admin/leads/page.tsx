@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import { toast } from "@/components/Toast";
 import { Loader2, RefreshCw, Send, MapPin, Calendar, Users, ShieldAlert, CheckCircle, Lock } from "lucide-react";
 
 export default function AdminLeadsDashboard() {
@@ -52,7 +53,7 @@ export default function AdminLeadsDashboard() {
   const triggerWhatsAppPitch = async (lead: any) => {
     const phone = vendorPhones[lead.id];
     if (!phone || phone.length < 10) {
-      alert("Please enter a valid 10-digit vendor WhatsApp number.");
+      toast.error("Please enter a valid 10-digit vendor WhatsApp number.");
       return;
     }
     setProcessingId(lead.id);
@@ -62,7 +63,7 @@ export default function AdminLeadsDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: lead.id, status: "pinged" }),
       });
-      if (!res.ok) { alert("Database sync failed. Please check your connection."); return; }
+      if (!res.ok) { toast.error("Database sync failed. Please check your connection."); return; }
       setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: "pinged" } : l));
 
       const magicLink = `${window.location.origin}/host/quote/${lead.id}`;
@@ -80,7 +81,7 @@ ${magicLink}
       window.open(whatsappUrl, "_blank");
     } catch (error: any) {
       console.error("Failed to ping vendor:", error);
-      alert("Database sync failed. Please check your connection.");
+      toast.error("Database sync failed. Please check your connection.");
     } finally {
       setProcessingId(null);
     }

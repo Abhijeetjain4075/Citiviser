@@ -3,11 +3,30 @@
 import { useEffect, useState } from 'react';
 import { Download, X, Smartphone, Zap } from 'lucide-react';
 
+// Dismissal persistence: without this, the banner re-appeared on EVERY
+// homepage visit — popup-spam conditioning. A dismissal is remembered for
+// 7 days; acceptance installs immediately.
+const DISMISS_KEY = 'cv_pwa_banner_dismissed_at';
+const DISMISS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isDismissedRecently(): boolean {
+  try {
+    const at = Number(localStorage.getItem(DISMISS_KEY) ?? 0);
+    return at > 0 && Date.now() - at < DISMISS_TTL_MS;
+  } catch { return false; }
+}
+
+function persistDismissal() {
+  try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch { /* private mode */ }
+}
+
 export default function PWAInstallBanner() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
+    if (isDismissedRecently()) return;
+
     // 1. Listen for the 'beforeinstallprompt' event (Chrome/Android specific)
     window.addEventListener('beforeinstallprompt', (e) => {
       // Prevent the mini-infobar from appearing on mobile
@@ -16,14 +35,13 @@ export default function PWAInstallBanner() {
       setDeferredPrompt(e);
       // Show our custom banner
       setIsVisible(true);
-      console.log('✅ PWA Install logic initialized on Android');
     });
 
     // 2. Hide banner if the app is already installed
     window.addEventListener('appinstalled', () => {
       setIsVisible(false);
       setDeferredPrompt(null);
-      console.log('🎉 Citiviser App was installed successfully!');
+      persistDismissal(); // installed — never nag again
     });
   }, []);
 
@@ -79,8 +97,8 @@ export default function PWAInstallBanner() {
               INSTALL
             </button>
             
-            <button 
-              onClick={() => setIsVisible(false)}
+            <button
+              onClick={() => { persistDismissal(); setIsVisible(false); }}
               className="p-1.5 hover:bg-white/10 rounded-full transition-colors opacity-60"
               aria-label="Close"
             >

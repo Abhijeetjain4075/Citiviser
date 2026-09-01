@@ -241,7 +241,7 @@ export default function MediumStyleWritingStudio() {
         
         <button 
           onClick={() => {
-            if (!title.trim() || wordCount < 10) return alert("Your story needs a title and a few sentences before publishing.");
+            if (!title.trim() || wordCount < 10) return setErrorMsg("Your story needs a title and a few sentences before publishing.");
             setShowPublishOverlay(true);
           }}
           className="px-5 py-2 md:px-7 md:py-2.5 bg-[#16a34a] text-white text-sm font-black rounded-full hover:bg-[#15803d] hover:shadow-lg hover:shadow-green-600/20 transition-all"

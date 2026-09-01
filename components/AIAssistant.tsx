@@ -7,6 +7,7 @@ import {
   Loader2, ExternalLink, Mic, MicOff, Handshake, Bot, Trash2
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
+import { toast } from "@/components/Toast";
 import type { AgentResult, NegotiationResult } from "@/lib/groq";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -244,7 +245,7 @@ export default function AIAssistant() {
       return;
     }
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) return alert("Voice search is not supported in this browser.");
+    if (!SpeechRecognition) return toast.info("Voice search is not supported in this browser — please type instead.");
 
     const recognition = new SpeechRecognition();
     recognitionRef.current = recognition;

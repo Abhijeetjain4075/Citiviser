@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useRef } from "react";
+import { toast } from "@/components/Toast";
 import Link from "next/link";
 import { 
   Search, ChevronDown, ShieldCheck, 
@@ -110,7 +111,7 @@ export default function HelpCenterClient() {
   };
 
   const handleAppDownloadClick = () => {
-    alert("The Citiviser Mobile App is launching soon for iOS and Android! Stay tuned.");
+    toast.info("The Citiviser Mobile App is launching soon for iOS and Android! Stay tuned.");
   };
 
   return (

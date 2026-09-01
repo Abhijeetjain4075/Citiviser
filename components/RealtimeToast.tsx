@@ -1,14 +1,16 @@
 "use client";
-import React from "react";
+// components/RealtimeToast.tsx — layout wrapper hosting the toast system.
+// The real toast implementation lives in components/Toast.tsx (toast API +
+// ToastViewport). This wrapper keeps the layout import surface stable.
 
-// This is the wrapper that goes in your layout.tsx
+import React from "react";
+import { ToastViewport } from "@/components/Toast";
+
 export function RealtimeToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <>
       {children}
-      {/* Toast notifications will mount here in the future */}
-      <div id="toast-root" className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none" />
+      <ToastViewport />
     </>
   );
 }
-

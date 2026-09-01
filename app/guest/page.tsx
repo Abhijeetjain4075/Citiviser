@@ -7,6 +7,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { useRealtimeBookings } from "@/hooks/useRealtime";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { cancelBooking } from "@/app/actions/booking";
 import { formatINR } from "@/lib/utils";
 import LoginModal from "@/components/LoginModal";
@@ -43,6 +44,7 @@ export default function GuestPage() {
   const [cancelling, setCancelling]         = useState<string | null>(null);
   const [filter, setFilter]                 = useState("all");
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  useEscapeKey(!!confirmCancelId, () => setConfirmCancelId(null));
   const [cancelError, setCancelError]       = useState("");
 
   const needsLogin = !authLoading && !user;
