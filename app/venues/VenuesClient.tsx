@@ -155,7 +155,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
       <label className="flex items-center gap-3 p-4 border border-green-200 bg-green-50 rounded-xl cursor-pointer hover:bg-green-100 transition-colors">
         <input type="checkbox" checked={filters.verifiedOnly} onChange={(e) => handleFilterChange("verifiedOnly", e.target.checked)} className="w-5 h-5 text-green-600 rounded focus:ring-green-500" />
-        <span className="text-sm font-black text-green-800 flex items-center gap-1.5"><ShieldCheck className="w-4 h-4"/> Verified Network Only</span>
+        <span className="text-sm font-black text-green-800 flex items-center gap-1.5"><ShieldCheck className="w-4 h-4"/> Active listings only</span>
       </label>
     </div>
   );
@@ -186,7 +186,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         <div className="flex-1 min-w-0">
           <div className="mb-6 flex items-center justify-between bg-blue-50/50 p-4 rounded-2xl border border-blue-100">
             <h2 className="text-sm font-black text-gray-900">
-              Showing <span className="text-[#0A4D92]">{filteredVenues.length}</span> Verified Properties
+              Showing <span className="text-[#0A4D92]">{filteredVenues.length}</span> listings
             </h2>
           </div>
 
@@ -199,7 +199,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                   <Search className="w-8 h-8 text-gray-400" />
                 </div>
                 <h3 className="text-xl font-black text-gray-900 mb-2">No matching venues</h3>
-                <p className="text-gray-500 font-medium max-w-sm mx-auto">Adjust your filters to discover verified spaces in our network.</p>
+                <p className="text-gray-500 font-medium max-w-sm mx-auto">Adjust your filters to find spaces in this list.</p>
                 <button onClick={() => setFilters(DEFAULT_FILTERS)} className="mt-6 px-6 py-3 bg-gray-900 text-white font-black text-sm rounded-xl hover:-translate-y-0.5 transition-all shadow-md">
                   Reset All Filters
                 </button>

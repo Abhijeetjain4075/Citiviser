@@ -14,7 +14,7 @@ interface Props {
 }
 
 const TRUST_ITEMS = [
-  { icon: <ShieldCheck className="w-4 h-4" />, label: "AI-Verified Listings" },
+  { icon: <ShieldCheck className="w-4 h-4" />, label: "Direct owner listings" },
   { icon: <Zap          className="w-4 h-4" />, label: "Instant Confirmation" },
   { icon: <IndianRupee  className="w-4 h-4" />, label: "UPI · Zero Hidden Fees" },
 ];
@@ -99,20 +99,20 @@ export default function HeroSection(_: Props) {
           <div {...t(80)} className={`${t(80).className} flex justify-center mb-6`} style={t(80).style}>
             <span className="flex items-center gap-2 bg-white/8 border border-white/12 text-white/80 text-xs font-bold px-4 py-2 rounded-full backdrop-blur-sm">
               <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-              AI-Governed Platform · Live
+              Delhi NCR event venues · Early access
             </span>
           </div>
 
           {/* Headline */}
           <div {...t(160)} style={t(160).style}>
             <h1 className={`${t(160).className} font-display font-black text-[2.75rem] md:text-[4rem] lg:text-[4.5rem] leading-[1.08] tracking-tight text-balance mb-5`}>
-              <span className="text-white">India&apos;s Most Trusted</span>
+              <span className="text-white">Event venues in</span>
               <br />
               <span
                 className="inline-block"
                 style={{ background: "linear-gradient(135deg, #f26b21 0%, #ff9a56 50%, #f26b21 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}
               >
-                Venue Platform
+                Delhi NCR
               </span>
             </h1>
           </div>
@@ -120,8 +120,7 @@ export default function HeroSection(_: Props) {
           {/* Subheadline */}
           <div {...t(240)} style={t(240).style}>
             <p className={`${t(240).className} text-slate-300 text-lg md:text-xl max-w-xl mx-auto leading-relaxed mb-10`}>
-              AI-verified farmhouses, banquet halls, resorts and conference rooms.
-              Book with confidence — every listing is triple-checked.
+              Banquet halls, farmhouses, and event spaces. Direct with owners. Zero guest commission. We only call a listing verified after we have actually checked it.
             </p>
           </div>
 

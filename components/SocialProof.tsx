@@ -75,7 +75,7 @@ export default function SocialProof({ venueCount, bookingCount, cityCount = 40 }
   if (venueCount === 0 && bookingCount === 0) return null;
 
   const stats = [
-    ...(venueCount   > 0 ? [{ value: venueCount,   label: "Verified venues",     suffix: "+" }] : []),
+    ...(venueCount   > 0 ? [{ value: venueCount,   label: "Listed venues",     suffix: "" }] : []),
     ...(bookingCount > 0 ? [{ value: bookingCount,  label: "Bookings confirmed",  suffix: "+" }] : []),
     { value: cityCount, label: "Cities targeted", suffix: "+" },
   ];

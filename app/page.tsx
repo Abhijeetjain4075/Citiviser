@@ -61,14 +61,14 @@ export const viewport: Viewport = {
 };
 
 const baseMetadata = generateRankMetadata({
-  title:       "Citiviser | Premium Verified Event Venues & Banquet Halls",
-  description: "India's premier marketplace for AI-verified banquet halls, premium resorts, and corporate event spaces. Direct owner bookings, zero commission, and secure UPI ledgers.",
+  title:       "Citiviser | Event Venues in Delhi NCR",
+  description: "Delhi NCR marketplace for banquet halls and event spaces. Direct owner bookings. Zero guest commission. Listings are not verified until we have actually checked them.",
   urlPath:     "",
   type:        "website",
   // Extremely targeted keywords, not stuffed or spammy.
   keywords: [
-    "premium venue booking", "verified banquet halls", "corporate event spaces", 
-    "direct owner venues", "Citiviser", "zero commission venue booking"
+    "venue booking Delhi NCR", "banquet halls Delhi", "direct owner venues", 
+    "Citiviser", "zero commission venue booking"
   ],
 });
 
@@ -236,8 +236,8 @@ export default async function HomePage() {
   // 2-3 conflicting definitions per page (measured live).
   const faqData = [
     { question: "Does Citiviser charge a commission fee?", answer: "No. Citiviser is a zero-commission marketplace. You communicate and book directly with the venue owners." },
-    { question: "How do I secure a venue booking?", answer: "Once you select a verified venue, you can secure your dates by paying a 20% advance directly via secure UPI. The balance is paid at the venue." },
-    { question: "Are the venue prices on Citiviser verified?", answer: "Yes. Every venue listed undergoes a strict physical audit and pricing verification process to prevent fraud and hidden charges." }
+    { question: "How do I secure a venue booking?", answer: "You inquire with the venue and, when both sides agree, pay a 20% advance directly via UPI to the host. The balance is paid at the venue. Citiviser does not take a guest commission." },
+    { question: "Are the venue prices on Citiviser verified?", answer: "Not by default. We will only mark a listing verified after a real check. Treat current prices as host-stated until then." }
   ];
   
   const faqSchema = generateGodLevelSchema({
@@ -273,7 +273,7 @@ export default async function HomePage() {
 
         {/* Professional Host Acquisition Banner with Voice Props */}
         <section className="bg-slate-900 text-white text-center py-4 px-4" aria-label="Partner Acquisition">
-          <span className="text-sm font-medium text-slate-300">Maximize your property&apos;s yield with verified corporate and private bookings. </span>
+          <span className="text-sm font-medium text-slate-300">List your venue. Featured placement and leads are how we get paid. Guests stay zero-commission. </span>
           <Link
             href="/host"
             className="text-sm font-bold text-white hover:text-blue-400 underline underline-offset-4 ml-1 transition-colors"
@@ -290,7 +290,7 @@ export default async function HomePage() {
         </Suspense>
 
         <section
-          aria-label="Verified Venue Listings"
+          aria-label="Venue listings"
           className="page-container py-12 md:py-16"
         >
           <div className="grid gap-8 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -311,15 +311,15 @@ export default async function HomePage() {
             <div className="text-center max-w-2xl mx-auto mb-16">
               <h2 id="methodology-heading" className="text-3xl font-bold text-slate-900 tracking-tight mb-4">A Transparent Booking Standard</h2>
               <p className="text-lg text-slate-600">
-                We eliminated broker commissions and opaque pricing. Experience a direct, secure, and fully verified booking process.
+                Direct with owners. Zero guest commission. No fake verification badges.
               </p>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-3 gap-12 max-w-5xl mx-auto">
               {[
-                { step: "01", title: "Empirical Discovery", body: "Access an aggregated ledger of properties. Every venue undergoes strict physical audits and cryptographic price verification." },
+                { step: "01", title: "Find a space", body: "Browse banquet halls and event venues in Delhi NCR. What you see is a listing, not a certificate." },
                 { step: "02", title: "Direct Contracting", body: "Bypass third-party brokers entirely. Communicate and finalize terms directly with the authorized property management." },
-                { step: "03", title: "Secure Settlement", body: "Execute a verified 20% advance payment via standard UPI rails. The remaining balance is settled transparently at the venue." },
+                { step: "03", title: "Pay the host", body: "When you book, the 20% advance goes to the host via UPI. We do not sit in the middle of guest money." },
               ].map((s: any) => (
                 <article key={s.step} className="flex flex-col items-center md:items-start text-center md:text-left">
                   <span className="text-sm font-bold text-blue-600 tracking-widest mb-3">STEP {s.step}</span>

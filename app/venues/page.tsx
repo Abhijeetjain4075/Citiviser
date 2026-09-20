@@ -27,13 +27,14 @@ export async function generateMetadata({
   searchParams: Promise<{ category?: string; city?: string }>;
 }): Promise<Metadata> {
   const [headersList, params] = await Promise.all([headers(), searchParams]);
-  const userCity = params.city || headersList.get("x-vercel-ip-city") || "India";
+  const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
+  const userCity = /dalles/i.test(String(rawCity)) ? "Delhi NCR" : rawCity;
   const category = params.category || "Event Spaces";
 
   // Using rankEngine to build flawless E-E-A-T metadata
   return generateRankMetadata({
-    title:       `Verified ${category} in ${userCity} | Book Instantly on Citiviser`,
-    description: `Browse officially verified ${category.toLowerCase()} in ${userCity}. Transparent pricing, instant UPI booking, zero commission. Banquet halls, farmhouses, resorts & more.`,
+    title:       `${category} in ${userCity} | Citiviser`,
+    description: `Browse ${category.toLowerCase()} in ${userCity}. Direct with owners. Zero guest commission. Not marked verified until we have actually checked the listing.`,
     urlPath:     `/venues${params.city ? `?city=${encodeURIComponent(params.city)}` : ""}`,
     type:        "website",
     keywords:    [
@@ -41,7 +42,7 @@ export async function generateMetadata({
       `book venue ${userCity}`,
       "Citiviser venues",
       "zero commission booking",
-      "verified event spaces",
+      "event spaces Delhi NCR",
       "direct owner booking"
     ],
   });
@@ -73,7 +74,8 @@ export default async function VenuesPage({
     getInitialVenues(),
   ]);
   
-  const userCity = params.city || headersList.get("x-vercel-ip-city") || "India";
+  const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
+  const userCity = /dalles/i.test(String(rawCity)) ? "Delhi NCR" : rawCity;
   const currentCategory = params.category || "Event Spaces";
 
   return (
@@ -85,9 +87,9 @@ export default async function VenuesPage({
         data={{ 
           city: userCity, 
           category: currentCategory,
-          title: `Verified Venues in ${userCity}`,
+          title: `Venues in ${userCity}`,
           urlPath: `/venues${params.city ? `?city=${encodeURIComponent(params.city)}` : ""}`,
-          description: `Browse verified ${currentCategory.toLowerCase()} in ${userCity}.`
+          description: `Browse ${currentCategory.toLowerCase()} in ${userCity}.`
         }}
         items={initialVenues.slice(0, 10).map((v) => ({
           name: v.propertyName,
@@ -98,7 +100,7 @@ export default async function VenuesPage({
 
       {/* Semantic H1 for screen readers and strict HTML structure */}
       <h1 className="sr-only">
-        Officially Verified Event Spaces, Banquet Halls and Farmhouses in {userCity}
+        Event spaces, banquet halls and farmhouses in {userCity}
       </h1>
 
       {/* The Client-Side Filter Engine */}
