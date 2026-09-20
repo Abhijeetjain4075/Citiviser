@@ -168,7 +168,7 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
   const OrganizationNode = {
     "@type": ["Organization", "RealEstateAgent"], "@id": orgId,
     name: BRAND_NAME, legalName: "Citiviser India", url: DOMAIN, logo: { "@type": "ImageObject", url: `${DOMAIN}/logo.png` },
-    description: "India's premium venue booking marketplace offering verified event spaces with zero broker commissions.",
+    description: "Delhi NCR event-venue marketplace. Direct host contact. Zero guest commission.",
     applicationCategory: "BusinessApplication", operatingSystem: "All",
     foundingDate: "2024", areaServed: { "@type": "Country", name: "India" },
     sameAs: [
