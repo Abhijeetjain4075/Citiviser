@@ -30,11 +30,11 @@ export const dynamic = "force-dynamic";
 // 1. SEO: Enterprise Metadata Matrix
 export const metadata: Metadata = generateRankMetadata({
   title:       "Venue Insights & Event Planning — Citiviser Journal",
-  description: "Expert analysis, venue verification guides, and premium event planning strategies across India's Tier-2 markets. Direct owner booking insights.",
+  description: "Notes on booking banquet halls in Delhi NCR. Direct with owners. Zero guest commission. No fake verification guides.",
   urlPath:     "/blog",
   keywords:    [
-    "premium venue booking guide", "corporate event planning india", 
-    "verified banquet halls", "Citiviser journal", "zero commission venues",
+    "banquet halls Delhi NCR", "event venue booking", 
+    "Citiviser journal", "zero commission venues",
   ],
 });
 const CATEGORIES = [
@@ -125,7 +125,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
               The Citiviser Journal
             </h1>
             <p className="text-slate-300 text-base md:text-xl max-w-2xl mx-auto leading-relaxed mb-10 font-medium">
-              Data-driven analysis, verified venue guides, and premium event planning strategies for the Indian market.
+              Practical notes on Delhi NCR banquet halls. We write what we can stand behind. No filler, no fake verification.
             </p>
             <Link
               href="/blog/write"
@@ -174,7 +174,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
                 <FileText className="w-8 h-8 text-slate-400" aria-hidden="true" />
               </div>
               <h3 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">No published insights yet</h3>
-              <p className="text-slate-500 text-base mb-8 font-medium">Check back soon for verified venue analysis and market guides.</p>
+              <p className="text-slate-500 text-base mb-8 font-medium">Nothing published yet that we would send a guest.</p>
               <Link
                 href="/blog"
                 className="inline-flex items-center px-8 py-4 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 hover:-translate-y-1 shadow-md transition-all"
@@ -187,7 +187,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
           {/* ── PROGRAMMATIC SPIDERWEB SEO DIRECTORY ── */}
           <nav className="mt-20 pt-12 border-t border-slate-200" aria-labelledby="topic-links-heading">
             <h2 id="topic-links-heading" className="text-xl font-bold text-slate-900 mb-6 tracking-tight text-center md:text-left">
-              Explore Verified Venues Nationwide
+              Explore venues in Delhi NCR
             </h2>
             <div className="flex flex-wrap justify-center md:justify-start gap-3">
               {TARGET_CITIES.slice(0, 14).map((city: any) => {

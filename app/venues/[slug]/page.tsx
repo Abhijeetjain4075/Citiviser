@@ -28,7 +28,7 @@ async function getVenue(slug: string): Promise<Venue | null> {
   try {
     const row = await getVenueBySlug(slug);
     if (!row) return null;
-    if (row.status !== "published" && row.status !== "unclaimed") return null;
+    if (row.status !== "published") return null;
     return row as unknown as Venue;
   } catch (e) {
     console.error("Venue Fetch Error:", e);
@@ -53,12 +53,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const safeImage = (venue.images && venue.images.length > 0) ? venue.images[0] : `${BASE_URL}/og-home.jpg`;
 
   return RankEngine.generateRankMetadata({
-    title: venue.seoTitle || `${venue.propertyName} — Verified ${venue.category} in ${venue.city}`,
-    description: venue.seoDescription || `Secure your booking at ${venue.propertyName}, a verified ${venue.category} in ${venue.city}. Direct UPI payments with zero platform commission.`,
+    title: venue.seoTitle || `${venue.propertyName} — ${venue.category || "Event venue"} in ${venue.city}`,
+    description: venue.seoDescription || `Inquire at ${venue.propertyName} in ${venue.city}. Direct with the host. Zero guest commission. Not verified until we have actually checked it.`,
     urlPath: `/venues/${slug}`,
     imagePath: safeImage,
     type: "website",
-    keywords: [venue.propertyName, `${venue.category} in ${venue.city}`, "verified event spaces", "zero commission venue booking", "direct owner contact", venue.city],
+    keywords: [venue.propertyName, `${venue.category} in ${venue.city}`, "event venues Delhi NCR", "zero commission venue booking", "direct owner contact", venue.city],
   });
 }
 // ── 3. MAIN DOM EXECUTION ───────────────────────────────────────────────────
@@ -116,9 +116,9 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               <div className="absolute bottom-0 left-0 right-0 p-5 md:p-10">
                 <div className="container max-w-7xl mx-auto flex flex-wrap gap-2 mb-3">
                   <span className="bg-white/20 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
-                  {venue.aiVerified && (
+                  {venue.verified && (
                     <span className="bg-green-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
-                      <ShieldCheck className="w-3.5 h-3.5" /> AI-Verified
+                      <ShieldCheck className="w-3.5 h-3.5" /> Checked by us
                     </span>
                   )}
                 </div>
@@ -133,10 +133,10 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             <div className="absolute inset-0 bg-[url('/mesh-pattern.png')] opacity-10 mix-blend-overlay"></div>
             <div className="relative z-10 text-center px-4 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white font-bold text-sm mb-6 shadow-xl">
-                <ShieldCheck className="w-4 h-4 text-green-400" /> Location Verified{!isUnclaimed ? "" : ". Owner Claim Pending."}
+                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verified ? "Checked by us" : "Listing, not a certificate"}
               </div>
               <p className="text-2xl md:text-4xl font-black text-white tracking-tight mb-4 leading-tight">
-                {isUnclaimed ? "Location Mathematically Verified" : venue.category}
+                {venue.category || "Event venue"}
               </p>
               <p className="text-blue-100 text-lg md:text-xl font-medium max-w-xl mx-auto">
                 {isUnclaimed
@@ -154,9 +154,9 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         <header className="mb-8">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <span className="bg-[#0A4D92]/5 border border-[#0A4D92]/15 text-[#0A4D92] text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest">{venue.category}</span>
-            {venue.aiVerified && (
+            {venue.verified && (
               <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" /> AI-Verified
+                <ShieldCheck className="w-3.5 h-3.5" /> Checked by us
               </span>
             )}
           </div>
@@ -339,10 +339,10 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                     <div>
                       <h3 className="text-xl font-black text-gray-900 mb-2">How Your Payment Is Protected</h3>
                       <p className="text-sm text-gray-600 font-medium mb-4 leading-relaxed">
-                        Citiviser never holds or touches your money. Your advance goes directly from your UPI app to this host&apos;s own verified UPI ID — no middleman, no delay. The host&apos;s ownership and documentation are verified before the listing goes live, and Citiviser takes zero commission on your booking.
+                        Citiviser never holds your money. When you book, the advance goes by UPI to the host. We take zero guest commission. We only mark a listing verified after a real check.
                       </p>
                       <div className="flex flex-wrap gap-3">
-                        {["Owner Documentation Verified", "Direct-to-Host UPI Payment", "Zero Platform Commission"].map(t => (
+                        {["Direct-to-host UPI", "Zero guest commission", "Verified only after a real check"].map(t => (
                           <span key={t} className="flex items-center gap-1.5 text-xs font-black text-gray-900 bg-white px-3 py-1.5 rounded-lg border border-gray-200 shadow-sm">
                             <CheckCircle2 className="w-3.5 h-3.5 text-green-500" /> {t}
                           </span>

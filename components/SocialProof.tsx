@@ -70,15 +70,15 @@ function Stat({ value, label, suffix = "" }: { value: number; label: string; suf
   );
 }
 
-export default function SocialProof({ venueCount, bookingCount, cityCount = 40 }: Props) {
+export default function SocialProof({ venueCount, bookingCount }: Props) {
   // Don't render if no real data yet — avoids "0 venues" anti-trust signal
   if (venueCount === 0 && bookingCount === 0) return null;
 
   const stats = [
     ...(venueCount   > 0 ? [{ value: venueCount,   label: "Listed venues",     suffix: "" }] : []),
-    ...(bookingCount > 0 ? [{ value: bookingCount,  label: "Bookings confirmed",  suffix: "+" }] : []),
-    { value: cityCount, label: "Cities targeted", suffix: "+" },
+    ...(bookingCount > 0 ? [{ value: bookingCount,  label: "Bookings confirmed",  suffix: "" }] : []),
   ];
+  if (stats.length === 0) return null;
 
   return (
     <section

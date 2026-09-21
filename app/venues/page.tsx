@@ -50,12 +50,10 @@ export async function generateMetadata({
 // ── 3. DATA ACQUISITION PIPELINE (The Fuel Pump Catcher) ──────────────────
 async function getInitialVenues(): Promise<Venue[]> {
   try {
-    // Pull both Active Hosts and Scraped Unclaimed Leads (404 black hole fix)
-    const [active, unclaimed] = await Promise.all([
-      listVenues({ status: "published" as const, limit: 100 }),
-      listVenues({ status: "unclaimed" as any, limit: 100 }),
-    ]);
-    const rawVenues = [...active, ...unclaimed].map((v) => ({ ...v, id: v.id } as unknown as Venue));
+    // Public directory: published host listings only. Unclaimed/scraped rows
+    // are not real inventory and must not appear as bookable venues.
+    const active = await listVenues({ status: "published" as const, limit: 100 });
+    const rawVenues = active.map((v) => ({ ...v, id: v.id } as unknown as Venue));
     return (compressPayload(rawVenues) as Venue[]) || [];
   } catch (error) {
     console.error("Venues page fetch error:", error);

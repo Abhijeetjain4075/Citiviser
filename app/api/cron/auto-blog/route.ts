@@ -145,8 +145,9 @@ export async function GET(request: Request) {
     aiVerification = { approved: false, reason: "Verifier timeout — queued for manual review." };
   }
 
-  const finalStatus       = aiVerification.approved ? "published" : "pending";
-  const finalPublishedAt  = aiVerification.approved ? new Date() : undefined;
+  // Never auto-publish generated copy. Queue for a human. Live blogs should be worth reading.
+  const finalStatus       = "pending";
+  const finalPublishedAt  = undefined;
 
   // ── 5. VISUAL SEO & IMAGE GENERATION ──
   const safePrompt        = verifiedBlogData.imagePrompt.replace(/[^a-zA-Z0-9 ]/g, "").trim().split(" ").slice(0, 6).join(" ");

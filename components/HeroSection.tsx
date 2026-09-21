@@ -15,8 +15,8 @@ interface Props {
 
 const TRUST_ITEMS = [
   { icon: <ShieldCheck className="w-4 h-4" />, label: "Direct owner listings" },
-  { icon: <Zap          className="w-4 h-4" />, label: "Instant Confirmation" },
-  { icon: <IndianRupee  className="w-4 h-4" />, label: "UPI · Zero Hidden Fees" },
+  { icon: <Zap          className="w-4 h-4" />, label: "Ask the host first" },
+  { icon: <IndianRupee  className="w-4 h-4" />, label: "UPI · Zero guest commission" },
 ];
 
 // Static UI data kept local (importing rankEngine would bloat the client
