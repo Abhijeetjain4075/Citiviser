@@ -117,7 +117,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               <div className="absolute bottom-0 left-0 right-0 p-5 md:p-10">
                 <div className="container max-w-7xl mx-auto flex flex-wrap gap-2 mb-3">
                   <span className="bg-white/20 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
-                  {venue.verified && (
+                  {venue.verifiedByAdminId && (
                     <span className="bg-green-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
                       <ShieldCheck className="w-3.5 h-3.5" /> Checked by us
                     </span>
@@ -134,7 +134,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             <div className="absolute inset-0 bg-[url('/mesh-pattern.png')] opacity-10 mix-blend-overlay"></div>
             <div className="relative z-10 text-center px-4 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white font-bold text-sm mb-6 shadow-xl">
-                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verified ? "Checked by us" : "Listing, not a certificate"}
+                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verifiedByAdminId ? "Checked by us" : "Listing, not a certificate"}
               </div>
               <p className="text-2xl md:text-4xl font-black text-white tracking-tight mb-4 leading-tight">
                 {venue.category || "Event venue"}
@@ -155,7 +155,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         <header className="mb-8">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <span className="bg-[#0A4D92]/5 border border-[#0A4D92]/15 text-[#0A4D92] text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest">{venue.category}</span>
-            {venue.verified && (
+            {venue.verifiedByAdminId && (
               <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5" /> Checked by us
               </span>
