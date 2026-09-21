@@ -10,7 +10,6 @@
 
 import { NextResponse } from "next/server";
 import Groq from "groq-sdk";
-import { revalidatePath } from "next/cache";
 import { verifyBlog } from "@/lib/groq";
 import { createBlog } from "@/db/repo/blogs";
 import * as RankEngine from "@/lib/rankEngine";
@@ -179,17 +178,10 @@ export async function GET(request: Request) {
       seoKeywords:     verifiedBlogData.seoKeywords || [],
     });
 
-    // ── 7. EDGE PURGE — only revalidate if post is actually live ──
-    if (finalStatus === "published") {
-      revalidatePath("/blog", "page");
-      revalidatePath("/", "layout");
-    }
-
+    // Never auto-publish. Queue only. No edge purge of /blog.
     return NextResponse.json({
       success:          true,
-      message:          finalStatus === "published"
-                          ? "Peak-Quality Auto-Blog Published Successfully!"
-                          : "Blog generated but queued for manual review (AI verifier rejected).",
+      message:          "Blog generated and queued for manual review. Not published.",
       id,
       status:           finalStatus,
       aiVerified:       aiVerification.approved,
