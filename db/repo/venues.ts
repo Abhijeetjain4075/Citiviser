@@ -19,6 +19,10 @@ export async function listVenues(filter: VenueListFilter = {}) {
   const db  = getDb();
   const conds: any[] = [isNull(venues.deletedAt)];
   if (filter.status)     conds.push(eq(venues.status, filter.status));
+  // Public published directory must be claimed inventory, not scraped halls.
+  if (filter.status === "published") {
+    conds.push(sql`${venues.ownerUid} IS NOT NULL`);
+  }
   if (filter.city)       conds.push(eq(venues.city, filter.city));
   if (filter.propertyType) conds.push(eq(venues.propertyType, filter.propertyType as any));
   if (filter.ownerUid)   conds.push(eq(venues.ownerUid, filter.ownerUid));

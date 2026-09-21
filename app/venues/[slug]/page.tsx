@@ -29,6 +29,7 @@ async function getVenue(slug: string): Promise<Venue | null> {
     const row = await getVenueBySlug(slug);
     if (!row) return null;
     if (row.status !== "published") return null;
+    if (!row.ownerUid) return null;
     return row as unknown as Venue;
   } catch (e) {
     console.error("Venue Fetch Error:", e);

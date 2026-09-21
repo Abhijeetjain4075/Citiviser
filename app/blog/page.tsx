@@ -190,7 +190,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
               Explore venues in Delhi NCR
             </h2>
             <div className="flex flex-wrap justify-center md:justify-start gap-3">
-              {TARGET_CITIES.slice(0, 14).map((city: any) => {
+              {TARGET_CITIES.map((city: any) => {
                 const links = getSpiderwebLinks(city, VENUE_CATEGORIES_SEO[0]);
                 const primaryLink = links[0]; // Automatically grabs "Banquet Halls in [City]"
                 

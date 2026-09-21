@@ -22,10 +22,7 @@ const DEFAULT_LOCALE  = "en_IN"; // 🌟 FIX: OpenGraph strictly requires an und
 
 // ── 2. GLOBAL TAXONOMY & NEURAL LSI MATRICES (For pSEO Dominance) ────────────
 export const TARGET_CITIES = [
-  "Mumbai", "Delhi", "Bangalore", "Hyderabad", "Ahmedabad", "Chennai", "Kolkata", "Pune",
-  "Indore", "Lucknow", "Jaipur", "Surat", "Nagpur", "Bhopal", "Varanasi", "Agra", 
-  "Kanpur", "Patna", "Coimbatore", "Nashik", "Vadodara", "Ludhiana", "Amritsar", 
-  "Meerut", "Rajkot", "Jodhpur", "Madurai", "Raipur", "Visakhapatnam", "Ranchi", "Udaipur"
+  "Delhi", "Noida", "Gurugram", "Ghaziabad", "Faridabad", "Greater Noida"
 ];
 
 export const VENUE_CATEGORIES_SEO = [
