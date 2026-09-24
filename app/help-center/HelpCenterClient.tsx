@@ -169,6 +169,7 @@ export default function HelpCenterClient() {
             <p className="text-slate-600 text-lg">Comprehensive answers to help you navigate India&apos;s most trusted AI-governed venue platform.</p>
           </div>
           
+          <p className="sr-only" aria-live="polite">{filteredFaqs.length} help articles found</p>
           <div className="space-y-4">
             {filteredFaqs.length > 0 ? (
               filteredFaqs.map((faq, idx) => (
@@ -185,8 +186,10 @@ export default function HelpCenterClient() {
                     <ChevronDown className={`w-6 h-6 text-slate-400 flex-shrink-0 transition-transform duration-300 ${openFaq === idx ? 'rotate-180 text-[#0A4D92]' : ''}`} aria-hidden="true" />
                   </button>
                   
-                  <div className={`px-6 overflow-hidden transition-all duration-300 ease-in-out ${openFaq === idx ? 'max-h-96 pb-6 opacity-100' : 'max-h-0 opacity-0'}`}>
-                    <p className="text-slate-600 leading-relaxed text-base">{faq.answer}</p>
+                  <div className={`px-6 grid transition-all duration-300 ease-in-out ${openFaq === idx ? 'grid-rows-[1fr] pb-6 opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+                    <div className="overflow-hidden">
+                      <p className="text-slate-600 leading-relaxed text-base">{faq.answer}</p>
+                    </div>
                   </div>
                 </article>
               ))

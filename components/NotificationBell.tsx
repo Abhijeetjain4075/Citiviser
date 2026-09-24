@@ -36,6 +36,9 @@ function NotificationItem({
   const inner = (
     <div
       onClick={handleClick}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleClick(); } }}
+      role={notif.link ? undefined : "button"}
+      tabIndex={notif.link ? undefined : 0}
       className={`flex items-start gap-3 px-4 py-3.5 cursor-pointer transition-all hover:bg-slate-50 ${
         notif.read ? "opacity-60" : "bg-blue-soft/40"
       }`}
@@ -61,7 +64,7 @@ function NotificationItem({
   );
 
   return notif.link ? (
-    <Link href={notif.link} className="block">
+    <Link href={notif.link} onClick={handleClick} className="block">
       {inner}
     </Link>
   ) : (
