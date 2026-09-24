@@ -13,8 +13,10 @@ import { makeSlug } from "@/lib/utils";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
 import { pingWebSubHub } from "@/lib/rankEngine";
+import { audit } from "@/lib/audit";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
+import { Schemas } from "@/lib/validation";
 
 const VenueSchema = z.object({
   propertyName:      z.string().trim().min(5,  "Property name must be at least 5 characters"),
@@ -33,8 +35,8 @@ const VenueSchema = z.object({
   ownerUid:          z.string().trim().min(1,  "Owner UID missing"),
   ownerEmail:        z.string().trim().email("Invalid email address"),
   ownerName:         z.string().trim().min(1,  "Owner name missing"),
-  ownerPhone:        z.string().trim().min(10, "Phone number must be at least 10 digits"),
-  upiId:             z.string().trim().min(5,  "A valid UPI ID is required to receive direct payments"),
+  ownerPhone:        Schemas.phoneIndia,
+  upiId:             Schemas.upiId,
 });
 
 // Only https image URLs accepted for covers (GLM §21 URL validation).
@@ -184,13 +186,14 @@ export async function updateVenueStatus(
   status:   "published" | "pending" | "rejected" | "inactive"
 ): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    const caller = await requireAdmin();
     const db = getDb();
     await db
       .update(venues)
       .set({ status, updatedAt: new Date() })
       .where(eq(venues.id, venueId));
 
+    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "venue.status", target: { type: "venue", id: venueId }, metadata: { status } });
     revalidatePath("/admin");
     revalidatePath("/venues");
     return { success: true };
@@ -241,8 +244,8 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     price:           z.coerce.number().min(500, "Price must be at least ₹500"),
     maxGuestCapacity: z.coerce.number().min(1, "Capacity is required"),
     amenities:       z.array(z.string().trim()).min(1, "Select at least one amenity").max(30),
-    ownerPhone:      z.string().trim().regex(/^\d{10}$/, "Enter a valid 10-digit phone number"),
-    upiId:           z.string().trim().min(5,  "A valid UPI ID is required").max(120),
+    ownerPhone:      Schemas.phoneIndia,
+    upiId:           Schemas.upiId,
     listingType:     z.enum(["Venue", "Stay"]),
     coverImage:      z.string().trim().url("Invalid image URL").optional().or(z.literal("")),
   });

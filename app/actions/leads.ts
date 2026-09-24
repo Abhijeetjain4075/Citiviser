@@ -14,6 +14,7 @@
 
 import { headers } from "next/headers";
 import { z } from "zod";
+import { Schemas } from "@/lib/validation";
 import { createLead } from "@/db/repo/bookings";
 import { getVenueById } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
@@ -24,7 +25,7 @@ import type { ActionResult } from "@/types";
 const LEAD_SCHEMA = z.object({
   venueId:         z.string().trim().min(1, "Venue is required"),
   guestName:       z.string().trim().min(2,  "Please enter your full name").max(80),
-  guestPhone:      z.string().trim().regex(/^\d{10}$/, "Enter a valid 10-digit WhatsApp number"),
+  guestPhone:      Schemas.phoneIndia,
   eventDate:       z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose an event date"),
   guestCount:      z.coerce.number().int("Guests must be a whole number").min(1, "At least 1 guest").max(100000),
   eventType:       z.string().trim().min(1).max(60).default("Wedding"),

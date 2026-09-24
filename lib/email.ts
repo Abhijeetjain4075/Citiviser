@@ -78,6 +78,14 @@ async function sendEmail(to: string, subject: string, html: string): Promise<voi
 }
 
 // ── Styled helpers ────────────────────────────────────────────────────────────
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#x27;");
+}
 function h1(text: string) {
   return `<h1 style="margin:0 0 8px;font-size:24px;font-weight:800;color:#0d2137;">${text}</h1>`;
 }
@@ -92,9 +100,9 @@ function table(rows: [string, string][]) {
   const inner = rows.map(([l, v]) => `
     <tr>
       <td style="padding:10px 16px;font-size:13px;color:#64748b;font-weight:600;
-        border-bottom:1px solid #f1f5f9;width:40%;">${l}</td>
+        border-bottom:1px solid #f1f5f9;width:40%;">${escapeHtml(l)}</td>
       <td style="padding:10px 16px;font-size:13px;color:#0f172a;font-weight:700;
-        border-bottom:1px solid #f1f5f9;">${v}</td>
+        border-bottom:1px solid #f1f5f9;">${escapeHtml(v)}</td>
     </tr>`).join("");
   return `<table width="100%" cellpadding="0" cellspacing="0"
     style="background:#f8fafc;border-radius:12px;overflow:hidden;margin:16px 0;">
@@ -119,7 +127,7 @@ export async function emailBookingConfirmed(opts: {
   const body = `
     <div style="margin-bottom:4px;">${pill("✅ Booking Confirmed", "#16a34a")}</div>
     ${h1("Your booking is confirmed!")}
-    ${para(`Hi ${opts.guestName}, great news — your UTR has been verified and your slot is locked in.`)}
+    ${para(`Hi ${escapeHtml(opts.guestName)}, great news — your UTR has been verified and your slot is locked in.`)}
     ${table([
       ["Venue",       opts.venueName],
       ["Date",        opts.eventDate],
@@ -129,7 +137,7 @@ export async function emailBookingConfirmed(opts: {
     ])}
     ${btn("View My Bookings", `${BASE_URL}/guest`)}
   `;
-  await sendEmail(opts.to, `✅ Booking Confirmed — ${opts.venueName}`, shell("Booking Confirmed", body));
+  await sendEmail(opts.to, `✅ Booking Confirmed — ${escapeHtml(opts.venueName)}`, shell("Booking Confirmed", body));
 }
 
 // ── UTR submitted → venue owner ───────────────────────────────────────────────
@@ -145,7 +153,7 @@ export async function emailUtrReceived(opts: {
   const body = `
     <div style="margin-bottom:4px;">${pill("🔄 UTR Received", "#0b4a7d")}</div>
     ${h1("New UTR awaiting verification")}
-    ${para(`Hi ${opts.ownerName}, a guest has submitted a UPI UTR for their booking at ${opts.venueName}.`)}
+    ${para(`Hi ${escapeHtml(opts.ownerName)}, a guest has submitted a UPI UTR for their booking at ${escapeHtml(opts.venueName)}.`)}
     ${table([
       ["Guest",       opts.guestName],
       ["Venue",       opts.venueName],
@@ -156,7 +164,7 @@ export async function emailUtrReceived(opts: {
     ${para("Please verify the UTR in your UPI app, then ask the admin to confirm the booking.")}
     ${btn("View Bookings", `${BASE_URL}/host/bookings`)}
   `;
-  await sendEmail(opts.to, `🔄 UTR Submitted — Verify Payment for ${opts.venueName}`, shell("UTR Received", body));
+  await sendEmail(opts.to, `🔄 UTR Submitted — Verify Payment for ${escapeHtml(opts.venueName)}`, shell("UTR Received", body));
 }
 
 // ── New booking created → owner ───────────────────────────────────────────────
@@ -172,7 +180,7 @@ export async function emailNewBooking(opts: {
   const body = `
     <div style="margin-bottom:4px;">${pill("📅 New Booking", "#f26b21")}</div>
     ${h1("You have a new booking request!")}
-    ${para(`Hi ${opts.ownerName}, someone just booked your venue on Citiviser.`)}
+    ${para(`Hi ${escapeHtml(opts.ownerName)}, someone just booked your venue on Citiviser.`)}
     ${table([
       ["Guest",      opts.guestName],
       ["Phone",      opts.guestPhone],
@@ -183,7 +191,7 @@ export async function emailNewBooking(opts: {
     ${para("The guest will pay a 20% advance via UPI and submit the UTR. You'll be notified once it's submitted.")}
     ${btn("Track Bookings", `${BASE_URL}/host/bookings`)}
   `;
-  await sendEmail(opts.to, `📅 New Booking — ${opts.venueName} on ${opts.eventDate}`, shell("New Booking", body));
+  await sendEmail(opts.to, `📅 New Booking — ${escapeHtml(opts.venueName)} on ${escapeHtml(opts.eventDate)}`, shell("New Booking", body));
 }
 
 // ── Booking cancelled → owner ─────────────────────────────────────────────────
@@ -198,7 +206,7 @@ export async function emailBookingCancelled(opts: {
   const body = `
     <div style="margin-bottom:4px;">${pill("❌ Booking Cancelled", "#dc2626")}</div>
     ${h1("A booking was cancelled")}
-    ${para(`Hi ${opts.ownerName}, a guest has cancelled their booking at ${opts.venueName}.`)}
+    ${para(`Hi ${escapeHtml(opts.ownerName)}, a guest has cancelled their booking at ${escapeHtml(opts.venueName)}.`)}
     ${table([
       ["Guest",   opts.guestName],
       ["Venue",   opts.venueName],
@@ -208,7 +216,7 @@ export async function emailBookingCancelled(opts: {
     ${para("The slot is now available again for new bookings.")}
     ${btn("View Listings", `${BASE_URL}/host/listings`)}
   `;
-  await sendEmail(opts.to, `❌ Booking Cancelled — ${opts.venueName}`, shell("Booking Cancelled", body));
+  await sendEmail(opts.to, `❌ Booking Cancelled — ${escapeHtml(opts.venueName)}`, shell("Booking Cancelled", body));
 }
 
 // ── Venue approved → owner ────────────────────────────────────────────────────
@@ -221,11 +229,11 @@ export async function emailVenueApproved(opts: {
   const body = `
     <div style="margin-bottom:4px;">${pill("🎉 Venue Live!", "#16a34a")}</div>
     ${h1("Your venue is now live on Citiviser!")}
-    ${para(`Hi ${opts.ownerName}, congratulations! <strong>${opts.venueName}</strong> has been AI-verified and approved. Guests can now discover and book it.`)}
+    ${para(`Hi ${escapeHtml(opts.ownerName)}, congratulations! <strong>${escapeHtml(opts.venueName)}</strong> has been AI-verified and approved. Guests can now discover and book it.`)}
     ${para("Share the link below to start getting bookings right away.")}
-    ${btn("View Your Listing", `${BASE_URL}/venues/${opts.venueSlug}`)}
+    ${btn("View Your Listing", `${BASE_URL}/venues/${encodeURIComponent(opts.venueSlug)}`)}
   `;
-  await sendEmail(opts.to, `🎉 Your Venue is Live — ${opts.venueName}`, shell("Venue Approved", body));
+  await sendEmail(opts.to, `🎉 Your Venue is Live — ${escapeHtml(opts.venueName)}`, shell("Venue Approved", body));
 }
 
 // ── Venue rejected → owner ────────────────────────────────────────────────────
@@ -238,13 +246,13 @@ export async function emailVenueRejected(opts: {
   const body = `
     <div style="margin-bottom:4px;">${pill("⚠️ Listing Rejected", "#d97706")}</div>
     ${h1("Your listing needs changes")}
-    ${para(`Hi ${opts.ownerName}, unfortunately <strong>${opts.venueName}</strong> was not approved for the following reason:`)}
+    ${para(`Hi ${escapeHtml(opts.ownerName)}, unfortunately <strong>${escapeHtml(opts.venueName)}</strong> was not approved for the following reason:`)}
     <div style="padding:14px 18px;background:#fef3c7;border-left:4px solid #f59e0b;
       border-radius:8px;margin:16px 0;font-size:14px;color:#92400e;font-weight:600;">
-      ${opts.reason}
+      ${escapeHtml(opts.reason)}
     </div>
     ${para("Please update your listing and resubmit. Common issues: low-quality description, missing photos, or incomplete location details.")}
     ${btn("Update Listing", `${BASE_URL}/host/listings`)}
   `;
-  await sendEmail(opts.to, `⚠️ Listing Rejected — ${opts.venueName}`, shell("Listing Rejected", body));
+  await sendEmail(opts.to, `⚠️ Listing Rejected — ${escapeHtml(opts.venueName)}`, shell("Listing Rejected", body));
 }

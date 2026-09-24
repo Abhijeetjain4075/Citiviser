@@ -15,6 +15,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { Schemas } from "@/lib/validation";
 import { dbAtomic, getDb } from "@/db/client";
 import { venues, leads, bookings, utrLedger } from "@/db/schema";
 import { dispatchNotification } from "@/db/repo/notifications";
@@ -22,13 +23,14 @@ import { generateId } from "@/lib/id";
 import { isValidUTR } from "@/lib/utils";
 import { requireAuth } from "@/lib/auth";
 import type { ActionResult } from "@/types";
+import { audit } from "@/lib/audit";
 
 // ── 1. SCHEMA VALIDATION ─────────────────────────────────────────────────────
 const BookingSchema = z.object({
   venueId:         z.string().trim().min(1, "Venue ID is required"),
   guestName:       z.string().trim().min(2, "Name must be at least 2 characters").max(80),
   guestEmail:      z.string().trim().email("Invalid email address").max(200),
-  guestPhone:      z.string().trim().regex(/^\d{10}$/, "Enter a valid 10-digit phone number"),
+  guestPhone:      Schemas.phoneIndia,
   eventDate:       z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format"),
   timeSlot:        z.string().trim().min(1, "Time slot is required").max(40),
   guestCount:      z.coerce.number().int().min(1, "At least 1 guest required").max(100000),
@@ -454,6 +456,7 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       });
     } catch (err: any) { console.error("Notification failed:", err); }
 
+    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.reject", target: { type: "booking", id: bookingId }, metadata: { reason } });
     revalidatePath("/host/bookings");
     revalidatePath("/guest");
     return { success: true };
@@ -545,9 +548,10 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
       ]);
     } catch (err: any) { console.error("Notification failed:", err); }
 
+    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.cancel", target: { type: "booking", id: bookingId } });
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
-    return { success: true };
+    return { success: true, };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message: "Cancellation failed." };
   }
@@ -596,6 +600,7 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
         }).where(eq(leads.id, booking.leadId));
       }
 
+      await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.confirm", target: { type: "booking", id: bookingId } });
       return booking;
     });
 
@@ -684,8 +689,8 @@ const QuoteSchema = z.object({
   hostQuote:       z.string().trim().max(2000).optional(),
   timeSlot:        z.string().trim().max(40).optional(),
   // Present only when claiming an unclaimed venue:
-  ownerPhone:      z.string().trim().regex(/^\d{10}$/, "Enter a valid 10-digit phone number").optional(),
-  upiId:           z.string().trim().min(5, "A valid UPI ID is required").max(120).optional(),
+  ownerPhone:      Schemas.phoneIndia.optional(),
+  upiId:           Schemas.upiId.optional(),
   coverImage:      z.string().trim().url().optional().or(z.literal("")),
   kycDocUrl:       z.string().trim().url().optional().or(z.literal("")),
 });

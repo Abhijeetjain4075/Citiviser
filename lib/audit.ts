@@ -67,9 +67,11 @@ export async function audit(entry: AuditEntry): Promise<void> {
 export async function readRecentAudit(limit = 100, actionPrefix?: string) {
   const { desc, like, sql } = await import("drizzle-orm");
   const db = getDb();
-  const q = db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(limit);
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 100, 200));
+  const q = db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(safeLimit);
   if (actionPrefix) {
-    return q.where(like(auditLog.action, `${actionPrefix}%`));
+    const escaped = actionPrefix.replace(/[%_\\]/g, (m) => `\\${m}`);
+    return q.where(like(auditLog.action, `${escaped}%`));
   }
   return q;
 }

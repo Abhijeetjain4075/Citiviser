@@ -30,6 +30,7 @@ import { eq, and, sql } from "drizzle-orm";
 import { generateId } from "@/lib/id";
 import { sanitizeUserHtml } from "@/lib/sanitizeServer";
 import type { ActionResult } from "@/types";
+import { audit } from "@/lib/audit";
 
 const EmailSchema = z.object({
   targetEmail: z.string().trim().email("Invalid email address").max(200),

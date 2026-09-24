@@ -12,6 +12,8 @@ export interface RateLimitOptions {
   key:      string;
   max:      number;
   windowMs: number;
+  /** When true, deny on DB failure (for AI-cost routes). Default fail-open for UX routes. */
+  failClosed?: boolean;
 }
 
 export interface RateLimitResult {
@@ -67,17 +69,24 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
       resetAt:   rowReset,
     };
   } catch (err) {
-    // Fail open on infra issues. Logging a warning is enough — the
-    // previous Firestore path also failed open.
-    console.warn(`[rateLimit] Postgres unavailable for key=${opts.key}, failing open:`, err);
+    // Fail-open for UX routes, fail-closed for AI-cost routes to prevent
+    // cost blowout during DB outages.
+    console.warn(`[rateLimit] Postgres unavailable for key=${opts.key}, ${opts.failClosed ? "failing closed" : "failing open"}:`, err);
+    if (opts.failClosed) {
+      return { allowed: false, remaining: 0, resetAt: now + opts.windowMs };
+    }
     return { allowed: true, remaining: opts.max, resetAt: now + opts.windowMs };
   }
 }
 
 export function getClientIP(req: Request): string {
+  // Prefer Vercel's verified forwarding header; fall back to standard headers.
+  // x-forwarded-for remains spoofable behind untrusted proxies — combined with
+  // per-account limits in actions for defense in depth.
   return (
-    req.headers.get("x-forwarded-for")?.split(",")[0].trim() ??
-    req.headers.get("x-real-ip") ??
+    req.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim() ||
+    req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
+    req.headers.get("x-real-ip") ||
     "unknown"
   );
 }

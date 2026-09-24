@@ -75,7 +75,7 @@ export function useRealtimeBookings(
 
     const load = async () => {
       const res = await authedFetch(`/api/bookings?role=${role}`);
-      if (!res || cancelled) { if (res) setLoading(false); return; }
+      if (!res || cancelled) { if (!cancelled) setLoading(false); return; }
       try {
         const data = await res.json();
         const rows: Booking[] = (data.bookings ?? []).map((b: any) => stripLegacyFields({ ...b }));
@@ -196,7 +196,7 @@ export function useRealtimeVenues(filters: VenueFilters = {}): {
       if (category) qs.set("category", category);
       qs.set("limit", String(maxResults));
       const res = await authedFetch(`/api/venues?${qs.toString()}`);
-      if (!res || cancelled) { if (res) setLoading(false); return; }
+      if (!res || cancelled) { if (!cancelled) setLoading(false); return; }
       try {
         const data = await res.json();
         if (!cancelled) { setVenues(data.venues ?? []); setLoading(false); }
@@ -204,7 +204,6 @@ export function useRealtimeVenues(filters: VenueFilters = {}): {
         if (!cancelled) setLoading(false);
       }
     };
-    load();
     load();
 
     let t: ReturnType<typeof setTimeout> | null = null;
