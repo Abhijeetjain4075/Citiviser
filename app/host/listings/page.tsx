@@ -182,8 +182,8 @@ export default function HostListingsPage() {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
                   {((v.images as any[]) ?? []).slice(0, 8).map((url: string) => (
                     <div key={url} className="relative aspect-square rounded overflow-hidden bg-slate-100">
-                      <Image src={url} alt="" fill className="object-cover" sizes="200px" />
-                      <button onClick={() => handleRemove(v.id, url)} className="absolute top-1 right-1 bg-rose-600 text-white p-1 rounded-full">
+                      <Image src={url} alt={v.propertyName} fill className="object-cover" sizes="200px" />
+                      <button onClick={() => handleRemove(v.id, url)} aria-label={`Remove image from ${v.propertyName}`} className="absolute top-1 right-1 bg-rose-600 text-white p-1 rounded-full">
                         <X className="w-3 h-3" />
                       </button>
                     </div>

@@ -394,8 +394,11 @@ export default function HostBookingsPage() {
         ) : (
           <div className="space-y-4">
             {filtered.map(b => (
-              <div 
+              <div
                 key={b.id}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedId(b.id); } }}
                 className="bg-white rounded-[1.5rem] border border-slate-100 p-6 hover:shadow-xl hover:border-blue/20 transition-all cursor-pointer group flex flex-col md:flex-row gap-6 md:items-center justify-between relative overflow-hidden"
                 onClick={() => setSelectedId(b.id)} // 🌟 FIX: Storing just the ID
                 {...RankEngine.generateVoiceProps("View Booking", `View booking for ${b.guestName}`)}
