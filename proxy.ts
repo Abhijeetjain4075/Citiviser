@@ -102,7 +102,8 @@ export async function proxy(req: NextRequest) {
 export const config = {
   // Strict matcher: only the protected routes. Crawlers (Googlebot
   // etc.) hit non-protected paths directly, so they never trigger
-  // edge auth.
+  // edge auth. /track/* stays public by design (capability URLs);
+  // /host/quote/* inherits the /host/* gate; /api/* authed per-route.
   matcher: [
     "/admin/:path*",
     "/host/:path*",

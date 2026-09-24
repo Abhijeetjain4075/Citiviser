@@ -146,7 +146,7 @@ async function verify(): Promise<Caller> {
     isHost,
     name:          payload.user_metadata?.full_name ?? payload.name,
     photo:         payload.user_metadata?.avatar_url ?? payload.picture,
-    role:          payload.app_metadata?.role ?? payload.role,
+    role:          payload.app_metadata?.role ?? undefined,
   };
 
   // Mirror the user into our public.users table so FK references
