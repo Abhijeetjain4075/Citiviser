@@ -10,6 +10,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ShieldCheck, Clock, CheckCircle2, ArrowRight, AlertTriangle, XCircle, Search } from "lucide-react";
 import { getLead } from "@/db/repo/bookings";
+import TrackRefreshButton from "@/components/TrackRefreshButton";
 import type { Lead } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,16 @@ export default async function GuestTrackingPortal({
           <p className="text-xs font-bold text-slate-400 mt-2 uppercase tracking-widest">
             Reference: {shortId}
           </p>
+          {level >= 0 && (
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <TrackRefreshButton />
+              {(lead as any).expiresAt && (lead.status === "quoted" || lead.status === "pending_utr") && (
+                <p className="text-[11px] font-bold text-amber-700">
+                  Quote expires {new Date((lead as any).expiresAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} — complete payment before expiry.
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Request context */}
