@@ -99,7 +99,7 @@ export default function GuestBookingsPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(generateGodLevelSchema("CollectionPage" as any))
+          __html: JSON.stringify(generateGodLevelSchema("WebPage"))
         }}
       />
 

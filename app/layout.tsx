@@ -65,7 +65,7 @@ export const metadata: Metadata = generateRankMetadata({
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const clarityId = process.env.NEXT_PUBLIC_CLARITY_ID || "vske42ooox";
   // 🌟 AEO & SSO: Deep Semantic JSON-LD SCHEMA generated Server-Side
-  // This completely replaces the need for the deleted OmniSEOEngine.tsx
+  // This replaces the removed OmniSEOEngine.tsx (layout owns global schema).
   const organizationSchema = generateGodLevelSchema("organization");
   const websiteSchema      = generateGodLevelSchema("website");
 

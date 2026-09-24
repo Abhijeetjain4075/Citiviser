@@ -162,7 +162,7 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
   const websiteId = `${DOMAIN}/#website`;
 
   const OrganizationNode = {
-    "@type": ["Organization", "RealEstateAgent"], "@id": orgId,
+    "@type": ["Organization"], "@id": orgId,
     name: BRAND_NAME, legalName: "Citiviser India", url: DOMAIN, logo: { "@type": "ImageObject", url: `${DOMAIN}/logo.png` },
     description: "Delhi NCR event-venue marketplace. Direct host contact. Zero guest commission.",
     applicationCategory: "BusinessApplication", operatingSystem: "All",
