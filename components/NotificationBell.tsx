@@ -162,7 +162,7 @@ export default function NotificationBell() {
           {notifications.length > 0 && (
             <div className="border-t border-slate-100 px-4 py-3">
               <Link
-                href="/notifications"
+                href="/notification"
                 onClick={() => setOpen(false)}
                 className="text-xs font-bold text-blue hover:underline"
               >

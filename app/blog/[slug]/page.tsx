@@ -223,6 +223,11 @@ export default async function BlogDetailPage({ params }: Props) {
 
       <main className="min-h-screen bg-white selection:bg-blue-600 selection:text-white" itemScope itemType="https://schema.org/Article">
         
+        {/* Share actions */}
+        <div className="container max-w-3xl py-4">
+          <ShareBar url={canonicalUrl} title={blog.title} />
+        </div>
+
         {/* ── CORE WEB VITALS OPTIMIZED HERO ── */}
         <header className="relative w-full h-[50vh] md:h-[65vh] bg-slate-900 overflow-hidden">
           {blog.coverImage && (

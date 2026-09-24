@@ -38,6 +38,7 @@ import BlogCard      from "@/components/BlogCard";
 import PWAInstallBanner from "@/components/PWAInstallBanner";
 import AuthExpiredHandler from "@/components/AuthExpiredHandler";
 import SocialProof     from "@/components/SocialProof";
+import RecentlyViewedBar from "@/components/RecentlyViewedBar";
 import Footer        from "@/components/Footer";
 
 // 🌟 RANK ENGINE INTEGRATION
@@ -270,6 +271,8 @@ export default async function HomePage() {
           venueCount={stats.venueCount}
           bookingCount={stats.bookingCount}
         />
+
+        <RecentlyViewedBar />
 
         {/* Professional Host Acquisition Banner with Voice Props */}
         <section className="bg-slate-900 text-white text-center py-4 px-4" aria-label="Partner Acquisition">

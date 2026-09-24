@@ -152,7 +152,7 @@ export default function HostListingsPage() {
             <h1 className="text-3xl font-black flex items-center gap-2"><Building2 className="w-7 h-7" /> My Listings</h1>
             <p className="text-slate-500 text-sm mt-1">Postgres-backed. Realtime.</p>
           </div>
-          <Link href="/host/add" className="text-sm text-blue-600 font-bold">+ Add Listing</Link>
+          <Link href="/host" className="text-sm text-blue-600 font-bold">+ Add Listing</Link>
         </header>
 
         {error && <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded text-sm flex items-center gap-2"><AlertCircle className="w-4 h-4" /> {error}</div>}
@@ -163,7 +163,7 @@ export default function HostListingsPage() {
         ) : venues.length === 0 ? (
           <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
             <p className="text-slate-500">No listings yet. Create your first one.</p>
-            <Link href="/host/add" className="mt-3 inline-block text-blue-600 font-bold">Add Listing</Link>
+            <Link href="/host" className="mt-3 inline-block text-blue-600 font-bold">Add Listing</Link>
           </div>
         ) : (
           <div className="space-y-6">

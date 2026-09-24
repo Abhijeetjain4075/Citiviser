@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { MapPin, Building2, Sparkles, ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
+import { toast } from "@/components/Toast";
 
 export default function PreferencesPage() {
   const router      = useRouter();
@@ -40,10 +41,18 @@ export default function PreferencesPage() {
 
   const savePreferences = () => {
     setIsSaving(true);
-    if (city)      localStorage.setItem("cv_pref_city", city);
-    if (venueType) localStorage.setItem("cv_pref_type", venueType);
+    try {
+      if (city) localStorage.setItem("cv_pref_city", city);
+      if (venueType) localStorage.setItem("cv_pref_type", venueType);
+    } catch {
+      toast.error("Could not save preferences in this browser (private mode?). Continuing without saving.");
+    }
+    const qs = new URLSearchParams();
+    if (city) qs.set("city", city);
+    if (venueType) qs.set("category", venueType);
+    const dest = qs.toString() ? `/venues?${qs.toString()}` : "/venues";
     setTimeout(() => {
-      router.push(city ? `/venues?city=${encodeURIComponent(city)}` : "/venues");
+      router.push(dest);
     }, 600);
   };
 
