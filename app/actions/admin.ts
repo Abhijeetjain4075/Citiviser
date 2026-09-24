@@ -354,14 +354,21 @@ export async function adminCreateVenue(formData: FormData): Promise<ActionResult
   const data = parsed.data;
 
   try {
-    const venueId = await dbAtomic(async (tx) => {
+    let venueId = "";
+    let attempts = 0;
+    while (attempts < 2) {
+      attempts += 1;
+      try {
+        venueId = await dbAtomic(async (tx) => {
       const id = generateId("venue");
       const slug = `${data.propertyName.toLowerCase()}-${data.city.toLowerCase()}`
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
-      // Slug uniqueness: append short random suffix if taken
+      // Slug uniqueness: prefer clean slug, fall back to id-suffixed on collision.
+      // Concurrent creators can still race check-then-insert; the unique index
+      // is the final guard and the outer catch retries once (see below).
       const existing = await tx.select({ id: venues.id }).from(venues).where(eq(venues.slug, slug)).limit(1);
-      const finalSlug = existing.length > 0 ? `${slug}-${id.slice(-6)}` : slug;
+      const finalSlug = existing.length > 0 || attempts > 1 ? `${slug}-${id.slice(-6)}` : slug;
 
       await tx.insert(venues).values({
         id,
@@ -382,7 +389,14 @@ export async function adminCreateVenue(formData: FormData): Promise<ActionResult
         amenities:    [],
       });
       return id;
-    });
+        });
+        break;
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : "";
+        if (attempts < 2 && /duplicate key|unique/i.test(msg)) continue;
+        throw e;
+      }
+    }
 
     revalidatePath("/");
     revalidatePath("/venues");

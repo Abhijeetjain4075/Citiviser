@@ -201,30 +201,7 @@ export async function updateBookingStatus(bookingId: string, status: "slot_locke
     .where(eq(bookings.id, bookingId));
 }
 
-// Re-own all anonymous leads + bookings for a guest user
-export async function reownAnonToUser(anonUid: string, realUid: string) {
-  const db = getDb();
-
-  // Leads
-  const leadUpdate = await db
-    .update(leads)
-    .set({ guestUid: realUid, updatedAt: new Date() })
-    .where(eq(leads.guestUid, anonUid))
-    .returning({ id: leads.id });
-
-  // Bookings — linked to the leads that were just re-owned + any direct anon bookings
-  const updatedLeadIds = leadUpdate.map((l) => l.id);
-  if (updatedLeadIds.length > 0) {
-    await db
-      .update(bookings)
-      .set({ guestUid: realUid, updatedAt: new Date() })
-      .where(inArray(bookings.leadId, updatedLeadIds));
-  }
-  await db
-    .update(bookings)
-    .set({ guestUid: realUid, updatedAt: new Date() })
-    .where(eq(bookings.guestUid, anonUid));
-}
+// NOTE: bulk re-own removed — non-atomic 3-write path superseded by atomic linkAnonLeadToRealUser (app/actions/booking.ts).
 export async function getPipelineSave(key: string) {
   const db = getDb();
   // Self-healing: purge expired dedupe rows on ~1% of lookups (the table
