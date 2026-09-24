@@ -44,6 +44,7 @@ export interface SubmitLeadPayload {
 
 function getClientIp(h: Headers): string {
   return (
+    h.get("x-vercel-forwarded-for")?.split(",")[0].trim() ||
     h.get("x-real-ip") ||
     h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "unknown"
@@ -53,10 +54,14 @@ function getClientIp(h: Headers): string {
 export async function submitLead(
   payload: SubmitLeadPayload
 ): Promise<ActionResult<{ leadId: string; venueName: string }>> {
-  // ── 1. Distributed rate limit: 8 inquiries per IP per hour ──
+  // ── 1. Distributed rate limits: 8/venue/hour (NAT-safe) + 20/IP/hour (spam cap) ──
   const h = await headers();
-  const rl = await checkRateLimit({ key: `lead:${getClientIp(h)}`, max: 8, windowMs: 60 * 60 * 1000 });
-  if (!rl.allowed) {
+  const rlVenue = await checkRateLimit({ key: `lead:v:${payload.venueId}:${getClientIp(h)}`, max: 8, windowMs: 60 * 60 * 1000 });
+  if (!rlVenue.allowed) {
+    return { success: false, error: "This venue has received several inquiries from you recently. Please wait a bit before sending another." };
+  }
+  const rlIp = await checkRateLimit({ key: `lead:${getClientIp(h)}`, max: 20, windowMs: 60 * 60 * 1000 });
+  if (!rlIp.allowed) {
     return { success: false, error: "Too many requests from this network. Please try again later." };
   }
 
