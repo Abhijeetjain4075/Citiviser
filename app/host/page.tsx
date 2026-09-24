@@ -11,7 +11,9 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { createVenue, claimVenue } from "@/app/actions/venue";
 import type { Venue } from "@/types";
-import { formatINR, VENUE_CATEGORIES } from "@/lib/utils";
+import { formatINR, VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
+import { TARGET_CITIES } from "@/lib/rankEngine";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import LoginModal from "@/components/LoginModal";
 import Image from "next/image";
 import { 
@@ -73,6 +75,7 @@ function HostAcquisitionPortal() {
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  useEscapeKey(formOpen, () => setFormOpen(false));
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ venueId: string } | null>(null);
   const [error, setError] = useState("");
@@ -500,10 +503,8 @@ function HostAcquisitionPortal() {
   City <span className="text-red-500">*</span>
 </label>
 
-<input
+<select
   id="city"
-  type="text"
-  placeholder="Enter your city"
   value={form.city}
   onChange={(e) =>
     setForm((f) => ({
@@ -512,7 +513,13 @@ function HostAcquisitionPortal() {
     }))
   }
   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#0A4D92]"
-/>
+>
+  <option value="">Select city</option>
+  {[...TARGET_CITIES, ...INDIAN_CITIES.filter((c) => !(TARGET_CITIES as string[]).includes(c))].map((c) => (
+    <option key={c} value={c}>{c}</option>
+  ))}
+  <option value="Other">Other</option>
+</select>
                         <label htmlFor="state" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">State <span className="text-red-500">*</span></label>
                         <input id="state" value={form.state} onChange={e => setForm(f=>({...f,state:e.target.value}))}
                           placeholder="e.g. Punjab"
