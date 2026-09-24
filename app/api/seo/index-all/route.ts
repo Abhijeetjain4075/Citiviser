@@ -4,6 +4,9 @@ import { submitBulkIndexNow } from "@/lib/indexnow";
 import { listVenues, type VenueListFilter } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 
 // FIX: Cap to a sane upper bound. Previously the route called `.get()` on
 // venues/blogs/cities, which fetches the ENTIRE collection in one round-trip.
@@ -16,14 +19,14 @@ const MAX_INDEXNOW_URLS       = 9000;
 
 export async function GET(req: Request) {
 
+  if (!process.env.CRON_SECRET) {
+    return NextResponse.json({ error: "CRON_SECRET not configured." }, { status: 500 });
+  }
+
   // 🔒 SECURITY LOCK: Only Vercel Cron can trigger this
   const authHeader = req.headers.get('authorization');
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized access. Cron secret required." }, { status: 401 });
-  }
-
-  if (!process.env.CRON_SECRET) {
-    return NextResponse.json({ error: "CRON_SECRET not configured." }, { status: 500 });
   }
 
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
@@ -66,7 +69,7 @@ export async function GET(req: Request) {
     });
     cities.forEach((city: string) => {
       const slug = city.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-      if (slug) pushIfRoom(`${baseUrl}/venues/city/${slug}`);
+      if (slug) pushIfRoom(`${baseUrl}/${slug}`);
     });
 
     // 4. THE PING: Send the combined list to IndexNow

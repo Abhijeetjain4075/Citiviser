@@ -10,6 +10,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 // ── HTML escaper — prevents XSS in email bodies ───────────────────────────────
 function escapeHtml(str: string): string {
   return str

@@ -71,7 +71,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         : (!isUnclaimed && (v.price || 0) <= filters.maxBudget);
 
       // Strict toggle for active venues only
-      const passesVerified = !filters.verifiedOnly || v.status === "active";
+      const passesVerified = !filters.verifiedOnly || v.status === "published";
 
       return passesSearch && passesCity && passesCat && passesCap && passesBudget && passesVerified;
     });

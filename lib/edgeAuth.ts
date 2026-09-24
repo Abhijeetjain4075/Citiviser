@@ -9,37 +9,29 @@
 
 import { jwtVerify, type JWTPayload } from "jose";
 
-const SUPABASE_JWT_SECRET = process.env.SUPABASE_JWT_SECRET;
-const SUPABASE_PROJECT_REF = process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF
-  || (process.env.NEXT_PUBLIC_SUPABASE_URL
-        ? (() => {
-            try {
-              const host = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname;
-              if (host.endsWith(".supabase.co") || host.endsWith(".supabase.in")) {
-                return host.split(".")[0] || undefined;
-              }
-            } catch { /* ignore */ }
-            return undefined;
-          })()
-        : undefined);
-// ADMIN_EMAIL is the server-only source of truth. If it's missing,
-// fall back to NEXT_PUBLIC_ADMIN_EMAIL (which is also exposed to
-// the browser via NEXT_PUBLIC_*) so server-side admin checks still
-// work even if the user only set the public one.
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL
   || process.env.NEXT_PUBLIC_ADMIN_EMAIL
   || undefined;
 
-if (!SUPABASE_JWT_SECRET && process.env.NODE_ENV === "production") {
-  throw new Error(
-    "[edgeAuth] SUPABASE_JWT_SECRET is required in production. " +
-    "Find it in Supabase → Project Settings → API → JWT Secret."
-  );
+function getEdgeJwtSecret(): Uint8Array | null {
+  const secret = process.env.SUPABASE_JWT_SECRET;
+  if (!secret) return null;
+  return new TextEncoder().encode(secret);
 }
 
-const jwtSecret = SUPABASE_JWT_SECRET
-  ? new TextEncoder().encode(SUPABASE_JWT_SECRET)
-  : null;
+function getEdgeProjectRef(): string | undefined {
+  const explicit = process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF;
+  if (explicit) return explicit;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) return undefined;
+  try {
+    const host = new URL(url).hostname;
+    if (host.endsWith(".supabase.co") || host.endsWith(".supabase.in")) {
+      return host.split(".")[0] || undefined;
+    }
+  } catch { /* ignore */ }
+  return undefined;
+}
 
 export interface EdgeClaims extends JWTPayload {
   email?:         string;
@@ -55,11 +47,12 @@ export interface EdgeClaims extends JWTPayload {
 }
 
 export async function verifyIdTokenEdge(jwt: string | null | undefined): Promise<EdgeClaims | null> {
+  const jwtSecret = getEdgeJwtSecret();
   if (!jwt || typeof jwt !== "string" || !jwtSecret) return null;
   try {
     const { payload } = await jwtVerify(jwt, jwtSecret, {
       algorithms: ["HS256"],
-      audience: ["authenticated", SUPABASE_PROJECT_REF].filter(Boolean) as any,
+      audience: ["authenticated", getEdgeProjectRef()].filter(Boolean) as any,
     });
     return payload as EdgeClaims;
   } catch {
@@ -69,9 +62,14 @@ export async function verifyIdTokenEdge(jwt: string | null | undefined): Promise
 
 export function isAdminFromClaims(claims: EdgeClaims | null): boolean {
   if (!claims) return false;
-  if (claims.app_metadata?.role === "admin" || claims.role === "admin") return true;
+  if (claims.app_metadata?.role === "admin") return true;
   const adminEmail = ADMIN_EMAIL?.toLowerCase();
-  if (adminEmail && typeof claims.email === "string" && claims.email.toLowerCase() === adminEmail) {
+  if (
+    adminEmail &&
+    typeof claims.email === "string" &&
+    claims.email.toLowerCase() === adminEmail &&
+    claims.email_verified === true
+  ) {
     return true;
   }
   return false;

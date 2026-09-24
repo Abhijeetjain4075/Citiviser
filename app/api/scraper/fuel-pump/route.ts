@@ -8,6 +8,7 @@ import { verifyAndEnrichScrapedVenue } from "@/lib/groq";
 import { safeScrapeUrl } from "@/lib/safeUrl";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 export const maxDuration = 60; // 🌟 Vercel Strict Serverless Limit
 
 

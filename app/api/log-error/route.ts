@@ -7,6 +7,7 @@ import { createErrorLog } from "@/db/repo/notifications";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
   const ip = getClientIP(req);

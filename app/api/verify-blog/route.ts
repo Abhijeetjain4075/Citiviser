@@ -9,6 +9,7 @@ import { captureException, captureMessage } from "@/lib/sentry";
 import { z }                         from "zod";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const MAX_BODY_BYTES = 64 * 1024; // 64 KB

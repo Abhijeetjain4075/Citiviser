@@ -22,38 +22,37 @@ import { ensureUserRow } from "@/lib/supabase/mirror";
 import { getServerSession } from "@/lib/supabase/server";
 
 const SESSION_COOKIE_NAME  = "citiviser_token";
-const SUPABASE_JWT_SECRET  = process.env.SUPABASE_JWT_SECRET;
-// Derive the project ref from the URL if NEXT_PUBLIC_SUPABASE_PROJECT_REF
-// isn't set. This keeps token verification working even when the user
-// only configured the URL.
-const SUPABASE_PROJECT_REF = process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF
-  || (process.env.NEXT_PUBLIC_SUPABASE_URL
-        ? (() => {
-            try {
-              const host = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname;
-              if (host.endsWith(".supabase.co") || host.endsWith(".supabase.in")) {
-                return host.split(".")[0] || undefined;
-              }
-            } catch { /* ignore */ }
-            return undefined;
-          })()
-        : undefined);
-
-if (!SUPABASE_JWT_SECRET) {
-  // Warn in dev — fail in prod
-  if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "[auth] SUPABASE_JWT_SECRET is required in production. " +
-      "Find it in Supabase → Project Settings → API → JWT Secret."
-    );
-  } else {
-    console.warn("[auth] SUPABASE_JWT_SECRET is not set — auth will fail in dev too unless you provide it.");
-  }
+// Lazy secret — never throw at import time so `next build` page-data
+// collection (NODE_ENV=production without runtime secrets) succeeds.
+// Validation happens per-request in verify() via getJwtSecret().
+function getSupabaseProjectRef(): string | undefined {
+  const explicit = process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF;
+  if (explicit) return explicit;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) return undefined;
+  try {
+    const host = new URL(url).hostname;
+    if (host.endsWith(".supabase.co") || host.endsWith(".supabase.in")) {
+      return host.split(".")[0] || undefined;
+    }
+  } catch { /* ignore */ }
+  return undefined;
 }
 
-const jwtSecret = SUPABASE_JWT_SECRET
-  ? new TextEncoder().encode(SUPABASE_JWT_SECRET)
-  : null;
+function getJwtSecret(): Uint8Array | null {
+  const secret = process.env.SUPABASE_JWT_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      console.error(
+        "[auth] SUPABASE_JWT_SECRET is not set — auth will reject with MISCONFIGURED."
+      );
+    } else {
+      console.warn("[auth] SUPABASE_JWT_SECRET is not set — auth will fail unless you provide it.");
+    }
+    return null;
+  }
+  return new TextEncoder().encode(secret);
+}
 
 export interface Caller {
   uid:           string;
@@ -98,6 +97,7 @@ interface SupabaseClaims extends JWTPayload {
 
 /** Verify a Supabase JWT and return the verified claims. */
 async function verify(): Promise<Caller> {
+  const jwtSecret = getJwtSecret();
   if (!jwtSecret) {
     throw new AuthError("Server is missing SUPABASE_JWT_SECRET", "MISCONFIGURED");
   }
@@ -110,7 +110,7 @@ async function verify(): Promise<Caller> {
       algorithms: ["HS256"],
       // Supabase's default `aud` is "authenticated" — but newer SDK
       // versions may use the project ref. We accept both.
-      audience: ["authenticated", SUPABASE_PROJECT_REF].filter(Boolean) as any,
+      audience: ["authenticated", getSupabaseProjectRef()].filter(Boolean) as any,
     });
     payload = v.payload as SupabaseClaims;
   } catch (err) {
@@ -127,20 +127,21 @@ async function verify(): Promise<Caller> {
 
   const adminEmail = (process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL)?.toLowerCase();
   const emailLower = payload.email?.toLowerCase();
+  const emailVerified = payload.email_verified === true;
+  // Break-glass email match requires verified email to prevent squat-takeover
+  // before the real admin claims the address. Role claims remain authoritative.
   const isAdmin =
     payload.app_metadata?.role === "admin" ||
-    payload.role === "admin" ||
-    (!!adminEmail && !!emailLower && emailLower === adminEmail);
+    (!!adminEmail && !!emailLower && emailVerified && emailLower === adminEmail);
 
   const isHost =
     isAdmin ||
-    payload.app_metadata?.role === "host" ||
-    payload.role === "host";
+    payload.app_metadata?.role === "host";
 
   const caller: Caller = {
     uid,
     email:         payload.email ?? null,
-    emailVerified: payload.email_verified === true,
+    emailVerified,
     isAdmin,
     isHost,
     name:          payload.user_metadata?.full_name ?? payload.name,

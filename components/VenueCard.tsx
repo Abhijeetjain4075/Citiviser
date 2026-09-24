@@ -27,7 +27,7 @@ export default function VenueCard({ venue, priority = false }: Props) {
       itemType="https://schema.org/Accommodation"
     >
       {/* ── IMAGE / FALLBACK BLOCK ── */}
-      <Link href={venueUrl} prefetch={true} className="relative overflow-hidden aspect-[4/3] block focus:outline-none bg-[#0A4D92]/5">
+      <Link href={venueUrl} prefetch={false} className="relative overflow-hidden aspect-[4/3] block focus:outline-none bg-[#0A4D92]/5">
         {cover ? (
           <Image 
             src={cover} 
@@ -110,14 +110,14 @@ export default function VenueCard({ venue, priority = false }: Props) {
           </div>
 
           <Link
-            href={isUnclaimed ? venueUrl : `/booking/${venue.id}`}
-            prefetch={true}
+            href={isUnclaimed ? venueUrl : `/inquire/${venue.id}`}
+            prefetch={false}
             className={`flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all whitespace-nowrap ${
               isUnclaimed
                 ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 : "bg-[#0A4D92] text-white hover:bg-[#083d75] shadow-md shadow-[#0A4D92]/20"
             }`}
-            {...generateVoiceProps(isUnclaimed ? "Check Details" : "Book via UPI", venue.propertyName, venue.price || 0)}
+            {...generateVoiceProps(isUnclaimed ? "Check Details" : "Request to Book", venue.propertyName, venue.price || 0)}
           >
             {!isUnclaimed && <Calendar className="w-3.5 h-3.5" aria-hidden="true" />}
             {isUnclaimed ? "View details" : "Request to book"}

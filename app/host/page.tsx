@@ -378,7 +378,7 @@ function HostAcquisitionPortal() {
                     <div className="relative w-full h-48 overflow-hidden">
                       <Image src={v.coverImage} alt={v.propertyName} fill className="object-cover group-hover:scale-105 transition-transform duration-700" sizes="(max-width:768px) 100vw, 33vw" />
                       <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full shadow-sm flex items-center gap-1.5">
-                        <span className={`w-2 h-2 rounded-full ${v.status === 'active' ? 'bg-green-500' : 'bg-amber-500'}`}></span>
+                        <span className={`w-2 h-2 rounded-full ${v.status === 'published' ? 'bg-green-500' : 'bg-amber-500'}`}></span>
                         <span className="text-[10px] font-black uppercase tracking-widest text-slate-700">{v.status}</span>
                       </div>
                     </div>

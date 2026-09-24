@@ -5,9 +5,13 @@ import { saveLeadToSheet } from "@/automation/saveToSheets";
 
 export const maxDuration = 60; 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
   try {
+    if (!process.env.CRON_SECRET) {
+      return new NextResponse('CRON_SECRET not configured', { status: 500 });
+    }
     const authHeader = request.headers.get('authorization');
     if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
       return new NextResponse('Unauthorized', { status: 401 });

@@ -15,13 +15,17 @@ import { createBlog } from "@/db/repo/blogs";
 import * as RankEngine from "@/lib/rankEngine";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const calculateReadTime = (text: string): number =>
   Math.max(1, Math.ceil(text.trim().split(/\s+/).length / 200));
 
 export async function GET(request: Request) {
-  // ── 1. CRON SECURITY ──
+  // ── 1. CRON SECURITY (fail-closed before comparison) ──
+  if (!process.env.CRON_SECRET) {
+    return NextResponse.json({ error: "CRON_SECRET not configured." }, { status: 500 });
+  }
   const authHeader = request.headers.get("authorization");
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized. Invalid Cron Secret." }, { status: 401 });

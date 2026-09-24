@@ -8,15 +8,7 @@ import * as RankEngine from "@/lib/rankEngine";
 import { VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
 
 export default function Footer() {
-  const { user } = useAuth();
-  const [role, setRole] = useState<"guest" | "host" | null>(null);
-
-  // 🌟 STRICT SILO AWARENESS: Fetch role to hide backdoor links
-  useEffect(() => {
-    if (!user) { setRole(null); return; }
-    // The AuthProvider already determines role from email/claims; no DB hit.
-    setRole("host");
-  }, [user?.uid]);
+  const { role } = useAuth();
 
   // DYNAMIC SEO SPIDERWEB ENGINE
   const spiderLinks = INDIAN_CITIES.slice(0, 8).flatMap((city, idx) => {

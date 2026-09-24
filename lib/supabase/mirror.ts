@@ -41,7 +41,7 @@ export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
   const emailLower = claims.email?.toLowerCase();
   const isAdmin =
     claims.isAdmin === true ||
-    (!!adminEmail && !!emailLower && emailLower === adminEmail);
+    (!!adminEmail && !!emailLower && claims.emailVerified === true && emailLower === adminEmail);
 
   // 1. Existence check — the common case is a single cheap SELECT.
   const existing = await db

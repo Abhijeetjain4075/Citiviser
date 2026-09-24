@@ -14,7 +14,7 @@ const FAQS = [
   {
     category: "Pricing & Payments",
     question: "How does Citiviser's commission structure work for guests and hosts?",
-    answer: "Citiviser is built on absolute transparency. For guests booking a venue, our platform is 100% free—you pay 0% commission and zero hidden service fees. For our venue hosts and partners, we charge a flat 10% commission on every successful booking. This 10% allows us to maintain the platform, power our Civi AI verification, and secure the direct UPI payment infrastructure."
+    answer: "Citiviser is built on absolute transparency. For guests booking a venue, our platform is 100% free—you pay 0% commission and zero hidden service fees. For hosts, commission is also 0% — guests pay a 20% advance directly to the host's verified UPI ID and Citiviser never holds funds. Featured placement and leads are how we plan to get paid in future, not transaction cuts."
   },
   {
     category: "Pricing & Payments",
@@ -72,12 +72,12 @@ const FAQS = [
   {
     category: "Hosting",
     question: "How do I list my property, and how much does it cost?",
-    answer: "Creating a listing on Citiviser is completely free. We only make money when you do. We deduct a flat 10% commission from your total booking value. Just click 'List Your Property', upload your details, and once our AI verifies your submission, your venue will be live."
+    answer: "Creating a listing on Citiviser is completely free and commission is 0%. Just click 'List Your Property', upload your details, and once our AI plus admin review verifies your submission, your venue will be live. Guests pay you directly via UPI."
   },
   {
     category: "Hosting",
     question: "As a host, when and how do I receive my payouts?",
-    answer: "Instantly! Unlike other platforms that hold your money for weeks, Citiviser's Direct UPI integration ensures that the moment a guest completes their payment, the funds (minus our 10% commission) are instantly routed to your linked bank account."
+    answer: "Directly and instantly via UPI. Unlike platforms that hold money, Citiviser's direct-UPI flow means the moment a guest pays the 20% advance to your verified UPI ID, funds land in your linked bank account. You verify the UTR in your own statement to confirm the booking."
   },
   {
     category: "Hosting",
@@ -89,7 +89,7 @@ const FAQS = [
 // ── Smart Categories ──
 const CATEGORIES = [
   { title: "Booking Guide", icon: CalendarCheck, desc: "Step-by-step reservation process.", keyword: "reschedule" },
-  { title: "UPI & Commission", icon: CreditCard, desc: "10% vendor, 0% guest fees.", keyword: "commission" },
+  { title: "UPI & Commission", icon: CreditCard, desc: "0% fees, direct UPI to host.", keyword: "commission" },
   { title: "AI Verification", icon: ShieldCheck, desc: "How we prevent fake listings.", keyword: "verify" },
   { title: "Host Dashboard", icon: Home, desc: "Payouts and listing rules.", keyword: "host" },
 ];

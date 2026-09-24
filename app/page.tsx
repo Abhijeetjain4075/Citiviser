@@ -54,10 +54,10 @@ export const dynamic = "force-dynamic";
 
 // ── 1. NATIVE ANDROID PWA & SEO METADATA ──────────────────────────────────────────────
 export const viewport: Viewport = {
-  themeColor: "#0b1120", 
+  themeColor: "#0A4D92", 
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1, 
+  maximumScale: 5, 
 };
 
 const baseMetadata = generateRankMetadata({

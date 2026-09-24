@@ -5,7 +5,7 @@
 
 // ── GLOBAL ENUMS & STATUSES ──────────────────────────────────────────────────
 export type VenueCategory   = "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room" | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
-export type VenueStatus     = "unclaimed" | "pending" | "active" | "rejected" | "inactive";
+export type VenueStatus     = "draft" | "pending" | "published" | "rejected" | "inactive" | "deleted" | "unclaimed";
 export type ListingType     = "Venue" | "Stay";
 // FIX P2-4/P3-2: "pending_utr" added to LeadStatus — was referenced in the audit
 // as already existing but was actually missing. It's the state between "quoted"

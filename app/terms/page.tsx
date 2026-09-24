@@ -15,12 +15,12 @@ export default function TermsPage() {
     {
       id: "bookings",
       title: "2. Booking Process",
-      content: `Bookings are processed in four stages: (1) Slot Lock — your chosen date and time slot is reserved for 30 minutes; (2) Payment — you pay 20% advance via UPI to the Citiviser platform UPI ID; (3) UTR Submission — you submit your 12-digit Unique Transaction Reference within 30 minutes; (4) Confirmation — the host confirms within 2 hours of UTR verification. The remaining 80% is paid directly to the host on the event day.`,
+      content: `Bookings are processed in four stages: (1) Slot Intent — your chosen date and time slot is recorded as a booking intent; (2) Payment — you pay a 20% advance via UPI directly to the host's verified UPI ID shown at checkout (Citiviser never holds guest funds); (3) UTR Submission — you submit your 12-character alphanumeric Unique Transaction Reference after paying; (4) Confirmation — the host confirms within 2 hours of verifying the UTR in their own bank statement. The remaining 80% is paid directly to the host on the event day.`,
     },
     {
       id: "payment",
       title: "3. Payment & Fees",
-      content: `Citiviser charges a 10% platform fee on the total booking value. This is included in the advance payment. All payments are made via UPI. Citiviser does not store payment card information. Duplicate UTRs are automatically rejected by our system to prevent fraud.`,
+      content: `Citiviser charges zero commission — guest commission 0%, host commission 0%, platform fee ₹0. The 20% advance is paid peer-to-peer from guest to host via UPI. Citiviser does not store payment card information and never touches the money flow. Duplicate UTRs are automatically rejected by our system to prevent fraud. Host UPI IDs are shown only after a quote is issued.`,
     },
     {
       id: "cancellation",
@@ -35,7 +35,7 @@ export default function TermsPage() {
     {
       id: "liability",
       title: "6. Limitation of Liability",
-      content: `Citiviser is not liable for disputes between hosts and guests regarding the condition or amenities of a venue. We provide a platform for discovery and booking — the contractual relationship for the event itself is between the host and guest. Citiviser's maximum liability in any dispute is limited to the platform fee collected.`,
+      content: `Citiviser is not liable for disputes between hosts and guests regarding the condition or amenities of a venue. We provide a platform for discovery and booking — the contractual relationship for the event itself is between the host and guest. Citiviser's maximum liability in any dispute is limited to the advance amount shown on the booking.`,
     },
     {
       id: "prohibited",
@@ -54,7 +54,7 @@ export default function TermsPage() {
       <div className="bg-gradient-to-r from-navy to-blue py-12">
         <div className="container">
           <h1 className="font-display font-black text-4xl text-white mb-2">Terms of Service</h1>
-          <p className="text-slate-300">Last updated: {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</p>
+          <p className="text-slate-300">Last updated: 24 September 2026</p>
         </div>
       </div>
 

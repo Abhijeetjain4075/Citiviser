@@ -32,7 +32,8 @@ const applyTechnicalHeaders = (res: NextResponse) => {
 };
 
 const PROTECTED_ADMIN  = ["/admin"];
-const PROTECTED_AUTH   = ["/host", "/guest", "/booking"];
+// Public B2B acquisition page `/host` stays open; only dashboards need auth.
+const PROTECTED_AUTH   = ["/host/listings", "/host/bookings", "/host/quote", "/guest", "/booking"];
 const COOKIE_NAME      = "citiviser_token";
 const SUPABASE_URL     = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -59,26 +60,38 @@ export async function proxy(req: NextRequest) {
   const response = NextResponse.next();
   const token = await getAccessToken(req, response);
 
+  // Preserve refreshed Supabase cookies even when we redirect below.
+  function redirectWithCookies(url: URL) {
+    const redirect = NextResponse.redirect(url);
+    for (const c of response.cookies.getAll()) {
+      redirect.cookies.set(c.name, c.value, c as any);
+    }
+    return applyTechnicalHeaders(redirect);
+  }
+
+  function loginRedirect() {
+    const url = req.nextUrl.clone();
+    const next = req.nextUrl.pathname + req.nextUrl.search;
+    url.pathname = "/";
+    url.searchParams.set("auth", "required");
+    url.searchParams.set("next", next);
+    return redirectWithCookies(url);
+  }
+
   // 1. Verify signature ONCE per request, then reuse the result.
   const claims = await verifyIdTokenEdge(token);
 
   // 2. Admin routes: must have a valid signature AND be admin.
   if (PROTECTED_ADMIN.some((p) => pathname.startsWith(p))) {
     if (!isAdminFromClaims(claims)) {
-      const url = req.nextUrl.clone();
-      url.pathname = "/";
-      url.searchParams.set("auth", "required");
-      return applyTechnicalHeaders(NextResponse.redirect(url));
+      return loginRedirect();
     }
   }
 
   // 3. Auth-required routes: must have ANY valid signature.
   if (PROTECTED_AUTH.some((p) => pathname.startsWith(p))) {
     if (!claims) {
-      const url = req.nextUrl.clone();
-      url.pathname = "/";
-      url.searchParams.set("auth", "required");
-      return applyTechnicalHeaders(NextResponse.redirect(url));
+      return loginRedirect();
     }
   }
 

@@ -4,6 +4,9 @@ import { requireApiAuth }       from "@/lib/auth";
 import { captureException }     from "@/lib/sentry";
 import { captureMessage }       from "@/lib/sentry";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 /**
  * CITIVISER | OMNI-MATRIX AI ENHANCEMENT ENGINE
  * ─────────────────────────────────────────────────────────────────────────────
