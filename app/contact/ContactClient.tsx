@@ -26,10 +26,8 @@ export default function ContactClient() {
       if (!res.ok) throw new Error("Server error");
       setSubmitted(true);
     } catch {
-      // Fallback: open mailto if API fails
-      const mailto = `mailto:citiviser@gmail.com?subject=${encodeURIComponent(form.subject || "Contact from website")}&body=${encodeURIComponent(`Name: ${form.name}\nEmail: ${form.email}\n\n${form.message}`)}`;
-      window.location.href = mailto;
-      setSubmitted(true);
+      // Explicit fallback: do not claim success — offer mailto as a CTA.
+      setError("Could not send via server. Please email us directly at citiviser@gmail.com or try again.");
     } finally {
       setSubmitting(false);
     }

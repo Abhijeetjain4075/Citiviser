@@ -25,7 +25,7 @@ type AgentVenue = Venue & {
 };
 export async function POST(req: NextRequest) {
   // FIX P1-1 + MED-5: Distributed rate limiting — 30 searches per hour per IP.
-  const rl = await checkRateLimit({ key: `agent-search:${getClientIP(req)}`, max: 30, windowMs: 60 * 60 * 1000 });
+  const rl = await checkRateLimit({ key: `agent-search:${getClientIP(req)}`, max: 30, failClosed: true, windowMs: 60 * 60 * 1000 });
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Rate limit reached. Please wait before searching again." },

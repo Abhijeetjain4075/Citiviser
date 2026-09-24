@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     }
 
     // ── 1b. Per-IP rate limit (AI cost control) ──────────────────────────────
-    const rl = await checkRateLimit({ key: `analyze-image:${getClientIP(req)}`, max: MAX_PER_HOUR, windowMs: 60 * 60 * 1000 });
+    const rl = await checkRateLimit({ key: `analyze-image:${getClientIP(req)}`, max: MAX_PER_HOUR, failClosed: true, windowMs: 60 * 60 * 1000 });
     if (!rl.allowed) {
       return NextResponse.json({ error: "Rate limit reached. Please try again later." }, { status: 429 });
     }

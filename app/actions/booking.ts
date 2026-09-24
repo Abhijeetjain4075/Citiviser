@@ -717,7 +717,7 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
   const data = parsed.data;
 
-  // The claim path (unclaimed venue) requires payment + contact routing.
+  // Claim hardening: any claim field requires both phone + UPI (strict Schemas above). Full claim gate enforced in-tx for unclaimed venues.
   const needsClaimData = !!data.ownerPhone || !!data.upiId || !!data.kycDocUrl;
   if (needsClaimData && (!data.ownerPhone || !data.upiId)) {
     return { success: false, error: "UPI ID and phone number are required to claim this venue." };
@@ -755,6 +755,11 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
 
       if (claimedNow) {
+        // Claim gate: unclaimed venues cannot be claimed without verified contact + payout ID.
+        // Admin approval still required (status=pending); use adminResetVenueClaim for disputes.
+        if (!data.ownerPhone || !data.upiId) {
+          throw new Error("Phone number and UPI ID are required to claim this venue.");
+        }
         // Claim: caller becomes owner; listing enters the moderation queue
         // with the contact/UPI data supplied by the claimer.
         await tx.update(venues).set({
@@ -778,6 +783,8 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
         readByHost:      true,
         updatedAt:       now,
       }).where(eq(leads.id, data.leadId));
+
+      await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: claimedNow ? "venue.claim" : "lead.quote", target: { type: claimedNow ? "venue" : "lead", id: claimedNow ? venue.id : data.leadId }, metadata: claimedNow ? { venueId: venue.id } : { amount: String(data.hostQuoteAmount) } });
 
       return { guestUid: lead.guestUid, venueId: lead.venueId, claimedNow };
     });

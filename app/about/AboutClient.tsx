@@ -17,7 +17,7 @@ const TABS: { id: Tab; label: string; emoji: string }[] = [
 const GUEST_STEPS = [
   { n: "01", title: "Search your city", body: "Type your city or browse by category. Every listing shows real pricing upfront. No 'call for quote' ever." },
   { n: "02", title: "Pick your date & book", body: "Select your event date and guest count. Your slot is locked instantly — no waiting for 'confirmation'." },
-  { n: "03", title: "Pay 20% via UPI", body: "Send just 20% advance via GPay, PhonePe, or Paytm. Enter your 12-digit UTR. That's it — booking confirmed." },
+  { n: "03", title: "Pay 20% via UPI", body: "Send just 20% advance via GPay, PhonePe, or Paytm. Enter your 12-character alphanumeric UTR. That's it — booking confirmed." },
   { n: "04", title: "Pay the rest at the venue", body: "The remaining 80% is paid directly to the host on your event day. Citiviser never holds your money. Zero commission." },
 ];
 
@@ -30,9 +30,9 @@ const HOST_BENEFITS = [
 
 const INVESTOR_POINTS = [
   { title: "The market nobody is serving", body: "Competitors focus on 8 metro cities. Citiviser is built for Tier-2 and Tier-3, where 63% of India's event demand originates." },
-  { title: "AI-governed marketplace", body: "Every venue goes through AI moderation. Every booking uses atomic Firestore transactions. This is strict infrastructure." },
+  { title: "AI-governed marketplace", body: "Every venue goes through AI moderation. Every booking uses atomic Postgres transactions with row-level locks. This is strict infrastructure." },
   { title: "UPI-native = 0 payment fee", body: "The platform operates via P2P UTR verification — no payment gateway fee. Gross margin on processing is mathematically sealed." },
-  { title: "Lean architecture", body: "Built on Android, deployed on Vercel, stored on Firebase, AI on Groq. The lean architecture is the ultimate moat." },
+  { title: "Lean architecture", body: "Built mobile-first, deployed on Vercel, stored on Supabase Postgres, AI on Groq. The lean architecture is the ultimate moat." },
 ];
 
 export default function AboutClient() {

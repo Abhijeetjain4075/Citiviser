@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
   // Firestore counter (see lib/rateLimit.ts) that's shared across all
   // instances in the region.
   const ip = getClientIP(req);
-  const rl = await checkRateLimit({ key: `ai-chat:${ip}`, max: 20, windowMs: 60 * 60 * 1000 });
+  const rl = await checkRateLimit({ key: `ai-chat:${ip}`, max: 20, failClosed: true, windowMs: 60 * 60 * 1000 });
   if (!rl.allowed) {
     return new Response(
       JSON.stringify({

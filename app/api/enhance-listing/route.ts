@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { enhanceVenueListing } from "@/lib/groq";
 import { requireApiAuth }       from "@/lib/auth";
 import { captureException }     from "@/lib/sentry";
+import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { captureMessage }       from "@/lib/sentry";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,10 @@ export const runtime = "nodejs";
 const MAX_BODY_BYTES = 64 * 1024; // 64 KB
 
 export async function POST(req: NextRequest) {
+  const rl = await checkRateLimit({ key: `enhance:${getClientIP(req)}`, max: 20, windowMs: 60 * 60 * 1000, failClosed: true });
+  if (!rl.allowed) {
+    return NextResponse.json({ error: "Rate limit reached. Please try again later." }, { status: 429 });
+  }
   // 1. Auth — real ID token verification (calls Firebase public keys).
   const authResult = await requireApiAuth(req);
   if (authResult instanceof Response) return authResult;

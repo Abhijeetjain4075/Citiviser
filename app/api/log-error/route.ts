@@ -22,15 +22,21 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => ({}));
+    const allowedCategories = new Set(["general", "booking", "payment", "venue", "auth", "ui"]);
+    const rawCategory = String(body.category ?? "general").slice(0, 32);
+    const category = allowedCategories.has(rawCategory) ? rawCategory : "general";
+    // PII minimization: store a non-reversible IP hash prefix, not the raw IP.
+    const { createHash } = await import("crypto");
+    const ipHash = createHash("sha256").update(ip).digest("hex").slice(0, 16);
 
     await createErrorLog({
       message:    String(body.message ?? "Unknown frontend error").slice(0, 500),
       stack:      String(body.stack   ?? "").slice(0, 2000) || null,
       url:        String(body.url     ?? req.headers.get("referer") ?? "Unknown URL").slice(0, 300),
       userAgent:  (req.headers.get("user-agent") ?? "Unknown Browser").slice(0, 200),
-      ip:         ip.slice(0, 45),
+      ip:         `hash:${ipHash}`,
       userId:     String(body.uid ?? "anonymous").slice(0, 50) || null,
-      category:   String(body.category ?? "general").slice(0, 32),
+      category,
       extra:      null,
     });
 

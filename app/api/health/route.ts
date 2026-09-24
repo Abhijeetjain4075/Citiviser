@@ -10,7 +10,8 @@
 // The ready check is rate-limited to 60 req/min to prevent abuse (and
 // to keep the DB ping count predictable).
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { pingDb } from "@/db/transaction";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +48,11 @@ async function buildReadyReport(): Promise<ReadyReport> {
   };
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const rl = await checkRateLimit({ key: `health:${getClientIP(req)}`, max: 60, windowMs: 60 * 1000 });
+  if (!rl.allowed) {
+    return NextResponse.json({ ok: false, error: "Rate limited" }, { status: 429, headers: { "Cache-Control": "no-store, max-age=0" } });
+  }
   const report = await buildReadyReport();
   return NextResponse.json(report, {
     status: report.ok ? 200 : 503,
