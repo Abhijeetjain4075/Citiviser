@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { Mail, MapPin, Send, CheckCircle } from "lucide-react";
+import Link from "next/link";
 
 export default function ContactClient() {
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
@@ -44,6 +45,9 @@ export default function ContactClient() {
           <p className="text-slate-500 text-sm leading-relaxed">
             Thanks for reaching out. We typically reply within 2 hours during business hours.
           </p>
+          <Link href="/venues" className="mt-6 inline-block rounded-xl bg-[#0A4D92] px-6 py-3 text-sm font-black text-white hover:bg-[#083d75]">
+            Browse venues
+          </Link>
         </div>
       </main>
     );
@@ -121,6 +125,7 @@ export default function ContactClient() {
                     onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                     className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue/40 transition-all text-sm"
                     placeholder="Your name"
+                    maxLength={100}
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -131,6 +136,7 @@ export default function ContactClient() {
                     id="contact-email"
                     type="email"
                     required
+                    maxLength={254}
                     value={form.email}
                     onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
                     className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue/40 transition-all text-sm"
@@ -171,6 +177,7 @@ export default function ContactClient() {
                   onChange={e => setForm(f => ({ ...f, message: e.target.value }))}
                   className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue/40 transition-all text-sm resize-none"
                   placeholder="How can we help you?"
+                  maxLength={5000}
                 />
               </div>
 

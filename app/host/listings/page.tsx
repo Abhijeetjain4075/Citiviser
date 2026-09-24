@@ -117,6 +117,7 @@ export default function HostListingsPage() {
   };
 
   const handleRemove = async (venueId: string, url: string) => {
+    if (!window.confirm("Remove this image from the listing?")) return;
     const target = venues.find(v => v.id === venueId);
     const next = ((target?.images as any[]) ?? []).filter((u: string) => u !== url);
     const res = await fetch("/api/host/listings", {
@@ -125,7 +126,7 @@ export default function HostListingsPage() {
       body: JSON.stringify({ id: venueId, images: next }),
     });
     if (res.ok) {
-      setVenues(prev => prev.map(v => v.id === venueId ? { ...v, images: next } : v));
+      setVenues(prev => prev.map(v => v.id === venueId ? { ...v, images: next, coverImage: v.coverImage === url ? (next[0] ?? v.coverImage) : v.coverImage } : v));
       setSuccess("Image removed.");
     } else {
       setError("Failed to remove image");
