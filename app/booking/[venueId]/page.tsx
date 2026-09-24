@@ -212,9 +212,9 @@ function BookingPaymentGateway() {
                   <div className="flex justify-between items-center">
                     <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">Parameters</dt>
                       <dd className="font-bold text-slate-700 flex gap-2">
-                        {(lead as any).djRequired && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">DJ</span>}
-                        {(lead as any).alcoholServed && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Alcohol</span>}
-                        {(lead as any).outsideCatering && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Food</span>}
+                        {(lead as any).message?.includes("DJ") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">DJ</span>}
+                        {(lead as any).message?.includes("Alcohol") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Alcohol</span>}
+                        {(lead as any).message?.includes("Outside catering") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Food</span>}
                       </dd>
                   </div>
                 </dl>

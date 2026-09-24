@@ -29,18 +29,6 @@ function getPollInterval(): number {
   return document.hidden ? POLL_INTERVAL_BG_MS : POLL_INTERVAL_MS;
 }
 
-// Legacy Firestore-shaped fields that no longer exist in Postgres rows.
-// Component code must not depend on them; we strip them defensively so a
-// stale consumer shows "unknown state" instead of crashing.
-type LegacyField = "djRequired" | "alcoholServed" | "outsideCatering";
-
-function stripLegacyFields<T extends Record<string, unknown>>(row: T): T {
-  for (const f of ["djRequired", "alcoholServed", "outsideCatering", "ownerUpiId", "capacity"] as LegacyField[]) {
-    delete row[f];
-  }
-  return row;
-}
-
 function useSupabaseRealtime() {
   const enabled =
     process.env.NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED === "true" &&
@@ -78,7 +66,7 @@ export function useRealtimeBookings(
       if (!res || cancelled) { if (!cancelled) setLoading(false); return; }
       try {
         const data = await res.json();
-        const rows: Booking[] = (data.bookings ?? []).map((b: any) => stripLegacyFields({ ...b }));
+        const rows: Booking[] = (data.bookings ?? []).map((b: any) => ({ ...b }));
         if (!cancelled) { setBookings(rows); setLoading(false); }
       } catch {
         if (!cancelled) setLoading(false);
