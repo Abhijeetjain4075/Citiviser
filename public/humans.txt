@@ -7,5 +7,5 @@ Twitter: @AbhijeetJain108
 /* SITE */
 Last update: 2026
 Language: English, Hinglish
-Tech Stack: Next.js, Firebase, Cloudinary, Tailwind CSS
+Tech Stack: Next.js, Supabase Auth, Supabase Postgres (Drizzle), Groq AI, Cloudinary, Tailwind CSS
 

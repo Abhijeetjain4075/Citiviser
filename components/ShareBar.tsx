@@ -15,6 +15,7 @@ export default function ShareBar({ url, title }: Props) {
   const [copied, setCopied] = useState(false);
 
   const copyLink = useCallback(() => {
+    if (!navigator.clipboard?.writeText) return;
     navigator.clipboard.writeText(url).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);

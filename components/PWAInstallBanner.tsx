@@ -27,22 +27,27 @@ export default function PWAInstallBanner() {
   useEffect(() => {
     if (isDismissedRecently()) return;
 
-    // 1. Listen for the 'beforeinstallprompt' event (Chrome/Android specific)
-    window.addEventListener('beforeinstallprompt', (e) => {
+    // 1. beforeinstallprompt wired below with cleanup (StrictMode-safe).
+    const onBeforeInstall = (e: Event) => {
       // Prevent the mini-infobar from appearing on mobile
       e.preventDefault();
       // Stash the event so it can be triggered later.
-      setDeferredPrompt(e);
+      setDeferredPrompt(e as any);
       // Show our custom banner
       setIsVisible(true);
-    });
-
-    // 2. Hide banner if the app is already installed
-    window.addEventListener('appinstalled', () => {
+    };
+    const onInstalled = () => {
       setIsVisible(false);
       setDeferredPrompt(null);
       persistDismissal(); // installed — never nag again
-    });
+    };
+    // 2. Hide banner if the app is already installed
+    window.addEventListener('appinstalled', onInstalled);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall as EventListener);
+    return () => {
+      window.removeEventListener('appinstalled', onInstalled);
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall as EventListener);
+    };
   }, []);
 
   const handleInstallClick = async () => {

@@ -7,12 +7,12 @@ Citiviser handles guest and host personal information (names, phone numbers, eve
 **In scope:**
 - The production application at the deployed domain and any subdomain of it
 - Server Actions and API routes under `/api/*`
-- Firebase security rules and Storage access controls
-- Authentication and authorization flows (Google login, anonymous pre-auth, Phone OTP, admin custom claims)
+- Supabase Auth + Postgres RLS (defense-in-depth; app uses service-role bypass) + Cloudinary upload constraints
+- Authentication and authorization flows (Google OAuth, email OTP, Supabase app_metadata roles, ADMIN_EMAIL break-glass)
 
 **Explicitly out of scope:**
 - Citiviser never holds, processes, or has technical access to guest or host UPI funds — payment goes directly from a guest's UPI app to a host's own UPI ID (see `docs/DESIGN.md` for the architecture). Reports assuming Citiviser holds funds in an intermediary account don't apply to this system.
-- Third-party services we depend on but don't control (Firebase, Vercel, Groq, Cloudinary, Resend) — please report those directly to the respective vendor.
+- Third-party services we depend on but don't control (Supabase, Neon, Vercel, Groq, Cloudinary, Resend) — please report those directly to the respective vendor.
 - Social engineering, physical security, or attacks requiring compromise of a host's or guest's own device or account credentials outside of Citiviser's own systems.
 
 ## Reporting a Vulnerability
