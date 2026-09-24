@@ -1,4 +1,5 @@
 import "server-only";
+import { getBaseUrl } from "@/lib/site";
 // lib/email.ts — Transactional email via Resend REST API (no extra package needed)
 // Sign up at resend.com → create API key → add RESEND_API_KEY to Vercel env vars
 // Free tier: 3 000 emails/month, 100/day
@@ -8,7 +9,7 @@ import "server-only";
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY ?? "";
 const FROM           = process.env.EMAIL_FROM ?? "Citiviser <onboarding@resend.dev>";
-const BASE_URL       = process.env.NEXT_PUBLIC_APP_URL ?? "https://citiviser.vercel.app";
+const BASE_URL = getBaseUrl();
 
 // ── Shared email shell ────────────────────────────────────────────────────────
 function shell(title: string, bodyHtml: string): string {

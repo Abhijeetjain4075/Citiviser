@@ -1,5 +1,6 @@
 // app/api/seo/index-all/route.ts
 import { NextResponse } from "next/server";
+import { getBaseUrl } from "@/lib/site";
 import { submitBulkIndexNow } from "@/lib/indexnow";
 import { listVenues, type VenueListFilter } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
@@ -29,7 +30,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unauthorized access. Cron secret required." }, { status: 401 });
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+  const baseUrl = getBaseUrl();
 
   // 1. THE FOUNDATION: Core Static Pages
   const allUrls: string[] = [

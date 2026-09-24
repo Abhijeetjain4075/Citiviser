@@ -10,6 +10,7 @@
  */
 
 import type { Metadata } from "next";
+import { getBaseUrl } from "@/lib/site";
 import Link from "next/link";
 import Image from "next/image";
 import { listPublishedBlogs } from "@/db/repo/blogs";
@@ -20,7 +21,7 @@ import { Share2, ArrowRight, ShieldCheck, Building2, ArrowUpRight } from "lucide
 export const dynamic = "force-dynamic";
 // revalidate = 60; // disabled — page hits the DB at render time, which
 // isn't available in the Vercel build environment. Render on demand instead.
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+const BASE_URL = getBaseUrl();
 const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=1200&auto=format&fit=crop";
 
 // ── 2. METADATA: PROGRAMMATIC SEO ────────────────────────────────────────────

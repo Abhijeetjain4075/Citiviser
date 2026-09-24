@@ -5,6 +5,7 @@
  */
 
 import type { Metadata } from "next";
+import { getBaseUrl } from "@/lib/site";
 import { notFound }      from "next/navigation";
 import Image             from "next/image";
 import Link              from "next/link";
@@ -32,7 +33,7 @@ import {
 
 // ISR: Caches the blog post at the edge for 60 seconds for extreme speed
 export const dynamic = "force-dynamic"; 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+const BASE_URL = getBaseUrl();
 
 interface ExtendedBlog extends Blog {
   coverImageAlt?: string;

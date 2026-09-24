@@ -5,6 +5,7 @@
  */
 
 import { cache }    from "react";
+import { getBaseUrl } from "@/lib/site";
 import Image        from "next/image";
 import Link         from "next/link";
 import { notFound } from "next/navigation";
@@ -111,7 +112,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
   }
 
   const faqs = generateCityFAQs(cityName);
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+  const baseUrl = getBaseUrl();
 
   const itemListSchema = generateGodLevelSchema({
     type: "ItemList",

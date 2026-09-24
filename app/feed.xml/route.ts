@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getBaseUrl } from "@/lib/site";
 import { listPublishedBlogs } from '@/db/repo/blogs';
 import { listVenues } from '@/db/repo/venues';
 
@@ -51,7 +52,7 @@ function parseSafeDate(val: any, fallbackDate = new Date()): Date {
 // ── 2. THE OMNI-MATRIX XML GENERATOR ──────────────────────────────────────────
 
 export async function GET() {
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://citiviser.vercel.app';
+  const baseUrl = getBaseUrl();
   const now = new Date();
 
   // 1. Initialize the Base RSS 2.0 Envelope

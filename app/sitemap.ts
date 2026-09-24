@@ -14,6 +14,7 @@
 //   a master index adds a crawl hop with zero benefit below that threshold.
 
 import type { MetadataRoute } from "next";
+import { getBaseUrl } from "@/lib/site";
 import { listVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 
@@ -29,7 +30,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 // 🌟 UNIFIED DOMAIN CONFIGURATION
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+const BASE_URL = getBaseUrl();
 // ── 1. STATIC CORE ROUTES (100% Secure & Public Only) ────────────────────────
 // 🔒 SECURITY NOTE: Admin, Dashboard, and Auth routes are mathematically excluded from this array.
 // FIX: /host and /guest are auth-gated (307 to /?auth=required for crawlers)

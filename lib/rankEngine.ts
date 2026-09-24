@@ -6,7 +6,8 @@
 import { Metadata } from "next";
 
 // ── 1. GLOBAL OMNIVERSAL OS, APP & WEB3 CONSTANTS ────────────────────────────
-const DOMAIN          = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+import { getBaseUrl } from "@/lib/site";
+const DOMAIN = getBaseUrl();
 const BRAND_NAME      = "Citiviser";
 // FIX LOW-2: brand-specific social handles are now env-configurable.
 // Falls back to the brand defaults below for local dev. Set

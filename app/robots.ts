@@ -1,4 +1,5 @@
 import { MetadataRoute } from 'next'
+import { getBaseUrl } from "@/lib/site";
 
 /**
  * 🌐 CITIVISER OMNISCIENT TITAN ROBOTS.TS
@@ -6,7 +7,7 @@ import { MetadataRoute } from 'next'
  */
 export default function robots(): MetadataRoute.Robots {
   // ⚡ Scalable: Updates automatically when you move to a custom domain
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://citiviser.vercel.app'
+  const baseUrl = getBaseUrl();
 
   // ── CRAWL-BUDGET DISCIPLINE (the Airbnb pattern) ──────────────────────────
   // Every crawlable URL must earn its place. Transactional, dashboard, and

@@ -1,4 +1,5 @@
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+import { getBaseUrl } from "@/lib/site";
+const BASE_URL = getBaseUrl();
 
 // ── 1. CORE ORGANIZATION (E-E-A-T & Brand Authority) ──
 export const getOrganizationSchema = () => ({

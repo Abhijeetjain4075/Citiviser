@@ -2,6 +2,7 @@
 // ARCHITECTURE: Synchronized SchemaBuilder, Unclaimed SEO Bypass, Strict Corporate E-E-A-T
 
 import type { Metadata, Viewport } from "next";
+import { getBaseUrl } from "@/lib/site";
 import { headers } from "next/headers";
 import { listVenues } from "@/db/repo/venues";
 import type { Venue } from "@/types";
@@ -18,7 +19,7 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app";
+const BASE_URL = getBaseUrl();
 
 // ── 2. DYNAMIC METADATA ENGINE (RankEngine Integration) ───────────────────
 export async function generateMetadata({
@@ -110,4 +111,3 @@ export default async function VenuesPage({
     </main>
   );
 }
-

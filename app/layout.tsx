@@ -63,6 +63,7 @@ export const metadata: Metadata = generateRankMetadata({
 
 // ── 4. MAIN ROOT LAYOUT ──────────────────────────────────────────────────────
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const clarityId = process.env.NEXT_PUBLIC_CLARITY_ID || "vske42ooox";
   // 🌟 AEO & SSO: Deep Semantic JSON-LD SCHEMA generated Server-Side
   // This completely replaces the need for the deleted OmniSEOEngine.tsx
   const organizationSchema = generateGodLevelSchema("organization");
@@ -107,7 +108,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
                 t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i+"?ref=bwt";
                 y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-            })(window, document, "clarity", "script", "vske42ooox");
+            })(window, document, "clarity", "script", "${clarityId}");
           `}
         </Script>
 

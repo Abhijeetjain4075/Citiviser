@@ -1,6 +1,7 @@
+import { getBaseUrl } from "@/lib/site";
 // lib/indexnow.ts
 
-const HOST_ENV = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
+const HOST_ENV = getBaseUrl();
 
 export async function submitBulkIndexNow(urls: string[]) {
   // FIX: API key moved from hardcoded source to env var. The previous literal

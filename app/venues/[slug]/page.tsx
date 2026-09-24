@@ -2,6 +2,7 @@
 // ARCHITECTURE: God-Level SEO, Branded Trust Shield, Dual-State Concierge Logic
 
 import type { Metadata, Viewport } from "next";
+import { getBaseUrl } from "@/lib/site";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -15,7 +16,7 @@ import * as RankEngine from "@/lib/rankEngine";
 import VenueBookingWidget from "@/components/VenueBookingWidget"; 
 
 export const dynamic = "force-dynamic";
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app";
+const BASE_URL = getBaseUrl();
 
 export const viewport: Viewport = {
   themeColor: "#0A4D92",
