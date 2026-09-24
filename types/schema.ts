@@ -1,3 +1,4 @@
+// DEPRECATED: stale Firebase-era shape (status:active, ownerId, utrNumber). Do not use. See types/index.ts + db/schema/* for truth.
 // File: src/types/schema.ts
 
 // 1. THE VENUE (Supports both Event Spaces & Stays)

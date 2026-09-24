@@ -432,8 +432,10 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       }
 
       if (booking.leadId) {
+        // Rejected UTR returns lead to quoted (guest resubmits UTR on same quote),
+        // not new (which would lose the price and confuse the tracker).
         await tx.update(leads).set({
-          status:    "new",
+          status:    "quoted",
           updatedAt: now,
         }).where(eq(leads.id, booking.leadId));
       }

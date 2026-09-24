@@ -63,7 +63,6 @@ export default function GuestPage() {
 
     const fd = new FormData();
     fd.append("bookingId", confirmCancelId);
-    fd.append("guestUid",  user.uid);
     
     const res = await cancelBooking(fd);
     if (res.success) {

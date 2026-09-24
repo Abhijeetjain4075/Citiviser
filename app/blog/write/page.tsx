@@ -27,8 +27,8 @@ const ReactQuill = dynamic(() => import("react-quill-new"), {
 
 // STRICT RANK-ENGINE ALIGNED CATEGORIES
 const CATEGORIES = [
-  "Venue Guide", "Wedding Tips", "Corporate Events", 
-  "Travel & Stays", "City Spotlights", "Host Guide"
+  "Venue Guide", "Wedding Tips", "Corporate Events",
+  "Travel & Stays", "City Spotlights", "Host Guide", "Platform Updates"
 ];
 
 // ── CORE LOGIC UTILITIES ──
