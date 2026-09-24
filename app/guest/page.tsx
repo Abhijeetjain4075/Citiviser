@@ -26,13 +26,13 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  slot_locked:    "⏳ Slot Locked",
-  pending_utr:    "⏳ Awaiting Payment",
-  utr_submitted:  "🔄 Pending Host Verification",
-  confirmed:      "✅ Confirmed",
-  completed:      "🎉 Completed",
-  cancelled:      "❌ Cancelled",
-  refunded:       "💰 Refunded",
+  slot_locked:    "Slot Locked",
+  pending_utr:    "Awaiting Payment",
+  utr_submitted:  "Pending Host Verification",
+  confirmed:      "Confirmed",
+  completed:      "Completed",
+  cancelled:      "Cancelled",
+  refunded:       "Refunded",
 };
 export default function GuestPage() {
   const { user, loading: authLoading } = useAuth();

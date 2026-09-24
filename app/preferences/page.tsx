@@ -110,6 +110,7 @@ export default function PreferencesPage() {
                 <button
                   key={t}
                   type="button"
+                  aria-pressed={venueType === t}
                   onClick={() => setVenueType(v => v === t ? "" : t)}
                   className={`px-4 py-2 rounded-xl text-xs font-bold border-2 transition-all ${
                     venueType === t
