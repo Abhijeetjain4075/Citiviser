@@ -139,8 +139,16 @@ export function useRealtimeNotifications(
       return () => { cancelled = true; supabase.removeChannel(channel); };
     }
 
-    const t = setInterval(load, getPollInterval());
-    return () => { cancelled = true; clearInterval(t); };
+    // Adaptive visibility-aware polling (matches bookings/venues — skips hidden tabs to save battery).
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const arm = () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => { if (!document.hidden) load(); arm(); }, getPollInterval());
+    };
+    arm();
+    const onVisible = () => { if (!document.hidden) load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { cancelled = true; if (t) clearTimeout(t); document.removeEventListener("visibilitychange", onVisible); };
   }, [uid, realtimeEnabled, load]);
 
 
