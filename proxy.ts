@@ -23,11 +23,9 @@ import { verifyIdTokenEdge, isAdminFromClaims } from "@/lib/edgeAuth";
 // 1. TECHNICAL SEO & SECURITY HEADERS
 // =========================================================================
 const applyTechnicalHeaders = (res: NextResponse) => {
-  res.headers.set("X-DNS-Prefetch-Control", "on");
+  // Aligned with next.config.mjs global headers — next.config sets DENY/off;
+  // the edge only re-asserts HSTS (cookie-refresh responses bypass next.config). Do NOT weaken framing here.
   res.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
-  res.headers.set("X-Frame-Options", "SAMEORIGIN");
-  res.headers.set("X-Content-Type-Options", "nosniff");
-  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   return res;
 };
 
