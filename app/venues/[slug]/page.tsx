@@ -56,6 +56,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
   return RankEngine.generateRankMetadata({
     title: venue.seoTitle || `${venue.propertyName} — ${venue.category || "Event venue"} in ${venue.city}`,
+    canonicalUrl: `${BASE_URL}/venues/${slug}`,
     description: venue.seoDescription || `Inquire at ${venue.propertyName} in ${venue.city}. Direct with the host. Zero guest commission. Not verified until we have actually checked it.`,
     urlPath: `/venues/${slug}`,
     imagePath: safeImage,
@@ -78,10 +79,10 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     return (
     <article className="min-h-screen bg-gray-50/50 pb-32 lg:pb-0">
       <SchemaBuilder type="venue_single" data={venue} />
-      <link rel="canonical" href={canonicalUrl} />
+      {/* canonical rendered via metadata.alternates */}
       <RecentlyViewedTracker venue={venue} />
 
-      <nav className="absolute top-4 left-5 md:left-10 z-10 hidden md:flex items-center gap-2 text-xs font-bold text-white/80 backdrop-blur-md bg-black/20 px-4 py-2 rounded-full border border-white/10">
+      <nav className="absolute top-4 left-5 md:left-10 z-10 flex items-center gap-2 text-xs font-bold text-white backdrop-blur-md bg-black/45 px-4 py-2 rounded-full border border-white/10">
         <Link href="/" className="hover:text-white transition-colors">Home</Link>
         <ChevronRight className="w-3 h-3" />
         <Link href={`/venues?city=${encodeURIComponent(venue.city || "India")}`} className="hover:text-white transition-colors">{venue.city}</Link>

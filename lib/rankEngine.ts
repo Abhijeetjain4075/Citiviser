@@ -33,7 +33,8 @@ export const VENUE_CATEGORIES_SEO = [
 export interface RankMetadataProps {
   title: string; 
   description: string; 
-  urlPath: string; 
+  urlPath: string;
+  canonicalUrl?: string;
   imagePath?: string;
   type?: "website" | "article" | "profile" | "product"; 
   keywords?: string[];
@@ -84,11 +85,11 @@ const sanitizeUrl = (pathOrUrl: string): string => {
 const getWikiUrl = (entity: string): string => `https://en.wikipedia.org/wiki/${encodeURIComponent((entity || "India").trim().replace(/ /g, '_'))}`;
 // ── 5. OMNI-BOT METADATA ENGINE (The Master Key to Search Reality) ───────────
 export function generateRankMetadata({
-  title, description, urlPath, imagePath = "/logo.png", type = "website",
+  title, description, urlPath, canonicalUrl, imagePath = "/logo.png", type = "website",
   keywords = [], publishedTime, modifiedTime, authorName = "Citiviser Editorial",
   noIndex = false, locale = DEFAULT_LOCALE, price, city = "India", country = "India"
 }: RankMetadataProps): Metadata {
-  const fullUrl = sanitizeUrl(urlPath);
+  const fullUrl = canonicalUrl ? sanitizeUrl(canonicalUrl) : sanitizeUrl(urlPath);
   const fullImageUrl = sanitizeUrl(imagePath);
   const cityWiki = getWikiUrl(city);
   const countryWiki = getWikiUrl(country);
