@@ -126,6 +126,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
             </div>
           )}
 
+          <p className="mb-2 text-center text-[11px] font-bold text-slate-400">Choose where to go after sign-in — listing a venue promotes you to host.</p>
           <div className="flex p-1 bg-slate-100 rounded-xl mb-6">
             <button
               type="button"
