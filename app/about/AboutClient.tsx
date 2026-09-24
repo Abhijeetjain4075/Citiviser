@@ -87,7 +87,7 @@ export default function AboutClient() {
       <section className="py-12 px-5">
         <div className="max-w-4xl mx-auto">
           {/* Tab Switcher */}
-          <div className="flex border-b border-[#dddddd] mb-10 overflow-x-auto">
+          <div role="tablist" aria-label="About sections" className="flex border-b border-[#dddddd] mb-10 overflow-x-auto">
             {TABS.map(tab => (
               <button
                 key={tab.id}
@@ -96,7 +96,9 @@ export default function AboutClient() {
                   active === tab.id ? "border-[#222222] text-[#222222]" : "border-transparent text-[#6a6a6a] hover:text-[#222222]"
                 }`}
                 role="tab"
+                id={`tab-${tab.id}`}
                 aria-selected={active === tab.id}
+                aria-controls={`panel-${tab.id}`}
               >
                 <span aria-hidden="true">{tab.emoji}</span>
                 {tab.label}
@@ -106,7 +108,7 @@ export default function AboutClient() {
 
           {/* GUEST PANEL */}
           {active === "guest" && (
-            <div className="animate-fade-in">
+            <div role="tabpanel" id={`panel-$guest`} aria-labelledby={`tab-$guest`} className="animate-fade-in">
               <h2 className="font-display font-black text-2xl text-[#222222] mb-2">Book any venue in India in under 2 minutes.</h2>
               <p className="text-[#6a6a6a] mb-10 leading-relaxed">No calls. No middlemen. No surprises. Real prices, instant confirmation, UPI payment.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
@@ -125,7 +127,7 @@ export default function AboutClient() {
 
           {/* HOST PANEL */}
           {active === "host" && (
-            <div className="animate-fade-in">
+            <div role="tabpanel" id={`panel-$host`} aria-labelledby={`tab-$host`} className="animate-fade-in">
               <h2 className="font-display font-black text-2xl text-[#222222] mb-2">Fill your calendar. Keep every rupee.</h2>
               <p className="text-[#6a6a6a] mb-10 leading-relaxed">Citiviser is the only platform that charges you nothing — ever.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
@@ -142,7 +144,7 @@ export default function AboutClient() {
 
           {/* INVESTOR PANEL */}
           {active === "investor" && (
-            <div className="animate-fade-in">
+            <div role="tabpanel" id={`panel-$investor`} aria-labelledby={`tab-$investor`} className="animate-fade-in">
               <h2 className="font-display font-black text-2xl text-[#222222] mb-2">The Airbnb for Bharat&apos;s event venues.</h2>
               <p className="text-[#6a6a6a] mb-10 leading-relaxed">A pre-revenue, pre-funding marketplace built ground-up for India&apos;s 640,000 cities.</p>
               <div className="space-y-5 mb-10">

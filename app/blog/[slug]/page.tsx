@@ -141,17 +141,9 @@ const getRelatedPosts = cache(async (category: string, currentId: string): Promi
 
 const getPrevNextBlogs = cache(async (blog: ExtendedBlog): Promise<{ prev: Blog | null; next: Blog | null }> => {
   try {
-    // Get latest N blogs; find the one before/after by publishedAt.
-    // Postgres doesn't do this in one call without window functions, so
-    // we fetch recent blogs and pick the prev/next in JS.
-    const recent = await listPublishedBlogs({ limit: 100 });
-    const sorted = recent
-      .filter((b: any) => b.publishedAt)
-      .sort((a: any, b: any) => new Date(b.publishedAt!).getTime() - new Date(a.publishedAt!).getTime());
-    const targetIdx = sorted.findIndex((b: any) => b.id === blog.id);
-    const prev = targetIdx >= 0 && targetIdx < sorted.length - 1 ? sorted[targetIdx + 1] : null;
-    const next = targetIdx > 0 ? sorted[targetIdx - 1] : null;
-    return { prev: prev as Blog | null, next: next as Blog | null };
+    if (!blog.publishedAt) return { prev: null, next: null };
+    const { getAdjacentBlogs } = await import("@/db/repo/blogs");
+    return await getAdjacentBlogs(blog.publishedAt, blog.id);
   } catch { return { prev: null, next: null }; }
 });
 
