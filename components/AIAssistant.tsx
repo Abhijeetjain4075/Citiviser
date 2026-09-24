@@ -317,9 +317,10 @@ If they say "this venue" or "here", they are referring to the venue on that page
 Be highly conversational, witty, helpful, and concise. Directly assist with negotiation, availability, and venue features.
 If they ask an unrelated question, gently guide them back to venue booking.`;
 
+      const recent = messages.filter(m => m.id !== "welcome").slice(-10);
       const history = [
         { role: "system", content: environmentalContext },
-        ...messages.filter(m => m.id !== "welcome").map(m => ({ role: m.role, content: m.text })),
+        ...recent.map(m => ({ role: m.role, content: m.text })),
         { role: "user", content: text.trim() }
       ];
 

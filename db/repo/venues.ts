@@ -28,19 +28,29 @@ export async function listVenues(filter: VenueListFilter = {}) {
   if (filter.ownerUid)   conds.push(eq(venues.ownerUid, filter.ownerUid));
   if (filter.featuredOnly) conds.push(eq(venues.featured, true));
 
+  const safeLimit = Math.max(1, Math.min(filter.limit ?? 50, 100));
+  const safeOffset = Math.max(0, filter.offset ?? 0);
   return db
     .select()
     .from(venues)
     .where(and(...conds))
     .orderBy(desc(venues.createdAt))
-    .limit(filter.limit ?? 50)
-    .offset(filter.offset ?? 0);
+    .limit(safeLimit)
+    .offset(safeOffset);
 }
 
 export async function getVenueById(id: string) {
   const db = getDb();
   const rows = await db.select().from(venues).where(eq(venues.id, id)).limit(1);
   return rows[0] ?? null;
+}
+
+export async function getVenuesByIds(ids: string[]) {
+  const { inArray } = await import("drizzle-orm");
+  const db = getDb();
+  const clean = [...new Set(ids.filter(Boolean))].slice(0, 20);
+  if (clean.length === 0) return [];
+  return db.select().from(venues).where(inArray(venues.id, clean));
 }
 
 export async function getVenueBySlug(slug: string) {

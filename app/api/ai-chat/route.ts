@@ -7,7 +7,7 @@
 // FIX P3-6: Fixed Civi persona — no longer actively denies being an AI when asked.
 import { NextRequest } from "next/server";
 // No more adminDb. Data via Drizzle repos.
-import { listVenues, getVenueById } from "@/db/repo/venues";
+import { listVenues, getVenueById, getVenuesByIds } from "@/db/repo/venues";
 import { runAssistantTurn, venueRAGAnswer, negotiatePrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
@@ -236,10 +236,11 @@ ${platformData}`,
             const parsed    = JSON.parse(rawResult) as Record<string, unknown>;
             if (name === "search_venues" && Array.isArray(parsed.venues) && parsed.venues.length > 0) {
               const venueList      = parsed.venues as any[];
-              const venueContexts: VenueContext[] = await Promise.all(
-                venueList.map(async (v) => {
-                  const snap = await getVenueById(v.id).catch(() => null);
-                  const d: any = snap || {};
+              // Single IN-query instead of N per-hit lookups (was N+1).
+              const snaps = await getVenuesByIds(venueList.map((v: any) => String(v.id)).slice(0, 15)).catch(() => []);
+              const byId = new Map((snaps as any[]).map((s: any) => [s.id, s]));
+              const venueContexts: VenueContext[] = venueList.slice(0, 15).map((v: any) => {
+                  const d: any = byId.get(v.id) || {};
                   return {
                     id: v.id, propertyName: String(d.propertyName || v.name || "Venue"),
                     category: String(d.category || v.category || "Venue"), city: String(d.city || v.city || ""),
@@ -251,8 +252,7 @@ ${platformData}`,
                     rating: Number(d.rating || v.rating || 0), bookingCount: Number(d.bookingCount || 0),
                     slug: String(d.slug || v.slug || ""),
                   };
-                })
-              );
+                });
               const lastUser = [...mutableMessages].reverse().find(m => m.role === "user")?.content ?? "";
               const rag = await venueRAGAnswer({ question: lastUser, venues: venueContexts, city: String(args.city || "") });
               sse("rag_result", { answer: rag.answer, suggestedVenues: rag.suggestedVenues });

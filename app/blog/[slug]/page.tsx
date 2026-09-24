@@ -191,8 +191,15 @@ export default async function BlogDetailPage({ params }: Props) {
   const toc = blog.body ? extractTOC(blog.body) : [];
   const canonicalUrl = `${BASE_URL}/blog/${blog.slug}`;
 
-  // Fire-and-forget metrics logging (Non-blocking)
-  incrementBlogViews(blog.id).catch(() => {});
+  // View counting skips bots/crawlers to prevent inflation (best-effort).
+  try {
+    const { headers } = await import("next/headers");
+    const ua = (await headers()).get("user-agent")?.toLowerCase() ?? "";
+    const isBot = /bot|crawl|spider|slurp|mediapartners|baidu|yandex|gptbot|ccbot|anthropic|perplexity/.test(ua);
+    if (!isBot) incrementBlogViews(blog.id).catch(() => {});
+  } catch {
+    incrementBlogViews(blog.id).catch(() => {});
+  }
 
   // ── AEO: SCHEMA INJECTIONS ──
   const articleSchema = generateGodLevelSchema({
