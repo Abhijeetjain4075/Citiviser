@@ -3,7 +3,7 @@
 // app/guest/page.tsx
 // ARCHITECTURE: Digital Ticket Vault, Strict Schema Sync, Zero Layout Shift
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { useRealtimeBookings } from "@/hooks/useRealtime";
@@ -46,11 +46,13 @@ export default function GuestPage() {
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   useEscapeKey(!!confirmCancelId, () => setConfirmCancelId(null));
   const [cancelError, setCancelError]       = useState("");
+  const [cancelInfo, setCancelInfo]         = useState("");
 
   const needsLogin = !authLoading && !user;
 
   const handleCancel = (bookingId: string) => {
     setCancelError("");
+    setCancelInfo("");
     setConfirmCancelId(bookingId);
   };
 
@@ -65,6 +67,12 @@ export default function GuestPage() {
     
     const res = await cancelBooking(fd);
     if (res.success) {
+      const info = (res as any).data;
+      if (info?.refundAmount > 0) {
+        setCancelInfo(`Cancelled. Refund ₹${Number(info.refundAmount).toLocaleString("en-IN")} to be settled off-platform by the host${info.payee ? ` (${info.payee})` : ""}.`);
+      } else {
+        setCancelInfo("Cancelled. No refund due under 24 hours as per policy.");
+      }
       setConfirmCancelId(null); // The realtime listener will instantly update the UI
     } else {
       setCancelError(res.error ?? "Cancellation failed. Please try again.");
@@ -74,10 +82,23 @@ export default function GuestPage() {
 
   const filtered = filter === "all" ? bookings : bookings.filter(b => b.status === filter);
 
+  useEffect(() => {
+    if (!cancelInfo) return;
+    const t = setTimeout(() => setCancelInfo(""), 8000);
+    return () => clearTimeout(t);
+  }, [cancelInfo]);
+
   // 🔒 AUTH GUARD
+  const cancelToast = cancelInfo ? (
+    <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-slate-900 px-5 py-3 text-sm font-bold text-white shadow-2xl" role="status">
+      {cancelInfo}
+    </div>
+  ) : null;
+
   if (needsLogin) return (
     <>
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      {cancelToast}
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center bg-white p-10 rounded-[2rem] border border-slate-200 shadow-sm max-w-md w-full mx-4">
           <div className="w-20 h-20 bg-blue/10 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -116,6 +137,7 @@ export default function GuestPage() {
               <p className="flex justify-between border-b border-amber-200/50 pb-1"><span>72+ hours before event:</span> <span>50% Advance</span></p>
               <p className="flex justify-between border-b border-amber-200/50 pb-1"><span>24–72 hours before event:</span> <span>25% Advance</span></p>
               <p className="flex justify-between"><span>Less than 24 hours:</span> <span className="text-red-600 font-black">No Refund</span></p>
+              <p className="pt-2 text-[11px] font-medium text-amber-800">Date-only bookings count as same-day 23:59 IST. Refunds are settled off-platform directly by the host via UPI.</p>
             </div>
 
             {cancelError && (

@@ -95,6 +95,7 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
       const venue = venueRows[0];
 
       if (venue.status !== "published") throw new Error("Venue is not currently available for booking.");
+      if (!venue.ownerUid) throw new Error("Venue is not currently owned and cannot accept bookings.");
       if (!venue.hostUpiId) throw new Error("This venue cannot accept bookings at this time (Missing Payment Gateway).");
 
       // Validate eventDate (≥24h in the future, UTC calendar semantics)
@@ -146,7 +147,7 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
         venueCity:         venue.city,
         venueImage:        venue.coverImage,
         leadId:            null,
-        ownerUid:          venue.ownerUid ?? "",
+        ownerUid:          venue.ownerUid,
         ownerEmail:        venue.ownerEmail ?? "",
         hostName:          venue.ownerName,
         hostPhone:         venue.ownerPhone,
@@ -306,7 +307,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         venueName:         venue.propertyName,
         venueCity:         venue.city,
         venueImage:        venue.coverImage,
-        ownerUid:          venue.ownerUid ?? "",
+        ownerUid:          venue.ownerUid,
         ownerEmail:        venue.ownerEmail ?? "",
         hostName:          venue.ownerName,
         hostPhone:         venue.ownerPhone,
@@ -467,7 +468,7 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
 }
 
 // ── 6. CANCEL BOOKING (guest side) ───────────────────────────────────────────
-export async function cancelBooking(formData: FormData): Promise<ActionResult> {
+export async function cancelBooking(formData: FormData): Promise<ActionResult<{ refundAmount: number; payee: string | null; note: string }>> {
   let caller;
   try {
     caller = await requireAuth();
@@ -551,7 +552,7 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult> {
     await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.cancel", target: { type: "booking", id: bookingId } });
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
-    return { success: true, };
+    return { success: true, data: { refundAmount: result.refundAmount, payee: result.hostPhone, note: "Refund is settled off-platform directly by the host via UPI. Contact the host on the number shown." } };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message: "Cancellation failed." };
   }
