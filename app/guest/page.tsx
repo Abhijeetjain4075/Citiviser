@@ -176,10 +176,12 @@ export default function GuestPage() {
         <div className="container max-w-5xl mx-auto px-5 -mt-8">
           
           {/* FILTER TABS */}
-          <div className="flex overflow-x-auto hide-scrollbar gap-2 mb-8 bg-white p-2 rounded-2xl shadow-sm border border-slate-100">
+          <div role="tablist" aria-label="Filter bookings" className="flex overflow-x-auto hide-scrollbar gap-2 mb-8 bg-white p-2 rounded-2xl shadow-sm border border-slate-100">
             {[["all","All Tickets"], ["utr_submitted","Pending Host"], ["confirmed","Confirmed"], ["completed","Past Events"], ["cancelled","Cancelled"]].map(([val, label])=>(
-              <button 
-                key={val} 
+              <button
+                key={val}
+                role="tab"
+                aria-selected={filter === val}
                 onClick={() => setFilter(val)}
                 className={`px-5 py-2.5 rounded-xl text-sm font-black whitespace-nowrap transition-all ${
                   filter === val ? "bg-slate-900 text-white shadow-md" : "text-slate-500 hover:bg-slate-100"

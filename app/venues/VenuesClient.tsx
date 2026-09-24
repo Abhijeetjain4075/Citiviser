@@ -3,7 +3,8 @@
 // app/venues/VenuesClient.tsx
 // ARCHITECTURE: Synchronous useMemo Engine, Tokenized Search, Strict Corporate Branding
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
+import { useRouter, usePathname } from "next/navigation";
 import VenueCard from "@/components/VenueCard"; // Ensure this path points to your components folder
 import type { Venue } from "@/types";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
@@ -39,6 +40,25 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
     city: initialParams.city ?? (serverCity === "India" ? "" : serverCity),
     category: initialParams.category ?? "",
   });
+  const router = useRouter();
+  const pathname = usePathname();
+  const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Shareable URLs: reflect filters in ?city=&category=&q= (debounced for typing).
+  useEffect(() => {
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(() => {
+      const qs = new URLSearchParams();
+      if (filters.city) qs.set("city", filters.city);
+      if (filters.category) qs.set("category", filters.category);
+      if (filters.q) qs.set("q", filters.q);
+      const next = qs.toString() ? `${pathname}?${qs.toString()}` : pathname;
+      router.replace(next, { scroll: false });
+    }, 300);
+    return () => {
+      if (syncTimer.current) clearTimeout(syncTimer.current);
+    };
+  }, [filters.city, filters.category, filters.q, pathname, router]);
 
   const handleFilterChange = (key: keyof Filters, val: any) => {
     setFilters((prev) => ({ ...prev, [key]: val }));

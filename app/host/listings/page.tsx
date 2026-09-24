@@ -47,6 +47,7 @@ async function compressImage(file: File): Promise<File> {
 async function uploadToCloudinary(rawFile: File, folder: string): Promise<{ secureUrl: string }> {
   if (!CLOUD_NAME || !UPLOAD_PRESET) throw new Error("Cloud Storage not configured.");
   if (!rawFile.type.startsWith("image/")) throw new Error("Invalid format. Images only.");
+  if (rawFile.size > 15 * 1024 * 1024) throw new Error("Image exceeds 15MB. Please choose a smaller photo.");
   const finalFile = rawFile.size > 1.5 * 1024 * 1024 ? await compressImage(rawFile) : rawFile;
   return new Promise((resolve, reject) => {
     const fd = new FormData();
