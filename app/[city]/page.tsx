@@ -58,7 +58,7 @@ function generateCityFAQs(cityName: string) {
     },
     {
       question: `Are the pricing and photos for ${cityName} venues verified?`,
-      answer: `Yes. Every venue listed on Citiviser in ${cityName} undergoes strict AI and human moderation to ensure the pricing is transparent and the photos accurately represent the property.`
+      answer: `Not by default. Listings are marked verified only after a real check. Treat current prices as host-stated until then.`
     }
   ];
 }
@@ -157,16 +157,18 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
         <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 opacity-90" />
         <div className="container px-5 mx-auto max-w-7xl relative z-10 text-center md:text-left">
           <h1 className="font-bold text-4xl md:text-6xl text-white tracking-tight mb-5 leading-tight">
-            Discover Verified <br className="hidden md:block" />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-200">Venues in {cityName}</span>
+            {venues.length > 0 ? <>Discover Verified <br className="hidden md:block" /></> : <>Venues Coming Soon <br className="hidden md:block" /></>}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-200">in {cityName}</span>
           </h1>
           <p className="text-slate-300 text-sm md:text-lg max-w-2xl font-medium leading-relaxed mx-auto md:mx-0">
-            Skip the middlemen. Browse exclusive AI-verified banquet halls, resorts, and event spaces in {cityName}.
+            {venues.length > 0
+              ? <>Skip the middlemen. Browse banquet halls, resorts, and event spaces in {cityName}. Listings are not marked verified until we have actually checked them.</>
+              : <>We are onboarding verified hosts in {cityName}. Check back soon, or list your property to be first.</>}
           </p>
 
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 mt-8" {...generateVoiceProps("Verification", "Citiviser AI Verification Status")}>
             <span className="flex items-center gap-2 text-xs font-bold text-slate-100 bg-blue-900/40 border border-blue-400/30 px-4 py-2 rounded-xl backdrop-blur-md shadow-sm">
-              <ShieldCheck className="w-4 h-4 text-green-400" /> AI Verified Hosts
+              <ShieldCheck className="w-4 h-4 text-green-400" /> {venues.length > 0 ? "Hosts Under Verification" : "Hosts Coming Soon"}
             </span>
             <span className="flex items-center gap-2 text-xs font-bold text-slate-100 bg-blue-900/40 border border-blue-400/30 px-4 py-2 rounded-xl backdrop-blur-md shadow-sm">
               <CheckCircle2 className="w-4 h-4 text-blue-300" /> Direct UPI Contracts
