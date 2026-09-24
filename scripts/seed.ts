@@ -11,7 +11,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { sql } from "drizzle-orm";
 import {
-  users, venues, blogs, venueReviews,
+  users, venues, blogs,
 } from "../db/schema";
 import { generateId } from "../lib/id";
 import slugify from "slugify";

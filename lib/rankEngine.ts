@@ -14,9 +14,7 @@ const BRAND_NAME      = "Citiviser";
 // in prod to override per environment.
 const TWITTER_HANDLE  = process.env.NEXT_PUBLIC_TWITTER_HANDLE || "@AbhijeetJain108";
 const FB_APP_ID       = process.env.NEXT_PUBLIC_FB_APP_ID || "citiviser_fb_graph";
-const IOS_APP_ID      = process.env.NEXT_PUBLIC_IOS_APP_ID || "id_citiviser_ios";
 const ANDROID_PKG     = "com.citiviser.app";
-const WINDOWS_APP_ID  = "Citiviser.UniversalApp";
 const ENS_DOMAIN      = process.env.NEXT_PUBLIC_ENS_DOMAIN || "citiviser.eth";
 const DEFAULT_LOCALE  = "en_IN"; // 🌟 FIX: OpenGraph strictly requires an underscore
 

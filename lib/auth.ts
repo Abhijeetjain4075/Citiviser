@@ -200,7 +200,7 @@ export async function getOptionalCaller(): Promise<Caller | null> {
 }
 
 /** Authenticate an API request. Returns a 401 Response on failure. */
-export async function requireApiAuth(request: Request): Promise<Caller | Response> {
+export async function requireApiAuth(_request: Request): Promise<Caller | Response> {
   try {
     return await verify();
   } catch (err) {

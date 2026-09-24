@@ -65,7 +65,7 @@ export async function audit(entry: AuditEntry): Promise<void> {
  * Read recent audit entries (admin-only).
  */
 export async function readRecentAudit(limit = 100, actionPrefix?: string) {
-  const { desc, like, sql } = await import("drizzle-orm");
+  const { desc, like } = await import("drizzle-orm");
   const db = getDb();
   const safeLimit = Math.max(1, Math.min(Number(limit) || 100, 200));
   const q = db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(safeLimit);

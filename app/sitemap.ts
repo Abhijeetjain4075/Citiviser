@@ -39,6 +39,9 @@ const STATIC_ROUTES: MetadataRoute.Sitemap = [
   { url: `${BASE_URL}/`,          lastModified: new Date(), changeFrequency: "daily",   priority: 1.0 },
   { url: `${BASE_URL}/venues`,    lastModified: new Date(), changeFrequency: "hourly",  priority: 0.9 },
   { url: `${BASE_URL}/blog`,      lastModified: new Date(), changeFrequency: "daily",   priority: 0.8 },
+  { url: `${BASE_URL}/host`,      lastModified: new Date(), changeFrequency: "weekly",  priority: 0.7 },
+  { url: `${BASE_URL}/help-center`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.6 },
+  { url: `${BASE_URL}/announcements`, lastModified: new Date(), changeFrequency: "daily", priority: 0.6 },
   { url: `${BASE_URL}/about`,     lastModified: new Date(), changeFrequency: "monthly", priority: 0.4 },
   { url: `${BASE_URL}/contact`,   lastModified: new Date(), changeFrequency: "monthly", priority: 0.4 },
   { url: `${BASE_URL}/terms`,     lastModified: new Date(), changeFrequency: "yearly",  priority: 0.2 },
@@ -142,8 +145,8 @@ async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
     VENUE_CATEGORIES_SEO.slice(0, 3).forEach((category: any) => {
       const links = getSpiderwebLinks(city, category);
       links.forEach((link: any) => {
-        // Manually escape '&' to '&amp;' to prevent XML crashes, and encode spaces
-        const safeHref = link.href.replace(/&/g, '&amp;').replace(/ /g, '%20');
+        // Next.js escapes '&' automatically in sitemap XML — store raw '&' to avoid &amp;amp; double-escape; encode spaces only
+        const safeHref = link.href.replace(/ /g, '%20');
         pSeoLinks.push({
           url: `${BASE_URL}${safeHref.startsWith('/') ? '' : '/'}${safeHref}`,
           lastModified: new Date(),

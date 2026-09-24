@@ -44,7 +44,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/', '/venues', '/venues/*', '/blog', '/blog/*',
-          '/about', '/contact', '/privacy', '/terms', '/host'
+          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/feed.xml'
         ],
         disallow: APP_SURFACE_DISALLOW,
       },
@@ -58,7 +58,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/', '/venues', '/venues/*', '/blog', '/blog/*',
-          '/about', '/contact', '/privacy', '/terms', '/host'
+          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/feed.xml'
         ],
         disallow: APP_SURFACE_DISALLOW,
       },
@@ -77,7 +77,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/', '/venues', '/venues/*', '/blog', '/blog/*',
-          '/about', '/contact', '/privacy', '/terms', '/host'
+          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/feed.xml'
         ],
         disallow: APP_SURFACE_DISALLOW,
       },
@@ -91,7 +91,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/', '/venues', '/venues/*', '/blog', '/blog/*',
-          '/about', '/contact', '/privacy', '/terms', '/host'
+          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/feed.xml'
         ],
         disallow: APP_SURFACE_DISALLOW,
       },
