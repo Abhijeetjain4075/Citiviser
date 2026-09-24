@@ -177,14 +177,14 @@ export default function HostQuoteGateway() {
     </div>
   );
 
-  // ── Render: Error ─────────────────────────────────────────────────────────
-  if (error && gatewayStatus === "open" && !verifiedUser) return (
+  // ── Render: Error (authenticated wrong-venue 403 included — never render an empty form) ──
+  if (error && (!lead || gatewayStatus === "open")) return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5">
       <div className="bg-slate-800 p-8 rounded-3xl border border-red-500/30 text-center max-w-md w-full shadow-2xl">
         <ShieldAlert className="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h2 className="text-xl font-black text-white mb-2">Access Denied</h2>
         <p className="text-slate-400 text-sm mb-6">{error}</p>
-        <button onClick={() => router.push("/")} className="w-full py-4 bg-slate-700 text-white font-bold rounded-xl">Go to Homepage</button>
+        <button onClick={() => router.push(verifiedUser ? "/host/bookings" : "/")} className="w-full py-4 bg-slate-700 text-white font-bold rounded-xl">{verifiedUser ? "Back to Bookings" : "Go to Homepage"}</button>
       </div>
     </div>
   );
@@ -195,7 +195,7 @@ export default function HostQuoteGateway() {
       <Clock className="w-16 h-16 text-amber-500 mx-auto mb-6" />
       <h2 className="text-3xl font-black text-white mb-3">Lead Expired</h2>
       <p className="text-slate-400 text-sm max-w-md mx-auto mb-8">The timeframe to submit a quote for this guest has elapsed.</p>
-      <button onClick={() => router.push("/")} className="px-8 py-3 bg-slate-800 text-white font-bold rounded-xl border border-slate-700">Close</button>
+      <button onClick={() => router.push("/host/bookings")} className="px-8 py-3 bg-slate-800 text-white font-bold rounded-xl border border-slate-700">Back to Bookings</button>
     </div>
   );
 
@@ -205,7 +205,7 @@ export default function HostQuoteGateway() {
       <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-6" />
       <h2 className="text-3xl font-black text-white mb-3">Quote Submitted</h2>
       <p className="text-slate-400 text-sm max-w-md mx-auto mb-8">Your quote has been routed to the guest. You will be notified when they complete payment.</p>
-      <button onClick={() => router.push("/")} className="px-8 py-3 bg-slate-800 text-white font-bold rounded-xl border border-slate-700">Close</button>
+      <button onClick={() => router.push("/host/bookings")} className="px-8 py-3 bg-slate-800 text-white font-bold rounded-xl border border-slate-700">Back to Bookings</button>
     </div>
   );
 
