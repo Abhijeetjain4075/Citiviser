@@ -5,13 +5,14 @@ import Link  from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/components/AuthProvider";
 import * as RankEngine from "@/lib/rankEngine";
-import { VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
+import { VENUE_CATEGORIES } from "@/lib/utils";
+import { TARGET_CITIES } from "@/lib/rankEngine";
 
 export default function Footer() {
   const { role } = useAuth();
 
-  // DYNAMIC SEO SPIDERWEB ENGINE
-  const spiderLinks = INDIAN_CITIES.slice(0, 8).flatMap((city, idx) => {
+  // Equity guard: link only launch cities (inventory-backed) to avoid pointing crawlers at noindex empty hubs.
+  const spiderLinks = TARGET_CITIES.slice(0, 6).flatMap((city, idx) => {
     const category = VENUE_CATEGORIES[idx % VENUE_CATEGORIES.length];
     return RankEngine.getSpiderwebLinks(city, category);
   });

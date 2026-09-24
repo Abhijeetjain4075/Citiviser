@@ -17,6 +17,14 @@ export async function GET(request: Request) {
       return new NextResponse('Unauthorized', { status: 401 });
     }
 
+    // Nightly retention: purge expired PII logs (best-effort, never blocks pipeline).
+    try {
+      const { purgeExpiredLogs } = await import("@/lib/retention");
+      await purgeExpiredLogs();
+    } catch (e) {
+      console.warn("[runPipeline] retention purge failed:", e);
+    }
+
     const DELHI_NEIGHBORHOODS = [
       "Aerocity", "Mahipalpur", "Paharganj", "Karol Bagh", "Connaught Place",
       "Chhatarpur", "Hauz Khas", "Saket", "Vasant Kunj", "Mehrauli", "Greater Kailash", 
