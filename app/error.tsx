@@ -3,7 +3,7 @@
 import { useEffect, useState, startTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertOctagon, RefreshCcw, WifiOff, ServerCrash, TerminalSquare } from "lucide-react";
+import { RefreshCcw, WifiOff, ServerCrash, TerminalSquare } from "lucide-react";
 
 export default function GlobalError({
   error,
