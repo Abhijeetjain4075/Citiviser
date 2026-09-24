@@ -101,8 +101,8 @@ function BookingPaymentGateway() {
   // ── 2. DYNAMIC FINANCIAL MATH ──────────────────────────────────────────
   const amounts = lead?.hostQuoteAmount ? calcBookingAmounts(lead.hostQuoteAmount) : null;
 
-  const upiUri = venue && amounts ? 
-    `upi://pay?pa=${venue.hostUpiId}&pn=${encodeURIComponent(venue.ownerName || "Verified Host")}&am=${amounts.advanceAmount}&cu=INR&tn=Citiviser_${lead?.id?.slice(0,6)}` 
+  const upiUri = venue && amounts && venue.hostUpiId ?
+    `upi://pay?pa=${venue.hostUpiId}&pn=${encodeURIComponent(venue.ownerName || "Verified Host")}&am=${amounts.advanceAmount}&cu=INR&tn=Citiviser_${lead?.id?.slice(0,6)}`
     : "";
 
   const copyUPI = async () => {

@@ -24,7 +24,10 @@ export function useRecentlyViewed() {
     try {
       const stored = window.localStorage.getItem(STORAGE_KEY);
       if (stored) {
-        setRecent(JSON.parse(stored));
+        const parsed: unknown = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          setRecent(parsed.filter((v: any) => v && typeof v.id === "string" && typeof v.slug === "string"));
+        }
       }
     } catch (error) {
       console.warn("Citiviser: LocalStorage is disabled or unavailable.", error);
@@ -38,7 +41,8 @@ export function useRecentlyViewed() {
       if (event.key === STORAGE_KEY) {
         try {
           if (event.newValue) {
-            setRecent(JSON.parse(event.newValue));
+            const parsed: unknown = JSON.parse(event.newValue);
+            setRecent(Array.isArray(parsed) ? parsed.filter((v: any) => v && typeof v.id === "string") : []);
           } else {
             setRecent([]); // If cleared in another tab
           }

@@ -19,7 +19,7 @@ export type ListingType     = "Venue" | "Stay";
 // in name between two different state machines was the actual problem,
 // not the presence of the state itself.
 export type BookingStatus   = "slot_locked" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
-export type LeadStatus      = "new" | "pinged" | "quoted" | "pending_utr" | "accepted" | "rejected" | "expired" | "archived";
+export type LeadStatus      = "new" | "pinged" | "quoted" | "pending_utr" | "accepted" | "rejected" | "expired" | "archived" | "cancelled" | "paid";
 export type BlogStatus      = "draft" | "pending_review" | "pending" | "published" | "rejected";
 export type BlogCategory    = "Venue Guide" | "Wedding Tips" | "Corporate Events" | "Travel & Stays" | "Host Guide" | "Platform Updates" | "City Spotlights";
 export type HostStatus      = "active" | "pending" | "suspended";

@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 
 /**
  * CITIVISER | B2C GUEST PORTAL & CONTRACT LEDGER (OMNI-MATRIX EDITION)
@@ -10,7 +11,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { useRealtimeBookings } from "@/hooks/useRealtime";
 import type { Booking } from "@/types";
@@ -54,6 +55,10 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export default function GuestBookingsPage() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace("/guest");
+  }, [router]);
   // 10. SSO (State Sync Optimization): Realtime data hooks handling server-state on the client
   const { user, loading: authLoading } = useAuth();
   const { bookings, loading } = useRealtimeBookings(user?.uid ?? null, "guest");
