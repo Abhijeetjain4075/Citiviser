@@ -16,6 +16,7 @@ import { pingWebSubHub } from "@/lib/rankEngine";
 import { audit } from "@/lib/audit";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
+import { users } from "@/db/schema";
 import { Schemas } from "@/lib/validation";
 
 const VenueSchema = z.object({
@@ -38,6 +39,13 @@ const VenueSchema = z.object({
   ownerPhone:        Schemas.phoneIndia,
   upiId:             Schemas.upiId,
 });
+
+async function markHost(uid: string): Promise<void> {
+  try {
+    const db = getDb();
+    await db.update(users).set({ isHost: true, role: "host" }).where(eq(users.id, uid));
+  } catch { /* best-effort; listing already committed */ }
+}
 
 // Only https image URLs on allowlisted hosts (matches next.config remotePatterns).
 const IMAGE_HOSTS = [
@@ -156,6 +164,7 @@ export async function createVenue(
         .where(eq(venues.id, venueId));
     }
 
+    await markHost(caller.uid);
     revalidatePath("/");
     revalidatePath("/venues");
     pingWebSubHub().catch((err) => console.error("[Venue Engine] WebSub Ping Failed:", err));
@@ -323,6 +332,7 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
           console.warn("[claimVenue] admin notification failed:", notifyErr);
         }
       }
+      await markHost(caller.uid);
       revalidatePath("/");
       revalidatePath("/venues");
       return { success: true, data: { venueId } };

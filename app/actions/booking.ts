@@ -788,6 +788,14 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       }).where(eq(leads.id, data.leadId));
 
       await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: claimedNow ? "venue.claim" : "lead.quote", target: { type: claimedNow ? "venue" : "lead", id: claimedNow ? venue.id : data.leadId }, metadata: claimedNow ? { venueId: venue.id } : { amount: String(data.hostQuoteAmount) } });
+      if (claimedNow) {
+        // Promote to host so nav/quotas follow ownership (best-effort, tx already committed).
+        try {
+          const db2 = getDb();
+          const { users } = await import("@/db/schema");
+          await db2.update(users).set({ isHost: true, role: "host" }).where(eq(users.id, caller.uid));
+        } catch { /* best-effort */ }
+      }
 
       return { guestUid: lead.guestUid, venueId: lead.venueId, claimedNow };
     });
