@@ -111,7 +111,7 @@ export default function HelpCenterClient() {
   };
 
   const handleAppDownloadClick = () => {
-    toast.info("The Citiviser Mobile App is launching soon for iOS and Android! Stay tuned.");
+    toast.info("No native app yet — open the browser menu and tap Install app / Add to Home Screen to install the Citiviser PWA.");
   };
 
   return (

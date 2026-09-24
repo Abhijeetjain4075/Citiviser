@@ -226,6 +226,12 @@ export default function MediumStyleWritingStudio() {
         .ql-editor img { border-radius: 1.5rem; margin: 2rem 0; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1); width: 100%; object-fit: cover; }
       `}} />
 
+      {!user && (
+        <p className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-xs font-bold text-amber-800">
+          Drafting is open — you&apos;ll need to sign in to publish.
+        </p>
+      )}
+
       {/* ── RESPONSIVE CMS NAVBAR ── */}
       <nav aria-label="Editor Top Bar" className="sticky top-0 z-40 bg-white/95 backdrop-blur-xl border-b border-slate-100 px-4 md:px-8 py-3.5 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-3 md:gap-5">
