@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { MapPin, Building2, Sparkles, ArrowLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "@/components/Toast";
+import { useAuth } from "@/components/AuthProvider";
+import { getMyPreferences, saveMyPreferences } from "@/app/actions/preferences";
 
 export default function PreferencesPage() {
   const router      = useRouter();
@@ -34,13 +36,38 @@ export default function PreferencesPage() {
     "Homestay",
   ];
 
+  const { user } = useAuth();
+
   useEffect(() => {
     setCity(localStorage.getItem("cv_pref_city") || "");
     setVenueType(localStorage.getItem("cv_pref_type") || "");
-  }, []);
+    // Server prefs win for signed-in users (single source going forward).
+    if (user) {
+      getMyPreferences().then((res) => {
+        if (res.success && res.data) {
+          if (res.data.preferredCity) {
+            setCity(res.data.preferredCity);
+            try { localStorage.setItem("cv_pref_city", res.data.preferredCity); } catch {}
+          }
+          const firstCat = res.data.preferredCategories?.[0];
+          if (firstCat) {
+            setVenueType(firstCat);
+            try { localStorage.setItem("cv_pref_type", firstCat); } catch {}
+          }
+        }
+      }).catch(() => {});
+    }
+  }, [user]);
 
   const savePreferences = () => {
     setIsSaving(true);
+    // Persist server-side for signed-in users (anon keeps localStorage only).
+    if (user) {
+      saveMyPreferences({
+        preferredCity: city,
+        preferredCategories: venueType ? [venueType] : [],
+      }).catch(() => {});
+    }
     try {
       if (city) localStorage.setItem("cv_pref_city", city);
       if (venueType) localStorage.setItem("cv_pref_type", venueType);
