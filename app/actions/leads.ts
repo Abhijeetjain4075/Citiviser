@@ -77,6 +77,16 @@ export async function submitLead(
       return { success: false, error: "This venue is not accepting inquiries right now." };
     }
 
+    // ── 3b. Capacity sanity (host quotes blind without this) ──
+    const minCap = (venue as any).minGuestCapacity ?? 0;
+    const maxCap = (venue as any).maxGuestCapacity ?? null;
+    if (typeof minCap === "number" && minCap > 0 && data.guestCount < minCap) {
+      return { success: false, error: `This venue needs at least ${minCap} guests. Please adjust your count.` };
+    }
+    if (typeof maxCap === "number" && maxCap > 0 && data.guestCount > maxCap) {
+      return { success: false, error: `This venue fits up to ${maxCap} guests. Please adjust your count.` };
+    }
+
     // ── 4. Event date must be in the future ──
     const eventDateMs = new Date(`${data.eventDate}T00:00:00Z`).getTime();
     if (isNaN(eventDateMs) || eventDateMs < Date.now()) {

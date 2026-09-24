@@ -39,12 +39,23 @@ const VenueSchema = z.object({
   upiId:             Schemas.upiId,
 });
 
-// Only https image URLs accepted for covers (GLM §21 URL validation).
+// Only https image URLs on allowlisted hosts (matches next.config remotePatterns).
+const IMAGE_HOSTS = [
+  "firebasestorage.googleapis.com", "storage.googleapis.com",
+  "lh3.googleusercontent.com", "lh4.googleusercontent.com",
+  "lh5.googleusercontent.com", "lh6.googleusercontent.com",
+  "res.cloudinary.com", "images.unsplash.com", "www.gstatic.com",
+  "gen.pollinations.ai",
+];
+function isAllowedImageHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return IMAGE_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
+}
 function isSafeHttpsUrl(value: string | null | undefined): boolean {
   if (!value || typeof value !== "string") return false;
   try {
     const u = new URL(value);
-    return u.protocol === "https:" && !!u.hostname;
+    return u.protocol === "https:" && isAllowedImageHost(u.hostname);
   } catch {
     return false;
   }
