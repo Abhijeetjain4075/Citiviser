@@ -114,8 +114,7 @@ export async function POST(req: NextRequest) {
 
   } catch (err: any) {
     console.error("[Agent Search Error]:", err);
-    const message = err instanceof Error ? err.message : "Agent search encountered a critical failure.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Search failed. Please try again." }, { status: 500 });
   }
                                }
 

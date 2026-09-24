@@ -8,6 +8,7 @@ import type { Venue, Lead } from "@/types";
 import { calcBookingAmounts } from "@/lib/utils";
 import { CheckCircle, ArrowRight, Copy, Shield, QrCode, Smartphone, Loader2, AlertTriangle } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
+import UpiQr from "@/components/UpiQr";
 import * as RankEngine from "@/lib/rankEngine";
 
 type Step = 1 | 2 | 3;
@@ -256,12 +257,13 @@ function BookingPaymentGateway() {
               </div>
 
               <div className="hidden sm:block mx-auto w-fit p-4 bg-white border-2 border-dashed border-slate-200 rounded-3xl mt-6">
-                <img 
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}&margin=10`} 
-                  alt="Scan to pay via UPI" 
-                  className="w-48 h-48 rounded-xl object-contain mx-auto" 
-                />
+                <UpiQr uri={upiUri} size={192} />
                 <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mt-4">Scan with any UPI App</p>
+                {venue?.hostUpiId ? (
+                  <button onClick={copyUPI} className="mt-2 text-xs font-bold text-[#0A4D92] underline underline-offset-2" aria-live="polite">
+                    {copied ? "Copied!" : `Copy UPI ID: ${venue.hostUpiId}`}
+                  </button>
+                ) : null}
               </div>
 
               <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
@@ -282,12 +284,12 @@ function BookingPaymentGateway() {
                     Paying from another phone? Show QR
                   </summary>
                   <div className="mx-auto w-fit p-4 bg-white border-2 border-dashed border-slate-200 rounded-3xl mt-2">
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}&margin=10`}
-                      alt="Scan to pay via UPI from another device"
-                      className="w-40 h-40 rounded-xl object-contain mx-auto"
-                      loading="lazy"
-                    />
+                    <UpiQr uri={upiUri} size={160} />
+                    {venue?.hostUpiId ? (
+                      <button onClick={copyUPI} className="mt-2 text-xs font-bold text-[#0A4D92] underline underline-offset-2" aria-live="polite">
+                        {copied ? "Copied!" : `Copy UPI ID: ${venue.hostUpiId}`}
+                      </button>
+                    ) : null}
                   </div>
                 </details>
               </div>

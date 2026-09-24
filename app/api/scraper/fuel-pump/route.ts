@@ -134,7 +134,7 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
       timeout: 3500, // Hard kill external fetches to protect Vercel limits
       maxContentLength: 512 * 1024,
       maxBodyLength: 512 * 1024,
-      maxRedirects: 2,
+      maxRedirects: 0,
       headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/8.2", "Accept": "text/html" }
     });
 
@@ -355,7 +355,7 @@ export async function GET(request: Request) {
 
   } catch (error: any) {
     console.error("Fuel Pump Error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Scraper failed. Please try again later." }, { status: 500 });
   }
                                                              }
 

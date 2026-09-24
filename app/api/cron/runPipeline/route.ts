@@ -152,7 +152,7 @@ export async function GET(request: Request) {
     });
 
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: "Pipeline Crashed", details: message }, { status: 500 });
+    console.error("Pipeline crashed:", error);
+    return NextResponse.json({ error: "Pipeline failed." }, { status: 500 });
   }
               }

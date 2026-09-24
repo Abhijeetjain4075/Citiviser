@@ -11,7 +11,7 @@ export default function PrivacyPage() {
       <div className="bg-gradient-to-r from-navy to-blue py-12">
         <div className="container">
           <h1 className="font-display font-black text-4xl text-white mb-2">Privacy Policy</h1>
-          <p className="text-slate-300">Last updated: {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</p>
+          <p className="text-slate-300">Last updated: 24 September 2026</p>
         </div>
       </div>
 
@@ -28,7 +28,7 @@ export default function PrivacyPage() {
 
         <section>
           <h2 className="font-display font-black text-xl text-slate-900 mb-3">3. Data Storage</h2>
-          <p>All data is stored in Firebase Firestore (Google Cloud) with encryption at rest. Photos are stored in Firebase Storage. We retain booking data for 3 years for dispute resolution purposes. You can request deletion of your account and data by emailing citiviserhelp@gmail.com.</p>
+          <p>All data is stored in Supabase Postgres (with encryption at rest) with Row Level Security. Photos are stored in Cloudinary. Auth is via Supabase Auth (Google OAuth, email OTP). AI runs on Groq server-side. Analytics uses Vercel Analytics and Microsoft Clarity. We retain booking data for 3 years for dispute resolution purposes. You can request deletion of your account and data by emailing citiviser@gmail.com.</p>
         </section>
 
         <section>
@@ -38,17 +38,17 @@ export default function PrivacyPage() {
 
         <section>
           <h2 className="font-display font-black text-xl text-slate-900 mb-3">5. Cookies</h2>
-          <p>Citiviser uses a session cookie (citiviser_token) to maintain your login state. This cookie is essential for the platform to function and expires after 1 hour. We do not use advertising or tracking cookies.</p>
+          <p>Citiviser uses Supabase session cookies (sb-*) plus a legacy citiviser_token cookie to maintain login state. These are essential. We use privacy-friendly analytics (Vercel Analytics, Microsoft Clarity) which may set measurement cookies — see their policies for details.</p>
         </section>
 
         <section>
           <h2 className="font-display font-black text-xl text-slate-900 mb-3">6. Your Rights</h2>
-          <p>You have the right to access your personal data, request corrections, request deletion of your account, and withdraw consent at any time by signing out and contacting us. For any privacy requests, email citiviserhelp@gmail.com.</p>
+          <p>You have the right to access your personal data, request corrections, request deletion of your account, and withdraw consent at any time by signing out and contacting us. For any privacy requests, email citiviser@gmail.com.</p>
         </section>
 
         <section>
           <h2 className="font-display font-black text-xl text-slate-900 mb-3">7. Contact</h2>
-          <p>Privacy Officer: Citiviser Team · citiviserhelp@gmail.com</p>
+          <p>Privacy Officer: Citiviser Team · citiviser@gmail.com</p>
         </section>
       </div>
     </div>
