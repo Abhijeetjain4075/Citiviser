@@ -63,7 +63,7 @@ function RecentCard({
       <button
         onClick={(e) => { e.preventDefault(); onRemove(venue.id); }}
         aria-label={`Remove ${venue.propertyName} from recently viewed`}
-        className="absolute top-1.5 right-1.5 w-5 h-5 bg-white/90 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm border border-slate-200 hover:bg-red-50 hover:border-red-200"
+        className="absolute top-1.5 right-1.5 w-5 h-5 bg-white/90 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity shadow-sm border border-slate-200 hover:bg-red-50 hover:border-red-200"
       >
         <X className="w-2.5 h-2.5 text-slate-500 hover:text-red-500" />
       </button>

@@ -304,6 +304,16 @@ export default function AIAssistant() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query: text, pageContext: pathname }),
         });
+        if (res.status === 429) {
+          updateLastMessage(m => ({ ...m, text: "Slow down — too many searches right now. Please wait a minute and try again.", isStreaming: false, toolLabel: undefined }));
+          setLoading(false);
+          return;
+        }
+        if (!res.ok) {
+          updateLastMessage(m => ({ ...m, text: "Search is temporarily unavailable. Please try again in a moment.", isStreaming: false, toolLabel: undefined }));
+          setLoading(false);
+          return;
+        }
         const result = await res.json() as AgentResult;
         updateLastMessage(m => ({ ...m, text: result.summary, isStreaming: false, toolLabel: undefined, agentResult: result }));
         setLoading(false);
@@ -331,7 +341,12 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
         signal: abortRef.current.signal,
       });
 
-      if (!res.body) throw new Error("Network error");
+      if (res.status === 429) {
+        updateLastMessage(m => ({ ...m, text: "Too many chats right now — please wait a minute and retry.", isStreaming: false, toolLabel: undefined }));
+        setLoading(false);
+        return;
+      }
+      if (!res.ok || !res.body) throw new Error("Network error");
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();

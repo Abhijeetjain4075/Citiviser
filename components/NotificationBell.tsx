@@ -1,7 +1,6 @@
 "use client";
 // components/NotificationBell.tsx
-// Real-time notification bell that listens to Firestore notifications/{uid}
-// via onSnapshot. Shows unread count badge, dropdown list, mark-as-read actions.
+// Real-time notification bell (Supabase Realtime when enabled, 30s polling fallback). Shows unread badge, dropdown, mark-as-read.
 
 import { useState, useEffect, useRef }   from "react";
 import Link                              from "next/link";

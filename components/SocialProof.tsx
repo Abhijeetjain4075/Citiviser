@@ -8,7 +8,6 @@ import { useEffect, useState, useRef } from "react";
 interface Props {
   venueCount:   number;
   bookingCount: number;
-  cityCount?:   number;
 }
 
 function useCountUp(target: number, active: boolean, duration = 1200): number {
