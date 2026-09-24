@@ -89,7 +89,7 @@ const nextConfig = {
           // Permissions-Policy: disable features we don't need; opt-in per origin.
           { key: "Permissions-Policy",       value: "camera=(self), microphone=(), geolocation=(self), interest-cohort=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()" },
           { key: "X-XSS-Protection",         value: "1; mode=block" },
-          { key: "Cross-Origin-Opener-Policy",   value: "same-origin" },
+          { key: "Cross-Origin-Opener-Policy",   value: "same-origin-allow-popups" },
           // COEP `credentialless` instead of `require-corp`: third-party
           // subresources that don't serve CORP headers (Microsoft Clarity
           // analytics script, direct Cloudinary blog covers) were being

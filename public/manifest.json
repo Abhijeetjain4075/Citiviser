@@ -2,60 +2,45 @@
   "id": "com.citiviser.app",
   "name": "Citiviser: AI-Verified Venues & Stays",
   "short_name": "Citiviser",
-  "description": "India’s premier AI-governed marketplace. Talk to Citi AI to find verified event venues and book securely via UPI.",
+  "description": "India\u2019s premier AI-governed marketplace. Talk to Citi AI to find verified event venues and book securely via UPI.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "any",
   "background_color": "#FFFFFF",
   "theme_color": "#0A4D92",
   "lang": "en-IN",
   "dir": "ltr",
-  "categories": ["travel", "lifestyle", "events", "business"],
+  "categories": [
+    "travel",
+    "lifestyle",
+    "events",
+    "business"
+  ],
   "iarc_rating_id": "e",
-  "prefer_related_applications": false,
-  "related_applications": [
-    {
-      "platform": "play",
-      "url": "https://play.google.com/store/apps/details?id=com.citiviser.app",
-      "id": "com.citiviser.app"
-    }
-  ],
-  "launch_handler": { "client_mode": ["navigate-existing", "auto"] },
-  "file_handlers": [
-    {
-      "action": "/",
-      "accept": { "text/*": [".txt"] }
-    }
-  ],
-  "protocol_handlers": [
-    {
-      "protocol": "web+citiviser",
-      "url": "/?type=%s"
-    }
-  ],
-  "share_target": {
-    "action": "/",
-    "method": "GET",
-    "params": { "title": "title", "text": "text", "url": "url" }
-  },
-  "widgets": [
-    {
-      "name": "Citi AI",
-      "description": "Quick access",
-      "tag": "citi-ai",
-      "ms_ac_template": "/",
-      "data": "/"
-    }
-  ],
-  "edge_side_panel": { "preferred_width": 400 },
-  "note_taking": { "new_note_url": "/" },
-  "scope_extensions": [ { "origin": "*.citiviser.vercel.app" } ],
   "icons": [
-    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
     {
@@ -63,15 +48,51 @@
       "short_name": "Citi AI",
       "description": "Chat with our smart event expert",
       "url": "/",
-      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" }]
+      "icons": [
+        {
+          "src": "/android-chrome-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ],
   "screenshots": [
-    { "src": "/screenshots/home-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "India’s Most Trusted Venue Platform" },
-    { "src": "/screenshots/citi-ai-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Chat with Citi AI Assistant" },
-    { "src": "/screenshots/venue-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Verified Listings & Transparent Pricing" },
-    { "src": "/screenshots/blog-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Expert Event Planning Guides" },
-    { "src": "/screenshots/desktop-preview.jpg", "sizes": "1920x1080", "type": "image/jpeg", "form_factor": "wide", "label": "Book effortlessly on Desktop" }
-  ]
+    {
+      "src": "/screenshots/home-preview.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "India\u2019s Most Trusted Venue Platform"
+    },
+    {
+      "src": "/screenshots/citi-ai-preview.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Chat with Citi AI Assistant"
+    },
+    {
+      "src": "/screenshots/venue-preview.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Verified Listings & Transparent Pricing"
+    },
+    {
+      "src": "/screenshots/blog-preview.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Expert Event Planning Guides"
+    },
+    {
+      "src": "/screenshots/desktop-preview.jpg",
+      "sizes": "1920x1080",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Book effortlessly on Desktop"
+    }
+  ],
+  "prefer_related_applications": false
 }
-

@@ -1,3 +1,39 @@
+# Citiviser — Deployment Guide (Supabase + Vercel, current)
+
+> Production data plane: Supabase Auth + Supabase Postgres (Drizzle) + Cloudinary + Groq server-only + Resend/Fast2SMS, deployed on Vercel. Firebase is retired (see `.github/README.md`). Where older sections below conflict, this header + `README.md` + `.env.example` win.
+
+## 0. Prerequisites
+
+- Vercel project linked to `Abhijeetjain4075/Citiviser:main`, Framework Next.js, Node 20+.
+- Supabase project (Auth + Postgres + Realtime optional). Get: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, `DATABASE_URL` (pooler 6543 for serverless).
+- Cloudinary cloud + unsigned preset constrained to `citiviser/venues` (size/format limits).
+- Groq API key (server-only). Resend + Fast2SMS as needed. `CRON_SECRET` long random. `ADMIN_EMAIL` bootstrap + `NEXT_PUBLIC_APP_URL`.
+
+## 1. Vercel Env (Production + Preview)
+
+Set from `.env.example` — never commit real values. Required: Supabase URL/anon/service/JWT, `DATABASE_URL`, `ADMIN_EMAIL`, `NEXT_PUBLIC_APP_URL=https://citiviser.vercel.app`, `CRON_SECRET`, `GROQ_API_KEY`, Cloudinary name/preset. Optional: Resend, Fast2SMS, Sentry DSN, Clarity (currently hardcoded — move to env), IndexNow.
+
+## 2. Database
+
+- `npm run db:generate` on schema change, commit `db/migrations/*` + `meta/_journal.json`.
+- Apply via Supabase SQL editor or `npm run db:migrate` (`DATABASE_URL` pooler). RLS policies in `0002/0004` are defense-in-depth; app uses service-role/owner bypass.
+- Seed once with `SEED_DATABASE=true` only on first deploy, then unset.
+
+## 3. Crons (Hobby: max 2)
+
+`vercel.json` keeps `/api/cron/runPipeline 0 4 * * *` + `/api/seo/index-all 0 14 * * *`. Each requires `Authorization: Bearer CRON_SECRET` (Vercel Cron cannot set headers — trigger via external scheduler with header or Vercel Cron + secret query migration). Disabled: `fuel-pump`, `auto-blog` (run manually with header).
+
+## 4. Verify
+
+- `npm run type-check && npm run test && npm run build` green.
+- `/api/health` 200, `/robots.txt`, `/sitemap.xml`, `/feed.xml` resolve to canonical `https://citiviser.vercel.app`.
+- Auth: Google OAuth + OTP login, `/admin` break-glass with verified `ADMIN_EMAIL`.
+- Booking: inquire → quote → UPI 20% → UTR 12-char → host confirm (P2P, platform never holds funds).
+
+---
+Legacy Firebase notes retained below for history only. Do not follow.
+---
+
 # Citiviser — Deployment Guide
 
 > **SUPERSEDED-NOTICE-2026:** This document predates the completed
