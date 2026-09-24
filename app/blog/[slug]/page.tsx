@@ -248,7 +248,6 @@ export default async function BlogDetailPage({ params }: Props) {
               quality={90} 
               sizes="100vw" 
               itemProp="image" 
-              unoptimized={blog.coverImage.startsWith("http")} // Vercel Shield
             />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/40 to-transparent" />

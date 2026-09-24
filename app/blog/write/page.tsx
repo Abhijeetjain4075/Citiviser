@@ -44,7 +44,10 @@ const calculateMetrics = (htmlContent: string) => {
 // URL Validator (Security/XSS Prevention)
 const isValidUrl = (url: string) => {
   if (!url) return true; // Optional field
-  try { new URL(url); return true; } catch { return false; }
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:";
+  } catch { return false; }
 };
 export default function MediumStyleWritingStudio() {
   const router = useRouter();

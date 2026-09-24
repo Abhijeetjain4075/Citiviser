@@ -43,7 +43,6 @@ export default function BlogCard({ blog }: { blog: Blog }) {
               fill 
               className="object-cover group-hover:scale-110 transition-transform duration-700 ease-out"
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" 
-              unoptimized // User-specified fix for Vercel AI image timeouts
               loading="lazy" // 7. GHO (Green Hosting) - Saves bandwidth offscreen
               itemProp="image"
             />

@@ -160,24 +160,32 @@ export default function AIAssistant() {
   const recognitionRef = useRef<any>(null);
   const messageSequence = useRef(0);
 
-  // 🛠️ FLAWLESS MEMORY: Load saved chat safely on mount (SSR safe)
+  // Memory with 7-day TTL + shape guard (prices/hallucinations must not persist forever).
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedChat = localStorage.getItem("civi_memory");
-      if (savedChat) {
-        try {
-          const parsed = JSON.parse(savedChat);
-          if (Array.isArray(parsed) && parsed.length > 0) setMessages(parsed);
-        } catch (e) { console.error("Memory corrupted, resetting Civi."); }
-      }
+      try {
+        const raw = localStorage.getItem("civi_memory_v2");
+        localStorage.removeItem("civi_memory"); // legacy key cleanup
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.messages) && Date.now() - Number(parsed.savedAt || 0) < 7 * 24 * 3600 * 1000) {
+            const clean = parsed.messages.filter((m: any) => m && typeof m.id === "string" && typeof m.text === "string");
+            if (clean.length > 0) setMessages(clean);
+          } else {
+            localStorage.removeItem("civi_memory_v2");
+          }
+        }
+      } catch (e) { console.error("Memory corrupted, resetting Civi."); }
     }
   }, []);
 
-  // 🛠️ FLAWLESS MEMORY: Save sanitised chat (SSR safe)
+  // Save sanitised chat with timestamp (SSR safe).
   useEffect(() => {
     if (typeof window !== "undefined" && messages.length > 1) {
-      const sanitizedMessages = messages.map(m => ({ ...m, isStreaming: false, toolLabel: undefined }));
-      localStorage.setItem("civi_memory", JSON.stringify(sanitizedMessages.slice(-30)));
+      try {
+        const sanitizedMessages = messages.map(m => ({ ...m, isStreaming: false, toolLabel: undefined }));
+        localStorage.setItem("civi_memory_v2", JSON.stringify({ savedAt: Date.now(), messages: sanitizedMessages.slice(-30) }));
+      } catch { /* private-mode quota */ }
     }
   }, [messages]);
 
@@ -186,7 +194,7 @@ export default function AIAssistant() {
   useEffect(() => { return () => { if (abortRef.current) abortRef.current.abort(); }; }, []);
 
   const clearMemory = () => {
-    if (typeof window !== "undefined") localStorage.removeItem("civi_memory");
+    if (typeof window !== "undefined") { localStorage.removeItem("civi_memory_v2"); localStorage.removeItem("civi_memory"); }
     setMessages([INITIAL_MESSAGE]);
   };
 
@@ -453,6 +461,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
             </div>
           )}
 
+          <p className="px-4 pt-2 text-[11px] text-slate-400">AI may be wrong — confirm price and availability with the host before paying.</p>
           <div className="bg-white p-3 flex items-end gap-2 border-t border-slate-200">
             <button onClick={toggleListening} className={`p-2.5 rounded-xl transition-colors ${isListening ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} title="Voice Search">
               {isListening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
