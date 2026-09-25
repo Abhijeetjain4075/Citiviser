@@ -22,6 +22,7 @@ export default function robots(): MetadataRoute.Robots {
   //   • /auth/*, /blog/write — flow scaffolding and the editor (zero index value)
   const APP_SURFACE_DISALLOW = [
     '/guest', '/guest/*',
+    '/user', '/user/*',
     '/host/bookings', '/host/bookings/*',
     '/host/listings', '/host/listings/*',
     '/host/quote', '/host/quote/*',

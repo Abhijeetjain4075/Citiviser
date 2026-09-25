@@ -83,7 +83,12 @@ function generateCityFAQs(cityName: string) {
 // ── 1. SEO & METADATA ENGINE ──────────────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ city: string }> }) {
   const { city } = await params;
-  if (!isKnownCitySlug(city)) notFound();
+  // NOTE: never notFound() here — a metadata-phase notFound renders the
+  // not-found UI with status 200 (verified live). Unknown slugs get a
+  // noindex fallback; the page-level notFound() below yields the true 404.
+  if (!isKnownCitySlug(city)) {
+    return { title: "Page Not Found | Citiviser", robots: { index: false, follow: false } };
+  }
   const cityName = formatCityName(city);
 
   // FIX (found during rankEngine deep-audit): this previously always
