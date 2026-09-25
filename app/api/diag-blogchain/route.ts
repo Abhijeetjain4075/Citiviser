@@ -41,18 +41,16 @@ export async function GET(req: Request) {
     out.row = `THROW:${e instanceof Error ? e.message : String(e)}`;
   }
   try {
-    if (out.row && typeof out.row === "object" && (out.row as any).status) {
-      const { generateRankMetadata } = await import("@/lib/rankEngine");
-      const md: any = generateRankMetadata({
-        title: "t",
-        description: "d",
-        urlPath: `/blog/${slug}`,
-        imagePath: ((out.row as any).coverType === "string" ? undefined : undefined) || "/og-home.jpg",
-        type: "article",
-        keywords: [],
-      });
-      out.metadata = typeof md.title !== "undefined" ? "ok" : "empty";
-    }
+    const { generateRankMetadata } = await import("@/lib/rankEngine");
+    const md: any = generateRankMetadata({
+      title: "t",
+      description: "d",
+      urlPath: `/blog/${slug}`,
+      imagePath: "/og-home.jpg",
+      type: "article",
+      keywords: [],
+    });
+    out.metadata = md && typeof md.title !== "undefined" ? "ok" : "empty";
   } catch (e) {
     out.metadata = `THROW:${e instanceof Error ? e.message : String(e)}`;
   }
