@@ -2,7 +2,7 @@
 //
 // v3: SafeHtml is now a UNIVERSAL component — it sanitizes synchronously
 // during render in BOTH runtimes (RSC server render + client hydration)
-// via lib/sanitizeShared.ts (isomorphic-dompurify). This means the blog
+// via lib/sanitizePure.ts (dependency-free). This means the blog
 // body is present in the server HTML: crawlers index it, and users never
 // see an empty-then-pop-in article. The client-side re-sanitization at
 // hydration is retained as the second defense layer (write-time

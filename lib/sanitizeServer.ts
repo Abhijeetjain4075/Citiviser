@@ -11,12 +11,11 @@
 // The two layers share the same allowlist on purpose. If either layer has
 // a bypass, the other still holds.
 //
-// Note: isomorphic-dompurify bundles jsdom for the Node path. It is already
 // a direct dependency (package.json) and is verified to run under the
 // production build target.
 
 import "server-only";
-import DOMPurify from "isomorphic-dompurify";
+import { sanitizePure } from "./sanitizePure";
 
 const ALLOWED_TAGS = [
   "h1", "h2", "h3", "h4", "h5", "h6",
@@ -48,16 +47,11 @@ const ALLOWED_URI_REGEXP = /^(?:(?:https?|mailto):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-
  * Non-string / empty input yields "".
  */
 export function sanitizeUserHtml(dirty: string | null | undefined): string {
-  if (!dirty || typeof dirty !== "string") return "";
-  return DOMPurify.sanitize(dirty, {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR,
-    FORBID_TAGS,
-    FORBID_ATTR,
-    ALLOWED_URI_REGEXP,
-    KEEP_CONTENT: true,
-  });
+  // Pure allowlist sanitizer (see sanitizePure): isomorphic-dompurify is
+  // banned from server paths after its jsdom chain crashed Vercel prod.
+  return sanitizePure(dirty);
 }
+
 
 /**
  * Validate a user-supplied URL for storage (cover images, websites, social

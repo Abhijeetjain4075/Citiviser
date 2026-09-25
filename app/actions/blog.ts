@@ -10,7 +10,7 @@
 //     (distributed rate_limits table, 6/day) — the old per-spoofable-authorUid
 //     limit was trivially bypassable.
 //   • User-supplied HTML is sanitized SERVER-SIDE with an allowlist
-//     (isomorphic-dompurify) before it is ever stored, and again at render
+//sanitizePure (dependency-free) before it is ever stored, and again at render
 //     time by the client SafeHtml component (defense in depth).
 //   • AI verification gate retained: approved → published, rejected →
 //     rejected, AI-down → pending (manual review queue).
