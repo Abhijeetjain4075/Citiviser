@@ -210,7 +210,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                     <h4 className="font-black text-[#0A4D92] text-lg">Are you the owner?</h4>
                     <p className="text-sm text-gray-600 mt-1 font-medium">Claim this page to unlock direct UPI bookings at 0% commission.</p>
                   </div>
-                  <Link href={`/host/claim?venueId=${venue.id}`} className="shrink-0 px-6 py-3 bg-white text-[#0A4D92] font-black uppercase tracking-widest text-xs border border-blue-200 rounded-xl shadow-sm hover:shadow-md transition-all">
+                  <Link href={`/host?claimId=${venue.id}`} className="shrink-0 px-6 py-3 bg-white text-[#0A4D92] font-black uppercase tracking-widest text-xs border border-blue-200 rounded-xl shadow-sm hover:shadow-md transition-all">
                     Claim Profile
                   </Link>
                 </div>

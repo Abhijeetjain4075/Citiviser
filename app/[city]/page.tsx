@@ -23,6 +23,8 @@ import {
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO
 } from "@/lib/rankEngine";
+import { INDIAN_CITIES } from "@/lib/utils";
+import citiesJson from "@/public/cities.json";
 
 // Force Next.js to evaluate this page dynamically on every request
 export const dynamic = "force-dynamic";
@@ -32,6 +34,22 @@ function formatCityName(slug: string) {
     .split('-')
     .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(' ');
+}
+
+const slugify = (s: string) =>
+  s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+// Allowlist: cities.json slugs + launch + Tier-2/3 lists. Anything else is
+// not a city — true 404 instead of an unbounded Coming-Soon URL space
+// (verified live: /pricing, /statuses.txt etc. all rendered 200).
+const KNOWN_CITY_SLUGS = new Set<string>([
+  ...(citiesJson as { slug: string }[]).map((c) => c.slug),
+  ...TARGET_CITIES.map(slugify),
+  ...INDIAN_CITIES.map(slugify),
+]);
+
+function isKnownCitySlug(slug: string): boolean {
+  return KNOWN_CITY_SLUGS.has(slugify(decodeURIComponent(slug)));
 }
 
 // ── SECURE DATA FETCHING (Memoized Edge Resolution) ───────────────────────────
@@ -65,6 +83,7 @@ function generateCityFAQs(cityName: string) {
 // ── 1. SEO & METADATA ENGINE ──────────────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ city: string }> }) {
   const { city } = await params;
+  if (!isKnownCitySlug(city)) notFound();
   const cityName = formatCityName(city);
 
   // FIX (found during rankEngine deep-audit): this previously always
@@ -97,6 +116,7 @@ export async function generateMetadata({ params }: { params: Promise<{ city: str
 // ── MAIN OMNI-MATRIX COMPONENT ────────────────────────────────────────────────
 export default async function CityHubPage({ params }: { params: Promise<{ city: string }> }) {
   const { city: citySlug } = await params;
+  if (!isKnownCitySlug(citySlug)) notFound();
   const cityName = formatCityName(citySlug);
   
   const venues = await getCityVenues(cityName);
