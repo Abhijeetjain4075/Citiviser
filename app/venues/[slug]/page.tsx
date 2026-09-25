@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   
   if (!venue) return { title: "Venue Not Found | Citiviser", robots: { index: false, follow: false } };
 
-  const safeImage = (venue.images && venue.images.length > 0) ? venue.images[0] : `${BASE_URL}/logo.png`;
+  const safeImage = (venue.images && venue.images.length > 0) ? venue.images[0] : `${BASE_URL}/og-home.jpg`;
 
   return RankEngine.generateRankMetadata({
     title: venue.seoTitle || `${venue.propertyName} — ${venue.category || "Event venue"} in ${venue.city}`,

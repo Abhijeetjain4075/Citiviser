@@ -29,6 +29,7 @@ import { pingWebSubHub } from "@/lib/rankEngine";
 import { headers } from "next/headers";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
+import { resolveCover } from "@/lib/cover";
 
 const BlogSchema = z.object({
   title:       z.string().trim().min(10, "Title too short").max(80, "Title too long for SEO"),
@@ -85,6 +86,10 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
   const coverParsed = httpsUrl.safeParse(parsed.data.coverImage);
   if (!coverParsed.success) return { success: false, error: "Cover image must be a valid https URL." };
+  const { isAllowedImageUrl } = await import("@/lib/cover");
+  if (coverParsed.data && !isAllowedImageUrl(coverParsed.data)) {
+    return { success: false, error: "Cover must be hosted on Cloudinary, Unsplash, Google, or Pollinations (https)." };
+  }
   const data = { ...parsed.data, coverImage: coverParsed.data };
 
   // ── 3. Per-author rate limit keyed on the VERIFIED uid (3/day) ──

@@ -132,6 +132,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Failed to generate a verified, peak-quality blog after 3 attempts. Aborting to protect SEO." }, { status: 500 });
   }
 
+  // Topicality gate: venue-vertical only (a prior run published an off-topic
+  // utilities advisory). Title+body must mention the venue world.
+  const topicalHay = `${verifiedBlogData.title || ""} ${verifiedBlogData.body || ""}`.toLowerCase();
+  const topicalTerms = ["venue", "banquet", "farmhouse", "wedding", "event", "resort", "marriage", "rooftop", "conference", "homestay", "lawn", "hotel"];
+  if (!topicalTerms.some((term) => topicalHay.includes(term))) {
+    console.warn("[auto-blog] off-vertical output rejected to protect topical authority.");
+    return NextResponse.json({ error: "Generated copy failed the venue-topicality gate. Aborting to protect SEO." }, { status: 500 });
+  }
+
   // ── 4. AI CONTENT VERIFICATION GATE ──
   let aiVerification: { approved: boolean; reason: string } = { approved: true, reason: "Fallback: skipped" };
   try {

@@ -70,11 +70,13 @@ export default function SchemaBuilder({ type, data, items }: BuilderProps) {
           title: data.name || data.propertyName || "Citiviser Venue",
           description: data.description || "A verified event space on Citiviser.",
           urlPath: `/venues/${data.slug}`,
-          imagePath: data.image || data.images?.[0] || "/logo.png",
+          imagePath: data.image || data.images?.[0] || "/og-home.jpg",
           city: data.city || "India",
-          priceRange: safePrice, 
-          ratingValue: data.aiScore ? (data.aiScore / 20) : undefined, 
-          reviewCount: data.bookingCount > 0 ? data.bookingCount : undefined,
+          priceRange: safePrice,
+          // No aggregateRating: venue_reviews has no write path yet, so real
+          // reviews cannot exist. Mapping aiScore/bookings to ratingValue
+          // would fabricate structured data (spam policy risk). Re-add only
+          // from genuine review aggregates.
           availability: data.status === 'booked' ? 'SoldOut' : 'InStock'
         } as SchemaProps));
       }
@@ -88,7 +90,7 @@ export default function SchemaBuilder({ type, data, items }: BuilderProps) {
           title: data.title || data.seoTitle || "Citiviser Guide",
           description: data.description || data.excerpt || "Event planning insights.",
           urlPath: `/blog/${data.slug}`,
-          imagePath: data.image || data.coverImage || "/logo.png",
+          imagePath: data.image || data.coverImage || "/og-home.jpg",
           datePublished: data.publishedAt || data.createdAt || new Date().toISOString(),
           dateModified: data.updatedAt || data.publishedAt || new Date().toISOString(),
           authorName: data.authorName || "Citiviser Editorial"

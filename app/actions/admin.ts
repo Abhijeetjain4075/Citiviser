@@ -20,6 +20,7 @@
 // automatic token refresh). Tell newly-promoted admins this explicitly.
 
 import { z } from "zod";
+import { resolveCover } from "@/lib/cover";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { getSupabaseServer } from "@/lib/supabase/server";
@@ -290,6 +291,12 @@ export async function publishAnnouncement(formData: FormData): Promise<ActionRes
   });
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
   const data = parsed.data;
+  if (data.coverImage) {
+    const { isAllowedImageUrl } = await import("@/lib/cover");
+    if (!isAllowedImageUrl(data.coverImage)) {
+      return { success: false, error: "Cover must be hosted on Cloudinary, Unsplash, Google, or Pollinations (https)." };
+    }
+  }
 
   const safeContent = sanitizeUserHtml(data.content);
   const base = data.title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70);

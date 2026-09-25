@@ -85,7 +85,7 @@ const sanitizeUrl = (pathOrUrl: string): string => {
 const getWikiUrl = (entity: string): string => `https://en.wikipedia.org/wiki/${encodeURIComponent((entity || "India").trim().replace(/ /g, '_'))}`;
 // ── 5. OMNI-BOT METADATA ENGINE (The Master Key to Search Reality) ───────────
 export function generateRankMetadata({
-  title, description, urlPath, canonicalUrl, imagePath = "/logo.png", type = "website",
+  title, description, urlPath, canonicalUrl, imagePath = "/og-home.jpg", type = "website",
   keywords = [], publishedTime, modifiedTime, authorName = "Citiviser Editorial",
   noIndex = false, locale = DEFAULT_LOCALE, price, city = "India", country = "India"
 }: RankMetadataProps): Metadata {
@@ -113,9 +113,9 @@ export function generateRankMetadata({
     applicationName: BRAND_NAME, publisher: BRAND_NAME, creator: authorName,
     keywords: [...new Set(["venue booking", "zero commission venue", "event spaces without brokers", "Citiviser verified", ...keywords])],
     authors: [{ name: authorName, url: `${DOMAIN}/about` }],
-    alternates: { 
-      canonical: fullUrl, 
-      languages: { "en-IN": fullUrl, "en-US": fullUrl, "en-GB": fullUrl, "x-default": fullUrl }
+    alternates: {
+      canonical: fullUrl,
+      languages: { "en-IN": fullUrl, "x-default": fullUrl }
     },
     referrer: "strict-origin-when-cross-origin", 
     robots: {
@@ -212,7 +212,7 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
 
   const p = props as SchemaProps;
   const fullUrl = sanitizeUrl(p.urlPath || "");
-  const fullImageUrl = sanitizeUrl(p.imagePath || "/logo.png");
+  const fullImageUrl = sanitizeUrl(p.imagePath || "/og-home.jpg");
   const cityWiki = getWikiUrl(p.city || "India");
   const countryWiki = getWikiUrl(p.country || "India");
   const pageId = `${fullUrl}#webpage`;

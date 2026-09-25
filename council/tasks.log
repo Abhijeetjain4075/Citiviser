@@ -12,3 +12,5 @@
 [2026-09-25] P44 final sweep: prod smoke all-200 (/, /venues, /robots.txt, /sitemap.xml, /feed.xml, /api/health on citiviser.vercel.app). tsc clean, 42 unit pass, build green, lint 0 errors.
 
 [2026-09-25] P46 degraded-mode: blog detail URLs gated out of sitemap+feed (all /blog/[slug] 500 live incl. nonexistent; cause needs Vercel function logs). REVERT gates when re-probe green. Owner: share function log for one slug OR a valid Vercel token.
+
+[2026-09-25] P47 media audit (Cloudinary dxkbnsc8e, read-only): 8 orphaned citiviser/venues/temp_* uploads (never finalized; venues show fallbacks), 7 duplicate 2MB root PNGs, no citiviser/blog/ folder. No destructive ops taken. Owner actions: finalize/purge temps in Cloudinary dashboard, adopt citiviser/blog/ for post covers.
