@@ -176,6 +176,10 @@
     .animate-float, .animate-glow, .animate-fade-up, .animate-fade-in { animation: none !important; }
   }
 
+/* AI assistant FAB float (moved out of injected <style> for CSP hygiene) */
+@keyframes custom-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.float-like-a-bird { animation: custom-float 4s ease-in-out infinite; }
+
 /* FIXED: The missing shimmer keyframe has been added */
 @keyframes shimmer {
   0% { background-position: 200% 0; }

@@ -406,15 +406,27 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
       abortRef.current = null;
     }
   };
-    return (
-    <>
-      <style dangerouslySetInnerHTML={{__html: `
-        @keyframes custom-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-        .float-like-a-bird { animation: custom-float 4s ease-in-out infinite; }
-      `}} />
 
-      <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-none">
-        <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant"} className={`w-14 h-14 rounded-full shadow-[0_10px_30px_rgba(10,77,146,0.3)] flex items-center justify-center transition-colors border-2 border-white cursor-grab active:cursor-grabbing ${open ? "bg-slate-800 rotate-180" : "bg-gradient-to-br from-[#0A4D92] to-[#F26B21] float-like-a-bird"}`}>
+  const nudgeFab = (dx: number, dy: number) => {
+    if (typeof window === "undefined") return;
+    const maxLeft = -window.innerWidth + 80;
+    const maxUp = -window.innerHeight + 80;
+    setDragPos((p) => ({
+      x: Math.min(10, Math.max(maxLeft, p.x + dx)),
+      y: Math.min(10, Math.max(maxUp, p.y + dy)),
+    }));
+  };
+
+  return (
+    <>
+      <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-pan-y">
+        <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant. Focused: arrow keys reposition."} onKeyDown={(e) => {
+          const step = 24;
+          if (e.key === "ArrowLeft") { e.preventDefault(); nudgeFab(-step, 0); }
+          else if (e.key === "ArrowRight") { e.preventDefault(); nudgeFab(step, 0); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); nudgeFab(0, -step); }
+          else if (e.key === "ArrowDown") { e.preventDefault(); nudgeFab(0, step); }
+        }} className={`w-14 h-14 rounded-full shadow-[0_10px_30px_rgba(10,77,146,0.3)] flex items-center justify-center transition-colors border-2 border-white cursor-grab active:cursor-grabbing ${open ? "bg-slate-800 rotate-180" : "bg-gradient-to-br from-[#0A4D92] to-[#F26B21] float-like-a-bird"}`}>
           {open ? <ChevronDown className="w-5 h-5 text-white" aria-hidden="true" /> : <Bot className="w-7 h-7 text-white" aria-hidden="true" />}
           {!open && (
             <span className="absolute -top-1 -right-1 flex h-4 w-4">
