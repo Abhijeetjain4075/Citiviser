@@ -124,6 +124,8 @@ const nextConfig = {
   serverExternalPackages: [
     "@neondatabase/serverless",
     "@sentry/nextjs",
+    "isomorphic-dompurify",
+    "jsdom",
   ],
 
   // 6. TURBOPACK — Next.js 16 ships Turbopack as the default bundler.

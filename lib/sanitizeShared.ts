@@ -47,12 +47,19 @@ const ALLOWED_URI_REGEXP = /^(?:(?:https?|mailto):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-
  */
 export function sanitizeHtmlUniversal(dirty: string | null | undefined): string {
   if (!dirty || typeof dirty !== "string") return "";
-  return DOMPurify.sanitize(dirty, {
+  try {
+    return DOMPurify.sanitize(dirty, {
     ALLOWED_TAGS,
     ALLOWED_ATTR,
     FORBID_TAGS,
     FORBID_ATTR,
     ALLOWED_URI_REGEXP,
-    KEEP_CONTENT: true,
-  });
+      KEEP_CONTENT: true,
+    });
+  } catch {
+    // Runtime without DOM (or broken jsdom bundle) must degrade to
+    // tag-stripped text, never a 500. Verified live 2026-09-25: jsdom
+    // threw ERR_REQUIRE_ESM inside isomorphic-dompurify on Vercel.
+    return dirty.replace(/<[^>]*>/g, " ");
+  }
 }
