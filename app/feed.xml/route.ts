@@ -124,11 +124,8 @@ export async function GET() {
     // ── 5. INJECT DYNAMIC BLOGS ───────────────────────────────────────────────
     // POSTGRES ROWS — `doc.data()` was a leftover Firestore call that threw
     // and silently emptied the feed (0 entries live).
-    // DEGRADED 2026-09-25: /blog/[slug] 500s in prod for every slug, so feed
-    // items linking there are withheld until re-probed green. REVERT: delete
-    // the BLOG_DETAIL_DEGRADED gate. Static pages below are unaffected.
-    const BLOG_DETAIL_DEGRADED = true;
-    if (!BLOG_DETAIL_DEGRADED) blogsSnap.forEach((b: any) => {
+    // Verified green 2026-09-25: blog detail pages render (sanitizer fixed).
+    blogsSnap.forEach((b: any) => {
       if (!b?.slug) return;
       feedItems.push({
         id: b.id,
