@@ -101,7 +101,7 @@ async function updateAIEngine(formData: FormData) {
 }
 
 async function quickAddVenue(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const seeder = await verifySuperAdmin();
   try {
     const propertyName = formData.get("propertyName") as string;
     const city = formData.get("city") as string;
@@ -110,9 +110,11 @@ async function quickAddVenue(formData: FormData) {
     const validCategories = ["Banquet Hall","Farmhouse","Resort","Conference Room","Marriage Garden","Homestay","Rooftop","Lawn","Hotel","Other"];
     const propertyType = (validCategories as readonly string[]).includes(category) ? category as any : "Other";
 
+    // ownerUid must be a real users.id (FK): seed rows belong to the
+    // seeding admin until a real host claims them via adminResetVenueClaim.
     await createVenue({
       propertyName,
-      ownerUid:   "admin:system",
+      ownerUid:   seeder.uid,
       propertyType,
       price:      Number(formData.get("price")) || 0,
       city:       city || undefined,
@@ -166,6 +168,13 @@ async function deleteVenue(venueId: string) {
 async function publishBlog(formData: FormData) {
   "use server"; await verifySuperAdmin();
   try {
+    const _t = (formData.get("title") as string) || "";
+    const _b = (formData.get("content") as string) || "";
+    if ((_b || "").trim().length < 1000) throw new Error("Article too short for direct publish (min 1000 chars) — use /blog/write for drafts.");
+    const _hay = `${_t} ${_b}`.toLowerCase();
+    if (!["venue", "banquet", "farmhouse", "wedding", "event", "resort", "marriage", "rooftop", "conference", "homestay", "lawn", "hotel"].some((w) => _hay.includes(w))) {
+      throw new Error("Off-vertical for the journal — venue/event topics only.");
+    }
     const title       = formData.get("title") as string;
     const categoryRaw = formData.get("category") as string;
     const validCategories = ["Venue Guide","Wedding Tips","Corporate Events","Travel & Stays","Host Guide","Platform Updates","City Spotlights"] as const;

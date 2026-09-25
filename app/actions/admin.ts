@@ -33,6 +33,19 @@ import { sanitizeUserHtml } from "@/lib/sanitizeServer";
 import type { ActionResult } from "@/types";
 import { audit } from "@/lib/audit";
 
+async function syncUserRoleRow(uid: string, patch: { isAdmin?: boolean; isHost?: boolean; role?: "customer" | "host" | "admin" }): Promise<void> {
+  // Best-effort: public.users mirrors app_metadata for UI gating. A stale
+  // row here resurrected demoted admins (verified audit 2026-09-25), so
+  // every grant/revoke writes both stores. Never throws into the caller.
+  try {
+    const { getDb } = await import("@/db/client");
+    const { users } = await import("@/db/schema");
+    await getDb().update(users).set(patch).where(eq(users.id, uid));
+  } catch (err) {
+    console.error("[admin] users role sync failed:", err);
+  }
+}
+
 const EmailSchema = z.object({
   targetEmail: z.string().trim().email("Invalid email address").max(200),
 });
@@ -92,6 +105,7 @@ export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
 
     const existing = await getPreservedMetadata(targetUser.id);
     await setAppMetadataRole(targetUser.id, "admin", existing);
+    await syncUserRoleRow(targetUser.id, { isAdmin: true, role: "admin" });
 
     return { success: true };
   } catch (e: unknown) {
@@ -118,6 +132,7 @@ export async function setHostRole(formData: FormData): Promise<ActionResult> {
     if (!targetUser) return { success: false, error: `No account found for ${parsed.data.targetEmail}.` };
     const existing = await getPreservedMetadata(targetUser.id);
     await setAppMetadataRole(targetUser.id, "host", existing);
+    await syncUserRoleRow(targetUser.id, { isHost: true, role: "host" });
     return { success: true };
   } catch (e: unknown) {
     console.error("[setHostRole] Failed:", e);
@@ -172,6 +187,15 @@ export async function removeAdminClaim(formData: FormData): Promise<ActionResult
 
     const existing = await getPreservedMetadata(targetUser.id);
     await setAppMetadataRole(targetUser.id, null, existing);
+    try {
+      const { getDb } = await import("@/db/client");
+      const { users } = await import("@/db/schema");
+      const rows = await getDb().select({ isHost: users.isHost }).from(users).where(eq(users.id, targetUser.id)).limit(1);
+      const keepHost = rows[0]?.isHost === true;
+      await syncUserRoleRow(targetUser.id, { isAdmin: false, role: keepHost ? "host" : "customer" });
+    } catch (err) {
+      console.error("[removeAdminClaim] users role sync failed:", err);
+    }
 
     return { success: true };
   } catch (e: unknown) {

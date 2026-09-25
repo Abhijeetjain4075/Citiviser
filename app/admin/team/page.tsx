@@ -104,7 +104,7 @@ export default function AdminTeamPage() {
             <h1 className="text-xl font-bold text-slate-900">Manage Admin Team</h1>
           </div>
           <p className="text-sm text-slate-500 mb-6">
-            Grant or revoke admin access by email. Access is granted via Firebase custom claims — it takes effect the next time the person logs in or their session refreshes, not instantly.
+            Grant or revoke admin access by email. Access is granted via Supabase app_metadata roles (mirrored to the users table) — it takes effect the next time the person logs in or their session refreshes, not instantly.
           </p>
 
           <div className="flex gap-2 mb-4">
