@@ -59,7 +59,7 @@ export default function HeroSection(_: Props) {
   };
 
   return (
-    <section className="relative bg-gradient-to-br from-[#060f1e] via-[#0d2137] to-[#0a3460] overflow-hidden min-h-[92vh] flex items-center">
+    <section className="relative bg-gradient-to-br from-[#060f1e] via-[#0d2137] to-[#0a3460] overflow-hidden min-h-[92svh] flex items-center">
 
       {/* ── Background grid ──────────────────────────────────────────── */}
       <div className="absolute inset-0 pointer-events-none"

@@ -18,6 +18,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { verifyIdTokenEdge, isAdminFromClaims } from "@/lib/edgeAuth";
+import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
 
 // =========================================================================
 // 1. TECHNICAL SEO & SECURITY HEADERS
@@ -39,6 +40,8 @@ const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 async function getAccessToken(req: NextRequest, response: NextResponse): Promise<string | null> {
   if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      // Remember-device: refreshed sessions re-persist for 400d.
+      cookieOptions: AUTH_COOKIE_OPTIONS,
       cookies: {
         getAll: () => req.cookies.getAll(),
         setAll: (toSet) => {

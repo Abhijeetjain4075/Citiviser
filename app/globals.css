@@ -170,6 +170,12 @@
 }
 
 /* ── KEYFRAMES ── */
+/* Motion safety: kill infinite/battery-heavy animation on request,
+     and on coarse pointers where parallax-style motion adds no value. */
+  @media (prefers-reduced-motion: reduce) {
+    .animate-float, .animate-glow, .animate-fade-up, .animate-fade-in { animation: none !important; }
+  }
+
 /* FIXED: The missing shimmer keyframe has been added */
 @keyframes shimmer {
   0% { background-position: 200% 0; }

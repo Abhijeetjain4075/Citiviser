@@ -12,6 +12,7 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
+import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
 import { cookies } from "next/headers";
 
 let _server: SupabaseClient | null = null;
@@ -62,6 +63,8 @@ export async function getServerSession() {
     requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
     requireEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
     {
+      // Remember-device: 400d persistent cookies (not session cookies).
+      cookieOptions: AUTH_COOKIE_OPTIONS,
       cookies: {
         getAll() { return cookieStore.getAll(); },
         setAll(toSet: { name: string; value: string; options: Parameters<typeof cookieStore.set>[2] }[]) {
