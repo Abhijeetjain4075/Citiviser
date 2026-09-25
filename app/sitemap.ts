@@ -170,11 +170,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     getProgrammaticSeoEntries(),
   ]);
 
+  // DEGRADED 2026-09-25: /blog/[slug] returns 500 in prod for every slug
+  // (verified live, incl. nonexistent slugs; cause needs runtime function
+  // logs). Linking 500s from the sitemap poisons Search Console, so blog
+  // detail URLs are excluded until a re-probe confirms 200s. REVERT: delete
+  // the BLOG_DETAIL_DEGRADED gate below.
+  const BLOG_DETAIL_DEGRADED = true;
   // Combine every secure, high-value URL into the ultimate XML matrix
   return [
     ...STATIC_ROUTES,
-    ...pSeoEntries, 
+    ...pSeoEntries,
     ...venueEntries,
-    ...blogEntries,
+    ...(BLOG_DETAIL_DEGRADED ? [] : blogEntries),
   ];
 }

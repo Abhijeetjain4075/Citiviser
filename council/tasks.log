@@ -10,3 +10,5 @@
 [2026-09-01] OPEN: Enable Supabase Realtime for instant notification badges — set NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED=true and add the notifications table to the supabase_realtime publication. Polling fallback keeps the bell live meanwhile.
 
 [2026-09-25] P44 final sweep: prod smoke all-200 (/, /venues, /robots.txt, /sitemap.xml, /feed.xml, /api/health on citiviser.vercel.app). tsc clean, 42 unit pass, build green, lint 0 errors.
+
+[2026-09-25] P46 degraded-mode: blog detail URLs gated out of sitemap+feed (all /blog/[slug] 500 live incl. nonexistent; cause needs Vercel function logs). REVERT gates when re-probe green. Owner: share function log for one slug OR a valid Vercel token.
