@@ -115,13 +115,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let mounted = true;
-    supabase.auth.getSession().then(({ data }: any) => {
-      if (mounted) { setSession(data.session); setLoading(false); }
-    }).catch(() => { if (mounted) setLoading(false); });
+    // Cold starts (and wake-from-sleep) revalidate: access tokens live 1h,
+    // so a returning device refreshes from the 400d cookie jar here instead
+    // of rendering a stale logged-out state that feels like forgetting.
+    const revalidate = () => {
+      supabase.auth.getSession().then(({ data }: any) => {
+        if (mounted) { setSession(data.session); setLoading(false); }
+      }).catch(() => { if (mounted) setLoading(false); });
+    };
+    revalidate();
+    const onVisible = () => {
+      if (!document.hidden) revalidate();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     const { data: sub } = supabase.auth.onAuthStateChange((_event: any, newSession: any) => {
       if (mounted) { setSession(newSession); setLoading(false); }
     });
-    return () => { mounted = false; sub?.subscription?.unsubscribe?.(); };
+    return () => { mounted = false; document.removeEventListener("visibilitychange", onVisible); sub?.subscription?.unsubscribe?.(); };
   }, [supabase]);
 
   const supabaseUser = (session as any)?.user ?? null;
