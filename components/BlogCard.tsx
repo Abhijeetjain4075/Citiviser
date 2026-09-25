@@ -3,6 +3,7 @@ import Image from "next/image";
 import { formatDate } from "@/lib/utils";
 import { Clock, ShieldCheck } from "lucide-react";
 import type { Blog } from "@/types";
+import { resolveCover } from "@/lib/cover";
 
 // 🌟 THE RANK ENGINE IMPORT
 import { generateVoiceProps } from "@/lib/rankEngine";
@@ -19,6 +20,7 @@ export default function BlogCard({ blog }: { blog: Blog }) {
   const safeDate = getSafeDate(blog.publishedAt || blog.createdAt);
   const authorName = blog.authorName || "Citiviser Team";
   const authorInitial = authorName.charAt(0).toUpperCase();
+  const cover = resolveCover(blog.coverImage, (blog as any).category);
 
   return (
     // 1. TECHNICAL SEO & ASO + 6. VEO & CRO
@@ -35,10 +37,10 @@ export default function BlogCard({ blog }: { blog: Blog }) {
         itemType="https://schema.org/BlogPosting"
       >
         {/* 5. VSO (Visual Search) & MO (Mobile Optimization) */}
-        {blog.coverImage && (
+        {
           <div className="relative aspect-[16/9] overflow-hidden bg-slate-100">
-            <Image 
-              src={blog.coverImage} 
+            <Image
+              src={cover} 
               alt={`Cover image for ${blog.title}`} 
               fill 
               className="object-cover group-hover:scale-110 transition-transform duration-700 ease-out"
@@ -56,7 +58,7 @@ export default function BlogCard({ blog }: { blog: Blog }) {
               </span>
             )}
           </div>
-        )}
+        }
         
         <div className="p-6 flex flex-col flex-1">
           <header className="mb-3">

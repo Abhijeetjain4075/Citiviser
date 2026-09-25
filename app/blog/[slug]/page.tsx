@@ -15,6 +15,7 @@ import type { Blog }     from "@/types";
 import ReactMarkdown     from "react-markdown";
 import remarkGfm         from "remark-gfm";
 import { formatDate, calcReadTime } from "@/lib/utils";
+import { resolveCover } from "@/lib/cover";
 import { isLikelyHtml } from "@/lib/content";
 import { SafeHtml } from "@/lib/sanitize";
 import { Clock, ArrowLeft, ArrowRight, CalendarDays, ShieldCheck, List, CheckCircle2 } from "lucide-react";
@@ -127,7 +128,7 @@ const getBlog = cache(async (slug: string): Promise<ExtendedBlog | null> => {
       id: data.id,
       publishedAt: getSafeDate(data.publishedAt || data.createdAt),
       updatedAt: getSafeDate(data.updatedAt || data.createdAt),
-      coverImage: data.coverImage || DEFAULT_IMAGES[(data as any).category || "Default"] || DEFAULT_IMAGES["Default"],
+coverImage: resolveCover(data.coverImage, (data as any).category),
     } as unknown as ExtendedBlog;
   } catch { return null; }
 });
@@ -151,9 +152,18 @@ const getPrevNextBlogs = cache(async (blog: ExtendedBlog): Promise<{ prev: Blog 
 interface Props { params: Promise<{ slug: string }> }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  try {
+    return await buildBlogMetadata({ params });
+  } catch (err) {
+    console.error("[blog/[slug] metadata] fallback after error:", err);
+    return { title: "Citiviser Journal", robots: { index: false, follow: false } };
+  }
+}
+
+async function buildBlogMetadata({ params }: Props): Promise<Metadata> {
   const resolvedParams = await params;
   const blog = await getBlog(resolvedParams.slug);
-  
+
   if (!blog) return { title: "Article Not Found | Citiviser", robots: { index: false, follow: false } };
 
   return generateRankMetadata({
@@ -162,7 +172,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     urlPath: `/blog/${blog.slug}`,
     imagePath: blog.coverImage,
     type: "article",
-    keywords: [...(blog.tags || []), blog.category || "Event Planning", "Citiviser Verified"],
+    keywords: [...(Array.isArray(blog.tags) ? blog.tags : []), blog.category || "Event Planning", "Citiviser Verified"],
     publishedTime: blog.publishedAt as string,
     modifiedTime: blog.updatedAt as string,
     authorName: blog.authorName || "Citiviser Editorial",
@@ -319,7 +329,7 @@ export default async function BlogDetailPage({ params }: Props) {
                   // SafeHtml is XSS-safe: it sanitises the HTML through DOMPurify
                   // before rendering, so author-injected <script> and on* handlers
                   // are stripped.
-                  <SafeHtml html={blog.body} className="blog-html-body" />
+                  <SafeHtml html={blog.body} className="blog-html-body prose prose-slate prose-lg max-w-none prose-headings:font-bold prose-headings:tracking-tight prose-a:text-blue-600 prose-strong:font-bold prose-img:rounded-2xl prose-img:shadow-md" />
                 ) : (
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}

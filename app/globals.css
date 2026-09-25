@@ -72,6 +72,23 @@
     .prose { max-width: 72ch; }
   }
 
+  /* 6b. HTML article bodies (SafeHtml path) get the same typography as
+        the markdown path's prose stack, so authoring format never changes
+        the reader's visual experience. Scoped to avoid leaking globally. */
+  .blog-html-body { max-width: 72ch; color: #334155; font-size: 1.125rem; line-height: 1.85; }
+  .blog-html-body h1, .blog-html-body h2 { font-weight: 800; letter-spacing: -0.02em; color: #0f172a; margin: 2.5rem 0 1rem; }
+  .blog-html-body h3, .blog-html-body h4 { font-weight: 800; color: #1e293b; margin: 2rem 0 0.75rem; }
+  .blog-html-body p { margin: 1.25rem 0; }
+  .blog-html-body ul, .blog-html-body ol { margin: 1.25rem 0; padding-left: 1.5rem; }
+  .blog-html-body li { margin: 0.5rem 0; }
+  .blog-html-body a { color: #0A4D92; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+  .blog-html-body blockquote { border-left: 4px solid #F26B21; background: #fff7ed; border-radius: 0 1rem 1rem 0; padding: 1rem 1.5rem; margin: 2rem 0; font-style: italic; color: #475569; }
+  .blog-html-body img { border-radius: 1.5rem; margin: 2rem 0; max-width: 100%; height: auto; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1); }
+  .blog-html-body pre, .blog-html-body code { background: #f1f5f9; border-radius: 0.5rem; }
+  .blog-html-body pre { padding: 1rem 1.25rem; overflow-x: auto; margin: 2rem 0; }
+  .blog-html-body table { width: 100%; border-collapse: collapse; margin: 2rem 0; font-size: 0.95rem; }
+  .blog-html-body th, .blog-html-body td { border: 1px solid #e2e8f0; padding: 0.6rem 0.9rem; text-align: left; }
+
   /* 7. Phone-number / OTP / UTR fields get the numeric keypad on iOS,
         decimal keypad for currency amounts (also a desktop no-op). */
   input[inputmode="numeric"], input[inputmode="tel"] {
