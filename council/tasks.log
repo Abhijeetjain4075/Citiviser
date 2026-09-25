@@ -8,3 +8,5 @@
 
 [2026-09-01] OPEN: Apply migration 0003_booking_integrity to production DB — `npm run db:migrate` with DATABASE_URL set (Vercel env is API-masked; cannot be run by tooling without owner credentials). Code is forward-compatible until applied. Owner action required.
 [2026-09-01] OPEN: Enable Supabase Realtime for instant notification badges — set NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED=true and add the notifications table to the supabase_realtime publication. Polling fallback keeps the bell live meanwhile.
+
+[2026-09-25] P44 final sweep: prod smoke all-200 (/, /venues, /robots.txt, /sitemap.xml, /feed.xml, /api/health on citiviser.vercel.app). tsc clean, 42 unit pass, build green, lint 0 errors.

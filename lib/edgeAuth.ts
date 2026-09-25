@@ -52,7 +52,7 @@ export async function verifyIdTokenEdge(jwt: string | null | undefined): Promise
   try {
     const { payload } = await jwtVerify(jwt, jwtSecret, {
       algorithms: ["HS256"],
-      audience: ["authenticated", getEdgeProjectRef()].filter(Boolean) as any,
+      audience: ["authenticated", getEdgeProjectRef()].filter((s): s is string => Boolean(s)),
     });
     return payload as EdgeClaims;
   } catch {

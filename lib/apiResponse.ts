@@ -43,10 +43,9 @@ export const tooManyRequests = (msg = "Too many requests", retryAfterSec?: numbe
 };
 
 /** 500 — server error. Never leaks the underlying error to the client. */
-export const serverError = (error: unknown, logger?: (msg: string, fields?: object) => void) => {
-  const err: any = error;
+export const serverError = (error: unknown, logger?: (msg: string, fields?: Record<string, unknown>) => void) => {
   if (logger) {
-    const e = err instanceof Error ? err : new Error(String(err));
+    const e = error instanceof Error ? error : new Error(String(error));
     logger("[api] 500", { message: e.message, stack: e.stack });
   }
   return err("Internal server error", 500, "INTERNAL");

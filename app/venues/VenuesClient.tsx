@@ -255,7 +255,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
           <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2rem] p-6 max-h-[85vh] overflow-y-auto shadow-2xl transition-transform">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
               <h3 className="font-black text-xl text-gray-900">Filters</h3>
-              <button onClick={() => setDrawerOpen(false)} className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center hover:bg-gray-200 transition-colors" aria-label="Close filters">
+              <button autoFocus onClick={() => setDrawerOpen(false)} className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center hover:bg-gray-200 transition-colors" aria-label="Close filters">
                 <X className="w-5 h-5 text-gray-900" />
               </button>
             </div>

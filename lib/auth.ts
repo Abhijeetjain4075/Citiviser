@@ -110,7 +110,7 @@ async function verify(): Promise<Caller> {
       algorithms: ["HS256"],
       // Supabase's default `aud` is "authenticated" — but newer SDK
       // versions may use the project ref. We accept both.
-      audience: ["authenticated", getSupabaseProjectRef()].filter(Boolean) as any,
+      audience: ["authenticated", getSupabaseProjectRef()].filter((s): s is string => Boolean(s)),
     });
     payload = v.payload as SupabaseClaims;
   } catch (err) {

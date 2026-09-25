@@ -37,9 +37,9 @@ export function useUserPreferences() {
         if (!cancelled) {
           if (res.success && res.data) setPrefs(res.data);
         }
-      } catch (error: any) {
+      } catch (error: unknown) {
         reportError({
-          message: `Failed to load user preferences: ${error?.message ?? "unknown"}`,
+          message: `Failed to load user preferences: ${error instanceof Error ? error.message : "unknown"}`,
           category: "preferences",
         });
       } finally {

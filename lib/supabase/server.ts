@@ -64,9 +64,9 @@ export async function getServerSession() {
     {
       cookies: {
         getAll() { return cookieStore.getAll(); },
-        setAll(toSet) {
+        setAll(toSet: { name: string; value: string; options: Parameters<typeof cookieStore.set>[2] }[]) {
           try {
-            toSet.forEach(({ name, value, options }: any) => {
+            toSet.forEach(({ name, value, options }) => {
               cookieStore.set(name, value, options);
             });
           } catch {
