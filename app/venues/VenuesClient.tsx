@@ -4,6 +4,7 @@
 // ARCHITECTURE: Synchronous useMemo Engine, Tokenized Search, Strict Corporate Branding
 
 import { useState, useMemo, useEffect, useRef } from "react";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { useRouter, usePathname } from "next/navigation";
 import VenueCard from "@/components/VenueCard"; // Ensure this path points to your components folder
 import type { Venue } from "@/types";
@@ -33,6 +34,16 @@ interface VenuesClientProps {
 export default function VenuesClient({ initialVenues, serverCity, initialParams }: VenuesClientProps) {
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useEscapeKey(drawerOpen, () => setDrawerOpen(false));
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [drawerOpen]);
   
   const [filters, setFilters] = useState<Filters>({
     ...DEFAULT_FILTERS,
