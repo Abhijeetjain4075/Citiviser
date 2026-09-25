@@ -61,7 +61,7 @@ const nextConfig = {
       "font-src 'self' https://fonts.gstatic.com data:",
       // Images: Firebase Storage (legacy rows) + Google profile photos + Unsplash + Cloudinary + Pollinations
       // QR is rendered locally (components/UpiQr.tsx) — no third-party QR host.
-      "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://images.unsplash.com https://res.cloudinary.com https://gen.pollinations.ai https://www.gstatic.com https://c.clarity.ms",
+      "img-src 'self' data: blob: https://*.googleapis.com https://*.googleusercontent.com https://images.unsplash.com https://res.cloudinary.com https://gen.pollinations.ai https://www.gstatic.com https://c.clarity.ms https://c.bing.com",
       // Frames: Google OAuth popup + Microsoft Clarity.
       "frame-src 'self' https://accounts.google.com https://*.clarity.ms",
       // Media: PWA assets.
