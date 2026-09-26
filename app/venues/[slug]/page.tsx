@@ -29,8 +29,10 @@ async function getVenue(slug: string): Promise<Venue | null> {
   try {
     const row = await getVenueBySlug(slug);
     if (!row) return null;
-    if (row.status !== "published") return null;
-    if (!row.ownerUid) return null;
+    // Claim funnel: unclaimed rows render the claim page (noindex, no
+    // booking). Every other non-published status stays hidden.
+    if (row.status !== "published" && row.status !== "unclaimed") return null;
+    if (row.status === "published" && !row.ownerUid) return null;
     return row as unknown as Venue;
   } catch (e) {
     console.error("Venue Fetch Error:", e);
@@ -51,6 +53,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const venue = await getVenue(slug);
   
   if (!venue) return { title: "Venue Not Found | Citiviser", robots: { index: false, follow: false } };
+  if (venue.status === "unclaimed") {
+    return { title: `${venue.propertyName} — Claim this venue | Citiviser`, robots: { index: false, follow: false } };
+  }
 
   const safeImage = (venue.images && venue.images.length > 0) ? venue.images[0] : `${BASE_URL}/og-home.jpg`;
 
@@ -74,11 +79,13 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   const canonicalUrl = `${BASE_URL}/venues/${venue.slug || venue.id}`;
   
   // 🌟 PEAK LOGIC: The State Machine Trigger
-  const isUnclaimed = venue.status === "unclaimed" || venue.price === 0;
+  // Price is a numeric string in Postgres ("0") — strict === 0 never matches.
+  const isUnclaimed = venue.status === "unclaimed" || Number(venue.price || 0) === 0;
   
     return (
     <article className="min-h-screen bg-gray-50/50 pb-32 lg:pb-0">
-      <SchemaBuilder type="venue_single" data={venue} />
+      {/* Unclaimed pages carry no Offer/pricing schema: price 0 with no owner is not an offer. */}
+      {!isUnclaimed && <SchemaBuilder type="venue_single" data={venue} />}
       {/* canonical rendered via metadata.alternates */}
       <RecentlyViewedTracker venue={venue} />
 
