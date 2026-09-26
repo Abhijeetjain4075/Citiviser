@@ -1,10 +1,7 @@
 "use client";
 // components/Navbar.tsx
-// FIX: Removed the useEffect that called getDoc() on every render to fetch the
-//      user's role from Firestore. The `role` value is already available directly
-//      from useAuth() (provided by AuthProvider) — no extra Firestore read needed.
-//      This eliminates one Firestore read per page navigation per logged-in user.
-//      Also removed the `doc`, `getDoc`, `db` imports that are no longer needed.
+// Role comes directly from useAuth() (Supabase claims + users-row merge) —
+// no per-render fetches.
 
 import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
@@ -14,12 +11,10 @@ import { useAuth } from "@/components/AuthProvider";
 import { getInitials } from "@/lib/utils";
 import { Menu, X } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import NotificationBell from "@/components/NotificationBell";
 
 function NavbarContent() {
-  // FIX: `role` now comes directly from AuthProvider context —
-  // the same place it was being fetched and stored in the first place.
-  // No Firestore read, no useEffect, no isMounted cleanup needed.
   const { user, role, isAdmin, logout } = useAuth();
   const pathname = usePathname();
   
@@ -27,6 +22,8 @@ function NavbarContent() {
   const [scrolled,  setScrolled]  = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [userMenu,  setUserMenu]  = useState(false);
+  const [photoBroken, setPhotoBroken] = useState(false);
+  useEscapeKey(userMenu, () => setUserMenu(false));
 
   useEffect(() => {
     const handler = () => setScrolled(window.scrollY > 8);
@@ -62,6 +59,7 @@ function NavbarContent() {
             {isHostSilo && user ? (
               // HOST SILO LINKS
               <>
+                <Link href="/venues" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname.includes("/venues") ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>Explore Venues</Link>
                 <Link href="/host/listings" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname.includes("/listings") ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>Properties</Link>
                 <Link href="/host/bookings" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname.includes("/bookings") ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>Financial Ledger</Link>
               </>
@@ -91,8 +89,8 @@ function NavbarContent() {
 
                 <div className="relative" data-usermenu>
                   <button type="button" onClick={() => setUserMenu(v => !v)} className="flex items-center gap-2 rounded-full border-2 border-slate-200 hover:border-[#0A4D92] transition-colors p-0.5">
-                    {user.photoURL ? (
-                      <img src={user.photoURL} alt="Profile" className="w-8 h-8 rounded-full object-cover" referrerPolicy="no-referrer" />
+                    {user.photoURL && !photoBroken ? (
+                      <img src={user.photoURL} alt="Profile" width={32} height={32} onError={() => setPhotoBroken(true)} className="w-8 h-8 rounded-full object-cover" referrerPolicy="no-referrer" />
                     ) : (
                       <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 font-black text-sm">
                         {getInitials(user.displayName ?? user.email ?? "U")}
@@ -108,7 +106,7 @@ function NavbarContent() {
                       </div>
                       {isAdmin && (
                         <Link href="/admin" onClick={() => setUserMenu(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm font-black text-[#0A4D92] hover:bg-slate-50">
-                          ⚙️ Admin Dashboard
+                          <span aria-hidden="true">⚙️</span> Admin Dashboard
                         </Link>
                       )}
                       <button type="button" onClick={() => { logout(); setUserMenu(false); }} className="w-full text-left flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-red-500 hover:bg-red-50 transition-colors">
@@ -132,6 +130,7 @@ function NavbarContent() {
           <div className="md:hidden border-t border-slate-200 bg-white p-4 flex flex-col gap-2 shadow-lg animate-fade-in">
             {isHostSilo && user ? (
               <>
+                <Link href="/venues" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Explore Venues</Link>
                 <Link href="/host/listings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Properties</Link>
                 <Link href="/host/bookings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Financial Ledger</Link>
               </>

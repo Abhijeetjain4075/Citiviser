@@ -22,15 +22,15 @@ const TRUST_ITEMS = [
 // Static UI data kept local (importing rankEngine would bloat the client
 // bundle with SEO/schema machinery just for a datalist).
 const SEARCH_CITIES = [
-  "Delhi", "New Delhi", "Mumbai", "Bangalore", "Hyderabad", "Pune", "Chennai",
-  "Kolkata", "Jaipur", "Lucknow", "Indore", "Bhopal", "Surat", "Nagpur", "Udaipur", "Goa",
+  "Delhi", "Noida", "Gurugram", "Mumbai", "Bangalore", "Hyderabad", "Pune", "Chennai",
+  "Kolkata", "Jaipur", "Lucknow", "Indore", "Bhopal", "Surat", "Nagpur",
 ];
 const SEARCH_CATEGORIES = [
   "Banquet Hall", "Farmhouse", "Resort", "Conference Room",
   "Marriage Garden", "Homestay", "Rooftop", "Lawn", "Hotel",
 ];
 
-export default function HeroSection(_: Props) {
+export default function HeroSection({ venueCount }: Props) {
   const [ready, setReady] = useState(false);
   const [city, setCity] = useState("");
   const [category, setCategory] = useState("");
@@ -99,7 +99,7 @@ export default function HeroSection(_: Props) {
           <div {...t(80)} className={`${t(80).className} flex justify-center mb-6`} style={t(80).style}>
             <span className="flex items-center gap-2 bg-white/8 border border-white/12 text-white/80 text-xs font-bold px-4 py-2 rounded-full backdrop-blur-sm">
               <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-              Delhi NCR event venues · Early access
+              Delhi NCR event venues{venueCount > 0 ? ` · ${venueCount} listed` : ""} · Early access
             </span>
           </div>
 
