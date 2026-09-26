@@ -157,7 +157,7 @@ function BookingPaymentGateway() {
         <h2 className="text-xl font-black text-slate-900 mb-2">Transaction Locked</h2>
         <p className="text-slate-500 text-sm font-medium mb-8 leading-relaxed">{error}</p>
         <button onClick={() => router.push("/venues")} className="w-full py-4 bg-slate-900 text-white font-black rounded-xl active:scale-95 transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5">
-          Return to Dashboard
+          Browse Venues
         </button>
       </div>
     </div>

@@ -69,7 +69,10 @@ export default function InquiryPage() {
   // ── 4. SUBMIT (server action → Postgres) ─────────────────────────────────
   const handleFinalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!eventDate || !guestCount || !guestName || !guestPhone) return;
+    if (!guestName.trim()) { setErrorMsg("Please enter your full name."); return; }
+    if (!guestPhone.trim()) { setErrorMsg("Please enter your 10-digit WhatsApp number."); return; }
+    if (!eventDate) { setErrorMsg("Please choose your event date."); return; }
+    if (!guestCount) { setErrorMsg("Please enter your guest count."); return; }
 
     if (guestPhone.length !== 10) {
       setErrorMsg("Please enter a valid 10-digit WhatsApp number.");
