@@ -29,7 +29,7 @@ export async function PATCH(req: NextRequest) {
   let caller;
   try { caller = await requireAuth(); } catch { return NextResponse.json({ error: "Unauthorized" }, { status: 401 }); }
   const body = await req.json().catch(() => ({}));
-  const { id, images } = body ?? {};
+  const { id, images, coverImage } = body ?? {};
   if (typeof id !== "string" || !Array.isArray(images)) {
     return NextResponse.json({ error: "id and images[] required" }, { status: 400 });
   }
@@ -52,12 +52,19 @@ export async function PATCH(req: NextRequest) {
   if (cleaned.length > MAX_IMAGES) {
     return NextResponse.json({ error: `At most ${MAX_IMAGES} images per venue.` }, { status: 400 });
   }
+  if (coverImage !== undefined && (typeof coverImage !== "string" || coverImage.length > MAX_URL_LEN || !httpsUrl(coverImage))) {
+    return NextResponse.json({ error: "coverImage must be a https URL (max 500 chars)." }, { status: 400 });
+  }
   // Ensure the caller actually owns this venue
   const db = getDb();
   const [own] = await db.select({ id: venues.id, ownerUid: venues.ownerUid }).from(venues).where(eq(venues.id, id)).limit(1);
   if (!own || own.ownerUid !== caller.uid) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  await db.update(venues).set({ images: cleaned, updatedAt: new Date() }).where(eq(venues.id, id));
+  await db.update(venues).set({
+    images: cleaned,
+    ...(coverImage ? { coverImage } : {}),
+    updatedAt: new Date(),
+  }).where(eq(venues.id, id));
   return NextResponse.json({ ok: true });
 }

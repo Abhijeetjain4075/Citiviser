@@ -75,6 +75,12 @@ function HostAcquisitionPortal() {
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  useEffect(() => {
+    if (!formOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [formOpen]);
   useEscapeKey(formOpen, () => setFormOpen(false));
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ venueId: string } | null>(null);
@@ -131,7 +137,7 @@ function HostAcquisitionPortal() {
             ...f,
             propertyName: venue.propertyName || "",
             category: venue.propertyType || "Banquet Hall",
-            city: venue.city || "New Delhi",
+            city: venue.city === "New Delhi" ? "Delhi" : venue.city || "", 
             location: venue.address || "",
           }));
         }
@@ -173,8 +179,8 @@ function HostAcquisitionPortal() {
       setSubmitting(false); return;
     }
 
-    if (!form.ownerUpiId.includes("@")) {
-      setError("Invalid UPI ID format. Must contain an '@' symbol.");
+    if (!/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/.test(form.ownerUpiId.trim())) {
+      setError("Invalid UPI ID. Use the format name@bank (letters, digits, . - _).");
       setSubmitting(false); return;
     }
 
@@ -340,7 +346,7 @@ function HostAcquisitionPortal() {
               <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0 mt-0.5" />
               <div>
                 <p className="font-bold text-green-800 text-sm mb-1">Property submitted to AI Engine!</p>
-                <p className="text-sm text-green-600/80">Our systems are analyzing your listing. It will go live within 24 hours.</p>
+                <p className="text-sm text-green-600/80">Our systems are analyzing your listing. It goes live after review, usually within a day.</p>
               </div>
             </div>
           )}
@@ -381,7 +387,7 @@ function HostAcquisitionPortal() {
                     <div className="relative w-full h-48 overflow-hidden">
                       <Image src={v.coverImage} alt={v.propertyName} fill className="object-cover group-hover:scale-105 transition-transform duration-700" sizes="(max-width:768px) 100vw, 33vw" />
                       <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full shadow-sm flex items-center gap-1.5">
-                        <span className={`w-2 h-2 rounded-full ${v.status === 'published' ? 'bg-green-500' : 'bg-amber-500'}`}></span>
+                        <span className={`w-2 h-2 rounded-full ${v.status === 'published' ? 'bg-green-500' : v.status === 'rejected' ? 'bg-red-500' : 'bg-amber-500'}`}></span>
                         <span className="text-[10px] font-black uppercase tracking-widest text-slate-700">{v.status}</span>
                       </div>
                     </div>
@@ -400,7 +406,7 @@ function HostAcquisitionPortal() {
                       </div>
                       <div className="text-right">
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Capacity</p>
-                        <p className="text-sm font-bold text-[#0A4D92] bg-[#0A4D92]/5 px-2 py-1 rounded-lg">Up to {v.capacity || v.maxGuestCapacity || '0'}</p>
+                        <p className="text-sm font-bold text-[#0A4D92] bg-[#0A4D92]/5 px-2 py-1 rounded-lg">Up to {v.capacity || v.maxGuestCapacity || '—'}</p>
                       </div>
                     </div>
                   </div>
@@ -430,7 +436,7 @@ function HostAcquisitionPortal() {
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">1. Core Details</h3>
                     <div>
                       <label htmlFor="propertyName" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Property Name <span className="text-red-500">*</span></label>
-                      <input id="propertyName" value={form.propertyName} onChange={e => setForm(f=>({...f,propertyName:e.target.value}))}
+                      <input id="propertyName" autoFocus={formOpen} value={form.propertyName} onChange={e => setForm(f=>({...f,propertyName:e.target.value}))}
                         placeholder="e.g. Royal Heritage Banquet"
                         className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                     </div>
@@ -591,7 +597,7 @@ function HostAcquisitionPortal() {
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">6. Features Matrix</h3>
                     <div className="flex flex-wrap gap-2.5">
                       {AMENITIES_LIST.map(a => (
-                        <button key={a} type="button" onClick={() => toggleAmenity(a)}
+                        <button key={a} type="button" aria-pressed={form.amenities.includes(a)} onClick={() => toggleAmenity(a)}
                           className={`px-4 py-2 rounded-xl text-xs font-bold border-2 transition-all ${
                             form.amenities.includes(a)
                               ? "bg-slate-900 border-slate-900 text-white shadow-md"

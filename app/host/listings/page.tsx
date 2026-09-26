@@ -10,7 +10,6 @@ import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { formatINR } from "@/lib/utils";
 import Image from "next/image";
-import VenueImageAnalysis from "@/components/VenueImageAnalysis";
 import { Upload, CheckCircle, X, AlertCircle, Sparkles, Trash2, Loader2, Building2, ChevronRight, MapPin, ShieldCheck, Wallet, Lock } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
 
@@ -56,8 +55,15 @@ async function uploadToCloudinary(rawFile: File, folder: string): Promise<{ secu
     fd.append("folder", folder);
     const xhr = new XMLHttpRequest();
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve({ secureUrl: JSON.parse(xhr.responseText).secure_url });
-      else reject(new Error(`Upload failed (HTTP ${xhr.status})`));
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(new Error(`Upload failed (HTTP ${xhr.status})`));
+        return;
+      }
+      try {
+        resolve({ secureUrl: JSON.parse(xhr.responseText).secure_url });
+      } catch {
+        reject(new Error("Upload failed (bad response)."));
+      }
     };
     xhr.onerror = () => reject(new Error("Network failure during upload."));
     xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, true);
@@ -70,7 +76,6 @@ export default function HostListingsPage() {
   const [venues, setVenues] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState<string | null>(null);
-  const [analyzingId, setAnalyzingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -94,20 +99,26 @@ export default function HostListingsPage() {
     setUploading(venueId);
     setError(null);
     try {
+      const target = venues.find(v => v.id === venueId);
+      const existing = ((target?.images as any[]) ?? []).length;
+      const picked = Array.from(files).slice(0, Math.max(0, 10 - existing));
+      if (picked.length < files.length) {
+        setError("Gallery holds 10 photos max — extras skipped.");
+      }
       const newUrls: string[] = [];
-      for (const f of Array.from(files)) {
+      for (const f of picked) {
         const { secureUrl } = await uploadToCloudinary(f, `citiviser/venues/${venueId}`);
         newUrls.push(secureUrl);
       }
-      const target = venues.find(v => v.id === venueId);
       const merged = [...((target?.images as any[]) ?? []), ...newUrls];
+      const needsCover = !(target?.coverImage) && merged.length > 0;
       const res = await fetch("/api/host/listings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: venueId, images: merged }),
+        body: JSON.stringify({ id: venueId, images: merged, ...(needsCover ? { coverImage: merged[0] } : {}) }),
       });
       if (!res.ok) throw new Error("Failed to save image URLs");
-      setVenues(prev => prev.map(v => v.id === venueId ? { ...v, images: merged } : v));
+      setVenues(prev => prev.map(v => v.id === venueId ? { ...v, images: merged, coverImage: needsCover ? merged[0] : v.coverImage } : v));
       setSuccess(`Uploaded ${newUrls.length} image(s).`);
     } catch (e: any) {
       setError(e.message ?? "Upload failed");
