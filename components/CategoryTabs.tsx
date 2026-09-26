@@ -28,13 +28,13 @@ export default function CategoryTabs() {
 
   return (
     <div
-      className="sticky top-[64px] md:top-[80px] z-40 bg-white border-b border-citi-border"
+      className="sticky top-[64px] md:top-[80px] z-40 bg-white border-b border-slate-200"
       role="navigation"
       aria-label="Venue category filter"
     >
-      <div className="page-container">
+      <div className="mx-auto w-full max-w-7xl px-5">
         <div
-          className="flex items-center gap-1 overflow-x-auto py-3 scrollbar-hide no-select"
+          className="flex items-center gap-1 overflow-x-auto py-3 no-select"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
         >
           {TABS.map(tab => {

@@ -294,7 +294,7 @@ export default async function HomePage() {
 
         <section
           aria-label="Venue listings"
-          className="page-container py-12 md:py-16"
+          className="mx-auto w-full max-w-7xl px-5 py-12 md:py-16"
         >
           <div className="grid gap-8 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             <Suspense fallback={
