@@ -8,7 +8,28 @@ import { listVenues } from "@/db/repo/venues";
 import type { Venue } from "@/types";
 import VenuesClient from "./VenuesClient";
 import SchemaBuilder from "@/components/SchemaBuilder";
-import { generateRankMetadata, compressPayload } from "@/lib/rankEngine";
+import { generateRankMetadata, compressPayload, TARGET_CITIES } from "@/lib/rankEngine";
+import { INDIAN_CITIES } from "@/lib/utils";
+import citiesJson from "@/public/cities.json";
+
+// Header cities (x-vercel-ip-city) are untrusted + often outside inventory
+// (a Pune visitor saw an empty grid titled Pune). Only known Indian cities
+// become the display city; everything else falls back to Delhi NCR.
+const KNOWN_CITY_NAMES = new Set<string>(
+  [
+    ...(citiesJson as { name: string }[]).map((c) => c.name.toLowerCase()),
+    ...TARGET_CITIES.map((c) => c.toLowerCase()),
+    ...INDIAN_CITIES.map((c) => c.toLowerCase()),
+    "delhi ncr",
+  ]
+);
+
+function resolveDisplayCity(raw: unknown): string {
+  const name = String(raw ?? "").trim();
+  if (/dalles/i.test(name)) return "Delhi NCR";
+  if (name && KNOWN_CITY_NAMES.has(name.toLowerCase())) return name;
+  return "Delhi NCR";
+}
 
 // ── 1. NEXT.JS INFRASTRUCTURE ─────────────────────────────────────────────
 export const dynamic = "force-dynamic"; // Ensures fresh programmatic SEO execution
@@ -29,7 +50,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const [headersList, params] = await Promise.all([headers(), searchParams]);
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
-  const userCity = /dalles/i.test(String(rawCity)) ? "Delhi NCR" : rawCity;
+  const userCity = params.city || resolveDisplayCity(rawCity);
   const category = params.category || "Event Spaces";
 
   // Using rankEngine to build flawless E-E-A-T metadata
@@ -74,7 +95,7 @@ export default async function VenuesPage({
   ]);
   
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
-  const userCity = /dalles/i.test(String(rawCity)) ? "Delhi NCR" : rawCity;
+  const userCity = params.city || resolveDisplayCity(rawCity);
   const currentCategory = params.category || "Event Spaces";
 
   return (

@@ -51,6 +51,14 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
     city: initialParams.city ?? (serverCity === "India" ? "" : serverCity),
     category: initialParams.category ?? "",
   });
+  // Reset target: the context the user arrived with — never blank defaults
+  // that discard their city/category (previous reset stranded users).
+  const initialFilters = useRef<Filters>({
+    ...DEFAULT_FILTERS,
+    q: initialParams.q ?? "",
+    city: initialParams.city ?? (serverCity === "India" ? "" : serverCity),
+    category: initialParams.category ?? "",
+  });
   const router = useRouter();
   const pathname = usePathname();
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -231,7 +239,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 </div>
                 <h3 className="text-xl font-black text-gray-900 mb-2">No matching venues</h3>
                 <p className="text-gray-500 font-medium max-w-sm mx-auto">Adjust your filters to find spaces in this list.</p>
-                <button onClick={() => setFilters(DEFAULT_FILTERS)} className="mt-6 px-6 py-3 bg-gray-900 text-white font-black text-sm rounded-xl hover:-translate-y-0.5 transition-all shadow-md">
+                <button onClick={() => { setFilters(initialFilters.current); setPage(1); }} className="mt-6 px-6 py-3 bg-gray-900 text-white font-black text-sm rounded-xl hover:-translate-y-0.5 transition-all shadow-md">
                   Reset All Filters
                 </button>
               </div>
