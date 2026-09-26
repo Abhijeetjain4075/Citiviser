@@ -134,6 +134,11 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
 
       const advancePct: number = 20;
       const totalAmount   = Number(venue.price);
+      // Incomplete/legacy rows carry price 0 — a booking at total 0 would
+      // confirm a free stay with a ₹0 advance. Reject; the host must set a price.
+      if (!Number.isFinite(totalAmount) || totalAmount < 500) {
+        throw new Error("This venue has not set a bookable price yet. Please contact the host.");
+      }
       const advanceAmount = Math.round(totalAmount * advancePct / 100);
       const balanceAmount = totalAmount - advanceAmount;
       const now = new Date();

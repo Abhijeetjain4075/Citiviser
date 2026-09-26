@@ -17,8 +17,10 @@ export default function VenueCard({ venue, priority = false }: Props) {
   const safeRating   = venue.rating || 0;
   const safeCapacity = venue.maxGuestCapacity || venue.capacity || 0;
 
-  // 🌟 PEAK LOGIC: The State Machine Trigger
-  const isUnclaimed = venue.status === "unclaimed" || !venue.price || venue.price === 0;
+  // 🌟 PEAK LOGIC: The State Machine Trigger (price is a numeric string —
+  // strict === 0 / !price never match "0", so coerce explicitly)
+  const numericPrice = Number((venue as any).price ?? 0);
+  const isUnclaimed = venue.status === "unclaimed" || !(numericPrice > 0);
 
   return (
     <article
@@ -40,18 +42,20 @@ export default function VenueCard({ venue, priority = false }: Props) {
         ) : (
           <div className="absolute inset-0 bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center p-4 text-center">
                         <ShieldCheck className="w-8 h-8 text-white/80 mb-2" />
-            <span className="text-white font-black tracking-widest uppercase text-[10px]">Location Verified</span>
+            <span className="text-white font-black tracking-widest uppercase text-[10px]">Photos coming soon</span>
           </div>
         )}
         
         {/* Badges */}
         <div className="absolute top-4 left-4 right-4 flex justify-between items-start">
-          <span className="bg-white/90 backdrop-blur-md text-[#0A4D92] text-[10px] font-black px-3 py-1.5 rounded-lg uppercase tracking-widest shadow-sm">
-            {venue.category}
-          </span>
+          {venue.category ? (
+            <span className="bg-white/90 backdrop-blur-md text-[#0A4D92] text-[10px] font-black px-3 py-1.5 rounded-lg uppercase tracking-widest shadow-sm">
+              {venue.category}
+            </span>
+          ) : null}
           {safeRating > 0 && (
             <span className="bg-gray-900/90 backdrop-blur-md text-white text-xs font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm">
-              <Star className="w-3.5 h-3.5 text-[#F26B21] fill-current" /> {safeRating}
+              <Star className="w-3.5 h-3.5 text-[#F26B21] fill-current" aria-hidden="true" /> {safeRating}
             </span>
           )}
         </div>
@@ -101,7 +105,7 @@ export default function VenueCard({ venue, priority = false }: Props) {
               <span className="text-[15px] font-black text-gray-900">Price on request</span>
             ) : (
               <p className="text-[15px] font-black text-gray-900 leading-tight">
-                ₹{venue.price?.toLocaleString("en-IN")}
+                {Number.isFinite(numericPrice) ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on request"}
                 <span className="text-xs font-bold text-gray-400"> / day</span>
                 <span className="block text-[11px] font-bold text-emerald-600">₹0 Citiviser fee</span>
               </p>
