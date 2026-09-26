@@ -1,10 +1,9 @@
 "use client";
 // ARCHITECTURE: Strict Silo RBAC, Client-Side Interceptors, Auth Wall
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import LoginModal from "@/components/LoginModal";
-import { AlertCircle } from "lucide-react";
 
 type Tab = "guest" | "host" | "investor";
 
@@ -29,53 +28,30 @@ const HOST_BENEFITS = [
 ];
 
 const INVESTOR_POINTS = [
-  { title: "The market nobody is serving", body: "Competitors focus on 8 metro cities. Citiviser is built for Tier-2 and Tier-3, where 63% of India's event demand originates." },
+  { title: "The market nobody is serving", body: "Competitors focus on 8 metro cities. Citiviser is built for Tier-2 and Tier-3, where a large share of India's event demand originates beyond the metros." },
   { title: "AI-governed marketplace", body: "Every venue goes through AI moderation. Every booking uses atomic Postgres transactions with row-level locks. This is strict infrastructure." },
-  { title: "UPI-native = 0 payment fee", body: "The platform operates via P2P UTR verification — no payment gateway fee. Gross margin on processing is mathematically sealed." },
+  { title: "UPI-native = 0 payment fee", body: "The platform operates via P2P UTR verification — no payment gateway in the loop, so there is no processing fee to pass on." },
   { title: "Lean architecture", body: "Built mobile-first, deployed on Vercel, stored on Supabase Postgres, AI on Groq. The lean architecture is the ultimate moat." },
 ];
 
 export default function AboutClient() {
   const router = useRouter();
-  const { user, role: authRole, loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   
   const [active, setActive] = useState<Tab>("guest");
   const [showLogin, setShowLogin] = useState(false);
-  const [role, setRole] = useState<"guest" | "host" | null>(null);
-  const [siloError, setSiloError] = useState("");
 
-  // 🌟 STRICT SILO: Role comes straight from the verified auth context
-  // (Supabase claims / ADMIN_EMAIL). The legacy per-user Firestore read is
-  // gone — one identity source, zero extra network round-trips.
-  useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      setRole(null);
-      return;
-    }
-    setRole(authRole === "host" || authRole === "admin" ? "host" : "guest");
-  }, [user, authLoading, authRole]);
-
-  // 🌟 CLICK INTERCEPTORS
+  // No hard guest/host silo: one account does both (listing a venue
+  // promotes it to host automatically). Interceptors only route.
   const handleGuestAction = (e: React.MouseEvent) => {
     e.preventDefault();
-    setSiloError("");
-    if (role === "host") {
-      setSiloError("You are logged in as a Partner. Please use a separate Guest account to book venues.");
-      return;
-    }
     router.push("/venues");
   };
 
   const handleHostAction = (e: React.MouseEvent) => {
     e.preventDefault();
-    setSiloError("");
     if (!user) {
       setShowLogin(true); // Pop the High-Intent Auth Wall
-      return;
-    }
-    if (role === "guest") {
-      setSiloError("You are logged in as a Guest. Please log out and create a Partner account to list venues.");
       return;
     }
     router.push("/host/listings");
@@ -91,7 +67,7 @@ export default function AboutClient() {
             {TABS.map(tab => (
               <button
                 key={tab.id}
-                onClick={() => { setActive(tab.id); setSiloError(""); }}
+                onClick={() => setActive(tab.id)}
                 className={`flex items-center gap-2 px-5 py-4 text-sm font-semibold whitespace-nowrap transition-all border-b-2 -mb-px ${
                   active === tab.id ? "border-[#222222] text-[#222222]" : "border-transparent text-[#6a6a6a] hover:text-[#222222]"
                 }`}
@@ -108,7 +84,7 @@ export default function AboutClient() {
 
           {/* GUEST PANEL */}
           {active === "guest" && (
-            <div role="tabpanel" id={`panel-$guest`} aria-labelledby={`tab-$guest`} className="animate-fade-in">
+            <div role="tabpanel" id="panel-guest" aria-labelledby="tab-guest" className="animate-fade-in">
               <h2 className="font-display font-black text-2xl text-[#222222] mb-2">Book any venue in India in under 2 minutes.</h2>
               <p className="text-[#6a6a6a] mb-10 leading-relaxed">No calls. No middlemen. No surprises. Real prices, instant confirmation, UPI payment.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
@@ -127,7 +103,7 @@ export default function AboutClient() {
 
           {/* HOST PANEL */}
           {active === "host" && (
-            <div role="tabpanel" id={`panel-$host`} aria-labelledby={`tab-$host`} className="animate-fade-in">
+            <div role="tabpanel" id="panel-host" aria-labelledby="tab-host" className="animate-fade-in">
               <h2 className="font-display font-black text-2xl text-[#222222] mb-2">Fill your calendar. Keep every rupee.</h2>
               <p className="text-[#6a6a6a] mb-10 leading-relaxed">Citiviser is the only platform that charges you nothing — ever.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
@@ -144,9 +120,9 @@ export default function AboutClient() {
 
           {/* INVESTOR PANEL */}
           {active === "investor" && (
-            <div role="tabpanel" id={`panel-$investor`} aria-labelledby={`tab-$investor`} className="animate-fade-in">
+            <div role="tabpanel" id="panel-investor" aria-labelledby="tab-investor" className="animate-fade-in">
               <h2 className="font-display font-black text-2xl text-[#222222] mb-2">The Airbnb for Bharat&apos;s event venues.</h2>
-              <p className="text-[#6a6a6a] mb-10 leading-relaxed">A pre-revenue, pre-funding marketplace built ground-up for India&apos;s 640,000 cities.</p>
+              <p className="text-[#6a6a6a] mb-10 leading-relaxed">A pre-revenue, pre-funding marketplace built ground-up for India&apos;s towns and cities beyond the metros.</p>
               <div className="space-y-5 mb-10">
                 {INVESTOR_POINTS.map(p => (
                   <div key={p.title} className="border-l-4 border-ember pl-5 py-1">
@@ -167,13 +143,6 @@ export default function AboutClient() {
       <section className="bg-[#f7f7f7] py-16 px-5 border-t border-[#dddddd]">
         <div className="max-w-4xl mx-auto">
           
-          {/* Silo Error Banner */}
-          {siloError && (
-            <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-600 text-sm font-bold rounded-[14px] flex items-center gap-2 animate-fade-in">
-              <AlertCircle className="w-5 h-5 flex-shrink-0" /> {siloError}
-            </div>
-          )}
-
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="bg-white rounded-[20px] border border-[#dddddd] p-8 hover:border-slate-300 transition-colors">
               <p className="text-2xl mb-3" aria-hidden="true">🏛️</p>

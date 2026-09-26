@@ -1,6 +1,6 @@
 "use client";
-// app/notifications/page.tsx — Full notification history
-// Real-time via useRealtimeNotifications (onSnapshot).
+// app/notification/page.tsx — Full notification history
+// Real-time via useRealtimeNotifications (Supabase Realtime when enabled, polling fallback).
 // Users can mark individual or all notifications as read.
 
 import { useState }                     from "react";
@@ -34,9 +34,13 @@ const TYPE_LABEL: Record<string, string> = {
 };
 
 function NotifCard({ notif, onRead }: { notif: Notification; onRead: (id: string) => void }) {
+  const handleActivate = () => { if (!notif.read) onRead(notif.id); };
   const card = (
     <div
-      onClick={() => { if (!notif.read) onRead(notif.id); }}
+      onClick={handleActivate}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleActivate(); } }}
+      role={notif.link ? undefined : "button"}
+      tabIndex={notif.link ? undefined : 0}
       className={`flex items-start gap-4 p-5 rounded-2xl border transition-all cursor-pointer ${
         notif.read
           ? "bg-white border-slate-200 opacity-70 hover:opacity-100"
@@ -69,7 +73,7 @@ function NotifCard({ notif, onRead }: { notif: Notification; onRead: (id: string
   );
 
   return notif.link ? (
-    <Link href={notif.link} className="block">{card}</Link>
+    <Link href={notif.link} onClick={handleActivate} className="block">{card}</Link>
   ) : (
     card
   );
