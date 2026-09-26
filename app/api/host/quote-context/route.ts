@@ -30,10 +30,20 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Inquiry not found." }, { status: 404 });
   }
 
-  // IDOR firewall: the lead must belong to a venue owned by the caller.
+  // IDOR firewall: the lead must belong to a venue owned by the caller —
+  // or to an UNCLAIMED venue the caller is about to claim via submitQuote
+  // (claim intent; the atomic action + admin moderation complete the claim).
   const venue = await getVenueById(lead.venueId);
-  if (!venue || venue.ownerUid !== caller.uid) {
+  if (!venue || (venue.ownerUid && venue.ownerUid !== caller.uid)) {
     return NextResponse.json({ error: "Unauthorized. This inquiry is not for your venue." }, { status: 403 });
+  }
+
+  // Claim-intent reads must not leak the guest's identity to a stranger:
+  // identifiers are revealed only to the verified owner, post-claim, via
+  // the normal bookings/quote-context flow.
+  if (!venue.ownerUid) {
+    const { guestName, guestPhone, guestEmail, ...leadRest } = lead as any;
+    return NextResponse.json({ lead: leadRest, venue, isClaimMode: true });
   }
 
   return NextResponse.json({ lead, venue });

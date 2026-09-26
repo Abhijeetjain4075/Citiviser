@@ -43,6 +43,9 @@ async function uploadToCloudinary(file: File, folder: string): Promise<string> {
   });
   if (!res.ok) throw new Error("Upload failed. Please try again.");
   const data = await res.json();
+  if (typeof data.secure_url !== "string" || !data.secure_url.startsWith("https://")) {
+    throw new Error("Upload failed (bad response).");
+  }
   return data.secure_url as string;
 }
 
@@ -135,7 +138,7 @@ export default function HostQuoteGateway() {
 
     const upiRegex = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
     if (!upiRegex.test(upiId.trim())) { setError("Invalid UPI ID. Must be a valid VPA (e.g., 9876543210@okicici)."); return; }
-    if (hostPhone.length !== 10) { setError("Please enter a valid 10-digit mobile number."); return; }
+    if (!/^[6-9]\d{9}$/.test(hostPhone.trim())) { setError("Enter a valid 10-digit Indian mobile number."); return; }
     const numericQuote = Number(quoteAmount);
     if (isNaN(numericQuote) || numericQuote < 500) { setError("Minimum quote is ₹500."); return; }
 

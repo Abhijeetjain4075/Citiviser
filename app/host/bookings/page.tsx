@@ -9,7 +9,7 @@ import { useState }                          from "react";
 import Link                                  from "next/link";
 import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
-import { cancelBooking, confirmBooking, hostRejectBooking } from "@/app/actions/booking"; // 🌟 ADDED ACTIONS
+import { confirmBooking, hostRejectBooking } from "@/app/actions/booking";
 import type { Booking }                      from "@/types";
 import { formatINR, formatDate }             from "@/lib/utils";
 import LoginModal                            from "@/components/LoginModal";
@@ -70,7 +70,10 @@ export default function HostBookingsPage() {
   const filtered = filter === "all" ? bookings : bookings.filter(b => b.status === filter);
 
   // Financial calculations
-  const totalRevenue   = bookings.filter(b => ["confirmed","completed"].includes(b.status)).reduce((s, b) => s + b.totalAmount, 0);
+  // Contracted value, NOT received revenue: the host holds only 20% advances
+  // (balance settles at the venue). Number() because numeric columns arrive
+  // as strings — plain + would concatenate ("0100000200000").
+  const totalRevenue   = bookings.filter(b => ["confirmed","completed"].includes(b.status)).reduce((s, b) => s + Number(b.totalAmount || 0), 0);
   const confirmedCount = bookings.filter(b => b.status === "confirmed").length;
   const pendingCount   = bookings.filter(b => b.status === "utr_submitted").length;
 
@@ -319,7 +322,7 @@ export default function HostBookingsPage() {
               { label: "Total Contracts",  value: bookings.length, icon: <FileText className="w-5 h-5 text-blue-400" /> },
               { label: "Confirmed Events", value: confirmedCount,  icon: <CheckCircle2 className="w-5 h-5 text-green-400" /> },
               { label: "Action Required",  value: pendingCount,    icon: <RefreshCw className="w-5 h-5 text-amber-400" /> },
-              { label: "Total Revenue",    value: formatINR(totalRevenue), icon: <TrendingUp className="w-5 h-5 text-emerald-400" />, highlight: true },
+              { label: "Contracted Value", value: formatINR(totalRevenue), icon: <TrendingUp className="w-5 h-5 text-emerald-400" />, highlight: true },
             ].map((s, idx) => (
               <div key={idx} className={`bg-white/5 border border-white/10 rounded-[1.5rem] p-5 backdrop-blur-md hover:bg-white/10 transition-colors ${s.highlight ? 'bg-gradient-to-br from-[#0A4D92]/40 to-transparent border-[#0A4D92]/30' : ''}`}>
                 <div className="flex flex-col gap-3">
