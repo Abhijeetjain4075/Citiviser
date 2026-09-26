@@ -44,7 +44,7 @@ export default function GuestPage() {
   const [cancelling, setCancelling]         = useState<string | null>(null);
   const [filter, setFilter]                 = useState("all");
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
-  useEscapeKey(!!confirmCancelId, () => setConfirmCancelId(null));
+  useEscapeKey(!!confirmCancelId && !cancelling, () => setConfirmCancelId(null));
   const [cancelError, setCancelError]       = useState("");
   const [cancelInfo, setCancelInfo]         = useState("");
 
@@ -120,7 +120,7 @@ export default function GuestPage() {
       {confirmCancelId && (
         <div 
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={e => { if (e.target === e.currentTarget) setConfirmCancelId(null); }}
+          onClick={e => { if (e.target === e.currentTarget && !cancelling) setConfirmCancelId(null); }}
         >
           <div className="bg-white rounded-[2rem] w-full max-w-md p-8 shadow-2xl animate-fade-in">
             <div className="text-center mb-6">
