@@ -103,7 +103,7 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
     if ((recent[0]?.count ?? 0) >= 3) {
       return { success: false, error: "You've submitted 3 blogs in the last 24 hours. Please wait before submitting another." };
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[Blog Engine] Rate limit check failed:", err);
   }
 

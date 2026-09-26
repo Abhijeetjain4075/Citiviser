@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(result);
 
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[Agent Search Error]:", err);
     return NextResponse.json({ error: "Search failed. Please try again." }, { status: 500 });
   }

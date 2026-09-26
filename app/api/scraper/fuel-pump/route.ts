@@ -158,7 +158,7 @@ async function fastContactScraper(url: string | null): Promise<{ email: string; 
     }
 
     return { email, phone };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return { email: "", phone: "" }; 
   }
                          }
@@ -242,8 +242,8 @@ export async function GET(request: Request) {
         } else {
           console.warn(`[Fuel Pump] ${endpoint} blocked request. Status: ${response.status} ${response.statusText}`);
         }
-      } catch (err: any) {
-        console.warn(`[Fuel Pump] ${endpoint} timed out or failed: ${err.message}`);
+      } catch (err: unknown) {
+        console.warn(`[Fuel Pump] ${endpoint} timed out or failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 
@@ -311,7 +311,7 @@ export async function GET(request: Request) {
           metadata: { scrapedPhone: phone, scrapedEmail: email, scrapedWebsite: osmWebsite || "", osmId: el.id, inferredCapacity: aiResult.inferredCapacity || 0 },
           createdAt: Date.now(), updatedAt: Date.now(),
         };
-      } catch (err: any) {
+      } catch (err: unknown) {
         // Silent catch prevents a single bad venue from crashing the entire batch
         console.warn(`[Fuel Pump] Skipping venue ${venue.propertyName} due to processing error.`);
         return null; 

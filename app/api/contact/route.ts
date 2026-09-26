@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ ok: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Contact API error:", err);
     return NextResponse.json({ error: "Server error" }, { status: 500 });
   }

@@ -191,7 +191,7 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
         message: `${result.guestName} locked a slot for ${result.venueName} on ${result.eventDate}. Awaiting UTR.`,
         link:    "/host/bookings",
       });
-    } catch (err: any) { console.error("Notification failed:", err); }
+    } catch (err: unknown) { console.error("Notification failed:", err); }
 
     return { success: true, data: { bookingId: result.bookingId } };
   } catch (e: unknown) {
@@ -369,7 +369,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
           link:    "/guest",
         }),
       ]);
-    } catch (err: any) { console.error("Notification failed:", err); }
+    } catch (err: unknown) { console.error("Notification failed:", err); }
 
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
@@ -457,7 +457,7 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
         message: `The host couldn't verify your UTR for ${result.venueName} on ${result.eventDate}. The slot is now released. Contact support if you believe this is an error.`,
         link:    "/guest",
       });
-    } catch (err: any) { console.error("Notification failed:", err); }
+    } catch (err: unknown) { console.error("Notification failed:", err); }
 
     await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.reject", target: { type: "booking", id: bookingId }, metadata: { reason } });
     revalidatePath("/host/bookings");
@@ -549,7 +549,7 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
           link:    "/guest",
         }),
       ]);
-    } catch (err: any) { console.error("Notification failed:", err); }
+    } catch (err: unknown) { console.error("Notification failed:", err); }
 
     await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.cancel", target: { type: "booking", id: bookingId } });
     revalidatePath("/guest");
@@ -615,7 +615,7 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
         message: `${result.venueName} is yours on ${result.eventDate}. See you there!`,
         link:    "/guest",
       });
-    } catch (err: any) { console.error("Notification failed:", err); }
+    } catch (err: unknown) { console.error("Notification failed:", err); }
 
     revalidatePath("/host/bookings");
     revalidatePath("/guest");
@@ -810,7 +810,7 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
           message: "The host has responded to your inquiry. Open your inquiry to review and pay securely.",
           link:    `/track/${data.leadId}`,
         });
-      } catch (err: any) { console.error("Notification failed:", err); }
+      } catch (err: unknown) { console.error("Notification failed:", err); }
     }
 
     revalidatePath("/host/bookings");

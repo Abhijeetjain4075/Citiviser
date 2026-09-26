@@ -123,7 +123,7 @@ export async function GET(request: Request) {
       } else {
         console.warn(`❌ Failed Internal Verification (Score: ${score}). Issues: ${feedback.join(", ")}`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(`Generator Error on Attempt ${attempts}:`, err);
     }
   }

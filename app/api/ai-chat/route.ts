@@ -270,7 +270,7 @@ ${platformData}`,
             if (turn1.text) sse("message", { text: turn1.text });
           }
           sse("done", {});
-        } catch (err: any) {
+        } catch (err: unknown) {
           console.error("AI Chat Stream Error:", err);
           sse("message", { text: "I experienced a brief connection drop. Could you repeat that?" });
         } finally {
@@ -287,7 +287,7 @@ ${platformData}`,
         "X-Accel-Buffering": "no",
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("POST Handler Fatal Error:", err);
     return new Response(JSON.stringify({ error: "Internal Server Error" }), { status: 500 });
   }
