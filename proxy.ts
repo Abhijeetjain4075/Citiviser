@@ -32,7 +32,7 @@ const applyTechnicalHeaders = (res: NextResponse) => {
 
 const PROTECTED_ADMIN  = ["/admin"];
 // Public B2B acquisition page `/host` stays open; only dashboards need auth.
-const PROTECTED_AUTH   = ["/host/listings", "/host/bookings", "/host/quote", "/guest", "/booking"];
+const PROTECTED_AUTH   = ["/host/listings", "/host/bookings", "/host/quote", "/guest", "/booking", "/notification"];
 const COOKIE_NAME      = "citiviser_token";
 const SUPABASE_URL     = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -110,5 +110,7 @@ export const config = {
     "/host/:path*",
     "/guest/:path*",
     "/booking/:path*",
+    "/notification/:path*",
+    "/notification",
   ],
 };
