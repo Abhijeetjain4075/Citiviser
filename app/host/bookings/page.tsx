@@ -304,8 +304,7 @@ export default function HostBookingsPage() {
 
                         {/* ── 2. SAAS DASHBOARD (The Hub) ── */}
       <div className="bg-[#0b1120] py-16 md:py-20 relative overflow-hidden border-b border-white/10">
-        <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>
-        <div className="container px-5 mx-auto max-w-7xl relative z-10">
+                <div className="container px-5 mx-auto max-w-7xl relative z-10">
           <div className="flex items-center gap-2 mb-4">
             <Link href="/host" className="text-slate-400 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors">Host Portal</Link>
             <ChevronRight className="w-3 h-3 text-slate-600" />

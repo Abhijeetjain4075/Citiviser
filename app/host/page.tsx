@@ -315,7 +315,6 @@ function HostAcquisitionPortal() {
       <div className="min-h-screen bg-slate-50/30 pb-20">
         
         <header className="bg-gradient-to-r from-[#0b1120] to-[#1e293b] py-12 border-b border-white/10 relative overflow-hidden">
-          <div className="absolute inset-0 bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay"></div>
           <div className="container px-5 mx-auto max-w-7xl relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div>
               <h1 className="font-display font-black text-3xl text-white tracking-tight">Host Dashboard</h1>

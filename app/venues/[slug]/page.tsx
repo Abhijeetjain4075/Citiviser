@@ -140,7 +140,6 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         // exactly one H1 renders per page, in the content section below).
         return (
           <section className="relative w-full h-[45vh] md:h-[55vh] bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center overflow-hidden">
-            <div className="absolute inset-0 bg-[url('/mesh-pattern.png')] opacity-10 mix-blend-overlay"></div>
             <div className="relative z-10 text-center px-4 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white font-bold text-sm mb-6 shadow-xl">
                 <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verifiedByAdminId ? "Checked by us" : "Listing, not a certificate"}
@@ -150,7 +149,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               </p>
               <p className="text-blue-100 text-lg md:text-xl font-medium max-w-xl mx-auto">
                 {isUnclaimed
-                  ? "Secure your dates to unlock the host's complete portfolio and visual assets."
+                  ? "Is this your venue? Claim this page to publish real photos, pricing, and direct UPI bookings."
                   : `Request a direct quote for ${venue.propertyName}.`}
               </p>
             </div>

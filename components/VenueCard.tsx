@@ -39,8 +39,7 @@ export default function VenueCard({ venue, priority = false }: Props) {
           />
         ) : (
           <div className="absolute inset-0 bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center p-4 text-center">
-            <div className="absolute inset-0 bg-[url('/mesh-pattern.png')] opacity-10 mix-blend-overlay"></div>
-            <ShieldCheck className="w-8 h-8 text-white/80 mb-2" />
+                        <ShieldCheck className="w-8 h-8 text-white/80 mb-2" />
             <span className="text-white font-black tracking-widest uppercase text-[10px]">Location Verified</span>
           </div>
         )}
