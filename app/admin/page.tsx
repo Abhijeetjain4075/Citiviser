@@ -12,8 +12,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ShieldAlert, Settings2, Trash2, CheckCircle,
-  XCircle, BrainCircuit, Activity, Database, PlusCircle,
-  Scale, ImagePlus, Megaphone, AlertOctagon, MapPin
+  XCircle, Activity, Database, PlusCircle,
+  ImagePlus, Megaphone, AlertOctagon, MapPin
 } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "drizzle-orm";
@@ -43,8 +43,8 @@ async function verifySuperAdmin() {
 
 const cleanSlug = (text: string) => text.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
-interface AISettings { systemPrompt: string; strictnessLevel: number; autoVerifyVenues: boolean; }
-interface Guidelines { terms: string; privacy: string; cancellation: string; }
+
+
 
 async function getGodModeData() {
   try {
@@ -64,11 +64,11 @@ async function getGodModeData() {
       venues:    vRows  as any[],
       bookings:  bRows  as any[],
       blogs:     blRows as any[],
-      aiSettings: { autoVerifyVenues: false, systemPrompt: "", strictnessLevel: 8 } as AISettings,
-      guidelines: { terms: "", privacy: "", cancellation: "" } as Guidelines,
+      // NOTE: former AI-settings/guidelines controls removed 2026-09-26 —
+      // they only console.logged (no backing store, no consumers).
     };
   } catch (error: any) {
-    return { venues: [], bookings: [], blogs: [], aiSettings: { autoVerifyVenues: false, systemPrompt: "", strictnessLevel: 8 } as AISettings, guidelines: { terms: "", privacy: "", cancellation: "" } as Guidelines };
+    return { venues: [], bookings: [], blogs: [] };
   }
 }
 
@@ -85,20 +85,9 @@ async function processAndUploadFile(file: File, _folder: string): Promise<string
 }
 
 // ── 4. SERVER ACTIONS ──────────────────────────────────────────────────────
-async function updateGuidelines(formData: FormData) {
-  "use server"; await verifySuperAdmin();
-  // TODO: persist to a system_settings table when the requirement
-  // for editable terms/privacy in the admin UI returns.
-  console.log("[admin] updateGuidelines called with terms/privacy/cancellation");
-  revalidatePath("/admin"); revalidatePath("/");
-}
 
-async function updateAIEngine(formData: FormData) {
-  "use server"; await verifySuperAdmin();
-  // TODO: persist AI engine config to a system_settings table.
-  console.log("[admin] updateAIEngine called");
-  revalidatePath("/admin");
-}
+
+
 
 async function quickAddVenue(formData: FormData) {
   "use server"; const seeder = await verifySuperAdmin();
@@ -208,14 +197,14 @@ export default async function AdminDashboard() {
   const data = await getGodModeData();
   // rest of the JSX below renders the dashboard
   return <AdminDashboardUI data={data} {...{
-    updateGuidelines, updateAIEngine, quickAddVenue, uploadImagesToVenue,
+    quickAddVenue, uploadImagesToVenue,
     quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog
   }} />;
 }
 
 // The JSX lives in a separate component so the file remains readable.
 // It's a faithful port of the original layout.
-function AdminDashboardUI({ data, updateGuidelines, updateAIEngine, quickAddVenue, uploadImagesToVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: any) {
+function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: any) {
   // Original JSX ported from the previous Firestore-backed page.
   return (
     <main className="min-h-screen bg-slate-50 p-6 md:p-12">
@@ -311,26 +300,7 @@ function AdminDashboardUI({ data, updateGuidelines, updateAIEngine, quickAddVenu
         </div>
       </Section>
 
-      <Section title="AI Engine Settings" icon={BrainCircuit}>
-        <form action={updateAIEngine} className="space-y-3">
-          <textarea name="systemPrompt" defaultValue={data.aiSettings.systemPrompt} className="w-full border rounded p-2 min-h-[100px]" placeholder="System prompt" />
-          <Input name="strictnessLevel" type="number" defaultValue={data.aiSettings.strictnessLevel} />
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="autoVerifyVenues" defaultChecked={data.aiSettings.autoVerifyVenues} />
-            Auto-verify new venues
-          </label>
-          <button className="px-4 py-2 bg-slate-900 text-white rounded font-bold">Save AI Settings</button>
-        </form>
-      </Section>
 
-      <Section title="Guidelines" icon={Scale}>
-        <form action={updateGuidelines} className="space-y-3">
-          <textarea name="terms"        defaultValue={data.guidelines.terms}        placeholder="Terms of service"        className="w-full border rounded p-2 min-h-[80px]" />
-          <textarea name="privacy"      defaultValue={data.guidelines.privacy}      placeholder="Privacy policy"          className="w-full border rounded p-2 min-h-[80px]" />
-          <textarea name="cancellation" defaultValue={data.guidelines.cancellation} placeholder="Cancellation policy"     className="w-full border rounded p-2 min-h-[80px]" />
-          <button className="px-4 py-2 bg-slate-900 text-white rounded font-bold">Save Guidelines</button>
-        </form>
-      </Section>
     </main>
   );
 }

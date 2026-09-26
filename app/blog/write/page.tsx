@@ -211,6 +211,7 @@ export default function MediumStyleWritingStudio() {
   }
     return (
     <main className="min-h-screen bg-white pb-32">
+      <h1 className="sr-only">Write a journal article</h1>
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
       
       {/* ── MOBILE-FIRST MEDIUM CSS OVERRIDES ── */}

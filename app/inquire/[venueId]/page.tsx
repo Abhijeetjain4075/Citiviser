@@ -9,7 +9,7 @@
 // public /api/venues/[id] endpoint (safe projected fields only).
 
 import { useState, useEffect } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Calendar, Users, ArrowRight, ShieldCheck, Loader2, MapPin, User, PartyPopper, Music, Wine, UtensilsCrossed, BadgeCheck } from "lucide-react";
 import { submitLead } from "@/app/actions/leads";
@@ -31,6 +31,7 @@ const EVENT_TYPES = ["Wedding", "Reception", "Birthday", "Corporate Event", "Ann
 
 export default function InquiryPage() {
   const params = useParams<{ venueId: string }>();
+  const router = useRouter();
   const venueId = params?.venueId ?? "";
 
   // ── 1. FORM STATE ────────────────────────────────────────────────────────
@@ -95,7 +96,7 @@ export default function InquiryPage() {
     });
 
     if (result.success) {
-      window.location.href = `/track/${result.data!.leadId}`;
+      router.push(`/track/${result.data!.leadId}`);
       return;
     }
 
