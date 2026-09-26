@@ -239,7 +239,7 @@ export default function InquiryPage() {
 
             <div className="pt-2 space-y-4">
               <textarea
-                id="inq-msg" rows={2} value={message} onChange={(e) => setMessage(e.target.value)}
+                id="inq-msg" aria-label="Anything else the host should know" rows={2} value={message} onChange={(e) => setMessage(e.target.value)}
                 placeholder="Anything else the host should know? (optional)"
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 font-semibold text-gray-900 placeholder:text-gray-300 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all resize-none"
               />

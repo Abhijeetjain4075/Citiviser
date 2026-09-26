@@ -4,7 +4,7 @@
  * CITIVISER | EXECUTIVE PRESS DESK (SECURE ENV VERSION)
  * ─────────────────────────────────────────────────────────────────────────────
  * AUDITED LOGIC:
- * - Security: Strictly locked to 'therealabhijeetjain@gmail.com'.
+ * - Security: useAuth().isAdmin (bootstrap therealabhijeetjain@gmail.com OR Supabase app_metadata claim).
  * - Image Engine: Cloudinary via NEXT_PUBLIC Environment Variables.
  * - Anti-Hang: Replaced serverTimestamp with ISO strings for mobile stability.
  * - Routing: Hard redirect prevents Next.js client-side freezing.
