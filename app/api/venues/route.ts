@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { venues } from "@/db/schema";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { VENUE_CATEGORIES } from "@/lib/utils";
 
 export const runtime = "nodejs";
@@ -48,7 +48,10 @@ export async function GET(req: NextRequest) {
   const limit = Math.min(Number(sp.get("limit") ?? 12) || 12, 50);
   try {
     const db = getDb();
-    const conds = [eq(venues.status, "published"), isNull(venues.deletedAt)];
+    // Directory parity: published AND claimed. Unclaimed scrapes (ownerUid
+    // NULL, typically price 0) are not bookable inventory and must not
+    // appear as public listings — matches listVenues({status:"published"}).
+    const conds = [eq(venues.status, "published"), isNull(venues.deletedAt), sql`${venues.ownerUid} IS NOT NULL`];
     const city = sp.get("city");
     const category = sp.get("category");
     if (city) conds.push(eq(venues.city, city.slice(0, 80)));
