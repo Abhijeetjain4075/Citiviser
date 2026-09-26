@@ -94,7 +94,8 @@ export async function GET() {
     // Fetch Blogs, Venues (Active + Unclaimed Scraped), and System Settings
     const [blogsSnap, venuesSnap, settingsSnap] = await Promise.all([
       listPublishedBlogs({ limit: 100 }),
-      listVenues({ limit: 200 }),
+      // Published + claimed only: unclaimed scrapes must not ship as feed items.
+      listVenues({ status: "published", limit: 200 }),
       // system_settings not yet ported
       Promise.resolve(null)
     ]);

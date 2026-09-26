@@ -26,13 +26,21 @@ const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1497366216548-37526070
 
 // ── 2. METADATA: PROGRAMMATIC SEO ────────────────────────────────────────────
 export async function generateMetadata(): Promise<Metadata> {
+  // Thin-page guard: an empty newsroom must not be indexed (same pattern as
+  // city hubs). Re-indexes automatically once the first update publishes.
+  try {
+    const rows = await listPublishedBlogs({ limit: 1 });
+    if (rows.length === 0) {
+      return { title: "Official Announcements & Newsroom", robots: { index: false, follow: false } };
+    }
+  } catch { /* fail open to indexed on DB errors */ }
   return generateRankMetadata({
     title: "Official Announcements & Newsroom",
     description: "Read the latest official announcements, platform updates, and compliance directives directly from the Citiviser authority team.",
     urlPath: "/announcements",
     type: "website",
     keywords: ["Citiviser announcements", "venue compliance India", "hospitality platform updates", "official news", "event planning updates"],
-    imagePath: "/logo.png",
+    imagePath: "/og-home.jpg",
     authorName: "Citiviser Authority Board"
   });
 }
