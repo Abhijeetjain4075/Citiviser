@@ -21,14 +21,14 @@ const config: Config = {
       },
       colors: {
         navy:  { DEFAULT: "#0d2137", light: "#0e2d4a" },
-        blue:  { DEFAULT: "#0b4a7d", light: "#1565a8", xl: "#2179c4", soft: "#eff6ff" },
+        blue:  { DEFAULT: "#0A4D92", light: "#1565a8", xl: "#2179c4", soft: "#eff6ff" },
         ember: { DEFAULT: "#f26b21", light: "#ff8533" },
       },
       boxShadow: {
         card:       "0 2px 12px rgba(13,33,55,.07)",
         "card-hover": "0 16px 40px rgba(13,33,55,.12)",
-        blue:       "0 4px 16px rgba(11,74,125,.25)",
-        "blue-lg":  "0 8px 28px rgba(11,74,125,.35)",
+        blue:       "0 4px 16px rgba(10,77,146,.25)",
+        "blue-lg":  "0 8px 28px rgba(10,77,146,.35)",
         ember:      "0 4px 16px rgba(242,107,33,.28)",
       },
       keyframes: {
