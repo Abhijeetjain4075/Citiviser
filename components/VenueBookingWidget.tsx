@@ -15,7 +15,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Users, ArrowRight, Loader2, ShieldCheck, Minus, Plus, BadgeIndianRupee } from "lucide-react";
 import { submitLead } from "@/app/actions/leads";
-import { formatINR } from "@/lib/utils";
+import { formatINR, todayIST } from "@/lib/utils";
 import type { Venue } from "@/types";
 
 const EVENT_TYPES = ["Wedding", "Reception", "Birthday", "Corporate Event", "Anniversary", "Engagement", "Conference", "Party", "Other"];
@@ -33,7 +33,7 @@ export default function VenueBookingWidget({ venue }: { venue: Venue }) {
   const [eventType, setEventType]   = useState("Wedding");
 
   const hasPrice = !!venue.price && venue.price > 0;
-  const today = useMemo(() => new Date().toISOString().split("T")[0], []);
+  const today = useMemo(() => todayIST(), []);
 
   // Live Airbnb-style price breakdown (20% advance locks the slot).
   const breakdown = useMemo(() => {

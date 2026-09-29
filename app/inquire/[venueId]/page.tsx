@@ -13,7 +13,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Calendar, Users, ArrowRight, ShieldCheck, Loader2, MapPin, User, PartyPopper, Music, Wine, UtensilsCrossed, BadgeCheck } from "lucide-react";
 import { submitLead } from "@/app/actions/leads";
-import { formatINR } from "@/lib/utils";
+import { formatINR, todayIST } from "@/lib/utils";
 
 interface VenueContext {
   id: string;
@@ -183,7 +183,7 @@ export default function InquiryPage() {
                   <label htmlFor="inq-date" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">Event Date</label>
                   <input
                     id="inq-date" type="date" required
-                    min={new Date().toISOString().split("T")[0]}
+                    min={todayIST()}
                     value={eventDate} onChange={(e) => setEventDate(e.target.value)}
                     className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
                   />

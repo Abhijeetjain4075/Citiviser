@@ -11,6 +11,19 @@ export function makeSlug(text: string): string {
   return slugify(text, { lower: true, strict: true, trim: true });
 }
 
+// Today's date in Asia/Kolkata (the market's timezone). UTC midnight is
+// 05:30 IST — using toISOString() bans "today" for the first 5.5 hours
+// of every Indian morning on min={} date inputs.
+export function todayIST(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  return parts; // YYYY-MM-DD
+}
+
 export function formatINR(amount: number): string {
   return new Intl.NumberFormat("en-IN", {
     style:    "currency",

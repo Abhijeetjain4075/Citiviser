@@ -64,7 +64,13 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
   //       rotating the authorUid field anymore ──
   try {
     const h = await headers();
-    const ip = h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    // Vercel-first IP parity with lib/rateLimit (proxies rotate x-forwarded-for).
+    const ip = (
+      h.get("x-vercel-forwarded-for")?.split(",")[0].trim() ||
+      h.get("x-real-ip") ||
+      h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "unknown"
+    ).slice(0, 45);
     const rl = await checkRateLimit({ key: `blog-ip:${ip.slice(0, 45)}`, max: 6, windowMs: 24 * 60 * 60 * 1000 });
     if (!rl.allowed) {
       return { success: false, error: "Too many submissions from this network today. Please try again tomorrow." };

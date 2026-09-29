@@ -2,7 +2,7 @@
 // components/GlobalErrorBoundary.tsx
 // React class component — required by React for error boundaries.
 // Catches any render/lifecycle errors in the tree below it,
-// logs them to Firestore via /api/log-error, and shows a retry UI.
+// logs them to Postgres via /api/log-error, and shows a retry UI.
 // Auto-retries once after 2 seconds for transient errors.
 
 import { Component, ErrorInfo, ReactNode } from "react";
@@ -80,7 +80,7 @@ export default class GlobalErrorBoundary extends Component<Props, State> {
             </div>
             {!isChunkError && (
               <p className="text-xs text-slate-400 mt-4">
-                Error ID: {error.message.slice(0, 40)}
+                Our team has a record of this failure and will investigate.
               </p>
             )}
           </div>
