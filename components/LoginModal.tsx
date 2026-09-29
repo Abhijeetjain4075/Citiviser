@@ -12,6 +12,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { X, AlertCircle, Loader2, Building2, User } from "lucide-react";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
@@ -247,7 +248,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
 
           <p className="mt-4 text-[0.65rem] text-center text-slate-400 leading-relaxed">
             We&apos;ll email you a one-time sign-in link. No password to remember.<br />
-            By continuing you agree to our <a href="/terms" className="underline hover:text-slate-600">Terms</a> and <a href="/privacy" className="underline hover:text-slate-600">Privacy Policy</a>.
+            By continuing you agree to our <Link href="/terms" className="underline hover:text-slate-600">Terms</Link> and <Link href="/privacy" className="underline hover:text-slate-600">Privacy Policy</Link>.
           </p>
         </div>
       </div>
