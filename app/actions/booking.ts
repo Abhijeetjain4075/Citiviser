@@ -20,7 +20,7 @@ import { dbAtomic, getDb } from "@/db/client";
 import { venues, leads, bookings, utrLedger } from "@/db/schema";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { generateId } from "@/lib/id";
-import { isValidUTR } from "@/lib/utils";
+import { isValidUTR, canonicalUtr } from "@/lib/utils";
 import { requireAuth } from "@/lib/auth";
 import type { ActionResult } from "@/types";
 import { audit } from "@/lib/audit";
@@ -198,6 +198,7 @@ export async function createBooking(formData: FormData): Promise<ActionResult<{ 
       });
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
+    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.create", target: { type: "booking", id: result.bookingId } });
     return { success: true, data: { bookingId: result.bookingId } };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message : "Booking initialization failed." };
@@ -231,7 +232,11 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   const parsed = UTRSchema.safeParse(raw);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
 
-  const { leadId, venueId, utr } = parsed.data;
+  const { leadId, venueId } = parsed.data;
+  // Canonical form: UTRs are case-insensitive identifiers. Storing raw input
+  // let "abcd…12" and "ABCD…12" occupy two ledger keys, defeating the PK
+  // replay guard. Normalize once, use everywhere below.
+  const utr = canonicalUtr(parsed.data.utr);
   if (!isValidUTR(utr)) return { success: false, error: "UTR must be exactly 12 alphanumeric characters." };
   if (isFraudulentUTR(utr)) return { success: false, error: "Security Engine flagged this UTR as invalid. Please enter the real UTR from your bank app." };
 
@@ -370,12 +375,13 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
           uid:     result.guestUid,
           type:    "booking_created",
           title:   "UTR submitted — awaiting host confirmation ⏳",
-          message: `Your payment UTR for ${result.venueName} on ${result.eventDate} has been received. The host will confirm within 24 hours.`,
+          message: `Your payment UTR for ${result.venueName} on ${result.eventDate} has been received. The host will confirm within 2 hours.`,
           link:    "/guest",
         }),
       ]);
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
+    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.utr_submit", target: { type: "booking", id: result.bookingId } });
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
     return { success: true };

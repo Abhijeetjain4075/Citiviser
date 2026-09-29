@@ -70,6 +70,13 @@ export function isValidUTR(utr: string): boolean {
   return /^[a-zA-Z0-9]{12}$/i.test(utr.trim());
 }
 
+// Canonical ledger form: UTRs are case-insensitive bank references.
+// Every write/read against utrLedger MUST go through this first, or
+// "abcd…12" and "ABCD…12" occupy two keys and replay protection fails.
+export function canonicalUtr(utr: string): string {
+  return utr.trim().toUpperCase();
+}
+
 export function calcBookingAmounts(totalAmount: number) {
   const advanceAmount = Math.round(totalAmount * 0.20);
   const balanceAmount = totalAmount - advanceAmount;
