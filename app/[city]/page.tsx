@@ -108,7 +108,7 @@ export async function generateMetadata({ params }: { params: Promise<{ city: str
       ? `Top Verified Venues & Banquet Halls in ${cityName} | Citiviser`
       : `Venues in ${cityName} (Coming Soon) | Citiviser`,
     description: hasInventory
-      ? `Browse exclusive, AI-verified event venues and banquet halls in ${cityName}. Direct owner bookings. Zero commission. Secure UPI advance.`
+      ? `Browse event venues and banquet halls in ${cityName}. Direct owner bookings. Zero commission. Secure UPI advance.`
       : `Citiviser is onboarding verified venue hosts in ${cityName}. Check back soon, or list your property to be first.`,
     urlPath: `/${city}`,
     type: "website",
@@ -212,7 +212,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
             </div>
             <h2 className="text-2xl font-bold text-slate-900 tracking-tight mb-3">Demand is rising in {cityName}</h2>
             <p className="text-base text-slate-600 mb-8 max-w-md leading-relaxed">
-              We haven&apos;t onboarded AI-verified hosts in {cityName} just yet. Capture the entire market by being the very first verified venue.
+              No checked-in hosts in {cityName} just yet. Capture the entire market by listing the first venue here.
             </p>
             <Link 
               href="/host" 

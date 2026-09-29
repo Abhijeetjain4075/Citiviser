@@ -148,7 +148,7 @@ export default function AboutClient() {
               <p className="text-2xl mb-3" aria-hidden="true">🏛️</p>
               <h3 className="font-display font-black text-xl text-[#222222] mb-2">Find a venue</h3>
               <p className="text-[#6a6a6a] text-sm leading-relaxed mb-6">
-                Browse AI-verified banquet halls, farmhouses, and resorts. See real prices. Book with 20% UPI advance.
+                Browse banquet halls, farmhouses, and resorts with host-checked photos. See real prices. Book with 20% UPI advance.
               </p>
               <button onClick={handleGuestAction} className="inline-flex items-center gap-2 px-6 py-3 bg-ember text-white font-bold text-sm rounded-[8px] hover:bg-ember-light transition-all hover:-translate-y-0.5 shadow-ember">
                 Browse Venues →

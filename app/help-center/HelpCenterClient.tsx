@@ -48,7 +48,7 @@ const FAQS = [
   {
     category: "Trust & Safety",
     question: "What happens if a venue doesn't match its listing photos?",
-    answer: "Because of our strict AI-Verification, this is exceptionally rare. However, if you arrive at a venue and it significantly deviates from its verified listing, our Trust & Safety team is available 24/7. We will immediately intervene, freeze the host's account, and assist in securing a refund or alternative arrangement."
+    answer: "Because every listing passes AI checks plus human review before going live, this is rare. If a venue significantly deviates from its listing, contact us with photos and we will review the host, help with rebooking options, and guide the UPI dispute with your bank during business hours."
   },
 
   // BOOKING & POLICIES
@@ -82,7 +82,7 @@ const FAQS = [
   {
     category: "Hosting",
     question: "How do I set my minimum negotiation threshold?",
-    answer: "Inside your Host Dashboard, you can set a 'Listed Price' (what the public sees) and a 'Minimum Acceptable Price' (hidden from the public). The Civi AI Assistant uses this hidden threshold to automatically negotiate with guests and close bookings on your behalf 24/7."
+    answer: "Inside your Host Dashboard, set a fair Listed Price. Guests can ask Civi about availability and terms, but final prices are agreed directly between you and the guest."
   }
 ];
 

@@ -3,15 +3,17 @@ import { Metadata } from "next";
 import HelpCenterClient from "./HelpCenterClient";
 
 // 1. TECHNICAL SEO & PROGRAMMATIC SEO
+const HELP_URL_PATH = "/help-center";
+
 export const metadata: Metadata = {
   title: "Help Center | Citiviser - India's 0% Commission Venue Booking",
-  description: "Get instant help with Citiviser. Learn how to book AI-verified farmhouses, banquet halls, and resorts in New Delhi, Mumbai, and across India with 0% commission.",
-  keywords: "Citiviser help, venue booking support, 0% commission venues, AI verified farmhouses, New Delhi event spaces, UPI booking support",
-  alternates: { canonical: "https://citiviser.com/help-center" },
+  description: "Get help with Citiviser. Learn how to book farmhouses, banquet halls, and resorts across India with 0% commission.",
+  keywords: "Citiviser help, venue booking support, 0% commission venues, farmhouses India, event spaces, UPI booking support",
+  alternates: { canonical: HELP_URL_PATH },
   openGraph: {
     title: "Citiviser Support & Help Center",
-    description: "24/7 support for booking India's finest AI-verified event spaces.",
-    url: "https://citiviser.com/help-center",
+    description: "Support for booking India's event spaces, answered during business hours.",
+    url: HELP_URL_PATH,
     siteName: "Citiviser",
     locale: "en_IN",
     type: "website",
