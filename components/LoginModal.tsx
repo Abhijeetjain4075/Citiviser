@@ -10,7 +10,7 @@
 // The selected journey controls the post-auth destination. Platform roles
 // remain server-authorized and cannot be elevated by the client.
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { X, AlertCircle, Loader2, Building2, User } from "lucide-react";
@@ -39,6 +39,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
   const defaultType = forceType || (searchParams.get("type") === "host" ? "host" : "guest");
   const [accountType, setAccountType] = useState<"guest" | "host">(defaultType);
   const [form, setForm] = useState({ name: "", email: "" });
+  const firstFieldRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) {
@@ -47,12 +48,34 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
       setLoading(false);
     } else {
       setAccountType(defaultType);
+      // Move focus into the dialog for keyboard/screen-reader users.
+      const id = window.setTimeout(() => firstFieldRef.current?.focus({ preventScroll: true }), 60);
+      return () => window.clearTimeout(id);
     }
   }, [open, defaultType]);
 
   if (!open) return null;
 
   const postAuthPath = accountType === "host" ? "/host" : "/";
+
+  const trapTab = (e: React.KeyboardEvent) => {
+    if (e.key !== "Tab") return;
+    const root = (e.currentTarget as HTMLElement).closest('[role="dialog"]');
+    if (!root) return;
+    const items = [...root.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input, select, textarea, a[href]'
+    )].filter((el) => el.offsetParent !== null);
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   // ── AUTH HANDLERS ────────────────────────────────────────────────────────
   const handleGoogleAuth = async () => {
@@ -105,7 +128,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
 
   return (
     <div className="fixed inset-0 z-[900] bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="login-modal-title" className="bg-white rounded-[2rem] w-full max-w-md overflow-hidden shadow-2xl animate-fade-in relative border border-slate-200">
+      <div role="dialog" aria-modal="true" aria-labelledby="login-modal-title" onKeyDown={trapTab} className="bg-white rounded-[2rem] w-full max-w-md overflow-hidden shadow-2xl animate-fade-in relative border border-slate-200">
         <button type="button" aria-label="Close sign-in" onClick={onClose} className="absolute top-4 right-4 w-8 h-8 bg-slate-50 hover:bg-slate-100 rounded-full flex items-center justify-center transition-colors">
           <X className="w-4 h-4 text-slate-500" />
         </button>
@@ -130,6 +153,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
           <div className="flex p-1 bg-slate-100 rounded-xl mb-6">
             <button
               type="button"
+              aria-pressed={accountType === "guest"}
               onClick={() => { setAccountType("guest"); setError(""); }}
               className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-lg transition-all ${accountType === "guest" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
             >
@@ -137,6 +161,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
             </button>
             <button
               type="button"
+              aria-pressed={accountType === "host"}
               onClick={() => { setAccountType("host"); setError(""); }}
               className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-lg transition-all ${accountType === "host" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
             >
@@ -150,7 +175,12 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
             disabled={loading || !configured}
             className="w-full flex items-center justify-center gap-3 bg-white border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all text-slate-700 font-bold py-3 rounded-xl mb-3 disabled:opacity-50"
           >
-            <Image src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" width={20} height={20} unoptimized />
+            <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.3H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l-.1.1 3.5 2.7.2.1c2.2-2 3.8-5 3.8-8.7z"/>
+              <path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.8-2.9c-1 .7-2.4 1.2-4.1 1.2-3.1 0-5.8-2.1-6.8-5l-.1.1-3.7 2.9v.1C3.5 21.5 7.4 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.2 14.4c-.2-.7-.4-1.5-.4-2.4s.1-1.7.4-2.4l-.1-.1-3.6-2.8-.1.1C.5 8.6 0 10.2 0 12s.5 3.4 1.4 4.9l3.8-2.5z"/>
+              <path fill="#EA4335" d="M12 4.6c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.1 1.1 14.9 0 12 0 7.4 0 3.5 2.5 1.5 6.2l3.7 2.9c1-2.9 3.7-4.5 6.8-4.5z"/>
+            </svg>
             Continue with Google
           </button>
 
@@ -174,6 +204,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
               />
             )}
             <input
+              ref={firstFieldRef}
               type="email"
               placeholder="you@email.com"
               aria-label="Email address"
@@ -216,7 +247,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
 
           <p className="mt-4 text-[0.65rem] text-center text-slate-400 leading-relaxed">
             We&apos;ll email you a one-time sign-in link. No password to remember.<br />
-            By continuing you agree to our Terms and Privacy Policy.
+            By continuing you agree to our <a href="/terms" className="underline hover:text-slate-600">Terms</a> and <a href="/privacy" className="underline hover:text-slate-600">Privacy Policy</a>.
           </p>
         </div>
       </div>
