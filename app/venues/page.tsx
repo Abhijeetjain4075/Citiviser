@@ -64,7 +64,7 @@ export async function generateMetadata({
       `book venue ${userCity}`,
       "Citiviser venues",
       "zero commission booking",
-      "event spaces Delhi NCR",
+      "event spaces Delhi NCR", "event spaces India",
       "direct owner booking"
     ],
   });

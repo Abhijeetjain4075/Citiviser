@@ -137,7 +137,7 @@ export default function HelpCenterClient() {
               type="text" 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search 'Commission', 'AI Verification', 'Delhi Farmhouses'..." 
+              placeholder="Search 'Commission', 'AI Verification', 'Jaipur Farmhouses'..." 
               className="w-full pl-14 pr-6 py-5 rounded-2xl bg-white shadow-2xl text-slate-800 focus:outline-none focus:ring-4 focus:ring-[#F26B21]/50 transition-all text-lg font-medium"
               aria-label="Search help articles"
             />

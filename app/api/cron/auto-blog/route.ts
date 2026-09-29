@@ -43,7 +43,8 @@ export async function GET(request: Request) {
                 : (currentMonth > 5 && currentMonth < 9) ? "Monsoon"
                 : "Winter/Wedding Season";
 
-  const targetCity     = RankEngine.TARGET_CITIES[Math.floor(Math.random() * RankEngine.TARGET_CITIES.length)];
+  const cityPool = [...RankEngine.TARGET_CITIES, "Jaipur", "Lucknow", "Indore", "Chandigarh", "Varanasi", "Bhopal"];
+  const targetCity     = cityPool[Math.floor(Math.random() * cityPool.length)];
   const targetCategory = RankEngine.VENUE_CATEGORIES_SEO[Math.floor(Math.random() * RankEngine.VENUE_CATEGORIES_SEO.length)];
   const seoLinks       = RankEngine.getSpiderwebLinks(targetCity, targetCategory);
   const primaryLink    = seoLinks[0];

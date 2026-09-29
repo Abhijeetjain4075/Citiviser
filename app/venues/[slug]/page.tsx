@@ -66,7 +66,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     urlPath: `/venues/${slug}`,
     imagePath: safeImage,
     type: "website",
-    keywords: [venue.propertyName, `${venue.category} in ${venue.city}`, "event venues Delhi NCR", "zero commission venue booking", "direct owner contact", venue.city],
+    keywords: [venue.propertyName, `${venue.category} in ${venue.city}`, "event venues Delhi NCR", "event venues India", "zero commission venue booking", "direct owner contact", venue.city],
   });
 }
 // ── 3. MAIN DOM EXECUTION ───────────────────────────────────────────────────
