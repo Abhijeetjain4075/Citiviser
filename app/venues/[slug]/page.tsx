@@ -29,10 +29,10 @@ async function getVenue(slug: string): Promise<Venue | null> {
   try {
     const row = await getVenueBySlug(slug);
     if (!row) return null;
-    // Claim funnel: unclaimed rows render the claim page (noindex, no
-    // booking). Every other non-published status stays hidden.
+    // Prod reality: scraped rows are often status=published with no owner
+    // yet. Render anything published/unclaimed; bookability is decided
+    // separately (canBook) so claim pages never offer orphan bookings.
     if (row.status !== "published" && row.status !== "unclaimed") return null;
-    if (row.status === "published" && !row.ownerUid) return null;
     return row as unknown as Venue;
   } catch (e) {
     console.error("Venue Fetch Error:", e);
@@ -53,7 +53,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const venue = await getVenue(slug);
   
   if (!venue) return { title: "Venue Not Found | Citiviser", robots: { index: false, follow: false } };
-  if (venue.status === "unclaimed") {
+  const bookable =
+    venue.status === "published" &&
+    !!venue.ownerUid &&
+    Number((venue as any).price || 0) >= 500;
+  if (!bookable) {
     return { title: `${venue.propertyName} — Claim this venue | Citiviser`, robots: { index: false, follow: false } };
   }
 
@@ -80,7 +84,13 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   
   // 🌟 PEAK LOGIC: The State Machine Trigger
   // Price is a numeric string in Postgres ("0") — strict === 0 never matches.
-  const isUnclaimed = venue.status === "unclaimed" || Number(venue.price || 0) === 0;
+  // Bookable = published + real owner + real price. Everything else is a
+  // claim page (no booking widget, no Offer schema, noindex).
+  const canBook =
+    venue.status === "published" &&
+    !!venue.ownerUid &&
+    Number(venue.price || 0) >= 500;
+  const isUnclaimed = !canBook;
   
     return (
     <article className="min-h-screen bg-gray-50/50 pb-32 lg:pb-0">
