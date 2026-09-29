@@ -56,7 +56,11 @@ export async function getVenuesByIds(ids: string[]) {
 export async function getVenueBySlug(slug: string) {
   const db = getDb();
   const rows = await db.select().from(venues).where(eq(venues.slug, slug)).limit(1);
-  return rows[0] ?? null;
+  if (rows[0]) return rows[0];
+  // IDs are stable share targets too (tracker falls back to id when a
+  // legacy row has no slug) — one extra indexed lookup, no new surface.
+  const byId = await db.select().from(venues).where(eq(venues.id, slug)).limit(1);
+  return byId[0] ?? null;
 }
 
 export async function getOwnerVenues(uid: string) {

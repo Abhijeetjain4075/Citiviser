@@ -18,7 +18,7 @@ export default function RecentlyViewedTracker({ venue }: { venue: Venue }) {
     if (venue && !hasLogged.current) {
       add({
         id: venue.id,
-        slug: venue.slug || "",
+        slug: venue.slug || venue.id,
         propertyName: venue.propertyName,
         // Safely grab the first image, or leave empty if none exist
         coverImage: venue.images?.[0] || "",
