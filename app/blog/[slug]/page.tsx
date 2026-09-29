@@ -128,7 +128,7 @@ const getBlog = cache(async (slug: string): Promise<ExtendedBlog | null> => {
       id: data.id,
       publishedAt: getSafeDate(data.publishedAt || data.createdAt),
       updatedAt: getSafeDate(data.updatedAt || data.createdAt),
-coverImage: resolveCover(data.coverImage, (data as any).category),
+coverImage: resolveCover(data.coverImage, (data as any).category, data.slug),
     } as unknown as ExtendedBlog;
   } catch { return null; }
 });
