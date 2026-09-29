@@ -15,6 +15,7 @@ export default function AdminLeadsDashboard() {
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [vendorPhones, setVendorPhones] = useState<Record<string, string>>({});
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     if (authLoading) return;
@@ -30,13 +31,15 @@ export default function AdminLeadsDashboard() {
   const fetchLeads = async () => {
     if (!isAuthorized) return;
     setLoading(true);
+    setLoadError("");
     try {
       const res = await fetch("/api/admin/leads", { credentials: "include" });
-      if (!res.ok) { console.error("Fetch failed", res.status); return; }
+      if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
       const data = await res.json();
       setLeads(data.leads ?? []);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Secure fetch failed", error);
+      setLoadError("Could not load leads. Check connection and retry.");
     } finally {
       setLoading(false);
     }
@@ -51,9 +54,9 @@ export default function AdminLeadsDashboard() {
   };
 
   const triggerWhatsAppPitch = async (lead: any) => {
-    const phone = vendorPhones[lead.id];
-    if (!phone || phone.length < 10) {
-      toast.error("Please enter a valid 10-digit vendor WhatsApp number.");
+    const phone = vendorPhones[lead.id] ?? "";
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      toast.error("Enter a valid 10-digit Indian mobile number.");
       return;
     }
     setProcessingId(lead.id);
@@ -136,7 +139,12 @@ ${magicLink}
         </div>
 
         <div className="space-y-4">
-          {leads.length === 0 && !loading ? (
+          {loadError && !loading ? (
+            <div className="text-center py-12 bg-red-950/40 rounded-2xl border border-red-800" role="alert">
+              <p className="text-red-300 font-bold">{loadError}</p>
+              <button onClick={fetchLeads} className="mt-4 px-5 py-2.5 bg-red-600 text-white text-sm font-bold rounded-xl">Retry</button>
+            </div>
+          ) : leads.length === 0 && !loading ? (
             <div className="text-center py-12 bg-slate-800 rounded-2xl border border-slate-700">
               <p className="text-slate-400 font-bold">No active leads in the pipeline.</p>
             </div>
