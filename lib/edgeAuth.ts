@@ -9,9 +9,9 @@
 
 import { jwtVerify, type JWTPayload } from "jose";
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL
-  || process.env.NEXT_PUBLIC_ADMIN_EMAIL
-  || undefined;
+import { normalizeEmail, getBootstrapAdminEmail } from "./authCookies";
+
+const ADMIN_EMAIL = getBootstrapAdminEmail() || undefined;
 
 function getEdgeJwtSecret(): Uint8Array | null {
   const secret = process.env.SUPABASE_JWT_SECRET;
@@ -63,11 +63,10 @@ export async function verifyIdTokenEdge(jwt: string | null | undefined): Promise
 export function isAdminFromClaims(claims: EdgeClaims | null): boolean {
   if (!claims) return false;
   if (claims.app_metadata?.role === "admin") return true;
-  const adminEmail = ADMIN_EMAIL?.toLowerCase();
   if (
-    adminEmail &&
+    ADMIN_EMAIL &&
     typeof claims.email === "string" &&
-    claims.email.toLowerCase() === adminEmail &&
+    normalizeEmail(claims.email) === ADMIN_EMAIL &&
     claims.email_verified === true
   ) {
     return true;

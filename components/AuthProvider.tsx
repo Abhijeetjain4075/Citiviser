@@ -83,11 +83,19 @@ const AuthContext = createContext<AuthContextType>({
   logout:      async () => {},
 });
 
-const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "__no_admin__";
+import { getBootstrapAdminEmail, normalizeEmail } from "@/lib/authCookies";
 
 function deriveRole(supabaseUser: any): Role | null {
   if (!supabaseUser) return null;
-  if (supabaseUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()) return "admin";
+  // Break-glass is deliberately lenient here (email match only): the
+  // server re-verifies strictly (verified email required), so a UI
+  // false-positive can only show buttons that 403 — never grant access.
+  // Strictness here would risk hiding admin UI from the founder on
+  // provider-claim edge cases.
+  const adminEmail = getBootstrapAdminEmail();
+  if (adminEmail && normalizeEmail(supabaseUser.email) === adminEmail) {
+    return "admin";
+  }
   if (supabaseUser.app_metadata?.role === "admin") return "admin";
   if (supabaseUser.app_metadata?.role === "host") return "host";
   return "customer";

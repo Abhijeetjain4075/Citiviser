@@ -37,11 +37,10 @@ export interface MirrorClaims {
 
 export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
   const db = getDb();
-  const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase();
-  const emailLower = claims.email?.toLowerCase();
+  const { isBootstrapAdmin } = await import("@/lib/authCookies");
   const isAdmin =
     claims.isAdmin === true ||
-    (!!adminEmail && !!emailLower && claims.emailVerified === true && emailLower === adminEmail);
+    isBootstrapAdmin(claims.email, claims.emailVerified === true);
 
   // 1. Existence check — the common case is a single cheap SELECT.
   const existing = await db

@@ -16,3 +16,25 @@ export const AUTH_COOKIE_OPTIONS: CookieOptions = {
   secure: process.env.NODE_ENV === "production",
   maxAge: AUTH_COOKIE_MAX_AGE,
 };
+
+// Bootstrap admin matching. Trims + lowercases both sides: Vercel env values
+// frequently carry pasted whitespace, which silently broke admin access
+// (verified incident: ADMIN_EMAIL set yet dashboard unreachable).
+export function normalizeEmail(v: string | null | undefined): string {
+  return (v ?? "").trim().toLowerCase();
+}
+
+export function getBootstrapAdminEmail(): string {
+  return normalizeEmail(
+    process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL
+  );
+}
+
+export function isBootstrapAdmin(
+  email: string | null | undefined,
+  emailVerified: boolean
+): boolean {
+  const admin = getBootstrapAdminEmail();
+  const me = normalizeEmail(email);
+  return !!admin && !!me && emailVerified && me === admin;
+}

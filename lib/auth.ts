@@ -20,6 +20,7 @@ import { cookies, headers } from "next/headers";
 import { jwtVerify, type JWTPayload } from "jose";
 import { ensureUserRow } from "@/lib/supabase/mirror";
 import { getServerSession } from "@/lib/supabase/server";
+import { isBootstrapAdmin, getBootstrapAdminEmail } from "@/lib/authCookies";
 
 const SESSION_COOKIE_NAME  = "citiviser_token";
 // Lazy secret — never throw at import time so `next build` page-data
@@ -125,14 +126,12 @@ async function verify(): Promise<Caller> {
   const uid = payload.sub;
   if (!uid) throw new AuthError("Token missing subject", "INVALID_TOKEN");
 
-  const adminEmail = (process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL)?.toLowerCase();
-  const emailLower = payload.email?.toLowerCase();
   const emailVerified = payload.email_verified === true;
   // Break-glass email match requires verified email to prevent squat-takeover
   // before the real admin claims the address. Role claims remain authoritative.
   const isAdmin =
     payload.app_metadata?.role === "admin" ||
-    (!!adminEmail && !!emailLower && emailVerified && emailLower === adminEmail);
+    isBootstrapAdmin(payload.email, emailVerified);
 
   const isHost =
     isAdmin ||
@@ -180,8 +179,23 @@ export async function requireAuth(): Promise<Caller> {
 
 /** Throws if no admin caller. */
 export async function requireAdmin(): Promise<Caller> {
-  const c = await verify();
-  if (!c.isAdmin) throw new AuthError("Admin access required", "FORBIDDEN");
+  let c: Caller;
+  try {
+    c = await verify();
+  } catch (e) {
+    // Reason-coded for Vercel logs: distinguishes bad/expired tokens and
+    // missing secrets from genuine non-admin callers (PII-free).
+    console.warn("[auth] requireAdmin denied at verify:", e instanceof AuthError ? e.code : "UNKNOWN");
+    throw e;
+  }
+  if (!c.isAdmin) {
+    console.warn("[auth] requireAdmin denied: verified caller is not admin;", {
+      emailVerified: c.emailVerified,
+      role: c.role ?? null,
+      bootstrapConfigured: getBootstrapAdminEmail() !== "",
+    });
+    throw new AuthError("Admin access required", "FORBIDDEN");
+  }
   return c;
 }
 
