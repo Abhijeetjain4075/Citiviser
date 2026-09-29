@@ -404,9 +404,9 @@ export default async function BlogDetailPage({ params }: Props) {
                   <CheckCircle2 className="w-6 h-6 text-green-600" />
                 </div>
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Skip the hidden fees</p>
-                <p className="font-bold text-2xl text-slate-900 mb-4 leading-tight">Book Verified Venues Instantly</p>
+                <p className="font-bold text-2xl text-slate-900 mb-4 leading-tight">Book Venues Directly</p>
                 <p className="text-slate-600 text-sm mb-8 leading-relaxed">
-                  Direct UPI payments. Zero platform commission. Real pricing guaranteed.
+                  Direct UPI payments. Zero platform commission. Host-stated pricing, checked listings.
                 </p>
                 <Link
                   href="/venues"

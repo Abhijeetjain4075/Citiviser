@@ -1,1 +1,98 @@
-{"id": "com.citiviser.app", "name": "Citiviser: AI-Verified Venues & Stays", "short_name": "Citiviser", "description": "India\u2019s premier AI-governed marketplace. Talk to Civi to find verified event venues and book securely via UPI.", "start_url": "/", "scope": "/", "display": "standalone", "display_override": ["standalone", "minimal-ui"], "orientation": "any", "background_color": "#FFFFFF", "theme_color": "#0A4D92", "lang": "en-IN", "dir": "ltr", "categories": ["travel", "lifestyle", "events", "business"], "iarc_rating_id": "e", "icons": [{"src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}], "shortcuts": [{"name": "Ask Civi", "short_name": "Civi", "description": "Chat with our smart event expert", "url": "/", "icons": [{"src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png"}]}], "screenshots": [{"src": "/screenshots/home-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "India\u2019s Most Trusted Venue Platform"}, {"src": "/screenshots/citi-ai-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Chat with Civi"}, {"src": "/screenshots/venue-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Verified Listings & Transparent Pricing"}, {"src": "/screenshots/blog-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Expert Event Planning Guides"}, {"src": "/screenshots/desktop-preview.jpg", "sizes": "1920x1080", "type": "image/jpeg", "form_factor": "wide", "label": "Book effortlessly on Desktop"}], "prefer_related_applications": false}
+{
+  "id": "com.citiviser.app",
+  "name": "Citiviser: AI-Verified Venues & Stays",
+  "short_name": "Citiviser",
+  "description": "India’s premier AI-governed marketplace. Talk to Civi to find verified event venues and book securely via UPI.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0A4D92",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "categories": [
+    "travel",
+    "lifestyle",
+    "events",
+    "business"
+  ],
+  "iarc_rating_id": "e",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ask Civi",
+      "short_name": "Civi",
+      "description": "Chat with our smart event expert",
+      "url": "/",
+      "icons": [
+        {
+          "src": "/android-chrome-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/home-preview.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "India’s Most Trusted Venue Platform"
+    },
+    {
+      "src": "/screenshots/citi-ai-preview.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Chat with Civi"
+    },
+    {
+      "src": "/screenshots/venue-preview.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Verified Listings & Transparent Pricing"
+    },
+    {
+      "src": "/screenshots/blog-preview.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Expert Event Planning Guides"
+    },
+    {
+      "src": "/screenshots/desktop-preview.jpg",
+      "sizes": "1920x1080",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Book effortlessly on Desktop"
+    }
+  ],
+  "prefer_related_applications": false
+}

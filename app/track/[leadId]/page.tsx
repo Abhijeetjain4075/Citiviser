@@ -108,7 +108,7 @@ export default async function GuestTrackingPortal({
               </div>
               <h3 className="font-black text-xl text-slate-900 mb-2">Venue Unavailable</h3>
               <p className="text-sm font-medium text-slate-600 leading-relaxed mb-6 max-w-md mx-auto">
-                The host is fully booked for your requested date, or this request has expired. Browse other verified venues and send a new request in seconds.
+                The host is fully booked for your requested date, or this request has expired. Browse other venues and send a new request in seconds.
               </p>
               <Link
                 href="/venues"

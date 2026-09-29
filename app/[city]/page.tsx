@@ -105,7 +105,7 @@ export async function generateMetadata({ params }: { params: Promise<{ city: str
 
   return generateRankMetadata({
     title: hasInventory
-      ? `Top Verified Venues & Banquet Halls in ${cityName} | Citiviser`
+      ? `Top Event Venues & Banquet Halls in ${cityName} | Citiviser`
       : `Venues in ${cityName} (Coming Soon) | Citiviser`,
     description: hasInventory
       ? `Browse event venues and banquet halls in ${cityName}. Direct owner bookings. Zero commission. Secure UPI advance.`
@@ -141,7 +141,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
 
   const itemListSchema = generateGodLevelSchema({
     type: "ItemList",
-    title: `Verified Venues in ${cityName}`,
+    title: `Event Venues in ${cityName}`,
     urlPath: `/${citySlug}`,
     items: venues.slice(0, 15).map(v => ({
       name: v.propertyName,

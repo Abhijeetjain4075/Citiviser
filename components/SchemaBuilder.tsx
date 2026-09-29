@@ -53,9 +53,9 @@ export default function SchemaBuilder({ type, data, items }: BuilderProps) {
       // 3. The WebPage Identity
       schemaPayloads.push(generateGodLevelSchema({
         type: "WebPage",
-        title: data?.title || "Citiviser Verified Venues",
+        title: data?.title || "Citiviser Event Venues",
         urlPath: data?.urlPath || "/venues",
-        description: data?.description || "Browse India's top verified venues."
+        description: data?.description || "Browse India's event venues."
       } as SchemaProps));
       break;
 
