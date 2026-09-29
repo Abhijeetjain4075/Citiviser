@@ -109,7 +109,12 @@ export async function createVenue(
   }
   const ownerEmail = caller.email || data.ownerEmail;
   const coverImage = formData.get("coverImage")?.toString() || "";
-  if (coverImage && !isSafeHttpsUrl(coverImage)) {
+  // Sufficiency gate: photo-less listings can never be booked with
+  // confidence. Hosts upload before submit (unsigned Cloudinary preset).
+  if (!coverImage) {
+    return { success: false, error: "A cover photo is required — guests never book sight unseen." };
+  }
+  if (!isSafeHttpsUrl(coverImage)) {
     return { success: false, error: "Cover image must be a valid https URL." };
   }
 
@@ -283,6 +288,11 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
       if (rows.length === 0) throw new Error("Venue not found.");
       const venue = rows[0];
       if (venue.status !== "unclaimed") throw new Error("This venue has already been claimed.");
+      // Sufficiency gate (mirrors createVenue): claims without any photo —
+      // neither an upload nor the scraped row's images — stay unclaimed.
+      if (!data.coverImage && (!venue.images || venue.images.length === 0)) {
+        throw new Error("A cover photo is required to claim — upload one first.");
+      }
       if (venue.ownerUid) throw new Error("This venue already has an owner.");
 
       await tx.update(venues).set({
