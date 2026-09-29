@@ -62,13 +62,13 @@ export const viewport: Viewport = {
 };
 
 const baseMetadata = generateRankMetadata({
-  title:       "Citiviser | Event Venues in Delhi NCR",
-  description: "Delhi NCR marketplace for banquet halls and event spaces. Direct owner bookings. Zero guest commission. Listings are not verified until we have actually checked them.",
+  title:       "Citiviser | Event Venues Across India",
+  description: "India's marketplace for banquet halls and event spaces, launched in Delhi NCR. Direct owner bookings. Zero guest commission. Listings are not verified until we have actually checked them.",
   urlPath:     "",
   type:        "website",
   // Extremely targeted keywords, not stuffed or spammy.
   keywords: [
-    "venue booking Delhi NCR", "banquet halls Delhi", "direct owner venues", 
+    "venue booking Delhi NCR", "banquet halls Delhi", "event venues India", "direct owner venues", 
     "Citiviser", "zero commission venue booking"
   ],
 });
@@ -199,7 +199,7 @@ async function BlogTeaser() {
 // ── 5. SPIDERWEB INTERNAL LINKING DIRECTORY (SEO Booster) ─────────────────────
 // Clean, non-spammy navigation that funnels PageRank to city/category pages.
 function SpiderwebDirectory() {
-  const topCities = (TARGET_CITIES || []).slice(0, 6);
+  const topCities = [...(TARGET_CITIES || []).slice(0, 6), ...["Jaipur", "Lucknow", "Indore", "Chandigarh", "Varanasi", "Bhopal"]];
   const primaryCategory = (VENUE_CATEGORIES_SEO || ["Banquet Hall"])[0];
 
   return (
@@ -320,7 +320,7 @@ export default async function HomePage() {
             
             <div className="grid grid-cols-1 md:grid-cols-3 gap-12 max-w-5xl mx-auto">
               {[
-                { step: "01", title: "Find a space", body: "Browse banquet halls and event venues in Delhi NCR. What you see is a listing, not a certificate." },
+                { step: "01", title: "Find a space", body: "Browse banquet halls and event venues across India, starting with Delhi NCR. What you see is a listing, not a certificate." },
                 { step: "02", title: "Direct Contracting", body: "Bypass third-party brokers entirely. Communicate and finalize terms directly with the authorized property management." },
                 { step: "03", title: "Pay the host", body: "When you book, the 20% advance goes to the host via UPI. We do not sit in the middle of guest money." },
               ].map((s: any) => (

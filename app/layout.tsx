@@ -54,11 +54,11 @@ export const viewport: Viewport = {
 // ── 3. TECHNICAL SEO: Global Metadata Matrix ─────────────────────────────────
 // All verification, canonicals, and OpenGraph logic is handled securely inside rankEngine
 export const metadata: Metadata = generateRankMetadata({
-  title: "Citiviser | Event Venues in Delhi NCR",
-  description: "Delhi NCR event-venue marketplace. Direct host contact. Guests pay zero commission. Listings are not claimed as verified until they actually are.",
+  title: "Citiviser | Event Venues Across India",
+  description: "India's zero-commission event-venue marketplace, launched in Delhi NCR. Direct host contact. Guests pay zero commission. Listings are not claimed as verified until they actually are.",
   urlPath: "",
   type: "website",
-  keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "zero commission venue"],
+  keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "event venues India", "zero commission venue"],
 });
 
 // ── 4. MAIN ROOT LAYOUT ──────────────────────────────────────────────────────
