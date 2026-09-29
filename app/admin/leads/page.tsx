@@ -95,9 +95,9 @@ ${magicLink}
       case "new": return <span className="px-3 py-1 bg-red-100 text-red-700 text-[10px] font-black uppercase tracking-widest rounded-full animate-pulse">Action Required</span>;
       case "pinged": return <span className="px-3 py-1 bg-amber-100 text-amber-700 text-[10px] font-black uppercase tracking-widest rounded-full">Awaiting Quote</span>;
       case "quoted": return <span className="px-3 py-1 bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest rounded-full">Quote Sent</span>;
-      case "pending_utr":
-      case "accepted":
-      case "confirmed": return <span className="px-3 py-1 bg-green-100 text-green-700 text-[10px] font-black uppercase tracking-widest rounded-full flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Locked</span>;
+      case "pending_utr": return <span className="px-3 py-1 bg-amber-100 text-amber-700 text-[10px] font-black uppercase tracking-widest rounded-full">Awaiting host check</span>;
+      case "accepted": return <span className="px-3 py-1 bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest rounded-full">Quote accepted</span>;
+      case "confirmed": return <span className="px-3 py-1 bg-green-100 text-green-700 text-[10px] font-black uppercase tracking-widest rounded-full flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Booking confirmed</span>;
       default: return <span className="px-3 py-1 bg-slate-100 text-slate-700 text-[10px] font-black uppercase tracking-widest rounded-full">{status}</span>;
     }
   };

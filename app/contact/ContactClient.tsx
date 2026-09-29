@@ -43,7 +43,7 @@ export default function ContactClient() {
           </div>
           <h2 className="text-2xl font-black text-slate-900 mb-2">Message Sent!</h2>
           <p className="text-slate-500 text-sm leading-relaxed">
-            Thanks for reaching out. We typically reply within 2 hours during business hours.
+            Thanks for reaching out. If you need to follow up, email citiviser@gmail.com. Response times may vary.
           </p>
           <Link href="/venues" className="mt-6 inline-block rounded-xl bg-[#0A4D92] px-6 py-3 text-sm font-black text-white hover:bg-[#083d75]">
             Browse venues
@@ -77,7 +77,7 @@ export default function ContactClient() {
                 <Mail className="w-5 h-5 text-blue" />
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-1">Email Us</h3>
-              <p className="text-slate-500 mb-3 text-sm">Typically replies within 2 hours on weekdays.</p>
+              <p className="text-slate-500 mb-3 text-sm">For questions about listings, quotes, and support. Response times may vary.</p>
               <a
                 href="mailto:citiviser@gmail.com"
                 className="text-base font-bold text-ember hover:underline"
@@ -102,7 +102,7 @@ export default function ContactClient() {
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-1">Zero Commission</h3>
               <p className="text-slate-500 text-sm leading-relaxed">
-                We never charge venue owners a listing fee or commission. 100% of your earnings are yours.
+                The current booking flow charges no platform commission. If a separately priced placement or lead service is offered, its price and terms should be shown before you choose it.
               </p>
             </div>
           </div>
@@ -111,7 +111,7 @@ export default function ContactClient() {
           <div className="lg:col-span-2 bg-white p-8 md:p-10 rounded-3xl shadow-sm border border-slate-100">
             <h2 className="text-2xl font-black text-slate-900 mb-7">Send us a message</h2>
 
-            <form className="space-y-5" onSubmit={handleSubmit} noValidate>
+            <form className="space-y-5" method="post" onSubmit={handleSubmit}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="space-y-1.5">
                   <label htmlFor="contact-name" className="text-sm font-bold text-slate-700">
@@ -195,6 +195,9 @@ export default function ContactClient() {
                 <Send className="w-4 h-4" />
                 {submitting ? "Sending…" : "Send Message"}
               </button>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                We use the information you submit to respond to your request. See our <Link href="/privacy" className="font-semibold text-blue underline underline-offset-2">Privacy Policy</Link> for details.
+              </p>
             </form>
           </div>
         </div>

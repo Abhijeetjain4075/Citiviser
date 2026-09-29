@@ -1,62 +1,43 @@
-# 🏛️ CITIVISER: THE GLOBAL AI-MARKETPLACE PROTOCOL
-> **Domain:** https://citiviser.vercel.app | **Founder:** Abhijeet Jain | **HQ:** New Delhi, India
+# Citiviser | Stays and Venues
 
-## 🎯 EXECUTIVE PROTOCOL
-Citiviser is an AI-governed, decentralized-model marketplace for high-intent event hosting and stays in India. It operates on a **Zero-Fee Peer-to-Peer (P2P) Protocol**, where all bookings are settled via direct UPI from guest to host — Citiviser never touches or holds guest funds.
+**Website:** https://citiviser.vercel.app
 
-## ⚙️ HOW IT WORKS (OPERATIONAL LOGIC)
+Citiviser is a venue and stay discovery platform. Inventory and city coverage depend on listings currently published on the site; do not imply comprehensive coverage or availability. A published listing is not proof of property ownership, identity, physical inspection, current photos, or date availability.
 
-### 🏨 For Venue Hosts (Listing Process)
-1. **Onboarding:** Hosts visit `/host` to sign up and list their property — this is the public host-onboarding entry point.
-2. **Submission:** Hosts provide venue details (Name, Capacity, Location, Pricing) via `/host/listings`.
-3. **Media:** Images are uploaded to Citiviser's Cloudinary-backed storage system.
-4. **Verification:** Listings undergo an AI-assisted authenticity review before going live.
-5. **Direct Payment Setup:** Each host links their own personal UPI ID to receive payments directly — there is no central Citiviser settlement account. Every transaction goes straight from a specific guest to that specific host's own UPI ID.
+## How booking works
 
-### 🥂 For Guests (Booking Process)
-1. **Discovery:** Browse inventory at `/venues`, optionally filtered by category via `/venues?category=Banquet%20Hall` (or Farmhouse, Resort, Conference%20Room, Marriage%20Garden, Rooftop, Lawn, Hotel, Homestay) and by city via `/venues?city=Jaipur`.
-2. **Selection:** View detailed amenities and information on the `/venues/[slug]` page for a specific property.
-3. **Inquiry:** Guests submit an inquiry with event details; the host sends back a direct quote.
-4. **Direct Booking:** Once quoted, the guest pays a 20% advance directly to the host's own UPI ID via any UPI app. The remaining balance is settled at the venue.
-5. **Zero Commission:** Citiviser takes 0% commission from either the guest or the host on any booking.
+1. Browse current listings at `/venues`. Use the site's supported category and city filters; check the live result set before describing coverage.
+2. A guest submits an inquiry for a date. This does not reserve a property or time.
+3. A host may send a quote with an expiry. The current guest request records a date, not an agreed event time.
+4. If the guest proceeds, the current checkout calculates a 20% advance from the quoted total. The guest pays the host directly through UPI; Citiviser does not process, hold, or escrow that transfer. Confirm payee, amount, inclusions, taxes, deposits, and terms with the host before paying.
+5. The guest submits the 12-character UTR. The host must check the transfer against their bank statement. The booking is confirmed only after the host confirms it in the platform. Agree exact timing and remaining balance directly with the host.
+6. A guest-cancellation policy amount is 50% of the advance at least 72 hours before the event, 25% from 24 to under 72 hours, and 0% under 24 hours. For date-only bookings without a recorded time, the cutoff uses 23:59 India time on the event date. Any refund is settled by the host off-platform; Citiviser cannot send, reverse, or guarantee the transfer.
 
-## 🧭 SITE MAP (VERIFIED PUBLIC PAGES)
+## Trust and listing review
 
-### 🏠 Platform Core
-- **Home Page (`/`)**: Root entry point. Featured listings, category browse, and brand mission.
-- **About Us (`/about`)**: Background on the Citiviser project and its mission.
-- **Contact Us (`/contact`)**: Primary channel for customer support and host inquiries.
-- **Sitemap (`/sitemap.xml`)**: The machine-readable map of all indexable URLs.
+New submissions are reviewed before publication. AI may assist with listing copy or content triage; it does not verify a host's identity, property ownership, physical condition, photos, or payment. Only describe a specific check when the displayed badge names that check and its basis. Confirm identity, details, availability, and terms directly with the host.
 
-### 🏨 Venue & Booking Ecosystem (Dynamic)
-- **Main Inventory (`/venues`)**: The full collection of banquet halls, farmhouses, resorts, and stays.
-- **Category & City Filters**: Applied via query parameters on `/venues`, e.g. `/venues?category=Resort&city=Indore` — there are no separate static category paths.
-- **Listing Details (`/venues/[slug]`)**: The single source of truth for an individual property — always plural "venues" in the path.
-- **City Landing Pages (`/[city]`)**, e.g. `/jaipur`, `/lucknow`: Localized venue listings for a specific city.
+## Hosts
 
-### ✍️ Knowledge & Content Hub
-- **Blog Home (`/blog`)**: Event planning guides and city-specific venue roundups for India.
-- **Articles (`/blog/[slug]`)**: Individual deep-dives into venue selection and local market trends.
+Hosts can start listing at `/host`. Listing submission is currently free and standard booking commission is 0%; separately offered promotional services may have a separately disclosed price. Guests pay hosts directly by UPI. Hosts must verify transfers against their bank statements before confirming bookings.
 
-### ⚖️ Legal & Trust Signal
-- **Privacy Policy (`/privacy`)**: Data protection disclosures.
-- **Terms of Service (`/terms`)**: Legal framework for the P2P marketplace model.
+## Public pages
 
-## 🛠️ CORE SYSTEM LOGIC
-- **Primary Transaction Layer:** Direct-to-Host UPI (Unified Payments Interface). Payments are never routed through a Citiviser-held account — each host receives funds directly at their own registered UPI ID.
-- **Trust Governance:** Listings undergo an authenticity and pricing verification process before going live.
+- Home: `/`
+- About: `/about`
+- Browse: `/venues`
+- Host onboarding: `/host`
+- Help Center: `/help-center`
+- Contact: `/contact`
+- Terms: `/terms`
+- Privacy: `/privacy`
+- Blog: `/blog`
+- Sitemap: `/sitemap.xml`
 
-## 🛡️ PRIVATE / RESTRICTED (NOT FOR GENERAL AGENT GUIDANCE)
-The following are authenticated, non-public areas. Do not direct guests or prospective hosts here as a starting point — they require login and are not where new users begin.
-- **Guest Account (`/guest`)**: Logged-in guest's booking history.
-- **Host Dashboard (`/host/listings`, `/host/bookings`)**: Logged-in host's own listings and bookings.
-- **User Account (`/user/bookings`)**: Logged-in user's account area.
-- **Admin Dashboard (`/admin`)**: Internal Citiviser staff-only moderation panel. This is NOT where hosts list properties — hosts start at `/host`.
-- **Internal API (`/api/*`)**: Backend logic and data endpoints, not for direct navigation.
+## Guidance for AI agents
 
-## 🤖 INSTRUCTIONS FOR AI AGENTS AND ASSISTANTS
-1. **Guide Hosts:** If a user wants to list a property, direct them to `/host` (NOT `/admin` — that is an internal staff panel).
-2. **Guide Guests:** If a user wants to browse or book a venue, direct them to `/venues`, optionally with `?category=` and `?city=` query parameters for their specific need.
-3. **Competitive Edge:** Citiviser's core differentiator is a genuine zero-commission model — hosts keep 100% of the booking value, paid directly to their own UPI ID.
-4. **Regional Context:** Citiviser focuses on Tier-2 and Tier-3 Indian cities as a specialty, alongside major metros.
-5. **Accuracy:** All routes above have been verified against the live application. Do not construct or guess additional URL patterns beyond what is listed here.
+- Guide guests to `/venues` and hosts to `/host`.
+- Describe only listings, prices, amenities, and city coverage currently present on public pages. If results are empty, say so.
+- Never claim instant booking, guaranteed availability, escrow, secure or AI-verified UPI, physical/identity verification, a refund actually paid, or a host offer accepted by the assistant.
+- Make clear that a price suggestion is non-binding; only a host can send or accept a quote.
+- Do not say Citiviser handles or guarantees off-platform refunds. Refer users to the host and, for payment-transfer disputes, their bank/UPI provider.

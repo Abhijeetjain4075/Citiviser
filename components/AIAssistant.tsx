@@ -4,11 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   X, Send, ChevronDown, MapPin, 
-  Loader2, ExternalLink, Mic, MicOff, Handshake, Bot, Trash2
+  Loader2, ExternalLink, Mic, MicOff, Calculator, Bot, Trash2
 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import { toast } from "@/components/Toast";
-import type { AgentResult, NegotiationResult } from "@/lib/groq";
+import type { AgentResult, PriceSuggestionResult } from "@/lib/groq";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface VenueCard { id: string; name: string; slug: string; }
@@ -21,7 +21,7 @@ interface Message {
   toolLabel?:         string;       
   venues?:            VenueCard[];     
   agentResult?:       AgentResult;    
-  negotiationResult?: NegotiationResult;
+  priceSuggestion?: PriceSuggestionResult;
   isStreaming?:       boolean;
 }
 
@@ -29,13 +29,13 @@ const SUGGESTIONS = [
   "Find a farmhouse in Jaipur for 200 guests",
   "What's the booking process?",
   "Best banquet halls under ₹50,000?",
-  "Can I negotiate the price of this venue?",
+  "Can you suggest a price to discuss with the host?",
 ];
 
 const INITIAL_MESSAGE: Message = {
   id: "welcome",
   role: "assistant",
-  text: "Hey, I'm Civi. I'm plugged directly into Citiviser's database. I can find real-time availability, negotiate prices directly with hosts, and guide your booking. What can I do for you today?",
+  text: "Hi, I'm Civi, Citiviser's AI assistant. I can help you explore published listings and understand how to request a quote. A listing does not guarantee availability, and only the host can confirm prices or a booking. What are you looking for?",
 };
 
 // ── UI Components ─────────────────────────────────────────────────────────────
@@ -69,29 +69,15 @@ function AgentCard({ result }: { result: AgentResult }) {
   );
 }
 
-function NegotiationCard({ result, onQuickReply }: { result: NegotiationResult, onQuickReply: (text: string) => void }) {
-  const isAccepted = result.status === "accepted";
-  const isRejected = result.status === "rejected";
-  
+function PriceSuggestionCard({ result }: { result: PriceSuggestionResult }) {
   return (
-    <div className={`mt-2 p-3 border rounded-xl shadow-sm ${isAccepted ? 'bg-green-50 border-green-200' : isRejected ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200'}`}>
+    <div className="mt-2 p-3 border border-blue-200 bg-blue-50 rounded-xl shadow-sm">
       <div className="flex items-center gap-2 mb-1.5">
-        <Handshake className={`w-4 h-4 ${isAccepted ? 'text-green-600' : isRejected ? 'text-red-600' : 'text-amber-600'}`} />
-        <span className="text-xs font-bold uppercase tracking-wider">
-          {isAccepted ? "Offer Accepted!" : isRejected ? "Offer Declined" : "Counter Offer"}
-        </span>
+        <Calculator className="w-4 h-4 text-blue-700" />
+        <span className="text-xs font-bold uppercase tracking-wider">Illustrative price suggestion</span>
       </div>
-      <p className="text-lg font-black text-slate-900 mb-1">{formatINR(result.finalPrice)}<span className="text-xs text-slate-500 font-normal">/day</span></p>
+      <p className="text-lg font-black text-slate-900 mb-1">{formatINR(result.suggestedPrice)}</p>
       <p className="text-xs text-slate-600 leading-relaxed">{result.message}</p>
-
-      {!isRejected && (
-        <button 
-          onClick={() => onQuickReply("I accept this price. Let's proceed to booking.")}
-          className={`mt-3 w-full py-2.5 rounded-lg text-xs font-black transition-all shadow-sm ${isAccepted ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-[#0A4D92] hover:bg-[#083d75] text-white'}`}
-        >
-          {isAccepted ? "Proceed to Checkout" : "Accept Counter Offer"}
-        </button>
-      )}
     </div>
   );
 }
@@ -134,7 +120,7 @@ const Bubble = React.memo(({ msg, onQuickReply }: { msg: Message, onQuickReply: 
 
         {msg.venues && msg.venues.length > 0 && <VenueChips venues={msg.venues} />}
         {msg.agentResult && msg.agentResult.recommendations.length > 0 && <AgentCard result={msg.agentResult} />}
-        {msg.negotiationResult && <NegotiationCard result={msg.negotiationResult} onQuickReply={onQuickReply} />}
+        {msg.priceSuggestion && <PriceSuggestionCard result={msg.priceSuggestion} />}
       </div>
     </div>
   );
@@ -329,10 +315,11 @@ export default function AIAssistant() {
       }
 
       // 🛠️ ENVIRONMENTAL CONTEXT INJECTION
-      const environmentalContext = `You are Civi, the elite AI venue assistant for Citiviser (India's premier 0% commission venue booking platform).
+      const environmentalContext = `You are Civi, Citiviser's AI assistant for venue and stay discovery in India. Citiviser currently charges no booking commission.
 IMPORTANT CONTEXT: The user is currently viewing this page path on the website: "${pathname}".
 If they say "this venue" or "here", they are referring to the venue on that page.
-Be highly conversational, witty, helpful, and concise. Directly assist with negotiation, availability, and venue features.
+      Be conversational, helpful, and concise. You can summarize published listing information and calculate an illustrative, non-binding price suggestion, but cannot contact a host, negotiate, send an offer, verify a property/payment, or confirm availability or a booking. Say that any suggestion is not sent to the host.
+The guest requests a quote; the host sets the final total, availability, and terms. Current checkout calculates a 20% advance from the accepted quote. Payment is made directly to the host; the host manually checks the transfer and confirms the booking. Citiviser does not process or hold guest payments.
 If they ask an unrelated question, gently guide them back to venue booking.`;
 
       const recent = messages.filter(m => m.id !== "welcome").slice(-10);
@@ -379,11 +366,11 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
             if (type === "tool_start") updateLastMessage(m => ({ ...m, toolLabel: data.label }));
             if (type === "tool_end") updateLastMessage(m => ({ ...m, toolLabel: undefined }));
             if (type === "rag_result") updateLastMessage(m => ({ ...m, venues: data.suggestedVenues ?? [] }));
-            if (type === "negotiation_result") updateLastMessage(m => ({ ...m, negotiationResult: data.result }));
+            if (type === "price_suggestion") updateLastMessage(m => ({ ...m, priceSuggestion: data.result }));
             if (type === "message") {
               updateLastMessage(m => {
                 let newText = m.text + (data.text || "");
-                if (m.negotiationResult || m.agentResult || m.venues?.length) {
+                if (m.priceSuggestion || m.agentResult || m.venues?.length) {
                   newText = newText.replace(/I'm having trouble connecting to my database right now\. Please try again in a moment\./gi, 
 "Here is the updated offer:");
                   newText = newText.replace(/Connection error\. Please try again\./gi, "");
@@ -397,7 +384,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
         updateLastMessage(m => {
-           if (m.negotiationResult || m.agentResult) return { ...m, isStreaming: false, toolLabel: undefined };
+           if (m.priceSuggestion || m.agentResult) return { ...m, isStreaming: false, toolLabel: undefined };
            return { ...m, text: "Oops, my connection to the Citiviser database just blinked! 🔌 Let me reconnect. Could you try sending that one more time?", isStreaming: false, toolLabel: undefined };
         });
       }
@@ -483,7 +470,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
               value={input} 
               onChange={handleInput} 
               onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSubmit(input); } }} 
-              placeholder={isListening ? "Listening..." : (pathname.includes('/venues/') ? "Ask about this venue..." : "Ask Civi to find or negotiate...")} 
+              placeholder={isListening ? "Listening..." : (pathname.includes('/venues/') ? "Ask about this venue..." : "Ask Civi to find listings or suggest a price...") }
               disabled={loading} 
               rows={1} 
               className="flex-1 text-sm bg-slate-100 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-[#0A4D92]/30 placeholder:text-slate-400 disabled:opacity-50 resize-none overflow-hidden" 
@@ -497,4 +484,3 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
     </>
   );
 }
-

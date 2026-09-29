@@ -51,7 +51,7 @@ const generateSecureSlug = (title: string) => {
   return `${base}-${randomStr}`;
 };
 
-export async function submitBlog(formData: FormData): Promise<ActionResult<{ slug: string; approved: boolean }>> {
+export async function submitBlog(formData: FormData): Promise<ActionResult<{ slug: string; approved: boolean; pending: boolean }>> {
   // ── 1. Authenticated authors only (was: fully public + spoofable author) ──
   let caller;
   try {
@@ -138,8 +138,9 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
   const tags     = data.tags ? data.tags.replace(/#/g, "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 10) : [];
   const now      = new Date();
 
-  const isAiDown = aiResult.reason.includes("timeout") || aiResult.reason.includes("unavailable");
-  const status   = aiResult.approved ? "published" : (isAiDown ? "pending" : "rejected");
+  // AI moderation is not a factuality check. Keep every author submission
+  // private until a human reviewer explicitly publishes it.
+  const status = "pending";
 
   // ── 5. Author identity: verified session, with client display-name as
   //       non-authoritative fallback ──
@@ -175,7 +176,7 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
         aiModel:     "groq-verifier",
         viewCount:   0,
         readTimeMin: readTime,
-        publishedAt: aiResult.approved ? now : null,
+        publishedAt: null,
         createdAt:   now,
         updatedAt:   now,
       });
@@ -194,13 +195,7 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
       return actualSlug;
     });
 
-    if (status === "published") {
-      revalidatePath("/blog", "page");
-      revalidatePath("/", "layout");
-      pingWebSubHub().catch((err) => console.error("[Blog Engine] WebSub Ping Failed:", err));
-    }
-
-    return { success: true, data: { slug: finalSlug, approved: aiResult.approved } };
+    return { success: true, data: { slug: finalSlug, approved: aiResult.approved, pending: status === "pending" } };
   } catch (e: unknown) {
     console.error("[Blog Engine] Postgres Write Error:", e);
     return { success: false, error: "Database transaction failed. Please try again." };

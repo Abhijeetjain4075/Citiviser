@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { venues } from "@/db/schema";
-import { eq, isNull, and } from "drizzle-orm";
+import { eq, isNull, and, sql } from "drizzle-orm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,10 +44,10 @@ export async function GET(
     const rows = await db
       .select(PUBLIC_COLUMNS)
       .from(venues)
-      .where(and(eq(venues.id, id), isNull(venues.deletedAt)))
+      .where(and(eq(venues.id, id), eq(venues.status, "published"), sql`${venues.ownerUid} IS NOT NULL`, isNull(venues.deletedAt)))
       .limit(1);
     const venue = rows[0];
-    if (!venue || (venue.status !== "published" && venue.status !== "unclaimed")) {
+    if (!venue) {
       return NextResponse.json({ error: "Venue not found" }, { status: 404 });
     }
     return NextResponse.json({ venue });

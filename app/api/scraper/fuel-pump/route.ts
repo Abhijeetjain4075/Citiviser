@@ -2,10 +2,9 @@
 // ARCHITECTURE: Fully Parallel AI Matrix, Perfect Payload Encoding, Serverless Optimized
 
 import { NextResponse } from "next/server";
-import axios from "axios";
 import * as cheerio from "cheerio";
 import { verifyAndEnrichScrapedVenue } from "@/lib/groq";
-import { safeScrapeUrl } from "@/lib/safeUrl";
+import { safeFetchHtml } from "@/lib/safeUrl";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -51,10 +50,6 @@ async function upsertScrapedVenue(venueData: any): Promise<void> {
 
 // ── 1. STRICT SECURITY & TARGET MATRIX ────────────────────────────────────
 const CRON_SECRET = process.env.CRON_SECRET;
-
-if (!CRON_SECRET) {
-  console.error("FATAL: CRON_SECRET environment variable is missing.");
-}
 
 const DELHI_MICRO_MARKETS = [
   { name: "Ghitorni", lat: 28.4921, lon: 77.1207 },
@@ -124,18 +119,12 @@ function categorizeVenue(tags: any, name: string): { category: string; vertical:
 async function fastContactScraper(url: string | null): Promise<{ email: string; phone: string }> {
   if (!url) return { email: "", phone: "" };
 
-  // SSRF GUARD: OSM-supplied website tags are semi-trusted — validate before
-  // any outbound request (blocks metadata/localhost/private ranges).
-  const safe = safeScrapeUrl(url);
-  if (!safe.ok || !safe.url) return { email: "", phone: "" };
-  
   try {
-    const { data } = await axios.get(safe.url, {
-      timeout: 3500, // Hard kill external fetches to protect Vercel limits
-      maxContentLength: 512 * 1024,
-      maxBodyLength: 512 * 1024,
-      maxRedirects: 0,
-      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/8.2", "Accept": "text/html" }
+    const { data } = await safeFetchHtml(url, {
+      timeoutMs: 3500,
+      maxContentBytes: 512 * 1024,
+      maxRedirects: 2,
+      headers: { "User-Agent": "Mozilla/5.0 CitiviserDataEngine/8.2" },
     });
 
     const $ = cheerio.load(data);
@@ -222,7 +211,7 @@ export async function GET(request: Request) {
           body: encodedPayload, 
           headers: { 
             "Content-Type": "application/x-www-form-urlencoded",
-            "User-Agent": "CitiviserDataEngine/8.2 (contact@citiviser.com)"
+            "User-Agent": "CitiviserDataEngine/8.2 (citiviser@gmail.com)"
           }, 
           signal: controller.signal
         });
@@ -358,4 +347,3 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: "Scraper failed. Please try again later." }, { status: 500 });
   }
                                                              }
-

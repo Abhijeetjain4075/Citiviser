@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { getBaseUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Terms of Service — Citiviser",
   description: "Citiviser platform terms, booking policy, cancellation policy and payment terms.",
+  alternates: { canonical: `${getBaseUrl()}/terms` },
 };
 
 export default function TermsPage() {
@@ -10,27 +12,27 @@ export default function TermsPage() {
     {
       id: "general",
       title: "1. General Terms",
-      content: `Citiviser is a marketplace platform connecting venue hosts and guests for event bookings. By using Citiviser, you agree to these terms. Citiviser acts as an intermediary — we do not own any venues listed on the platform.`,
+      content: `Citiviser is a discovery and coordination platform connecting guests with venue and stay hosts. By using Citiviser, you agree to these terms. Citiviser does not own the properties listed on the platform.`,
     },
     {
       id: "bookings",
       title: "2. Booking Process",
-      content: `Bookings are processed in four stages: (1) Slot Intent — your chosen date and time slot is recorded as a booking intent; (2) Payment — you pay a 20% advance via UPI directly to the host's verified UPI ID shown at checkout (Citiviser never holds guest funds); (3) UTR Submission — you submit your 12-character alphanumeric Unique Transaction Reference after paying; (4) Confirmation — the host confirms within 2 hours of verifying the UTR in their own bank statement. The remaining 80% is paid directly to the host on the event day.`,
+      content: `The guest submits an event-date inquiry; this does not reserve a venue or time. The host may send a quote with an expiry. If the guest accepts, the guest pays the quoted advance directly to the host through UPI and submits the 12-character alphanumeric UTR. The host must check the transfer against their own bank statement. A booking is confirmed only when the host confirms it in the platform; there is no guaranteed two-hour confirmation time. The current guest request form records a date, not an agreed event time. Confirm the exact time and remaining balance directly with the host. Citiviser does not process, hold, or escrow the transfer.`,
     },
     {
       id: "payment",
       title: "3. Payment & Fees",
-      content: `Citiviser charges zero commission — guest commission 0%, host commission 0%, platform fee ₹0. The 20% advance is paid peer-to-peer from guest to host via UPI. Citiviser does not store payment card information and never touches the money flow. Duplicate UTRs are automatically rejected by our system to prevent fraud. Host UPI IDs are shown only after a quote is issued.`,
+      content: `The current platform terms set zero booking commission for guests and hosts and a ₹0 platform fee in this booking flow. Checkout calculates a 20% advance from the host's final quote; it is paid peer-to-peer from guest to host via UPI. Citiviser does not store payment-card information and does not receive or disburse the money. Duplicate UTRs are rejected by the system, but an accepted UTR is not proof that a transfer settled; the host must check their bank statement. Host UPI details are provided only for the guest-owned, active quote checkout. Separate promotional or placement services, if offered, may have their own disclosed price.`,
     },
     {
       id: "cancellation",
       title: "4. Cancellation Policy",
-      content: `Guest cancellations: If you cancel 72+ hours before the event, you receive 50% of the advance payment as a refund. If you cancel between 24–72 hours before the event, you receive 25% of the advance. Cancellations under 24 hours before the event are non-refundable. Host cancellations: If a host cancels a confirmed booking, 100% of the advance paid is refunded to the guest within 5–7 business days.`,
+      content: `Guest cancellations: 72 or more hours before the event, the policy refund amount is 50% of the advance; from 24 to under 72 hours, it is 25%; under 24 hours, it is 0%. For date-only bookings without a recorded time, the cutoff is calculated using 23:59 India time on the event date. Any refund is settled directly by the host; Citiviser does not hold funds, initiate the transfer, or guarantee that it has been sent. For a host cancellation, contact the host promptly to arrange return of the advance and contact Citiviser support if needed. A cancellation status in the app is not proof of a completed refund.`,
     },
     {
       id: "ai",
       title: "5. AI Moderation",
-      content: `All venue listings and blog posts on Citiviser are evaluated by our AI system before going live. The AI checks for content quality, relevance, accuracy, and compliance with our guidelines. AI decisions are final for initial screening, but you may contact us if you believe a listing was incorrectly rejected.`,
+      content: `AI tools may assist with listing copy, search, or content review. They can be inaccurate and do not verify a property's existence, ownership, identity, images, amenities, price, availability, or an article's factual accuracy. Publication or an AI-assisted review is not a guarantee or physical inspection. Listings remain subject to platform review and applicable host responsibilities.`,
     },
     {
       id: "liability",
@@ -45,7 +47,7 @@ export default function TermsPage() {
     {
       id: "contact",
       title: "8. Contact",
-      content: `For disputes, refund requests, or platform issues, contact us at citiviser@gmail.com. We aim to respond within 24–48 hours.`,
+      content: `For platform issues or a payment dispute, contact us at citiviser@gmail.com. Response times may vary. Because UPI payments are made directly to the host, contact your bank or UPI provider about a transfer; Citiviser cannot reverse or retrieve it.`,
     },
   ];
 
@@ -54,7 +56,7 @@ export default function TermsPage() {
       <div className="bg-gradient-to-r from-navy to-blue py-12">
         <div className="container">
           <h1 className="font-display font-black text-4xl text-white mb-2">Terms of Service</h1>
-          <p className="text-slate-300">Last updated: 24 September 2026</p>
+          <p className="text-slate-300">Last updated: 29 September 2026</p>
         </div>
       </div>
 
@@ -84,5 +86,3 @@ export default function TermsPage() {
     </div>
   );
 }
-
-

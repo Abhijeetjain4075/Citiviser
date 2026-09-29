@@ -1,109 +1,109 @@
-// app/api/analyze-image/route.ts — Multimodal venue image analysis
-// ─────────────────────────────────────────────────────────────────────────────
-// Upgraded Features:
-//   ✅ Firebase Auth Protection: Rejects requests from non-logged-in users.
-//   ✅ Domain Whitelisting: Only accepts images from approved storage buckets.
-//   ✅ Pre-flight Security: Verifies file size (<10MB) and type (image/*).
-//   ✅ Detailed Error Logging: For easier dashboard debugging.
-// ─────────────────────────────────────────────────────────────────────────────
-
+// Authenticated image-quality analysis for trusted Citiviser/CDN images.
+// This analyzes visual suitability only; it does not verify a venue or identity.
 import { NextRequest, NextResponse } from "next/server";
-import { analyzeVenueImage }         from "@/lib/groq";
-import { requireAuth }                 from "@/lib/auth";
+import { analyzeVenueImage } from "@/lib/groq";
+import { requireAuth } from "@/lib/auth";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
+import { readJsonWithinLimit } from "@/lib/requestBody";
+import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// ── Configuration ─────────────────────────────────────────────────────────────
-// Exact-host allowlist. FIX: the previous `hostname.endsWith(domain)` match
-// allowed attacker domains like `evil-firebasestorage.googleapis.com` to
-// pass. Hostnames must now match exactly (or be a direct subdomain of an
-// entry prefixed with a dot).
 const ALLOWED_DOMAINS = [
   "firebasestorage.googleapis.com",
   "res.cloudinary.com",
-  "citiviser.vercel.app"
+  "citiviser.vercel.app",
 ];
-const MAX_FILE_SIZE_MB = 10;
-const MAX_PER_HOUR     = 30; // authenticated per-IP AI budget
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const ImageRequestSchema = z.object({ imageUrl: z.string().trim().min(1).max(2048).url() }).strict();
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 function isHostAllowed(hostname: string): boolean {
   const host = hostname.toLowerCase();
-  return ALLOWED_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+  return ALLOWED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
+async function downloadImageAsDataUrl(url: string): Promise<string> {
+  const response = await fetch(url, {
+    method: "GET",
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok || !response.body) throw new Error("Image could not be fetched");
+
+  const mime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!ALLOWED_IMAGE_TYPES.has(mime)) throw new Error("Unsupported image type");
+  const declaredLength = response.headers.get("content-length");
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > MAX_IMAGE_BYTES) {
+    throw new Error("Image too large");
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_IMAGE_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error("Image too large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (total === 0) throw new Error("Image is empty");
+  const base64 = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("base64");
+  return `data:${mime};base64,${base64}`;
 }
 
 export async function POST(req: NextRequest) {
+  let caller;
   try {
-    // ── 1. Authentication Check ───────────────────────────────────────────────
-    try {
-      await requireAuth();
-    } catch {
-      return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
-    }
-
-    // ── 1b. Per-IP rate limit (AI cost control) ──────────────────────────────
-    const rl = await checkRateLimit({ key: `analyze-image:${getClientIP(req)}`, max: MAX_PER_HOUR, failClosed: true, windowMs: 60 * 60 * 1000 });
-    if (!rl.allowed) {
-      return NextResponse.json({ error: "Rate limit reached. Please try again later." }, { status: 429 });
-    }
-
-    // ── 2. Request Parsing ────────────────────────────────────────────────────
-    const body = await req.json().catch(() => ({}));
-    const { imageUrl } = body as { imageUrl?: string };
-
-    if (!imageUrl || typeof imageUrl !== "string") {
-      return NextResponse.json({ error: "Valid imageUrl is required." }, { status: 400 });
-    }
-
-    // ── 3. URL Validation (protocol + exact-host allowlist) ───────────────────
-    let urlObj: URL;
-    try {
-      urlObj = new URL(imageUrl);
-    } catch {
-      return NextResponse.json({ error: "Malformed image URL." }, { status: 400 });
-    }
-    if (urlObj.protocol !== "https:") {
-      return NextResponse.json({ error: "Only https image URLs are allowed." }, { status: 400 });
-    }
-    if (!isHostAllowed(urlObj.hostname)) {
-      return NextResponse.json({
-        error: "Security Block: Image domain not allowed."
-      }, { status: 403 });
-    }
-
-    // ── 4. Pre-flight Network Check ───────────────────────────────────────────
-    // Check headers to ensure the file is actually an image and under 10MB
-    try {
-      const headRes = await fetch(imageUrl, { method: "HEAD" });
-      if (headRes.ok) {
-        const contentType = headRes.headers.get("content-type");
-        const contentLength = headRes.headers.get("content-length");
-
-        if (contentType && !contentType.startsWith("image/")) {
-          return NextResponse.json({ error: "URL does not point to a valid image file." }, { status: 400 });
-        }
-        
-        if (contentLength && parseInt(contentLength) > MAX_FILE_SIZE_MB * 1024 * 1024) {
-          return NextResponse.json({ 
-            error: `Image exceeds the ${MAX_FILE_SIZE_MB}MB size limit.` 
-          }, { status: 400 });
-        }
-      }
-    } catch (e: any) {
-      // If HEAD request fails due to CDN restrictions, we log it but still try the analysis
-      console.warn("Pre-flight image check skipped due to network policy.");
-    }
-
-    // ── 5. AI Execution ───────────────────────────────────────────────────────
-    const result = await analyzeVenueImage(imageUrl);
-    return NextResponse.json(result);
-
-  } catch (err) {
-    console.error("[Image Analysis Error]:", err);
-    return NextResponse.json({ error: "Internal analysis failure" }, { status: 500 });
-  }
+    caller = await requireAuth();
+  } catch {
+    return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
   }
 
+  const [userLimit, ipLimit] = await Promise.all([
+    checkRateLimit({ key: `analyze-image:user:${caller.uid}`, max: 20, failClosed: true, windowMs: 60 * 60 * 1000 }),
+    checkRateLimit({ key: `analyze-image:ip:${getClientIP(req)}`, max: 30, failClosed: true, windowMs: 60 * 60 * 1000 }),
+  ]);
+  const limit = !userLimit.allowed ? userLimit : !ipLimit.allowed ? ipLimit : null;
+  if (limit) {
+    return NextResponse.json({ error: "Image review limit reached. Please try again later." }, {
+      status: 429,
+      headers: { "Retry-After": String(Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000))) },
+    });
+  }
 
+  const bounded = await readJsonWithinLimit(req, 4 * 1024);
+  if (!bounded.ok) {
+    return NextResponse.json({ error: bounded.status === 413 ? "Payload too large" : "Invalid JSON body" }, { status: bounded.status });
+  }
+  const parsed = ImageRequestSchema.safeParse(bounded.value);
+  if (!parsed.success) return NextResponse.json({ error: "A valid image URL is required." }, { status: 400 });
 
+  const url = new URL(parsed.data.imageUrl);
+  if (
+    url.protocol !== "https:" ||
+    !isHostAllowed(url.hostname) ||
+    (url.port !== "" && url.port !== "443") ||
+    url.username !== "" || url.password !== "" || url.hash !== ""
+  ) {
+    return NextResponse.json({ error: "Image URL must use an allowed HTTPS image host." }, { status: 403 });
+  }
+
+  try {
+    const imageDataUrl = await downloadImageAsDataUrl(url.toString());
+    const result = await analyzeVenueImage(imageDataUrl);
+    return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    return NextResponse.json({ error: "Image could not be safely retrieved or reviewed." }, { status: 422 });
+  }
+}

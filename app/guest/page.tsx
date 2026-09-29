@@ -26,9 +26,9 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  slot_locked:    "Slot Locked",
+  slot_locked:    "Awaiting Host Check",
   pending_utr:    "Awaiting Payment",
-  utr_submitted:  "Pending Host Verification",
+  utr_submitted:  "Awaiting Host Verification",
   confirmed:      "Confirmed",
   completed:      "Completed",
   cancelled:      "Cancelled",
@@ -67,10 +67,12 @@ export default function GuestPage() {
     const res = await cancelBooking(fd);
     if (res.success) {
       const info = (res as any).data;
-      if (info?.refundAmount > 0) {
-        setCancelInfo(`Cancelled. Refund ₹${Number(info.refundAmount).toLocaleString("en-IN")} to be settled off-platform by the host${info.payee ? ` (${info.payee})` : ""}.`);
+      if (!info?.paymentVerified) {
+        setCancelInfo("Cancelled. No payment is verified on this booking. If you transferred money to the host, contact them and your UPI provider about any refund.");
+      } else if (info?.refundAmount > 0) {
+        setCancelInfo(`Cancelled. Under the current policy, the host owes ₹${Number(info.refundAmount).toLocaleString("en-IN")} off-platform. Citiviser has not sent this refund${info.payee ? `; contact the host at ${info.payee}` : "; contact the host"}.`);
       } else {
-        setCancelInfo("Cancelled. No refund due under 24 hours as per policy.");
+        setCancelInfo("Cancelled. Under the current policy, no refund amount is due for this cancellation. Citiviser does not hold or return funds.");
       }
       setConfirmCancelId(null); // The realtime listener will instantly update the UI
     } else {
@@ -169,7 +171,7 @@ export default function GuestPage() {
         <div className="bg-gradient-to-b from-blue to-[#083d75] pt-12 pb-16 rounded-b-[2.5rem] shadow-lg">
           <div className="container max-w-5xl mx-auto px-5">
             <h1 className="font-black text-3xl md:text-5xl text-white tracking-tight">My Tickets</h1>
-            <p className="text-white/80 font-medium mt-2 text-sm md:text-base">Manage your verified bookings and payments.</p>
+            <p className="text-white/80 font-medium mt-2 text-sm md:text-base">Manage your booking requests, host responses, and status.</p>
           </div>
         </div>
 
@@ -241,13 +243,13 @@ export default function GuestPage() {
                       
                       <div className="grid grid-cols-2 gap-4 text-sm font-semibold text-slate-600 mb-4">
                         <div className="flex items-center gap-2"><Calendar className="w-4 h-4 text-blue" /> {b.eventDate}</div>
-                        <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-blue" /> {b.timeSlot}</div>
+                        <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-blue" /> {b.timeSlot || "Confirm time with host"}</div>
                         <div className="flex items-center gap-2 col-span-2"><MapPin className="w-4 h-4 text-blue" /> {b.venueCity}</div>
                       </div>
                       
                       {b.utr && (
                         <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                          <ShieldCheck className="w-3.5 h-3.5 text-green-500" /> UTR Verified: <span className="font-mono text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{b.utr}</span>
+                          <ShieldCheck className="w-3.5 h-3.5 text-green-500" /> UTR submitted{b.utrVerified ? " · host reports transfer checked" : " · awaiting host check"}: <span className="font-mono text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{b.utr}</span>
                         </p>
                       )}
                     </div>
@@ -261,15 +263,15 @@ export default function GuestPage() {
                     
                     <div className="space-y-3 mb-6">
                       <div className="flex justify-between items-center text-sm font-bold text-slate-500">
-                        <span>Total Price</span>
+                        <span>Quote total</span>
                         <span className="text-slate-900">{formatINR(b.totalAmount)}</span>
                       </div>
                       <div className="flex justify-between items-center text-sm font-bold text-slate-500">
-                        <span>Advance Paid</span>
-                        <span className="text-green-600 bg-green-50 px-2 py-0.5 rounded">{formatINR(b.advanceAmount)}</span>
+                        <span>{b.utrVerified ? "Advance (host reports checked)" : b.utr ? "Advance claimed by guest" : "Quoted advance"}</span>
+                        <span className={`${b.utrVerified ? "text-green-700 bg-green-50" : "text-amber-700 bg-amber-50"} px-2 py-0.5 rounded`}>{formatINR(b.advanceAmount)}</span>
                       </div>
                       <div className="flex justify-between items-center pt-3 border-t border-slate-200">
-                        <span className="text-xs font-black uppercase tracking-widest text-slate-400">Balance Due</span>
+                        <span className="text-xs font-black uppercase tracking-widest text-slate-400">Remaining under quote</span>
                         {/* 🌟 CRITICAL BUSINESS FIX: Strictly displays Balance Amount */}
                         <span className="text-lg font-black text-ember">{formatINR(b.balanceAmount || (b.totalAmount - b.advanceAmount))}</span>
                       </div>

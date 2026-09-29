@@ -41,7 +41,7 @@ export default function Footer() {
               <span className="font-display font-black text-xl tracking-wide text-white">CITIVISER</span>
             </div>
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm mb-5">
-              India&apos;s AI-assisted marketplace for event venues across Tier-1, Tier-2 and Tier-3 cities. Zero commission. UPI-native. Direct booking.
+              AI-assisted discovery for event venues and stays in India. Request a quote, agree the details with the host, and pay the host directly if you proceed. Citiviser does not process guest payments.
             </p>
             <a href="mailto:citiviser@gmail.com" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-ember transition-colors">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -125,11 +125,11 @@ export default function Footer() {
             © {currentYear} Citiviser. Built in Bharat, for Bharat. All rights reserved.
           </p>
           <div className="flex flex-wrap justify-center items-center gap-4 text-xs text-slate-600">
-            <span>Zero Commission Platform</span>
+            <span>0% booking commission</span>
             <span>·</span>
-            <span>UPI-Native Payments</span>
+            <span>Direct-to-host UPI</span>
             <span>·</span>
-            <span>Checked Venues</span>
+            <span>Host quotes</span>
           </div>
         </div>
       </div>

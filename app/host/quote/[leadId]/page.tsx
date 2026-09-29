@@ -8,8 +8,8 @@
 //     phone-OTP anonymous flow (which let a browser assert venue ownership)
 //     is retired. Unclaimed venues are claimed atomically server-side as
 //     part of submitQuote, with the verified caller becoming the owner.
-//   • KYC/cover uploads go to Cloudinary (same unsigned preset as the host
-//     portal); URLs are validated server-side before persistence.
+//   • Optional cover photos go to Cloudinary; this form does not collect or
+//     verify identity/ownership documents.
 
 // NEW SECURITY ARCHITECTURE (v1 context, preserved for history):
 //   → Host receives secure link with leadId → hosted page loads lead+venue
@@ -66,7 +66,6 @@ export default function HostQuoteGateway() {
   const [quoteAmount,   setQuoteAmount]   = useState("");
   const [upiId,         setUpiId]         = useState("");
   const [hostPhone,     setHostPhone]     = useState("");
-  const [docFile,       setDocFile]       = useState<File | null>(null);
   const [photoFile,     setPhotoFile]     = useState<File | null>(null);
   const [isSubmitting,  setIsSubmitting]  = useState(false);
 
@@ -75,11 +74,10 @@ export default function HostQuoteGateway() {
 
   const verifiedUser: AppUser | null = sessionUser;
 
-  const handleFileSelect = (file: File | undefined, type: "doc" | "photo") => {
+  const handlePhotoSelect = (file: File | undefined) => {
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) { setError("File exceeds the 5MB limit."); return; }
-    if (type === "doc") setDocFile(file);
-    else setPhotoFile(file);
+    setPhotoFile(file);
   };
 
   // ── 1. Fetch lead + venue (server-verified: caller must own the venue) ─────
@@ -146,11 +144,9 @@ export default function HostQuoteGateway() {
     setError("");
 
     try {
-      let uploadedDocUrl   = (venue as any).kycDocUrl || (venue as any).kycDocumentUrl || "";
       let uploadedPhotoUrl = venue.coverImage     || "";
 
       const uid = verifiedUser.uid;
-      if (docFile)   uploadedDocUrl   = await uploadToCloudinary(docFile,   `citiviser/host_kyc/${uid}`);
       if (photoFile) uploadedPhotoUrl = await uploadToCloudinary(photoFile, `citiviser/venues/${uid}/${venue.id}`);
 
       const fd = new FormData();
@@ -158,7 +154,6 @@ export default function HostQuoteGateway() {
       fd.append("hostQuoteAmount", String(numericQuote));
       fd.append("upiId", upiId.trim());
       fd.append("ownerPhone", hostPhone);
-      if (uploadedDocUrl)   fd.append("kycDocUrl", uploadedDocUrl);
       if (uploadedPhotoUrl) fd.append("coverImage", uploadedPhotoUrl);
 
       const result = await submitQuote(fd);
@@ -207,7 +202,7 @@ export default function HostQuoteGateway() {
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5 text-center">
       <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-6" />
       <h2 className="text-3xl font-black text-white mb-3">Quote Submitted</h2>
-      <p className="text-slate-400 text-sm max-w-md mx-auto mb-8">Your quote has been routed to the guest. You will be notified when they complete payment.</p>
+      <p className="text-slate-400 text-sm max-w-md mx-auto mb-8">Your quote has been sent to the guest. If they submit a payment reference, check the transfer against your bank statement before confirming the booking.</p>
       <button onClick={() => router.push("/host/bookings")} className="px-8 py-3 bg-slate-800 text-white font-bold rounded-xl border border-slate-700">Back to Bookings</button>
     </div>
   );
@@ -220,7 +215,7 @@ export default function HostQuoteGateway() {
         <Shield className="w-12 h-12 text-blue-500 mx-auto mb-4" />
         <h2 className="text-xl font-black text-white mb-2">Host Login Required</h2>
         <p className="text-slate-400 text-sm mb-6">
-          Sign in to submit your quote. If this venue is unclaimed, signing in lets you claim it instantly.
+          Sign in to submit your quote. If this venue is unclaimed, signing in lets you start a claim request for review.
         </p>
         <button
           onClick={() => setShowLogin(true)}
@@ -241,17 +236,17 @@ export default function HostQuoteGateway() {
           <h1 className="text-3xl font-black text-white tracking-tight">Citiviser Host Portal</h1>
           <div className="flex items-center justify-center gap-2 mt-3">
             <span className="text-[10px] font-black text-green-400 uppercase tracking-widest bg-green-500/10 px-3 py-1 rounded-full border border-green-500/20">
-              ✓ Identity Verified
+              ✓ Signed in
             </span>
             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-800 px-3 py-1 rounded-full border border-slate-700">
               0% Commission
             </span>
           </div>
-          {isClaimMode && (
-            <p className="mt-3 text-xs font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-2 inline-block">
-              This venue is unclaimed — submitting your quote claims it for your account (subject to admin review).
-            </p>
-          )}
+            {isClaimMode && (
+              <p className="mt-3 text-xs font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-2 inline-block">
+              This venue is unclaimed — submitting your quote starts a claim for your account. It remains pending review; no identity or ownership verification is performed by this form.
+              </p>
+            )}
         </div>
 
         {lead && (
@@ -304,7 +299,7 @@ export default function HostQuoteGateway() {
             <hr className="border-slate-700" />
             <div className="space-y-4">
               <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Payout UPI ID *</label>
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Direct-payment UPI ID *</label>
                 <input
                   type="text" required value={upiId}
                   onChange={e => setUpiId(e.target.value)}
@@ -323,21 +318,14 @@ export default function HostQuoteGateway() {
                 />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {(["doc", "photo"] as const).map(type => {
-                  const file    = type === "doc" ? docFile : photoFile;
-                  const label   = type === "doc" ? "Electricity Bill / Lease" : "Venue Cover Photo";
-                  const accept  = type === "doc" ? ".pdf,.jpg,.jpeg,.png" : "image/jpeg,image/png,image/webp";
-                  return (
-                    <label key={type} className={`relative border-2 border-dashed ${file ? "border-green-500/50 bg-green-500/5" : "border-slate-600"} rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer`}>
-                      <input type="file" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" accept={accept} onChange={e => handleFileSelect(e.target.files?.[0], type)} />
-                      {file ? (
-                        <><FileCheck className="w-7 h-7 text-green-500 mb-2" /><span className="text-[10px] font-black text-green-400 truncate w-full px-2">{file.name}</span></>
-                      ) : (
-                        <><UploadCloud className="w-7 h-7 text-slate-400 mb-2" /><span className="text-xs font-black text-slate-300">{label}</span><span className="text-[10px] font-bold text-slate-500 mt-1 uppercase tracking-widest">Under 5MB</span></>
-                      )}
-                    </label>
-                  );
-                })}
+                <label className={`relative border-2 border-dashed ${photoFile ? "border-green-500/50 bg-green-500/5" : "border-slate-600"} rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer`}>
+                  <input type="file" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" accept="image/jpeg,image/png,image/webp" onChange={e => handlePhotoSelect(e.target.files?.[0])} />
+                  {photoFile ? (
+                    <><FileCheck className="w-7 h-7 text-green-500 mb-2" /><span className="text-[10px] font-black text-green-400 truncate w-full px-2">{photoFile.name}</span></>
+                  ) : (
+                    <><UploadCloud className="w-7 h-7 text-slate-400 mb-2" /><span className="text-xs font-black text-slate-300">Venue Cover Photo (optional)</span><span className="text-[10px] font-bold text-slate-500 mt-1 uppercase tracking-widest">Image under 5MB</span></>
+                  )}
+                </label>
               </div>
             </div>
             {error && (
@@ -347,7 +335,7 @@ export default function HostQuoteGateway() {
               type="submit" disabled={isSubmitting}
               className="w-full py-6 bg-blue-600 hover:bg-blue-500 text-white text-base font-black uppercase tracking-widest rounded-xl shadow-[0_8px_30px_rgba(37,99,235,0.3)] transition-all active:scale-95 flex items-center justify-center gap-3 disabled:opacity-50"
             >
-              {isSubmitting ? <><Loader2 className="w-6 h-6 animate-spin" /> Submitting...</> : "Verify & Submit Quote"}
+              {isSubmitting ? <><Loader2 className="w-6 h-6 animate-spin" /> Submitting...</> : "Submit Quote"}
             </button>
           </form>
         </div>

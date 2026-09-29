@@ -29,8 +29,8 @@ export const dynamic = "force-dynamic";
 
 // 1. SEO: Enterprise Metadata Matrix
 export const metadata: Metadata = generateRankMetadata({
-  title:       "Venue Insights & Event Planning — Citiviser Journal",
-  description: "Notes on booking banquet halls across India. Direct with owners. Zero guest commission. No fake verification guides.",
+  title:       "Venue & Stay Guides — Citiviser Journal",
+  description: "Planning notes for stays and event venues. Coverage and live inventory vary; a host quote and confirmation are required before booking.",
   urlPath:     "/blog",
   keywords:    [
     "banquet halls Delhi NCR", "event venue booking", 
@@ -187,7 +187,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
           {/* ── PROGRAMMATIC SPIDERWEB SEO DIRECTORY ── */}
           <nav className="mt-20 pt-12 border-t border-slate-200" aria-labelledby="topic-links-heading">
             <h2 id="topic-links-heading" className="text-xl font-bold text-slate-900 mb-6 tracking-tight text-center md:text-left">
-              Explore venues across India
+              Browse city pages and current listings
             </h2>
             <div className="flex flex-wrap justify-center md:justify-start gap-3">
               {TARGET_CITIES.map((city: any) => {

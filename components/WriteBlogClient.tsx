@@ -3,7 +3,7 @@ import { useState }    from "react";
 import { useAuth }     from "@/components/AuthProvider";
 import { submitBlog }  from "@/app/actions/blog";
 import LoginModal      from "@/components/LoginModal";
-import { CheckCircle, XCircle } from "lucide-react";
+import { CheckCircle, XCircle, Clock3 } from "lucide-react";
 
 const CATEGORIES = [
   "Venue Guide", "Wedding Tips", "Corporate Events",
@@ -14,7 +14,7 @@ export default function WriteBlogClient() {
   const { user }         = useAuth();
   const [open,    setOpen]    = useState(false);
   const [loading, setLoading] = useState(false);
-  const [result,  setResult]  = useState<{ approved: boolean; slug?: string } | null>(null);
+  const [result,  setResult]  = useState<{ approved: boolean; pending?: boolean; slug?: string } | null>(null);
   const [error,   setError]   = useState("");
   const [showLogin, setShowLogin] = useState(false);
   const [form, setForm] = useState({
@@ -48,7 +48,7 @@ export default function WriteBlogClient() {
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
       <div className="bg-gradient-to-br from-navy to-blue rounded-3xl p-10 text-center">
         <h2 className="font-display font-black text-3xl text-white mb-3">Share Your Knowledge</h2>
-        <p className="text-slate-300 mb-6 max-w-xl mx-auto text-sm">Write about venues, events, weddings or travel in India. Our AI verifies content for SEO, quality and relevance.</p>
+        <p className="text-slate-300 mb-6 max-w-xl mx-auto text-sm">Write about venues, events, weddings or travel in India. AI may assist with an initial content review; it cannot verify factual accuracy.</p>
 
         {!open && !result && (
           <button onClick={() => { if (!user) { setShowLogin(true); } else { setOpen(true); } }}
@@ -120,17 +120,19 @@ export default function WriteBlogClient() {
         )}
 
         {result && (
-          <div className={`bg-white rounded-2xl p-6 mt-6 text-left border-2 ${result.approved ? "border-green-200" : "border-red-200"}`}>
+          <div className={`bg-white rounded-2xl p-6 mt-6 text-left border-2 ${result.approved ? "border-green-200" : result.pending ? "border-amber-200" : "border-red-200"}`}>
             <div className="flex items-center gap-3 mb-3">
-              {result.approved ? <CheckCircle className="w-7 h-7 text-green-500" /> : <XCircle className="w-7 h-7 text-red-500" />}
-              <h3 className={`font-bold text-lg ${result.approved ? "text-green-700" : "text-red-700"}`}>
-                {result.approved ? "🎉 Article Published!" : "❌ Article Rejected"}
+              {result.approved ? <CheckCircle className="w-7 h-7 text-green-500" /> : result.pending ? <Clock3 className="w-7 h-7 text-amber-500" /> : <XCircle className="w-7 h-7 text-red-500" />}
+              <h3 className={`font-bold text-lg ${result.approved ? "text-green-700" : result.pending ? "text-amber-700" : "text-red-700"}`}>
+                {result.approved ? "Article Published" : result.pending ? "Queued for Manual Review" : "Article Not Approved"}
               </h3>
             </div>
             <p className="text-sm text-slate-600 mb-4">
               {result.approved
-                ? "Your article passed AI verification and is now live on the blog."
-                : "Your article didn't meet our content guidelines. Please review and resubmit."}
+                ? "Your article passed the configured content review and is live. This review does not verify factual accuracy."
+                : result.pending
+                  ? "Automated review was unavailable. Your article is not public and has been queued for manual review."
+                  : "Your article did not pass the configured content review. Please review and resubmit."}
             </p>
             <div className="flex gap-3">
               {result.approved && result.slug && (
@@ -150,4 +152,3 @@ export default function WriteBlogClient() {
     </>
   );
 }
-

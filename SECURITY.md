@@ -38,3 +38,7 @@ Good-faith security research conducted in accordance with this policy — report
 ## A Note on This Codebase's History
 
 Several real vulnerabilities have been found and fixed during active development, including (at various points) an unauthenticated host-quote gateway exposing guest contact details, an authorization check comparing against a field that no real record ever populated, and two real credential values that were briefly committed to this repository's history. None of these are hidden — see `docs/TRD.md` for the full, honest record of what's been found and fixed, and what's still open. If you find something not already listed there, we want to hear about it.
+
+## Known Third-Party Advisory
+
+As of 2026-09-29, the npm registry's newest Quill release is `2.0.3`, and GitHub advisory [GHSA-v3m3-f69x-jf25](https://github.com/advisories/GHSA-v3m3-f69x-jf25) lists that release as affected by an XSS issue in Quill's HTML-export feature. The `react-quill-new` wrapper is pinned to `3.7.0`; the application does not call Quill's HTML-export API directly. User-authored article HTML is sanitized server-side before storage and sanitized again before public rendering, and author submissions remain private until human review. These controls reduce exposure but do **not** make the vulnerable upstream dependency patched. Recheck the advisory and upgrade Quill when a fixed release is available. Production dependency audit currently has no moderate-or-higher findings; this low-severity upstream item is tracked explicitly rather than suppressed.

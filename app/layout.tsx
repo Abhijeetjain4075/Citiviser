@@ -54,8 +54,8 @@ export const viewport: Viewport = {
 // ── 3. TECHNICAL SEO: Global Metadata Matrix ─────────────────────────────────
 // All verification, canonicals, and OpenGraph logic is handled securely inside rankEngine
 export const metadata: Metadata = generateRankMetadata({
-  title: "Citiviser | Event Venues Across India",
-  description: "India's zero-commission event-venue marketplace, launched in Delhi NCR. Direct host contact. Guests pay zero commission. Listings are not claimed as verified until they actually are.",
+  title: "Citiviser | Venues & Stays — Request a Host Quote",
+  description: "Discover published event venue and stay listings, request host quotes, and coordinate booking details directly. Availability depends on live listings; Citiviser does not process guest payments.",
   urlPath: "",
   type: "website",
   keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "event venues India", "zero commission venue"],
@@ -112,14 +112,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           `}
         </Script>
 
-        <Script id="pwa-register" strategy="lazyOnload">
+        <Script id="pwa-register" strategy="afterInteractive">
           {`
             if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-              window.addEventListener('load', function() {
+              var registerCitiviserWorker = function() {
                 navigator.serviceWorker.register('/sw.js').catch(function(err) {
-                  console.log('PWA Registration Error:', err);
+                  console.error('PWA registration failed:', err);
                 });
-              });
+              };
+              if (document.readyState === 'complete') registerCitiviserWorker();
+              else window.addEventListener('load', registerCitiviserWorker, { once: true });
             }
           `}
         </Script>

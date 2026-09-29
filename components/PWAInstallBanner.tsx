@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Download, X, Smartphone, Zap } from 'lucide-react';
+import { Download, X, Smartphone } from 'lucide-react';
 
 // Dismissal persistence: without this, the banner re-appeared on EVERY
 // homepage visit — popup-spam conditioning. A dismissal is remembered for
@@ -83,11 +83,10 @@ export default function PWAInstallBanner() {
             </div>
             <div>
               <h3 className="text-sm font-black leading-tight flex items-center gap-1.5">
-                Citiviser Mobile App
-                <span className="bg-[#F26B21] text-[8px] px-1.5 py-0.5 rounded-full uppercase tracking-tighter">New</span>
+                Install Citiviser
               </h3>
               <p className="text-[10px] text-blue-100 font-medium flex items-center gap-1">
-                <Zap className="w-2.5 h-2.5 fill-current" /> Fast • Offline • Secure
+                <span>Add this web app to your home screen</span>
               </p>
             </div>
           </div>
@@ -99,7 +98,7 @@ export default function PWAInstallBanner() {
               className="bg-[#F26B21] hover:bg-[#d95a16] text-white text-[11px] font-black px-5 py-2 rounded-full shadow-lg transition-transform active:scale-95 flex items-center gap-2"
             >
               <Download className="w-3.5 h-3.5" />
-              INSTALL
+              ADD
             </button>
             
             <button
@@ -119,4 +118,3 @@ export default function PWAInstallBanner() {
     </div>
   );
 }
-

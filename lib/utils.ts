@@ -128,6 +128,7 @@ export const AMENITY_ICONS: Record<string, string> = {
 };
 
 export const INDIAN_CITIES = [
+  "Delhi", "Delhi NCR", "Noida", "Gurugram", "Ghaziabad", "Faridabad", "Greater Noida",
   "Jaipur", "Lucknow", "Indore", "Chandigarh", "Varanasi",
   "Agra", "Surat", "Patna", "Jodhpur", "Bhopal",
   "Nashik", "Vadodara", "Coimbatore", "Visakhapatnam", "Ludhiana",

@@ -172,7 +172,7 @@ async function buildBlogMetadata({ params }: Props): Promise<Metadata> {
     urlPath: `/blog/${blog.slug}`,
     imagePath: blog.coverImage,
     type: "article",
-    keywords: [...(Array.isArray(blog.tags) ? blog.tags : []), blog.category || "Event Planning", "Citiviser Verified"],
+    keywords: [...(Array.isArray(blog.tags) ? blog.tags : []), blog.category || "Event Planning", "Citiviser Venue Guide"],
     publishedTime: blog.publishedAt as string,
     modifiedTime: blog.updatedAt as string,
     authorName: blog.authorName || "Citiviser Editorial",
@@ -361,15 +361,15 @@ export default async function BlogDetailPage({ params }: Props) {
               </div>
 
               {/* FULL E-E-A-T AUTHOR BIO */}
-              <aside className="mt-16 bg-slate-50 rounded-3xl p-8 flex flex-col sm:flex-row items-start gap-6 border border-slate-200" itemScope itemType="https://schema.org/Person">
+              <aside className="mt-16 bg-slate-50 rounded-3xl p-8 flex flex-col sm:flex-row items-start gap-6 border border-slate-200">
                 <div className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center font-bold text-blue-700 text-2xl flex-shrink-0">
                   {(blog.authorName || "C")[0].toUpperCase()}
                 </div>
                 <div>
-                  <p className="font-bold text-slate-900 text-lg mb-1" itemProp="name">{blog.authorName || "Citiviser Editorial"}</p>
-                  <p className="text-xs font-bold text-blue-600 uppercase tracking-widest mb-3" itemProp="jobTitle">Venue Verification Expert</p>
-                  <p className="text-sm text-slate-600 leading-relaxed" itemProp="description">
-                    {blog.authorBio || "The Citiviser editorial team physically and digitally verifies properties across India. We analyze real booking data and pricing transparency to help you plan flawless events."}
+                  <p className="font-bold text-slate-900 text-lg mb-1">{blog.authorName || "Citiviser Editorial"}</p>
+                  <p className="text-xs font-bold text-blue-600 uppercase tracking-widest mb-3">Article contributor</p>
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    This article is general planning information. Citiviser has not independently verified property identity, ownership, physical condition, photos, prices, or availability; confirm details directly with the host.
                   </p>
                 </div>
               </aside>
@@ -403,15 +403,15 @@ export default async function BlogDetailPage({ params }: Props) {
                 <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
                   <CheckCircle2 className="w-6 h-6 text-green-600" />
                 </div>
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Skip the hidden fees</p>
-                <p className="font-bold text-2xl text-slate-900 mb-4 leading-tight">Book Venues Directly</p>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Explore published listings</p>
+                <p className="font-bold text-2xl text-slate-900 mb-4 leading-tight">Request a Host Quote</p>
                 <p className="text-slate-600 text-sm mb-8 leading-relaxed">
-                  Direct UPI payments. Zero platform commission. Host-stated pricing, checked listings.
+                  The standard booking flow has no Citiviser commission. Listing details and prices are supplied by hosts; confirm them and date availability directly before paying.
                 </p>
                 <Link
                   href="/venues"
                   className="flex items-center justify-center w-full py-4 bg-blue-600 text-white font-bold rounded-xl text-sm hover:-translate-y-1 hover:bg-blue-700 hover:shadow-lg transition-all"
-                  {...generateVoiceProps("Browse", "Verified Venues")}
+                  {...generateVoiceProps("Browse", "Published Venue Listings")}
                 >
                   Explore Venues →
                 </Link>
