@@ -8,9 +8,10 @@
 //   • .phoneNumber, .displayName, .photoURL (additional Firebase compat aliases)
 // so the rest of the codebase doesn't have to change.
 //
-// Defensive: if the Supabase client can't be created (env vars
-// missing), the provider runs in "anonymous" mode — children render
-// normally, sign-in buttons show a warning toast instead of crashing.
+// Supabase is the only authentication authority. There is deliberately no
+// Firebase/custom-JWT authentication fallback: a missing/broken Supabase
+// client results in anonymous mode rather than silently accepting a legacy
+// credential.
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { getSupabaseBrowser, isSupabaseConfigured } from "@/lib/supabase/client";
@@ -129,12 +130,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let mounted = true;
-    // Cold starts (and wake-from-sleep) revalidate: access tokens live 1h,
-    // so a returning device refreshes from the 400d cookie jar here instead
-    // of rendering a stale logged-out state that feels like forgetting.
+    // Rehydrate from the persistent SSR cookie jar. getSession() restores
+    // the client state and can refresh an expired access token; the server
+    // remains the final authorization authority via verified claims.
     const revalidate = () => {
-      supabase.auth.getSession().then(({ data }: any) => {
-        if (mounted) { setSession(data.session); setLoading(false); }
+      supabase.auth.getSession().then(async ({ data }: any) => {
+        if (!mounted) return;
+        if (!data.session) {
+          setSession(null);
+          setLoading(false);
+          return;
+        }
+        // Confirm the identity with Supabase Auth itself. We do not fall back
+        // to Firebase, a legacy JWT, localStorage credentials, or a guessed
+        // user object when this check fails.
+        const { data: userData, error } = await supabase.auth.getUser();
+        if (!mounted) return;
+        if (error || !userData?.user) {
+          // A transient Auth API failure must not immediately destroy a valid
+          // persisted session. Keep the session for server-side verification.
+          setSession(data.session);
+        } else {
+          setSession({ ...data.session, user: userData.user });
+        }
+        setLoading(false);
       }).catch(() => { if (mounted) setLoading(false); });
     };
     revalidate();
