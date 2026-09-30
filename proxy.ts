@@ -58,7 +58,7 @@ async function getAccessToken(req: NextRequest, response: NextResponse): Promise
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const response = NextResponse.next();
-  const token = await getAccessToken(req, response);
+  const claims = await getVerifiedClaims(req, response);
 
   // Preserve refreshed Supabase cookies even when we redirect below.
   function redirectWithCookies(url: URL) {
