@@ -102,7 +102,13 @@ function deriveRole(supabaseUser: any): Role | null {
 }
 
 function callbackUrl(next?: string): string {
-  const url = new URL("/auth/callback", window.location.origin);
+  // OAuth must always return to the canonical production origin. Using
+  // window.location.origin here is unsafe for Vercel preview/deployment
+  // hostnames because the browser can then establish the session on a
+  // different hostname and lose it when redirected to production.
+  const configured = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app";
+  const base = configured.replace(/\/$/, "");
+  const url = new URL("/auth/callback", base);
   if (next?.startsWith("/") && !next.startsWith("//")) {
     url.searchParams.set("next", next);
   }
