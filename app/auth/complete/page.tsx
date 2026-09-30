@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { Loader2, ShieldAlert } from "lucide-react";
 
@@ -19,13 +19,12 @@ function safeNext(value: string | null): string {
  */
 export default function AuthCompletePage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const supabase = getSupabaseBrowser();
-    const next = safeNext(searchParams.get("next"));
+    const next = safeNext(new URLSearchParams(window.location.search).get("next"));
 
     if (!supabase) {
       setError("Sign-in is temporarily unavailable. Please try again.");
@@ -67,7 +66,7 @@ export default function AuthCompletePage() {
 
     finish();
     return () => { cancelled = true; };
-  }, [router, searchParams]);
+  }, [router]);
 
   if (error) {
     return (
