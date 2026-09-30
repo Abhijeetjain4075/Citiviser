@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
+import { getSupabaseBrowser } from "@/lib/supabase/client";
 
 export default function AuthExpiredHandler() {
   const router = useRouter();
@@ -29,15 +30,40 @@ export default function AuthExpiredHandler() {
 
   useEffect(() => {
     const authParam = searchParams.get("auth");
-    if (authParam === "expired") {
-      setBannerText("Your session expired. Please log in again to continue.");
+    if (authParam !== "expired" && authParam !== "required") return;
+
+    let cancelled = false;
+    const next = searchParams.get("next");
+    const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+
+    // A protected server request can race the browser's OAuth/session
+    // hydration. Never open a login modal merely because that stale redirect
+    // parameter exists: first ask Supabase whether a valid session is already
+    // present in the browser's persistent SSR storage.
+    (async () => {
+      const supabase = getSupabaseBrowser();
+      const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
+      if (cancelled) return;
+      if (data.session) {
+        router.replace(safeNext, { scroll: false });
+        return;
+      }
+
+      setBannerText(
+        authParam === "expired"
+          ? "Your session expired. Please log in again to continue."
+          : "Please log in to access that page."
+      );
       setShowLogin(true);
       router.replace("/", { scroll: false });
-    } else if (authParam === "required") {
+    })().catch(() => {
+      if (cancelled) return;
       setBannerText("Please log in to access that page.");
       setShowLogin(true);
       router.replace("/", { scroll: false });
-    }
+    });
+
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
