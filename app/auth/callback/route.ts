@@ -22,8 +22,13 @@ function safeNext(value: string | null): string {
 export async function GET(request: NextRequest) {
   const url      = new URL(request.url);
   const code     = url.searchParams.get("code");
+  const flowId   = url.searchParams.get("sb_flow_id");
   const next     = safeNext(url.searchParams.get("next"));
-  const origin   = url.origin;
+  // Never derive the post-auth origin from the incoming hostname. OAuth can
+  // arrive on a Vercel deployment hostname; Citiviser's canonical origin is
+  // always the production site URL.
+  const configuredOrigin = (process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app").replace(/\/$/, "");
+  const origin   = configuredOrigin;
   const redirect = new URL(next, origin);
   const response = NextResponse.redirect(redirect);
 
