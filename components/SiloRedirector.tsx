@@ -5,36 +5,27 @@ import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 
 /**
- * SILO REDIRECTOR: minimal client-side guard.
- * Any authenticated user may browse, book, and enter the host funnel
- * (listing promotes to host). Only /admin is fenced to admins here —
- * the edge proxy + requireAdmin() remain the real enforcement.
+ * Client navigation guard.
+ *
+ * The server Proxy and server-side requireAdmin() are authoritative for
+ * /admin. Do not redirect based on a client-derived role here: an admin
+ * authenticated by ADMIN_EMAIL may not have that email exposed to the
+ * browser, and a temporary RLS/network failure must never turn into a
+ * false "not admin" redirect.
  */
 export default function SiloRedirector() {
   const router = useRouter();
   const pathname = usePathname();
-  
-  // 🌟 ARCHITECTURAL UPGRADE: We assume AuthProvider now provides the `role` directly.
-  // Do not fetch from Firestore here.
-  const { user, role, loading } = useAuth();
+  const { user, loading } = useAuth();
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || !user) return;
 
-    // Edge proxy already bounces logged-out users with ?next= preserved;
-    // this layer only handles the authenticated cases below.
-    if (!user) return;
+    // /admin authorization is enforced server-side by proxy.ts and
+    // requireAdmin(). Keeping no client-side deny rule prevents a valid
+    // admin session from being bounced merely because client role hydration
+    // is delayed or unavailable.
+  }, [user, loading, pathname, router]);
 
-    // One account does both now (listing promotes to host): the only
-    // client-side boundary left is keeping non-admins out of /admin.
-    // Everything else (host funnel, homepage, venues) is open to any
-    // authenticated role.
-    if (pathname.startsWith("/admin") && role !== "admin") {
-      router.replace("/");
-    }
-
-  }, [user, role, loading, pathname, router]);
-
-  // Invisible Execution Layer
-  return null; 
+  return null;
 }
