@@ -78,17 +78,24 @@ export async function proxy(req: NextRequest) {
     return redirectWithCookies(url);
   }
 
-  // 1. Verify signature ONCE per request, then reuse the result.
-  const claims = await verifyIdTokenEdge(token);
+  // 1. Supabase verifies the access token using the project's active signing
+  // key (including asymmetric signing keys). Do not decode or HS256-verify it
+  // ourselves.
+  const appMetadata = claims?.app_metadata as { role?: string } | undefined;
+  const claimEmail = typeof claims?.email === "string" ? claims.email : null;
+  const claimEmailVerified = claims?.email_verified === true;
+  const adminEmail = (process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL || "").trim().toLowerCase();
+  const isAdmin = appMetadata?.role === "admin" ||
+    (!!adminEmail && !!claimEmail && claimEmail.trim().toLowerCase() === adminEmail && claimEmailVerified);
 
-  // 2. Admin routes: must have a valid signature AND be admin.
+  // 2. Admin routes: must have a valid verified identity AND be admin.
   if (PROTECTED_ADMIN.some((p) => pathname.startsWith(p))) {
-    if (!isAdminFromClaims(claims)) {
+    if (!claims || !isAdmin) {
       return loginRedirect();
     }
   }
 
-  // 3. Auth-required routes: must have ANY valid signature.
+  // 3. Auth-required routes: must have any valid verified identity.
   if (PROTECTED_AUTH.some((p) => pathname.startsWith(p))) {
     if (!claims) {
       return loginRedirect();
