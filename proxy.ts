@@ -17,7 +17,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { verifyIdTokenEdge, isAdminFromClaims } from "@/lib/edgeAuth";
 import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
 
 // =========================================================================
