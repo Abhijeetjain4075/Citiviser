@@ -1,13 +1,9 @@
 // proxy.ts — Next.js 16 Server-Side Network Boundary (Edge runtime)
 //
-// SECURITY MODEL: the edge verifies the Supabase JWT signature (HS256,
-// SUPABASE_JWT_SECRET) via lib/edgeAuth.ts before any protected route is
-// served. The original implementation decoded the JWT payload with atob()
-// and trusted the `admin` claim WITHOUT verifying the signature — an
-// attacker could craft a `citiviser_token` cookie containing `{admin:true}`
-// and bypass the admin gate. The HttpOnly flag only prevents JS from
-// READING a cookie; it does not prevent the user from WRITING their own
-// value. Signature verification kills that class of attack at the edge.
+// SECURITY MODEL: Supabase's getClaims() verifies the session against the
+// project's active signing-key system. This is deliberately used instead of
+// hand-written HS256 verification because Supabase now supports asymmetric
+// signing keys and the active key can rotate without an application deploy.
 //
 // NOTE: edge verification is a UX/defense-in-depth layer. Every privileged
 // server action and API route re-verifies the session server-side
