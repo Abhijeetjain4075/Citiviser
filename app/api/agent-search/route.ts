@@ -12,6 +12,8 @@ import { agentPlanSearch, agentRankVenues } from "@/lib/groq";
 import type { VenueContext }                from "@/lib/groq";
 import { checkRateLimit, getClientIP }      from "@/lib/rateLimit";
 import type { Venue }                       from "@/types";
+import { z }                                  from "zod";
+import { readJsonWithinLimit }                from "@/lib/requestBody";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,12 +35,11 @@ export async function POST(req: NextRequest) {
     );
   }
   try {
-    const body = await req.json().catch(() => ({}));
-    const query = body.query as string | undefined;
-
-    if (!query?.trim()) {
-      return NextResponse.json({ error: "Search query required." }, { status: 400 });
-    }
+    const bounded = await readJsonWithinLimit(req, 16 * 1024);
+    if (!bounded.ok) return NextResponse.json({ error: bounded.status === 413 ? "Payload too large" : "Invalid JSON body" }, { status: bounded.status });
+    const parsed = z.object({ query: z.string().trim().min(1).max(1200) }).strict().safeParse(bounded.value);
+    if (!parsed.success) return NextResponse.json({ error: "Search query must be between 1 and 1200 characters." }, { status: 400 });
+    const query = parsed.data.query;
 
     // ── Step 1: Agent parses intent into a structured plan ────────────────
     const plan = await agentPlanSearch(query);
@@ -72,21 +73,24 @@ export async function POST(req: NextRequest) {
       const aRating = Number(a.rating) || 0;
       const bRating = Number(b.rating) || 0;
 
-      const aScore = aBookings === 0 ? 5 : (aBookings * 1) + (aRating * 2);
-      const bScore = bBookings === 0 ? 5 : (bBookings * 1) + (bRating * 2);
+      const aScore = (aBookings * 1) + (aRating * 2);
+      const bScore = (bBookings * 1) + (bRating * 2);
 
       return bScore - aScore; // Highest score goes first
     });
 
-    // ── Step 4: Client-side logic & Fuzzy Budget ──────────────────────────
+    // ── Step 4: Server-side capacity and budget filters ────────────────────
     if (plan.minCapacity > 0) {
       venues = venues.filter(v => (Number(v.maxGuestCapacity || v.capacity || 0)) >= plan.minCapacity);
     }
     
-    // 15% Fuzzy Budget gives the AI room to negotiate or upsell slightly pricier, better venues
+    // Treat the requested budget as a hard ceiling. Unknown/unlisted prices cannot
+    // be represented as free or as confirmed budget matches.
     if (plan.maxBudget > 0 && plan.maxBudget < 999_999_999) {
-      const fuzzyBudget = plan.maxBudget * 1.15;
-      venues = venues.filter(v => (Number(v.price) || 0) <= fuzzyBudget);
+      venues = venues.filter(v => {
+        const price = Number(v.price);
+        return Number.isFinite(price) && price > 0 && price <= plan.maxBudget;
+      });
     }
         // ── Step 5: Strict Mapping to VenueContext (100% Crash-Proof) ─────────
     // We slice the top 15 results to save on Groq AI token costs
@@ -94,14 +98,14 @@ export async function POST(req: NextRequest) {
       id:               v.id,
       propertyName:     String(v.propertyName || "Unnamed Venue"),
       category:         String(v.category || "Venue Space"),
-      city:             String(v.city || "India"),
+      city:             String(v.city || "Location not provided"),
       price:            Number(v.price || 0),
       
-      minGuestCapacity: Number(v.minGuestCapacity || v.capacity || 1),
-      maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity || 100),
+      minGuestCapacity: Number(v.minGuestCapacity || v.capacity || 0),
+      maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity || 0),
       
       amenities:        Array.isArray(v.amenities) ? v.amenities : [],
-      description:      String(v.aiDescription || v.description || "A verified venue on Citiviser."),
+      description:      String(v.aiDescription || v.description || "A published venue listing; confirm details with the host."),
       rating:           Number(v.rating || 0),
       bookingCount:     Number(v.bookingCount || 0),
       slug:             String(v.slug || v.id),
@@ -117,4 +121,3 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Search failed. Please try again." }, { status: 500 });
   }
                                }
-

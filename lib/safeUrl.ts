@@ -1,108 +1,228 @@
-// lib/safeUrl.ts — SSRF protection for outbound fetches of semi-trusted URLs
-//
-// Used by the automation contact scrapers (extractContacts.ts, fuel-pump).
-// URLs arrive from external data sources (OSM tags, scraped pages) — an
-// attacker who controls an OSM entry could otherwise point the scraper at
-// cloud metadata endpoints (169.254.169.254), localhost services, or
-// private-network hosts.
-//
-// Rules (GLM §18):
-//   • Only http(s) protocols.
-//   • No userinfo in the URL.
-//   • Hostname must not be an IP literal in a private/loopback/link-local
-//     range, must not resolve to localhost variants, and must not be a
-//     .local / .internal mDNS name.
-//   • Callers additionally pass axios a size cap + timeout + redirect cap.
-//     (DNS-rebinding is out of scope for this cron-only, non-secret-bearing
-//     data path; the fetched content is only regex-parsed for contact info.)
+import axios from "axios";
+import { lookup } from "node:dns/promises";
+import https from "node:https";
+import net from "node:net";
+import * as ipaddr from "ipaddr.js";
 
 const BLOCKED_HOSTNAMES = new Set([
-  "localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback",
-  "metadata", "metadata.google.internal", "instance-data",
+  "localhost",
+  "localhost.localdomain",
+  "ip6-localhost",
+  "ip6-loopback",
+  "metadata",
+  "metadata.google.internal",
+  "instance-data",
 ]);
-
-function ipv4ToInt(ip: string): number | null {
-  const parts = ip.split(".");
-  if (parts.length !== 4) return null;
-  let n = 0;
-  for (const p of parts) {
-    const v = Number(p);
-    if (!Number.isInteger(v) || v < 0 || v > 255) return null;
-    n = n * 256 + v;
-  }
-  return n;
-}
-
-function isPrivateIPv4(ip: string): boolean {
-  const n = ipv4ToInt(ip);
-  if (n === null) return false;
-  return (
-    n === 0x7f000000 ||               // 127.0.0.0/8
-    (n >= 0x0a000000 && n <= 0x0affffff) || // 10.0.0.0/8
-    (n >= 0xac100000 && n <= 0xac1fffff) || // 172.16.0.0/12
-    (n >= 0xc0a80000 && n <= 0xc0a8ffff) || // 192.168.0.0/16
-    (n >= 0xa9fe0000 && n <= 0xa9feffff) || // 169.254.0.0/16 (link-local + cloud metadata)
-    n === 0x00000000 ||               // 0.0.0.0/8
-    (n >= 0xc0000000 && n <= 0xc1ffffff) || // 192.0.0.0/24, 198.18.0.0/15 ranges
-    (n >= 0x64400000 && n <= 0x647fffff)    // 100.64.0.0/10 CGNAT
-  );
-}
-
-function isPrivateIPv6(host: string): boolean {
-  const h = host.toLowerCase();
-  if (h === "::1" || h === "::" || h === "[::1]" || h === "[::]") return true;
-  if (h.startsWith("fe80") || h.startsWith("fc00") || h.startsWith("fd00")) return true;
-  if (h.startsWith("[::ffff:")) {
-    // IPv4-mapped IPv6 — validate the embedded v4
-    const v4 = h.replace("[::ffff:", "").replace("]", "");
-    return isPrivateIPv4(v4);
-  }
-  return false;
-}
+const BLOCKED_LOCAL_SUFFIXES = [
+  ".localhost",
+  ".local",
+  ".internal",
+  ".lan",
+  ".home",
+  ".test",
+  ".invalid",
+  ".example",
+  ".onion",
+];
+const DEFAULT_TIMEOUT_MS = 6_000;
+const DNS_TIMEOUT_MS = 3_000;
+const MAX_REDIRECTS = 2;
+const DEFAULT_MAX_CONTENT_BYTES = 512 * 1024;
 
 export interface SafeUrlResult {
-  ok:     boolean;
-  url?:   string;
+  ok: boolean;
+  url?: string;
   reason?: string;
 }
 
+export interface SafeFetchOptions {
+  timeoutMs?: number;
+  maxContentBytes?: number;
+  maxRedirects?: number;
+  headers?: Record<string, string>;
+}
+
+export interface SafeFetchResult {
+  data: string;
+  url: string;
+  status: number;
+}
+
+function normalizedHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+}
+
+/** True only for globally routable unicast addresses. */
+export function isPublicIpAddress(address: string): boolean {
+  if (!ipaddr.isValid(address)) return false;
+  try {
+    const parsed = ipaddr.parse(address);
+    if (parsed.kind() === "ipv6") {
+      const ipv6 = parsed as ipaddr.IPv6;
+      if (ipv6.isIPv4MappedAddress()) {
+        return ipv6.toIPv4Address().range() === "unicast";
+      }
+    }
+    return parsed.range() === "unicast";
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Validate an outbound URL for scraping. Returns the normalized https URL
- * when safe, or a rejection reason.
+ * Validate and normalize an externally supplied website URL. HTTP is upgraded
+ * to HTTPS; all other protocols, credentials, local hostnames, and non-public
+ * IP literals are rejected before any network lookup/request occurs.
  */
 export function safeScrapeUrl(raw: string | null | undefined): SafeUrlResult {
   if (!raw || typeof raw !== "string" || raw.trim() === "") {
     return { ok: false, reason: "empty" };
   }
+
   let candidate = raw.trim();
   if (!/^https?:\/\//i.test(candidate)) candidate = `https://${candidate}`;
 
-  let u: URL;
+  let parsed: URL;
   try {
-    u = new URL(candidate);
+    parsed = new URL(candidate);
   } catch {
     return { ok: false, reason: "malformed" };
   }
 
-  if (u.protocol !== "https:" && u.protocol !== "http:") {
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     return { ok: false, reason: "protocol" };
   }
-  // Prefer https upgrade for http inputs
-  if (u.protocol === "http:") u.protocol = "https:";
+  if (parsed.username || parsed.password) return { ok: false, reason: "userinfo" };
 
-  if (u.username || u.password) return { ok: false, reason: "userinfo" };
-
-  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const host = normalizedHost(parsed.hostname);
+  if (!host) return { ok: false, reason: "empty-host" };
   if (BLOCKED_HOSTNAMES.has(host)) return { ok: false, reason: "blocked-host" };
-  if (host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") || host.endsWith(".home")) {
-    return { ok: false, reason: "internal-tld" };
-  }
-  // Bare IPv4/IPv6 literals: block private ranges entirely
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
-    if (isPrivateIPv4(host)) return { ok: false, reason: "private-ip" };
-  } else if (host.includes(":")) {
-    if (isPrivateIPv6(host)) return { ok: false, reason: "private-ip" };
+  if (BLOCKED_LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
+    return { ok: false, reason: "internal-host" };
   }
 
-  return { ok: true, url: u.toString() };
+  const family = net.isIP(host);
+  if (family && !isPublicIpAddress(host)) {
+    return { ok: false, reason: "non-public-ip" };
+  }
+
+  // Prefer an encrypted request even if a source listed an HTTP URL.
+  if (parsed.protocol === "http:") parsed.protocol = "https:";
+  return { ok: true, url: parsed.toString() };
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+async function resolvePublicAddresses(hostname: string): Promise<Array<{ address: string; family: 4 | 6 }>> {
+  const host = normalizedHost(hostname);
+  const family = net.isIP(host);
+  if (family) {
+    if (!isPublicIpAddress(host)) throw new Error("Refusing non-public IP address.");
+    return [{ address: host, family: family as 4 | 6 }];
+  }
+
+  const records = await withTimeout(
+    lookup(host, { all: true, verbatim: true }),
+    DNS_TIMEOUT_MS,
+    "DNS lookup timed out.",
+  );
+  if (records.length === 0 || records.some((record) => !isPublicIpAddress(record.address))) {
+    throw new Error("Refusing host that resolves to a non-public IP address.");
+  }
+  return records.map((record) => ({ address: record.address, family: record.family as 4 | 6 }));
+}
+
+function makePinnedAgent(hostname: string, addresses: Array<{ address: string; family: 4 | 6 }>): https.Agent {
+  const expectedHost = normalizedHost(hostname);
+  const pinnedLookup = ((requestedHost: string, options: any, callback?: any) => {
+    // Node supports both lookup(host, callback) and lookup(host, options, callback).
+    if (typeof options === "function") {
+      callback = options;
+      options = {};
+    }
+    if (normalizedHost(requestedHost) !== expectedHost) {
+      callback(new Error("Unexpected hostname requested from pinned HTTPS agent."));
+      return;
+    }
+
+    const family = Number(options?.family || 0);
+    const candidates = family ? addresses.filter((record) => record.family === family) : addresses;
+    if (candidates.length === 0) {
+      callback(new Error("No pinned address for requested address family."));
+      return;
+    }
+    if (options?.all) callback(null, candidates);
+    else callback(null, candidates[0].address, candidates[0].family);
+  }) as any;
+
+  return new https.Agent({ keepAlive: false, lookup: pinnedLookup });
+}
+
+/**
+ * Fetch HTML from a semi-trusted URL without allowing DNS rebinding or unsafe
+ * redirects. Every hop is independently validated and DNS-pinned; redirects
+ * are never followed by Axios automatically.
+ */
+export async function safeFetchHtml(
+  rawUrl: string,
+  options: SafeFetchOptions = {},
+): Promise<SafeFetchResult> {
+  const timeoutMs = Math.max(500, Math.min(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, 15_000));
+  const maxBytes = Math.max(1, Math.min(options.maxContentBytes ?? DEFAULT_MAX_CONTENT_BYTES, 2 * 1024 * 1024));
+  const redirectLimit = Math.max(0, Math.min(options.maxRedirects ?? MAX_REDIRECTS, MAX_REDIRECTS));
+  let currentUrl = rawUrl;
+
+  for (let hop = 0; hop <= redirectLimit; hop++) {
+    const safe = safeScrapeUrl(currentUrl);
+    if (!safe.ok || !safe.url) throw new Error(`Unsafe scrape URL (${safe.reason ?? "invalid"}).`);
+
+    const url = new URL(safe.url);
+    // This lookup and the HTTPS agent are paired so the socket connects only
+    // to the addresses whose public ranges were checked above.
+    const addresses = await resolvePublicAddresses(url.hostname);
+    const agent = makePinnedAgent(url.hostname, addresses);
+
+    try {
+      const response = await axios.get<string>(safe.url, {
+        timeout: timeoutMs,
+        maxContentLength: maxBytes,
+        maxBodyLength: maxBytes,
+        maxRedirects: 0,
+        responseType: "text",
+        validateStatus: () => true,
+        proxy: false,
+        httpsAgent: agent,
+        headers: {
+          Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+          ...options.headers,
+        },
+      });
+
+      const location = response.headers.location;
+      if (response.status >= 300 && response.status < 400 && location) {
+        if (hop >= redirectLimit) throw new Error("Too many redirects.");
+        currentUrl = new URL(location, safe.url).toString();
+        continue;
+      }
+      if (response.status < 200 || response.status >= 300) {
+        throw new Error(`Website returned HTTP ${response.status}.`);
+      }
+      if (typeof response.data !== "string") throw new Error("Website response was not text.");
+      return { data: response.data, url: safe.url, status: response.status };
+    } finally {
+      agent.destroy();
+    }
+  }
+
+  throw new Error("Too many redirects.");
 }

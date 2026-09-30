@@ -8,7 +8,7 @@ export const getOrganizationSchema = () => ({
   "name": "Citiviser",
   "url": BASE_URL,
   "logo": `${BASE_URL}/logo.png`,
-  "description": "India's premier AI-verified marketplace for zero-commission event venues, farmhouses, and banquets.",
+  "description": "A venue and stay discovery platform connecting guests with hosts in India.",
   "sameAs": [
     "https://instagram.com/citiviser",
     "https://linkedin.com/company/citiviser"
@@ -17,7 +17,8 @@ export const getOrganizationSchema = () => ({
     "@type": "ContactPoint",
     "contactType": "customer service",
     "availableLanguage": ["English", "Hindi"],
-    "email": "support@citiviser.com"
+    "email": "citiviser@gmail.com",
+    "url": `${BASE_URL}/contact`
   }
 });
 
@@ -36,7 +37,6 @@ export const getVenueSchema = (venue: any) => ({
     "addressRegion": venue.state || "India",
     "addressCountry": "IN"
   },
-  "numberOfRooms": venue.capacity, // Mapped capacity for search engines
   "amenityFeature": venue.amenities?.map((amenity: string) => ({
     "@type": "LocationFeatureSpecification",
     "name": amenity,
@@ -46,14 +46,13 @@ export const getVenueSchema = (venue: any) => ({
     "@type": "Offer",
     "priceCurrency": "INR",
     "price": venue.price,
-    "availability": "https://schema.org/InStock",
-    "seller": { "@type": "Organization", "name": "Citiviser AI Verified" }
+    "seller": { "@type": "Organization", "name": "Citiviser" }
   },
-  ...(venue.rating > 0 && {
+  ...(venue.rating > 0 && Number(venue.reviewCount) > 0 && {
     "aggregateRating": {
       "@type": "AggregateRating",
       "ratingValue": venue.rating,
-      "reviewCount": venue.bookingCount || 1
+      "reviewCount": Number(venue.reviewCount)
     }
   })
 });

@@ -63,12 +63,12 @@ export default function SchemaBuilder({ type, data, items }: BuilderProps) {
     case 'venue_single':
       if (data) {
         // Anti-Crash Adapter: Strips symbols safely for the original rankEngine regex
-        const safePrice = (data.priceRange && /\d/.test(data.priceRange)) ? data.priceRange : "0"; 
+        const safePrice = (data.priceRange && /\d/.test(data.priceRange)) ? data.priceRange : undefined;
 
         schemaPayloads.push(generateGodLevelSchema({
           type: "Venue",
           title: data.name || data.propertyName || "Citiviser Venue",
-          description: data.description || "A verified event space on Citiviser.",
+          description: data.description || "A published venue listing. Confirm details and availability with the host.",
           urlPath: `/venues/${data.slug}`,
           imagePath: data.image || data.images?.[0] || "/og-home.jpg",
           city: data.city || "India",
@@ -77,7 +77,6 @@ export default function SchemaBuilder({ type, data, items }: BuilderProps) {
           // reviews cannot exist. Mapping aiScore/bookings to ratingValue
           // would fabricate structured data (spam policy risk). Re-add only
           // from genuine review aggregates.
-          availability: data.status === 'booked' ? 'SoldOut' : 'InStock'
         } as SchemaProps));
       }
       break;

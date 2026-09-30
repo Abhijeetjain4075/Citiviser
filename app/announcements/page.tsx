@@ -91,7 +91,7 @@ export default async function AnnouncementsPage() {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     "name": "Citiviser Announcements",
-    "description": "A collection of official platform announcements.",
+    "description": announcements.length ? "Published updates and announcements from Citiviser." : "No Citiviser announcements are currently published.",
     "url": `${BASE_URL}/announcements`,
     "mainEntity": {
       "@type": "ItemList",
@@ -123,12 +123,12 @@ export default async function AnnouncementsPage() {
               <h1 
                 className="text-4xl md:text-6xl font-black text-white tracking-tight mb-4"
                 itemProp="name"
-                {...generateVoiceProps("Newsroom Headline", "Citiviser Official Newsroom and Announcements")}
+                {...generateVoiceProps("Newsroom Headline", "Citiviser Updates and Announcements")}
               >
                 Newsroom & Announcements
               </h1>
               <p className="text-slate-400 text-lg md:text-xl max-w-2xl leading-relaxed" itemProp="description">
-                Official announcements, platform updates, and critical compliance directives from the Citiviser leadership team.
+                Public updates posted by Citiviser. We will show published announcements here.
               </p>
             </div>
           </div>
@@ -140,7 +140,7 @@ export default async function AnnouncementsPage() {
           <div className="bg-white rounded-2xl shadow-xl shadow-blue-900/5 border border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between mb-16 gap-4">
             <div className="flex items-center gap-3">
               <ShieldCheck className="w-6 h-6 text-green-600" />
-              <span className="font-black text-slate-800 uppercase tracking-widest text-sm">Verified Corporate Communications</span>
+              <span className="font-black text-slate-800 uppercase tracking-widest text-sm">Citiviser announcements</span>
             </div>
             <span className="text-xs font-bold text-[#0A4D92] bg-blue-50 px-4 py-1.5 rounded-full uppercase tracking-wider">
               Live Feed
@@ -152,7 +152,7 @@ export default async function AnnouncementsPage() {
             <div className="py-20 text-center text-slate-500 bg-white rounded-3xl border border-slate-200 shadow-sm">
               <Building2 className="w-16 h-16 text-slate-200 mx-auto mb-4" />
               <p className="font-black text-2xl mb-2 text-slate-800">No announcements yet.</p>
-              <p className="text-lg">Our team is preparing the latest updates.</p>
+              <p className="text-lg">There are no public updates to display right now.</p>
             </div>
           )}
 

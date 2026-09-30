@@ -137,6 +137,7 @@ export interface Lead {
   guestEmail:         string;
   
   eventDate:          string;
+  timeSlot?:          string | null;
   guestCount:         number;
   eventType:          string;
   djRequired:         boolean;
@@ -397,4 +398,3 @@ export interface UserPreferences {
   updatedAt?:          any; 
   }
   
-

@@ -158,9 +158,9 @@ export default function MediumStyleWritingStudio() {
     }
 
     // ── STRICT BEGINNER LOGIC GUARDS ──
-    if (wordCount < 100) return setErrorMsg("Your story is too short. Google prefers articles with at least 300 words. Keep writing!");
-    if (!authorName.trim() || !authorBio.trim()) return setErrorMsg("Google requires your Name and Bio to verify author trust (E-E-A-T).");
-    if (!excerpt.trim() || excerpt.length > 160) return setErrorMsg("Your summary must be between 1 and 160 characters for perfect Google indexing.");
+    if (wordCount < 100) return setErrorMsg("Please add at least 100 words before submitting your draft for review.");
+    if (!authorName.trim() || !authorBio.trim()) return setErrorMsg("Please provide an author name and a short bio for editorial context.");
+    if (!excerpt.trim() || excerpt.length > 160) return setErrorMsg("Please provide a summary between 1 and 160 characters.");
     if (!isValidUrl(coverImage)) return setErrorMsg("The cover image must be a valid URL (starting with http:// or https://).");
 
     setIsSubmitting(true);
@@ -179,9 +179,8 @@ export default function MediumStyleWritingStudio() {
 
       localStorage.removeItem("citiviser_draft_v2");
       setSuccess(true);
-      setTimeout(() => router.push(`/blog${result.data?.slug ? `/${result.data.slug}` : ""}`), 4000);
     } catch (error: any) {
-      setErrorMsg(error?.message || "Connection secured but upload failed. Please check your network.");
+      setErrorMsg(error?.message || "Submission failed. Please check your connection and try again.");
       setIsSubmitting(false);
     }
   };
@@ -197,13 +196,11 @@ export default function MediumStyleWritingStudio() {
           <div className="w-24 h-24 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-8 shadow-inner">
             <CheckCircle2 className="w-12 h-12 text-green-600" />
           </div>
-          <h1 className="text-3xl md:text-4xl font-black text-slate-900 mb-5 tracking-tight text-balance">Story Locked & Submitted.</h1>
+          <h1 className="text-3xl md:text-4xl font-black text-slate-900 mb-5 tracking-tight text-balance">Article submitted for review</h1>
           <p className="text-slate-600 text-lg leading-relaxed font-medium mb-8">
-            Thank you, <span className="text-[#0A4D92] font-black">{authorName}</span>. Our AI Engine is verifying your content structure for maximum SEO reach. It will go live shortly.
+            Thank you, <span className="text-[#0A4D92] font-black">{authorName}</span>. This submission is pending review and is not public yet. AI-assisted checks do not verify facts, and publication is not guaranteed.
           </p>
-          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-            <div className="bg-green-500 h-full w-full animate-[progress_3.5s_ease-in-out]" />
-          </div>
+          <button onClick={() => router.push("/blog")} className="px-6 py-3 bg-[#0A4D92] text-white font-bold rounded-xl">Return to the journal</button>
         </div>
         </main>
         </>
@@ -309,8 +306,8 @@ export default function MediumStyleWritingStudio() {
                 {/* Visual SEO Score Card */}
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 mb-8 flex items-center justify-between shadow-sm">
                   <div>
-                    <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-1">SEO & Trust Readiness</p>
-                    <p className="text-sm font-bold text-slate-700 flex items-center gap-1.5"><Info className="w-4 h-4 text-[#0A4D92]" /> Score determines ranking priority.</p>
+                    <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-1">Draft completeness checklist</p>
+                    <p className="text-sm font-bold text-slate-700 flex items-center gap-1.5"><Info className="w-4 h-4 text-[#0A4D92]" /> This is an editorial aid, not a search-ranking prediction.</p>
                   </div>
                   <div className={`text-3xl font-black ${seoScore === 100 ? 'text-green-600' : seoScore > 70 ? 'text-[#0A4D92]' : 'text-[#F26B21]'}`}>
                     {seoScore}<span className="text-lg text-slate-400">/100</span>
@@ -329,7 +326,7 @@ export default function MediumStyleWritingStudio() {
                     )}
                   </div>
                   <div className="p-6 md:p-8">
-                    <p className="text-[10px] font-black text-[#0A4D92] uppercase tracking-widest mb-3 truncate">citiviser.com/blog/{slug || "your-story-link"}</p>
+                    <p className="text-[10px] font-black text-[#0A4D92] uppercase tracking-widest mb-3 truncate">Citiviser article preview · {slug || "your-story-link"}</p>
                     <h4 className="font-black text-xl md:text-2xl text-slate-900 line-clamp-2 mb-3 leading-tight">{title}</h4>
                     <p className="text-slate-500 text-sm line-clamp-3 leading-relaxed font-medium">{excerpt || "Write a 1-2 sentence summary below. This is what people read on Google before they click."}</p>
                   </div>
@@ -409,6 +406,3 @@ export default function MediumStyleWritingStudio() {
     </main>
   );
       }
-
-
-

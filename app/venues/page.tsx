@@ -52,12 +52,17 @@ export async function generateMetadata({
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
   const userCity = params.city || resolveDisplayCity(rawCity);
   const category = params.category || "Event Spaces";
+  const canonicalParams = new URLSearchParams();
+  if (params.city) canonicalParams.set("city", params.city);
+  if (params.category) canonicalParams.set("category", params.category);
+  const canonicalPath = `/venues${canonicalParams.size ? `?${canonicalParams.toString()}` : ""}`;
 
   // Using rankEngine to build flawless E-E-A-T metadata
   return generateRankMetadata({
     title:       `${category} in ${userCity} | Citiviser`,
     description: `Browse ${category.toLowerCase()} in ${userCity}. Direct with owners. Zero guest commission. Not marked verified until we have actually checked the listing.`,
-    urlPath:     `/venues${params.city ? `?city=${encodeURIComponent(params.city)}` : ""}`,
+    urlPath:     canonicalPath,
+    canonicalUrl: `${BASE_URL}${canonicalPath}`,
     type:        "website",
     keywords:    [
       `${category.toLowerCase()} in ${userCity}`,
@@ -97,6 +102,10 @@ export default async function VenuesPage({
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
   const userCity = params.city || resolveDisplayCity(rawCity);
   const currentCategory = params.category || "Event Spaces";
+  const canonicalParams = new URLSearchParams();
+  if (params.city) canonicalParams.set("city", params.city);
+  if (params.category) canonicalParams.set("category", params.category);
+  const canonicalPath = `/venues${canonicalParams.size ? `?${canonicalParams.toString()}` : ""}`;
 
   return (
     <main className="min-h-screen bg-gray-50/50">
@@ -108,7 +117,7 @@ export default async function VenuesPage({
           city: userCity, 
           category: currentCategory,
           title: `Venues in ${userCity}`,
-          urlPath: `/venues${params.city ? `?city=${encodeURIComponent(params.city)}` : ""}`,
+          urlPath: canonicalPath,
           description: `Browse ${currentCategory.toLowerCase()} in ${userCity}.`
         }}
         items={initialVenues.slice(0, 10).map((v) => ({

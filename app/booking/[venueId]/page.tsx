@@ -48,7 +48,7 @@ function BookingPaymentGateway() {
       return;
     }
     if (!venueId || !leadId) {
-      setError("Invalid secure link. Please request a new quote.");
+      setError("This quote link is incomplete. Please request a new quote.");
       setLoading(false);
       return;
     }
@@ -69,7 +69,8 @@ function BookingPaymentGateway() {
           return;
         }
         if (!res.ok) {
-          setError("Data not found. The quote may have expired.");
+          const data = await res.json().catch(() => ({}));
+          setError(data?.error || "This quote is no longer available. Please request a new quote.");
           return;
         }
         const { venue: fetchedVenue, lead: fetchedLead } = await res.json();
@@ -89,7 +90,7 @@ function BookingPaymentGateway() {
         setVenue(fetchedVenue as Venue);
         setLead(fetchedLead as Lead);
       } catch (err: any) {
-        setError("Failed to connect to the secure database.");
+        setError("Could not load this quote. Check your connection and try again.");
       } finally {
         setLoading(false);
       }
@@ -102,7 +103,7 @@ function BookingPaymentGateway() {
   const amounts = lead?.hostQuoteAmount ? calcBookingAmounts(lead.hostQuoteAmount) : null;
 
   const upiUri = venue && amounts && venue.hostUpiId ?
-    `upi://pay?pa=${venue.hostUpiId}&pn=${encodeURIComponent(venue.ownerName || "Verified Host")}&am=${amounts.advanceAmount}&cu=INR&tn=Citiviser_${lead?.id?.slice(0,6)}`
+    `upi://pay?pa=${venue.hostUpiId}&pn=${encodeURIComponent(venue.ownerName || "Host")}&am=${amounts.advanceAmount}&cu=INR&tn=Citiviser_${lead?.id?.slice(0,6)}`
     : "";
 
   const copyUPI = async () => {
@@ -137,12 +138,12 @@ function BookingPaymentGateway() {
     if (res.success) {
       router.push(`/track/${lead.id}`); 
     } else {
-      setError(res.error ?? "UTR verification failed.");
+      setError(res.error ?? "Could not submit the payment reference. Please try again.");
       setLoading(false);
     }
   };
 
-  const STEPS = ["Review Quote", "Transfer Advance", "Verify UTR"];
+  const STEPS = ["Review Quote", "Pay Host Directly", "Submit UTR"];
                  // ── 3. UI RENDERING ────────────────────────────────────────────────────
   if (loading && !error) return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -154,7 +155,7 @@ function BookingPaymentGateway() {
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-5 font-sans">
       <div className="bg-white p-8 rounded-3xl border border-red-200 shadow-xl shadow-red-900/5 text-center max-w-md w-full">
         <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-        <h2 className="text-xl font-black text-slate-900 mb-2">Transaction Locked</h2>
+        <h2 className="text-xl font-black text-slate-900 mb-2">Checkout Unavailable</h2>
         <p className="text-slate-500 text-sm font-medium mb-8 leading-relaxed">{error}</p>
         <button onClick={() => router.push("/venues")} className="w-full py-4 bg-slate-900 text-white font-black rounded-xl active:scale-95 transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5">
           Browse Venues
@@ -203,7 +204,7 @@ function BookingPaymentGateway() {
                   </div>
                   <div className="flex justify-between items-center pb-4 border-b border-slate-200">
                     <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">Event Date</dt>
-                    <dd className="font-black text-slate-900">{lead.eventDate}</dd>
+                    <dd className="font-black text-slate-900 text-right">{lead.eventDate}<span className="block text-xs font-medium text-slate-500">{lead.timeSlot || "Exact time to be agreed with host"}</span></dd>
                   </div>
                   <div className="flex justify-between items-center pb-4 border-b border-slate-200">
                     <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">Guests</dt>
@@ -240,11 +241,11 @@ function BookingPaymentGateway() {
                 className="w-full py-5 bg-slate-900 text-white font-black rounded-xl hover:-translate-y-1 active:scale-95 transition-all text-base shadow-lg hover:shadow-xl"
                 {...RankEngine.generateVoiceProps("Proceed to Payment", "Checkout Process")}
               >
-                Proceed to Secure Payment <ArrowRight className="w-5 h-5 inline-block ml-2 -mt-0.5" />
+                Continue to Direct UPI Transfer <ArrowRight className="w-5 h-5 inline-block ml-2 -mt-0.5" />
               </button>
             </div>
           )}
-                    {/* STEP 2: SECURE P2P TRANSFER */}
+          {/* STEP 2: DIRECT HOST TRANSFER */}
           {step === 2 && amounts && venue && (
             <div className="bg-white rounded-[2rem] border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xl shadow-slate-200/50 animate-fade-in text-center">
               <h3 className="font-black text-2xl text-slate-900">Pay 20% Advance</h3>
@@ -252,7 +253,7 @@ function BookingPaymentGateway() {
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-left">
                 <p className="text-sm font-bold text-amber-900 leading-relaxed flex gap-3">
                   <span className="text-2xl mt-0.5">⏰</span>
-                  Your quote is locked. Complete the direct UPI transfer to confirm your booking and generate your receipt.
+                  Pay the host directly only after checking the recipient and amount in your UPI app. Citiviser does not hold the funds; your booking is not confirmed until the host checks your UTR.
                 </p>
               </div>
 
@@ -267,7 +268,7 @@ function BookingPaymentGateway() {
               </div>
 
               <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
-                <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">Direct Transfer Amount</p>
+                <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">Pay this amount directly to the host</p>
                 <p className="text-5xl font-black text-blue-600 tracking-tight">₹{amounts.advanceAmount.toLocaleString("en-IN")}</p>
               </div>
 
@@ -295,18 +296,19 @@ function BookingPaymentGateway() {
               </div>
 
               <button onClick={() => setStep(3)} className="w-full py-5 bg-slate-100 text-slate-700 font-black rounded-xl hover:bg-slate-200 active:scale-95 transition-all flex items-center justify-center gap-2 text-[15px]">
-                I have completed the transfer <ArrowRight className="w-5 h-5 ml-1 -mt-0.5" />
+                I have sent the transfer <ArrowRight className="w-5 h-5 ml-1 -mt-0.5" />
               </button>
             </div>
           )}
 
-          {/* STEP 3: UTR VERIFICATION */}
+          {/* STEP 3: SUBMIT PAYMENT REFERENCE FOR HOST REVIEW */}
           {step === 3 && (
             <div className="bg-white rounded-[2rem] border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xl shadow-slate-200/50 animate-fade-in text-center">
               <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-2">
                 <QrCode className="w-8 h-8 text-blue-600" />
               </div>
-              <h3 className="font-black text-2xl text-slate-900">Enter UTR Number</h3>
+              <h3 className="font-black text-2xl text-slate-900">Submit UTR for Host Review</h3>
+              <p className="text-sm text-slate-600">The host checks the reference against their bank statement. Citiviser does not verify the transfer automatically. Your booking remains unconfirmed until the host confirms it.</p>
               
               <div className="text-left">
                 <input
@@ -318,12 +320,12 @@ function BookingPaymentGateway() {
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
-                  placeholder="12-Digit Ref No."
+                  placeholder="12-character reference"
                   onChange={e => setUtr(e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase())}
                   className="w-full border-2 border-slate-200 rounded-2xl px-4 py-6 text-3xl font-mono font-black text-center tracking-[0.25em] outline-none focus:border-blue-600 bg-slate-50 focus:bg-white transition-all shadow-inner"
                 />
                 <p className={`text-xs font-black text-center mt-4 uppercase tracking-widest ${utr.length === 12 ? 'text-green-500' : 'text-slate-400'}`}>
-                  {utr.length}/12 Digits Entered
+                  {utr.length}/12 Characters Entered
                 </p>
               </div>
 
@@ -332,7 +334,7 @@ function BookingPaymentGateway() {
                 disabled={loading || utr.length !== 12}
                 className="w-full py-5 bg-slate-900 text-white font-black rounded-xl shadow-lg hover:shadow-xl hover:-translate-y-1 active:scale-95 transition-all disabled:opacity-50 disabled:hover:translate-y-0 text-base"
               >
-                {loading ? <Loader2 className="w-6 h-6 animate-spin mx-auto" /> : "Verify & Lock Booking"}
+                {loading ? <Loader2 className="w-6 h-6 animate-spin mx-auto" /> : "Submit UTR for Host Review"}
               </button>
             </div>
           )}

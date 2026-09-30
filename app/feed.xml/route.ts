@@ -64,17 +64,17 @@ export async function GET() {
        xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
        xmlns:content="http://purl.org/rss/1.0/modules/content/">
     <channel>
-      <title>${safeCdata("Citiviser | Verified Venues & Journal")}</title>
+      <title>${safeCdata("Citiviser | Venue & Stay Listings and Journal")}</title>
       <link>${baseUrl}</link>
-      <description>${safeCdata("India's premium marketplace for zero-commission banquet halls, resorts, and corporate event spaces.")}</description>
+      <description>${safeCdata("Browse published host listings for stays and event venues, request a quote, and confirm details directly with the host.")}</description>
       <language>en-IN</language>
-      <copyright>${safeCdata(`© ${now.getFullYear()} Citiviser India. All rights reserved.`)}</copyright>
+      <copyright>${safeCdata(`© ${now.getFullYear()} Citiviser. All rights reserved.`)}</copyright>
       <managingEditor>${safeCdata("citiviser@gmail.com (Citiviser Editorial)")}</managingEditor>
       <webmaster>${safeCdata("citiviser@gmail.com (Citiviser Engineering)")}</webmaster>
       <pubDate>${now.toUTCString()}</pubDate>
       <lastBuildDate>${now.toUTCString()}</lastBuildDate>
       <category>${safeCdata("Real Estate & Event Management")}</category>
-      <generator>Citiviser Omni-Matrix Engine</generator>
+      <generator>Citiviser website</generator>
       <docs>https://www.rssboard.org/rss-specification</docs>
       <ttl>60</ttl>
       <sy:updatePeriod>hourly</sy:updatePeriod>
@@ -102,23 +102,23 @@ export async function GET() {
 
     // ── 4. INJECT STATIC FOUNDATION PAGES ─────────────────────────────────────
     // We hardcode the architectural core of the site so Google never loses them.
-    const platformLaunchDate = new Date("2024-01-01");
+    const platformLaunchDate = now;
     const guidelinesData: { updatedAt?: Date } = {};
-    const policiesUpdatedDate = parseSafeDate(guidelinesData?.updatedAt, platformLaunchDate);
+    const policiesUpdatedDate = now;
 
     const staticPages = [
-      { id: 'home', title: "Citiviser | Book Event Venues with Zero Commission", link: baseUrl, desc: "Discover and book verified banquet halls, resorts, and party lawns directly with owners.", cat: "Marketplace", date: now },
-      { id: 'about', title: "About Citiviser | Our Mission", link: `${baseUrl}/about`, desc: "Learn how Citiviser is eliminating brokers and bringing transparency to the event booking industry.", cat: "Company", date: platformLaunchDate },
-      { id: 'venues-index', title: "Explore All Verified Venues", link: `${baseUrl}/venues`, desc: "Browse our complete inventory of zero-commission event spaces across India.", cat: "Directory", date: now },
-      { id: 'blog-index', title: "Citiviser Event Journal", link: `${baseUrl}/blog`, desc: "Expert tips, venue guides, and event planning strategies from the Citiviser editorial team.", cat: "Journal", date: now },
+      { id: 'home', title: "Citiviser | Discover Event Venues", link: baseUrl, desc: "Explore host-supplied listings, request a quote, and coordinate directly with hosts.", cat: "Marketplace", date: now },
+      { id: 'about', title: "About Citiviser", link: `${baseUrl}/about`, desc: "Learn about Citiviser's venue and stay discovery and quote-request process.", cat: "Company", date: platformLaunchDate },
+      { id: 'venues-index', title: "Explore Published Venue Listings", link: `${baseUrl}/venues`, desc: "Browse currently published event-space listings and request a quote from a host.", cat: "Directory", date: now },
+      { id: 'blog-index', title: "Citiviser Event Journal", link: `${baseUrl}/blog`, desc: "Venue, stay, and event-planning articles submitted to or published by Citiviser.", cat: "Journal", date: now },
       { id: 'terms', title: "Terms & Conditions", link: `${baseUrl}/terms`, desc: "Official terms of service for Guests and Hosts using the Citiviser platform.", cat: "Legal", date: policiesUpdatedDate },
-      { id: 'privacy', title: "Privacy Policy", link: `${baseUrl}/privacy`, desc: "How Citiviser protects your data and ensures secure, encrypted transactions.", cat: "Legal", date: policiesUpdatedDate },
+      { id: 'privacy', title: "Privacy Policy", link: `${baseUrl}/privacy`, desc: "How Citiviser collects and uses information for accounts, listings, and bookings.", cat: "Legal", date: policiesUpdatedDate },
     ];
 
     staticPages.forEach((page: any) => {
       feedItems.push({
         id: page.id, title: page.title, link: page.link, date: page.date,
-        author: "Citiviser Core", category: page.cat, description: page.desc, image: `${baseUrl}/logo.png`
+        author: "Citiviser", category: page.cat, description: page.desc, image: `${baseUrl}/logo.png`
       });
     });
 
@@ -145,16 +145,16 @@ export async function GET() {
       if (!v?.slug) return;
       const city = v.city || 'India';
       const type = (v as any).propertyType || (v as any).category || 'Event Venue';
-      const statusStr = v.status === "unclaimed" ? "New Discovered" : "Verified";
+      const statusStr = "Published listing";
 
       feedItems.push({
         id: v.id,
-        title: `${statusStr} ${type} in ${city}: ${v.propertyName || 'Exclusive Venue'}`,
+        title: `${statusStr} ${type} in ${city}: ${v.propertyName || 'Venue listing'}`,
         link: `${baseUrl}/venues/${v.slug}`,
         date: parseSafeDate(v.createdAt),
-        author: 'Citiviser Marketplaces',
+        author: 'Citiviser',
         category: type,
-        description: `Book ${v.propertyName || 'this venue'}, a ${type} located in ${city}, with zero commission directly on Citiviser. ${(v.description || '').substring(0, 150)}...`,
+        description: `Request a quote for ${v.propertyName || 'this listing'}, a ${type} in ${city}. Confirm details, availability, and terms with the host. ${(v.description || '').substring(0, 150)}...`,
         image: v.images?.[0] || v.coverImage || `${baseUrl}/logo.png`
       });
     });

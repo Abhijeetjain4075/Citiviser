@@ -33,7 +33,7 @@ function shell(title: string, bodyHtml: string): string {
               CITIVISER
             </span>
             <span style="font-size:10px;font-weight:700;color:rgba(255,255,255,.55);
-              letter-spacing:4px;display:block;margin-top:2px;">VERIFIED VENUES</span>
+              letter-spacing:4px;display:block;margin-top:2px;">VENUE & STAY DISCOVERY</span>
           </td>
         </tr>
 
@@ -128,11 +128,11 @@ export async function emailBookingConfirmed(opts: {
   const body = `
     <div style="margin-bottom:4px;">${pill("✅ Booking Confirmed", "#16a34a")}</div>
     ${h1("Your booking is confirmed!")}
-    ${para(`Hi ${escapeHtml(opts.guestName)}, great news — your UTR has been verified and your slot is locked in.`)}
+    ${para(`Hi ${escapeHtml(opts.guestName)}, the host has confirmed your booking and reports checking the transfer against their bank statement. Citiviser does not receive or verify the funds. Confirm the exact event time directly with the host if it is not listed below.`)}
     ${table([
       ["Venue",       opts.venueName],
       ["Date",        opts.eventDate],
-      ["Time Slot",   opts.timeSlot],
+      ...(opts.timeSlot ? [["Time Slot", opts.timeSlot] as [string, string]] : []),
       ["Total",       `₹${opts.totalAmount.toLocaleString("en-IN")}`],
       ["Booking ID",  opts.bookingId.slice(0, 12)],
     ])}
@@ -162,7 +162,7 @@ export async function emailUtrReceived(opts: {
       ["UTR Number",  opts.utr],
       ["Amount",      `₹${opts.totalAmount.toLocaleString("en-IN")}`],
     ])}
-    ${para("Please verify the UTR in your UPI app, then ask the admin to confirm the booking.")}
+    ${para("Please check the submitted UTR against your own bank statement. The UTR is a guest-supplied reference, not proof of payment. Confirm the booking only after you verify the transfer.")}
     ${btn("View Bookings", `${BASE_URL}/host/bookings`)}
   `;
   await sendEmail(opts.to, `🔄 UTR Submitted — Verify Payment for ${escapeHtml(opts.venueName)}`, shell("UTR Received", body));
@@ -180,8 +180,8 @@ export async function emailNewBooking(opts: {
 }) {
   const body = `
     <div style="margin-bottom:4px;">${pill("📅 New Booking", "#f26b21")}</div>
-    ${h1("You have a new booking request!")}
-    ${para(`Hi ${escapeHtml(opts.ownerName)}, someone just booked your venue on Citiviser.`)}
+    ${h1("You have a new booking inquiry")}
+    ${para(`Hi ${escapeHtml(opts.ownerName)}, someone has submitted an event inquiry for your venue on Citiviser. This is not a confirmed booking.`)}
     ${table([
       ["Guest",      opts.guestName],
       ["Phone",      opts.guestPhone],
@@ -189,7 +189,7 @@ export async function emailNewBooking(opts: {
       ["Event Date", opts.eventDate],
       ["Amount",     `₹${opts.totalAmount.toLocaleString("en-IN")}`],
     ])}
-    ${para("The guest will pay a 20% advance via UPI and submit the UTR. You'll be notified once it's submitted.")}
+    ${para("Review the inquiry and send a quote if you wish. If the guest later pays the quoted advance directly to you and submits a UTR, check your own bank statement before confirming.")}
     ${btn("Track Bookings", `${BASE_URL}/host/bookings`)}
   `;
   await sendEmail(opts.to, `📅 New Booking — ${escapeHtml(opts.venueName)} on ${escapeHtml(opts.eventDate)}`, shell("New Booking", body));
@@ -230,8 +230,8 @@ export async function emailVenueApproved(opts: {
   const body = `
     <div style="margin-bottom:4px;">${pill("🎉 Venue Live!", "#16a34a")}</div>
     ${h1("Your venue is now live on Citiviser!")}
-    ${para(`Hi ${escapeHtml(opts.ownerName)}, congratulations! <strong>${escapeHtml(opts.venueName)}</strong> has been AI-verified and approved. Guests can now discover and book it.`)}
-    ${para("Share the link below to start getting bookings right away.")}
+    ${para(`Hi ${escapeHtml(opts.ownerName)}, <strong>${escapeHtml(opts.venueName)}</strong> has been approved for publication and is now visible. This review is not an onsite inspection or verification of property ownership or identity.`)}
+    ${para("Share the listing with guests. Confirm all details and availability directly with them.")}
     ${btn("View Your Listing", `${BASE_URL}/venues/${encodeURIComponent(opts.venueSlug)}`)}
   `;
   await sendEmail(opts.to, `🎉 Your Venue is Live — ${escapeHtml(opts.venueName)}`, shell("Venue Approved", body));

@@ -15,9 +15,9 @@ import { formatINR }  from "@/lib/utils";
 import { MapPin, Star, ShieldCheck, Building2, ArrowRight, CheckCircle2, TrendingUp, HelpCircle } from "lucide-react";
 
 // 🌟 FULL RANK ENGINE INTEGRATION
-import { 
-  generateVoiceProps, 
-  generateGodLevelSchema, 
+import {
+  generateVoiceProps,
+  generateGodLevelSchema,
   generateRankMetadata,
   getSpiderwebLinks,
   TARGET_CITIES,
@@ -67,16 +67,16 @@ const getCityVenues = cache(async (cityName: string): Promise<Venue[]> => {
 function generateCityFAQs(cityName: string) {
   return [
     {
-      question: `How do I book a verified event venue in ${cityName} without brokers?`,
-      answer: `Citiviser connects you directly with property owners in ${cityName}. You can browse verified photos, check real capacities, and bypass third-party brokers entirely, ensuring zero hidden commission fees.`
+      question: `How do I request an event venue quote in ${cityName}?`,
+      answer: `Browse published listings in ${cityName}, submit your event date and guest count, and wait for the host's quote. Publication does not reserve a date or verify that photos and details are current; confirm directly with the host.`
     },
     {
       question: `What is the standard advance payment required for venues in ${cityName}?`,
-      answer: `Most premium banquet halls and farmhouses in ${cityName} require a standard 20% advance to lock in your dates. On Citiviser, this is paid directly to the owner's secure UPI ID, with the balance settled at the venue.`
+      answer: `The host's quote states the amount and terms. If you accept, checkout may show a 20% advance to pay directly to the host by UPI. The date is not confirmed until the host confirms the booking.`
     },
     {
       question: `Are the pricing and photos for ${cityName} venues verified?`,
-      answer: `Not by default. Listings are marked verified only after a real check. Treat current prices as host-stated until then.`
+      answer: `Prices, photos, and amenities are supplied by hosts and are not independently verified by default. Ask the host to confirm current details and availability before paying.`
     }
   ];
 }
@@ -108,8 +108,8 @@ export async function generateMetadata({ params }: { params: Promise<{ city: str
       ? `Top Event Venues & Banquet Halls in ${cityName} | Citiviser`
       : `Venues in ${cityName} (Coming Soon) | Citiviser`,
     description: hasInventory
-      ? `Browse event venues and banquet halls in ${cityName}. Direct owner bookings. Zero commission. Secure UPI advance.`
-      : `Citiviser is onboarding verified venue hosts in ${cityName}. Check back soon, or list your property to be first.`,
+      ? `Explore published event-venue listings in ${cityName}. Request a quote and confirm availability directly with the host.`
+      : `Citiviser has no published venue listings in ${cityName} yet. Check back later or submit a listing for review.`,
     urlPath: `/${city}`,
     type: "website",
     city: cityName,
@@ -123,17 +123,17 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
   const { city: citySlug } = await params;
   if (!isKnownCitySlug(citySlug)) notFound();
   const cityName = formatCityName(citySlug);
-  
+
   const venues = await getCityVenues(cityName);
-  
+
   // 🌟 THE STRICT VALIDATION GATEKEEPER 🌟
   // Check if the requested URL matches a verified Target City
   const isTargetCity = TARGET_CITIES.some(c => c.toLowerCase() === cityName.toLowerCase());
-  
+
   // SECURE SHIELD: If there are NO venues AND it is NOT in your Target Cities array...
   // Instant 404. Google drops it immediately.
   if (venues.length === 0 && !isTargetCity) {
-    notFound(); 
+    notFound();
   }
 
   const faqs = generateCityFAQs(cityName);
@@ -158,7 +158,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
   });
   return (
     <main className="min-h-screen bg-slate-50/50 pb-20" aria-label={`Event Venues in ${cityName}`}>
-      
+
       {/* 🌟 INVISIBLE KNOWLEDGE GRAPH INJECTIONS */}
       {venues.length > 0 && (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }} />
@@ -182,28 +182,28 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
         <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 opacity-90" />
         <div className="container px-5 mx-auto max-w-7xl relative z-10 text-center md:text-left">
           <h1 className="font-bold text-4xl md:text-6xl text-white tracking-tight mb-5 leading-tight">
-            {venues.length > 0 ? <>Discover Verified <br className="hidden md:block" /></> : <>Venues Coming Soon <br className="hidden md:block" /></>}
+            {venues.length > 0 ? <>Explore Listings <br className="hidden md:block" /></> : <>Venues Coming Soon <br className="hidden md:block" /></>}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-200">in {cityName}</span>
           </h1>
           <p className="text-slate-300 text-sm md:text-lg max-w-2xl font-medium leading-relaxed mx-auto md:mx-0">
             {venues.length > 0
-              ? <>Skip the middlemen. Browse banquet halls, resorts, and event spaces in {cityName}. Listings are not marked verified until we have actually checked them.</>
-              : <>We are onboarding verified hosts in {cityName}. Check back soon, or list your property to be first.</>}
+              ? <>Browse event spaces in {cityName}. Listing details are supplied by hosts; confirm availability, prices, and terms directly before paying.</>
+              : <>There are no published listings in {cityName} yet. Check back later, or submit your property for review.</>}
           </p>
 
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 mt-8" {...generateVoiceProps("Verification", "Citiviser AI Verification Status")}>
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 mt-8" {...generateVoiceProps("Listings", "Citiviser listing status")}>
             <span className="flex items-center gap-2 text-xs font-bold text-slate-100 bg-blue-900/40 border border-blue-400/30 px-4 py-2 rounded-xl backdrop-blur-md shadow-sm">
-              <ShieldCheck className="w-4 h-4 text-green-400" /> {venues.length > 0 ? "Hosts Under Verification" : "Hosts Coming Soon"}
+              <ShieldCheck className="w-4 h-4 text-green-400" /> {venues.length > 0 ? "Published Listings" : "No Published Listings Yet"}
             </span>
             <span className="flex items-center gap-2 text-xs font-bold text-slate-100 bg-blue-900/40 border border-blue-400/30 px-4 py-2 rounded-xl backdrop-blur-md shadow-sm">
-              <CheckCircle2 className="w-4 h-4 text-blue-300" /> Direct UPI Contracts
+              <CheckCircle2 className="w-4 h-4 text-blue-300" /> Host Quote Required
             </span>
           </div>
         </div>
       </header>
 
       <section className="container px-5 mx-auto max-w-7xl">
-        
+
         {/* 11. CRO & pSEO: The Conversion Trap for valid empty cities */}
         {venues.length === 0 ? (
           <div className="w-full py-20 bg-white rounded-3xl border border-slate-200 flex flex-col items-center justify-center text-center px-6 shadow-sm mb-16">
@@ -212,10 +212,10 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
             </div>
             <h2 className="text-2xl font-bold text-slate-900 tracking-tight mb-3">Demand is rising in {cityName}</h2>
             <p className="text-base text-slate-600 mb-8 max-w-md leading-relaxed">
-              No checked-in hosts in {cityName} just yet. Capture the entire market by listing the first venue here.
+              No published venue listings in {cityName} yet. Hosts can submit a property for review.
             </p>
-            <Link 
-              href="/host" 
+            <Link
+              href="/host"
               className="px-8 py-4 bg-slate-900 text-white font-bold text-sm rounded-xl hover:-translate-y-1 hover:bg-slate-800 shadow-md transition-all flex items-center justify-center gap-2"
             >
               List a Venue in {cityName} <ArrowRight className="w-4 h-4" />
@@ -224,19 +224,19 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-16">
             {venues.map((venue: any) => (
-              <Link 
-                href={`/venues/${venue.slug || venue.id}`} 
+              <Link
+                href={`/venues/${venue.slug || venue.id}`}
                 key={venue.id}
                 className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:border-blue-300 hover:shadow-lg transition-all duration-300 flex flex-col group cursor-pointer"
                 {...generateVoiceProps("View Venue", `View ${venue.propertyName}`)}
               >
                 <div className="relative h-64 bg-slate-100 overflow-hidden">
                   {venue.coverImage || (venue.images && venue.images[0]) ? (
-                    <Image 
-                      src={venue.coverImage || (venue.images && venue.images[0]) || ""} 
-                      alt={`${venue.propertyName} located in ${cityName}`} 
-                      fill 
-                      className="object-cover group-hover:scale-105 transition-transform duration-700" 
+                    <Image
+                      src={venue.coverImage || (venue.images && venue.images[0]) || ""}
+                      alt={`${venue.propertyName} located in ${cityName}`}
+                      fill
+                      className="object-cover group-hover:scale-105 transition-transform duration-700"
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                       priority={venues.indexOf(venue) < 3}
                     />
@@ -245,15 +245,8 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
                       <Building2 className="w-10 h-10" />
                     </div>
                   )}
-                  {venue.aiVerified && (
-                    <div className="absolute top-4 left-4 z-10">
-                      <span className="bg-slate-900/90 backdrop-blur-md text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5">
-                        <ShieldCheck className="w-3.5 h-3.5 text-green-400" /> AI Verified
-                      </span>
-                    </div>
-                  )}
                 </div>
-                
+
                 <div className="p-6 flex-1 flex flex-col">
                   <div className="flex justify-between items-start mb-2 gap-4">
                     <h2 className="font-bold text-lg text-slate-900 tracking-tight line-clamp-1 group-hover:text-blue-600 transition-colors">
@@ -266,10 +259,10 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
                     ) : null}
                   </div>
                   <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-6 flex items-center gap-1.5 mt-2 line-clamp-1">
-                    <MapPin className="w-3.5 h-3.5 shrink-0" /> 
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
                     {venue.location ? `${venue.location}, ${cityName}` : cityName}
                   </p>
-                  
+
                   <div className="mt-auto pt-5 border-t border-slate-100 flex items-end justify-between">
                     <div>
                       <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest mb-1">Zero Commission</p>
@@ -331,4 +324,4 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
     </main>
   );
       }
-                      
+

@@ -52,9 +52,9 @@ export default function BlogCard({ blog }: { blog: Blog }) {
             {blog.aiApproved && (
               <span 
                 className="absolute top-3 left-3 bg-blue/90 text-white text-[10px] font-black px-2.5 py-1 rounded-full backdrop-blur-md shadow-lg border border-white/20 flex items-center gap-1"
-                aria-label="Content is AI Verified for Accuracy"
+                aria-label="AI-assisted content review"
               >
-                <ShieldCheck className="w-3 h-3" /> AI Verified
+                <ShieldCheck className="w-3 h-3" /> AI Reviewed
               </span>
             )}
           </div>

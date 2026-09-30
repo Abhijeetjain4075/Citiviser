@@ -24,6 +24,7 @@ import { isValidUTR, canonicalUtr } from "@/lib/utils";
 import { requireAuth } from "@/lib/auth";
 import type { ActionResult } from "@/types";
 import { audit } from "@/lib/audit";
+import { indiaLocalDateTimeToEpoch, guestCancellationRefundAmount } from "@/lib/bookingPolicy";
 
 // ── 1. SCHEMA VALIDATION ─────────────────────────────────────────────────────
 const BookingSchema = z.object({
@@ -109,18 +110,20 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         throw new Error("Host quote is missing. Please wait for the host to send a quote.");
       }
 
-      // Enforce lead expiry
-      if (lead.expiresAt) {
-        const expiresAtMs = lead.expiresAt instanceof Date ? lead.expiresAt.getTime() : new Date(lead.expiresAt).getTime();
-        if (Date.now() > expiresAtMs) {
-          await tx.update(leads).set({ status: "expired", updatedAt: new Date() }).where(eq(leads.id, leadId));
-          throw new Error("This inquiry has expired. Please submit a new request.");
-        }
+      // Enforce lead expiry. Return a result instead of throwing after the
+      // update so dbAtomic commits the durable expired state.
+      const expiresAtMs = lead.expiresAt
+        ? (lead.expiresAt instanceof Date ? lead.expiresAt.getTime() : new Date(lead.expiresAt).getTime())
+        : Number.NaN;
+      if (!Number.isFinite(expiresAtMs) || Date.now() > expiresAtMs) {
+        await tx.update(leads).set({ status: "expired", updatedAt: new Date() }).where(eq(leads.id, leadId));
+        return { expired: true as const };
       }
 
-      // Enforce event date is at least 1 day out
-      const eventDateMs = new Date(`${lead.eventDate}T00:00:00Z`).getTime();
-      if (isNaN(eventDateMs) || eventDateMs < Date.now() + 24 * 60 * 60 * 1000) {
+      // The lead form records a date, not a time; apply the one-day rule at
+      // the start of that calendar day in India, independent of server TZ.
+      const eventDateMs = indiaLocalDateTimeToEpoch(lead.eventDate, "00:00");
+      if (eventDateMs === null || eventDateMs < Date.now() + 24 * 60 * 60 * 1000) {
         throw new Error("This inquiry's event date has already passed. Please submit a new request.");
       }
 
@@ -129,6 +132,9 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       if (venueRows.length === 0) throw new Error("Venue not found.");
       const venue = venueRows[0];
       if (venue.id !== lead.venueId) throw new Error("Venue does not match this inquiry.");
+      if (venue.deletedAt || venue.status !== "published") {
+        throw new Error("This venue is not currently published and cannot accept payment. Please contact the host or choose another venue.");
+      }
       if (!venue.hostUpiId) throw new Error("This venue cannot accept payments at this time. Please contact support.");
       // Ownerless-but-published venues have nobody to receive the UPI
       // advance — fail with an honest message instead of a cryptic FK error.
@@ -181,7 +187,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         guestEmail:        lead.guestEmail ?? "",
         guestPhone:        lead.guestPhone,
         eventDate:         lead.eventDate,
-        timeSlot:          "TBD",
+        timeSlot:          lead.timeSlot?.trim() || "TBD",
         guestCount:        lead.guestCount,
         eventType:         lead.eventType,
         specialRequests:   null,
@@ -205,6 +211,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       await tx.insert(utrLedger).values({ utr, bookingId, leadId, guestUid: caller.uid, submittedAt: now });
 
       return {
+        expired: false as const,
         bookingId,
         ownerUid:  venue.ownerUid ?? "",
         guestUid:  caller.uid,
@@ -215,13 +222,17 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       };
     });
 
+    if (result.expired) {
+      return { success: false, error: "This inquiry has expired. Please submit a new request." };
+    }
+
     // H. Notify both parties (post-commit, best-effort)
     try {
       await Promise.all([
         dispatchNotification({
           uid:     result.ownerUid,
           type:    "booking_created",
-          title:   "Payment received — please verify! 💰",
+          title:   "Guest reports payment — check UTR",
           message: `UTR ${result.utr} submitted by ${result.guestName} for ${result.venueName} on ${result.eventDate}. Check your bank and confirm.`,
           link:    "/host/bookings",
         }),
@@ -229,7 +240,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
           uid:     result.guestUid,
           type:    "booking_created",
           title:   "UTR submitted — awaiting host confirmation ⏳",
-          message: `Your payment UTR for ${result.venueName} on ${result.eventDate} has been received. The host will confirm within 2 hours.`,
+          message: `Your UTR for ${result.venueName} on ${result.eventDate} was submitted. The host must check it against their bank statement and confirm the booking.`,
           link:    "/guest",
         }),
       ]);
@@ -319,7 +330,7 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
         uid:     result.guestUid,
         type:    "booking_cancelled",
         title:   "Booking cancelled by host",
-        message: `The host couldn't verify your UTR for ${result.venueName} on ${result.eventDate}. The slot is now released. Contact support if you believe this is an error.`,
+        message: `The host could not confirm the submitted UTR for ${result.venueName} on ${result.eventDate}. This booking is not confirmed. Check your bank transaction and contact the host before taking further action.`,
         link:    "/guest",
       });
     } catch (err: unknown) { console.error("Notification failed:", err); }
@@ -335,7 +346,7 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
 }
 
 // ── 6. CANCEL BOOKING (guest side) ───────────────────────────────────────────
-export async function cancelBooking(formData: FormData): Promise<ActionResult<{ refundAmount: number; payee: string | null; note: string }>> {
+export async function cancelBooking(formData: FormData): Promise<ActionResult<{ refundAmount: number; paymentVerified: boolean; payee: string | null; note: string }>> {
   let caller;
   try {
     caller = await requireAuth();
@@ -358,16 +369,15 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
         throw new Error("Cannot cancel a booking in this state.");
       }
 
-      // Refund tiers on the 20% advance (host-held funds; platform fee = 0).
-      // TBD timeSlot counts as same-day 23:59 (no refund tier).
-      const timeSlotForParse = (booking.timeSlot === "TBD" || !booking.timeSlot) ? "23:59" : booking.timeSlot;
-      const eventDateMs = new Date(`${booking.eventDate}T${timeSlotForParse}:00Z`).getTime();
-      const hoursToEvent = (eventDateMs - Date.now()) / 3600000;
-
-      const advanceAmount = Number(booking.advanceAmount);
-      let refundAmount = 0;
-      if (hoursToEvent >= 72)      refundAmount = Math.round(advanceAmount * 0.5);
-      else if (hoursToEvent >= 24) refundAmount = Math.round(advanceAmount * 0.25);
+      // Refund tiers apply to the advance. Stored times are India-local; for
+      // date-only lead bookings the established policy uses 23:59 IST.
+      const paymentVerified = booking.utrVerified === true;
+      const refundAmount = paymentVerified ? guestCancellationRefundAmount(
+        Number(booking.advanceAmount), booking.eventDate, booking.timeSlot, Date.now(),
+      ) : 0;
+      if (refundAmount === null) {
+        throw new Error("The event date could not be validated. Contact support before cancelling this booking.");
+      }
 
       const now = new Date();
       await tx.update(bookings).set({
@@ -394,7 +404,7 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
         }).where(eq(leads.id, booking.leadId));
       }
 
-      return { ...booking, refundAmount };
+      return { ...booking, refundAmount, paymentVerified };
     });
 
     try {
@@ -419,7 +429,7 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
     await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.cancel", target: { type: "booking", id: bookingId } });
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
-    return { success: true, data: { refundAmount: result.refundAmount, payee: result.hostPhone, note: "Refund is settled off-platform directly by the host via UPI. Contact the host on the number shown." } };
+    return { success: true, data: { refundAmount: result.refundAmount, paymentVerified: result.paymentVerified, payee: result.hostPhone, note: "Any policy refund is settled off-platform by the host. Citiviser does not send or verify the refund." } };
   } catch (e: unknown) {
     return { success: false, error: e instanceof Error ? e.message: "Cancellation failed." };
   }
@@ -560,7 +570,6 @@ const QuoteSchema = z.object({
   ownerPhone:      Schemas.phoneIndia.optional(),
   upiId:           Schemas.upiId.optional(),
   coverImage:      z.string().trim().url().optional().or(z.literal("")),
-  kycDocUrl:       z.string().trim().url().optional().or(z.literal("")),
 });
 
 export async function submitQuote(formData: FormData): Promise<ActionResult> {
@@ -579,14 +588,13 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
     ownerPhone:      formData.get("ownerPhone")?.toString() || undefined,
     upiId:           formData.get("upiId")?.toString() || undefined,
     coverImage:      formData.get("coverImage")?.toString() || "",
-    kycDocUrl:       formData.get("kycDocUrl")?.toString() || "",
   };
   const parsed = QuoteSchema.safeParse(raw);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
   const data = parsed.data;
 
   // Claim hardening: any claim field requires both phone + UPI (strict Schemas above). Full claim gate enforced in-tx for unclaimed venues.
-  const needsClaimData = !!data.ownerPhone || !!data.upiId || !!data.kycDocUrl;
+  const needsClaimData = !!data.ownerPhone || !!data.upiId;
   if (needsClaimData && (!data.ownerPhone || !data.upiId)) {
     return { success: false, error: "UPI ID and phone number are required to claim this venue." };
   }
@@ -623,7 +631,7 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
 
       if (claimedNow) {
-        // Claim gate: unclaimed venues cannot be claimed without verified contact + payout ID.
+        // Claim gate: unclaimed venues require contact details and the host’s UPI ID.
         // Admin approval still required (status=pending); use adminResetVenueClaim for disputes.
         if (!data.ownerPhone || !data.upiId) {
           throw new Error("Phone number and UPI ID are required to claim this venue.");
@@ -672,7 +680,7 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
           uid:     result.guestUid,
           type:    "booking_created",
           title:   "You've received a quote! 💬",
-          message: "The host has responded to your inquiry. Open your inquiry to review and pay securely.",
+          message: "The host has sent a quote. Review the terms; if you accept, payment is made directly to the host by UPI. The inquiry is not confirmed until the host confirms it.",
           link:    `/track/${data.leadId}`,
         });
       } catch (err: unknown) { console.error("Notification failed:", err); }

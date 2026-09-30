@@ -79,11 +79,12 @@ export async function GET(request: Request) {
 
             BRAND MANDATES (CRITICAL):
             - Citiviser operates on a strict Zero-Commission model.
-            - All bookings require a secure, direct 20% UPI advance payment. NEVER mention credit cards, Razorpay, or other gateways. Only UPI.
+            - If payment is relevant, explain that a guest may pay the host directly by UPI after receiving and accepting a quote. Citiviser does not process, hold, or secure funds. Do not say a payment reserves a date before the host confirms it.
+            - No venue/property facts, rates, availability, amenities, safety claims, contacts, or local conditions have been supplied for this article. Do not invent or present them as verified. Make clear when readers must check with a host or an official source.
 
             RULES FOR #1 RANKING (NO SPAM):
             1. The body MUST be over 1,200 words of high-value, highly specific, non-fluff content.
-            2. Mention exactly 3 real neighborhoods, roads, or landmarks in ${targetCity}.
+            2. Mention local places only when you can do so accurately without inventing a venue-specific fact; otherwise keep guidance general and say what readers should verify.
             3. You MUST seamlessly integrate this exact Markdown hyperlink into the text naturally: [${primaryLink.label}](${primaryLink.href})
             4. End the article with a '## Frequently Asked Questions' section containing exactly 3 highly technical Q&As.`
           },
@@ -130,7 +131,7 @@ export async function GET(request: Request) {
   }
 
   if (!verifiedBlogData) {
-    return NextResponse.json({ error: "Failed to generate a verified, peak-quality blog after 3 attempts. Aborting to protect SEO." }, { status: 500 });
+    return NextResponse.json({ error: "Failed to generate a complete draft after 3 attempts. No article was published." }, { status: 500 });
   }
 
   // Topicality gate: venue-vertical only (a prior run published an off-topic
@@ -143,7 +144,7 @@ export async function GET(request: Request) {
   }
 
   // ── 4. AI CONTENT VERIFICATION GATE ──
-  let aiVerification: { approved: boolean; reason: string } = { approved: true, reason: "Fallback: skipped" };
+  let aiVerification: { approved: boolean; reason: string } = { approved: false, reason: "AI review did not run; draft requires human review." };
   try {
     console.log("🔍 Running AI content verification pass...");
     aiVerification = await verifyBlog({

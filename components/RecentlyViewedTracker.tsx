@@ -7,9 +7,18 @@
 
 import { useEffect, useRef } from "react";
 import { useRecentlyViewed } from "@/hooks/useRecentlyViewed";
-import type { Venue } from "@/types";
 
-export default function RecentlyViewedTracker({ venue }: { venue: Venue }) {
+type PublicRecentVenue = {
+  id: string;
+  slug?: string;
+  propertyName: string;
+  images?: readonly string[];
+  category: string;
+  city: string;
+  price: number;
+};
+
+export default function RecentlyViewedTracker({ venue }: { venue: PublicRecentVenue }) {
   const { add } = useRecentlyViewed();
   const hasLogged = useRef(false);
 
@@ -32,4 +41,3 @@ export default function RecentlyViewedTracker({ venue }: { venue: Venue }) {
 
   return null; // This component is strictly logical and renders absolutely nothing
 }
-

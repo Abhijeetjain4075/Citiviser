@@ -20,6 +20,7 @@ import { getVenueById } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getOptionalCaller } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
+import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import type { ActionResult } from "@/types";
 
 const LEAD_SCHEMA = z.object({
@@ -93,8 +94,8 @@ export async function submitLead(
     }
 
     // ── 4. Event date must be in the future ──
-    const eventDateMs = new Date(`${data.eventDate}T00:00:00Z`).getTime();
-    if (isNaN(eventDateMs) || eventDateMs < Date.now()) {
+    const eventDateMs = indiaLocalDateTimeToEpoch(data.eventDate, "00:00");
+    if (eventDateMs === null || eventDateMs < Date.now()) {
       return { success: false, error: "Please choose a future event date." };
     }
 

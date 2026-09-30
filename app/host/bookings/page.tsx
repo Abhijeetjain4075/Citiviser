@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * CITIVISER | B2B HOST BOOKINGS LEDGER (V4.0 - P2P VERIFICATION ENGINE)
- * ARCHITECTURE: Real-Time Modal Sync, Zero-Bypass UTR Validation, RankEngine Sync
+ * CITIVISER | HOST BOOKING MANAGEMENT
+ * Guest-to-host transfers are checked by the host; Citiviser does not process payments.
  */
 
 import { useState }                          from "react";
@@ -45,9 +45,9 @@ const STATUS_ICONS: Record<string, React.ReactNode> = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  slot_locked:   "Slot Locked",
-  pending_utr:   "Awaiting Advance",
-  utr_submitted: "Verify UTR",
+  slot_locked:   "Awaiting Host Check",
+  pending_utr:   "Awaiting Guest Payment",
+  utr_submitted: "Check Transfer & Confirm",
   confirmed:     "Confirmed",
   completed:     "Completed",
   cancelled:     "Cancelled",
@@ -69,11 +69,10 @@ export default function HostBookingsPage() {
   useEscapeKey(!!activeBooking, () => setSelectedId(null));
   const filtered = filter === "all" ? bookings : bookings.filter(b => b.status === filter);
 
-  // Financial calculations
-  // Contracted value, NOT received revenue: the host holds only 20% advances
-  // (balance settles at the venue). Number() because numeric columns arrive
-  // as strings — plain + would concatenate ("0100000200000").
-  const totalRevenue   = bookings.filter(b => ["confirmed","completed"].includes(b.status)).reduce((s, b) => s + Number(b.totalAmount || 0), 0);
+  // Booking quote totals, not received revenue or payment-settlement data.
+  // Number() because numeric columns arrive as strings — plain + would
+  // concatenate ("0100000200000").
+  const confirmedQuoteTotal = bookings.filter(b => ["confirmed","completed"].includes(b.status)).reduce((s, b) => s + Number(b.totalAmount || 0), 0);
   const confirmedCount = bookings.filter(b => b.status === "confirmed").length;
   const pendingCount   = bookings.filter(b => b.status === "utr_submitted").length;
 
@@ -134,14 +133,14 @@ export default function HostBookingsPage() {
           <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
             <FileText className="w-10 h-10 text-slate-300" />
           </div>
-          <h2 className="font-display font-black text-2xl text-slate-900 mb-2">Secure Ledger Access</h2>
-          <p className="text-slate-500 font-medium mb-8">Sign in to view your real-time booking matrix, track UPI settlements, and manage clients.</p>
+          <h2 className="font-display font-black text-2xl text-slate-900 mb-2">Host Booking Access</h2>
+          <p className="text-slate-500 font-medium mb-8">Sign in to review booking requests, respond to guests, and check any submitted UTR against your bank statement.</p>
           <button 
             onClick={() => setShowLogin(true)} 
             className="w-full py-4 bg-[#0A4D92] text-white font-black rounded-xl hover:-translate-y-1 shadow-lg hover:shadow-[#0A4D92]/20 transition-all"
-            {...RankEngine.generateVoiceProps("Sign In", "Access Host Ledger")}
+            {...RankEngine.generateVoiceProps("Sign In", "Access Host Bookings")}
           >
-            Authenticate Identity
+            Sign In
           </button>
         </div>
       </div>
@@ -163,7 +162,7 @@ export default function HostBookingsPage() {
             
             <div className="p-5 md:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
               <div>
-                <h3 className="font-display font-black text-2xl text-slate-900 tracking-tight">Ledger Entry</h3>
+                <h3 className="font-display font-black text-2xl text-slate-900 tracking-tight">Booking Details</h3>
                 <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">ID: {activeBooking.id.slice(0, 8).toUpperCase()}</p>
               </div>
               <button 
@@ -191,9 +190,9 @@ export default function HostBookingsPage() {
                   <div className="flex gap-3 items-start mb-4">
                     <ShieldCheck className="w-6 h-6 text-blue shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-base font-black text-slate-900 mb-1">Verify Advance Payment</p>
+                      <p className="text-base font-black text-slate-900 mb-1">Check the transfer in your bank</p>
                       <p className="text-sm font-medium text-slate-600 leading-relaxed">
-                        The guest claims they sent <span className="font-black text-slate-900">{formatINR(activeBooking.advanceAmount)}</span>. Please open your UPI App and verify if UTR <span className="font-mono font-black bg-slate-200 px-1 rounded text-slate-800">{activeBooking.utr}</span> matches your history.
+                        The guest says they sent <span className="font-black text-slate-900">{formatINR(activeBooking.advanceAmount)}</span>. Check your bank statement for the transfer and compare UTR <span className="font-mono font-black bg-slate-200 px-1 rounded text-slate-800">{activeBooking.utr}</span>. A submitted UTR alone is not proof of payment; confirm the booking only after checking your account.
                       </p>
                     </div>
                   </div>
@@ -210,7 +209,7 @@ export default function HostBookingsPage() {
                       disabled={!!processing}
                       className="flex-[2] py-3 bg-green-500 text-white font-black rounded-xl shadow-[0_8px_20px_rgba(34,197,94,0.3)] hover:-translate-y-0.5 active:scale-95 transition-all disabled:opacity-50"
                     >
-                      {processing === `confirm-${activeBooking.id}` ? "Verifying…" : "✓ Confirm UTR"}
+                      {processing === `confirm-${activeBooking.id}` ? "Confirming…" : "✓ Confirm Booking"}
                     </button>
                   </div>
                 </div>
@@ -234,18 +233,18 @@ export default function HostBookingsPage() {
 
               {/* Financials */}
               <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-lg">
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-700 pb-2">Financial Settlement</h4>
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-700 pb-2">Quote and payment details</h4>
                 <div className="space-y-3 mb-4">
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-300">Total Contract Value</span>
+                    <span className="text-slate-300">Host quote total</span>
                     <span className="font-bold">{formatINR(activeBooking.totalAmount)}</span>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-300">Advance Received (20%)</span>
+                    <span className="text-slate-300">Calculated advance amount (20%)</span>
                     <span className="font-bold text-green-400">{formatINR(activeBooking.advanceAmount)}</span>
                   </div>
                   <div className="flex justify-between text-sm border-t border-slate-700 pt-3">
-                    <span className="font-bold text-white">Balance Due at Venue</span>
+                    <span className="font-bold text-white">Remaining quoted amount</span>
                     <span className="font-black text-amber-400">{formatINR(activeBooking.balanceAmount || (activeBooking.totalAmount - activeBooking.advanceAmount))}</span>
                   </div>
                 </div>
@@ -308,20 +307,20 @@ export default function HostBookingsPage() {
           <div className="flex items-center gap-2 mb-4">
             <Link href="/host" className="text-slate-400 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors">Host Portal</Link>
             <ChevronRight className="w-3 h-3 text-slate-600" />
-            <span className="text-white text-xs font-bold uppercase tracking-widest">Ledger</span>
+            <span className="text-white text-xs font-bold uppercase tracking-widest">Bookings</span>
           </div>
-          <h1 className="font-display font-black text-4xl md:text-5xl text-white tracking-tight mb-4">Financial Ledger</h1>
+          <h1 className="font-display font-black text-4xl md:text-5xl text-white tracking-tight mb-4">Booking Dashboard</h1>
           <p className="text-slate-400 text-sm md:text-base max-w-2xl font-medium leading-relaxed mb-10">
-            Track all incoming reservations, monitor your 0% commission UPI settlements, and verify UTR numbers in real-time.
+            Manage guest booking requests and host-confirmed bookings. Guests pay you directly; check any submitted UTR against your bank statement before confirming.
           </p>
 
           {/* Quick Stats Grid (CRO) */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
-              { label: "Total Contracts",  value: bookings.length, icon: <FileText className="w-5 h-5 text-blue-400" /> },
-              { label: "Confirmed Events", value: confirmedCount,  icon: <CheckCircle2 className="w-5 h-5 text-green-400" /> },
+              { label: "Booking Requests", value: bookings.length, icon: <FileText className="w-5 h-5 text-blue-400" /> },
+              { label: "Host-confirmed", value: confirmedCount,  icon: <CheckCircle2 className="w-5 h-5 text-green-400" /> },
               { label: "Action Required",  value: pendingCount,    icon: <RefreshCw className="w-5 h-5 text-amber-400" /> },
-              { label: "Contracted Value", value: formatINR(totalRevenue), icon: <TrendingUp className="w-5 h-5 text-emerald-400" />, highlight: true },
+              { label: "Confirmed quote total", value: formatINR(confirmedQuoteTotal), icon: <TrendingUp className="w-5 h-5 text-emerald-400" />, highlight: true },
             ].map((s, idx) => (
               <div key={idx} className={`bg-white/5 border border-white/10 rounded-[1.5rem] p-5 backdrop-blur-md hover:bg-white/10 transition-colors ${s.highlight ? 'bg-gradient-to-br from-[#0A4D92]/40 to-transparent border-[#0A4D92]/30' : ''}`}>
                 <div className="flex flex-col gap-3">
@@ -344,8 +343,8 @@ export default function HostBookingsPage() {
         {/* Filter Tabs (VSO) */}
         <div className="flex flex-wrap gap-2 mb-8 border-b border-slate-200 pb-6" aria-label="Filter bookings by status">
           {[
-            ["all",          "All Contracts"],
-            ["utr_submitted","Pending Verify"],
+            ["all",          "All Requests"],
+            ["utr_submitted","Host Check Needed"],
             ["confirmed",    "Confirmed"],
             ["completed",    "Completed"],
             ["cancelled",    "Cancelled"],
@@ -390,7 +389,7 @@ export default function HostBookingsPage() {
             </div>
             <h3 className="font-display font-black text-2xl text-slate-900 mb-2 tracking-tight">No Results Found</h3>
             <p className="text-slate-500 font-medium max-w-sm mx-auto">
-              {filter === "all" ? "Your ledger is currently empty. Incoming contracts will appear here." : `No bookings match the '${STATUS_LABELS[filter] || filter}' filter criteria.`}
+              {filter === "all" ? "You have no booking requests yet." : `No bookings match the '${STATUS_LABELS[filter] || filter}' filter criteria.`}
             </p>
           </div>
         ) : (
@@ -433,7 +432,7 @@ export default function HostBookingsPage() {
 
                 {/* Right: Financials */}
                 <div className="flex-1 flex flex-col md:items-end justify-center border-t md:border-t-0 border-slate-100 pt-4 md:pt-0">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Contract Value</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Host quote total</p>
                   <span className="font-black text-xl text-slate-900 tracking-tight">{formatINR(b.totalAmount)}</span>
                   
                   {b.utr && (
@@ -459,5 +458,4 @@ export default function HostBookingsPage() {
     </main>
   );
         }
-
 

@@ -66,7 +66,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return RankEngine.generateRankMetadata({
     title: venue.seoTitle || `${venue.propertyName} — ${venue.category || "Event venue"} in ${venue.city}`,
     canonicalUrl: `${BASE_URL}/venues/${slug}`,
-    description: venue.seoDescription || `Inquire at ${venue.propertyName} in ${venue.city}. Direct with the host. Zero guest commission. Not verified until we have actually checked it.`,
+    description: venue.seoDescription || `Request a quote for ${venue.propertyName} in ${venue.city}. Confirm price, availability, photos, and terms directly with the host.`,
     urlPath: `/venues/${slug}`,
     imagePath: safeImage,
     type: "website",
@@ -91,13 +91,38 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     !!venue.ownerUid &&
     Number(venue.price || 0) >= 500;
   const isUnclaimed = !canBook;
+  // Only send the fields each client component actually needs. Never serialize
+  // host UPI, private contacts, owner IDs, or moderation metadata to browsers.
+  const recentVenue = {
+    id: venue.id,
+    slug: venue.slug || venue.id,
+    propertyName: venue.propertyName,
+    images: venue.images,
+    category: venue.category,
+    city: venue.city,
+    price: Number(venue.price) || 0,
+  };
+  const bookingVenue = {
+    id: venue.id,
+    propertyName: venue.propertyName,
+    price: Number(venue.price) || 0,
+    priceUnit: String(venue.priceUnit || ""),
+    minGuestCapacity: venue.minGuestCapacity,
+    maxGuestCapacity: venue.maxGuestCapacity,
+  };
   
     return (
     <article className="min-h-screen bg-gray-50/50 pb-32 lg:pb-0">
       {/* Unclaimed pages carry no Offer/pricing schema: price 0 with no owner is not an offer. */}
-      {!isUnclaimed && <SchemaBuilder type="venue_single" data={venue} />}
+      {!isUnclaimed && <SchemaBuilder type="venue_single" data={{
+        propertyName: venue.propertyName,
+        slug: venue.slug || venue.id,
+        description: venue.description || "A published venue listing. Confirm details and availability with the host.",
+        city: venue.city,
+        priceRange: Number(venue.price) > 0 ? String(venue.price) : undefined,
+      }} />}
       {/* canonical rendered via metadata.alternates */}
-      <RecentlyViewedTracker venue={venue} />
+      <RecentlyViewedTracker venue={recentVenue} />
 
       <nav className="absolute top-4 left-5 md:left-10 z-10 flex items-center gap-2 text-xs font-bold text-white backdrop-blur-md bg-black/45 px-4 py-2 rounded-full border border-white/10">
         <Link href="/" className="hover:text-white transition-colors">Home</Link>
@@ -136,9 +161,9 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               <div className="absolute bottom-0 left-0 right-0 p-5 md:p-10">
                 <div className="container max-w-7xl mx-auto flex flex-wrap gap-2 mb-3">
                   <span className="bg-white/20 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
-                  {venue.verifiedByAdminId && (
+                    {venue.verifiedByAdminId && (
                     <span className="bg-green-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
-                      <ShieldCheck className="w-3.5 h-3.5" /> Checked by us
+                      <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
                     </span>
                   )}
                 </div>
@@ -152,14 +177,14 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           <section className="relative w-full h-[45vh] md:h-[55vh] bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center overflow-hidden">
             <div className="relative z-10 text-center px-4 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white font-bold text-sm mb-6 shadow-xl">
-                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verifiedByAdminId ? "Checked by us" : "Listing, not a certificate"}
+                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verifiedByAdminId ? "Listing reviewed" : "Listing, not a certificate"}
               </div>
               <p className="text-2xl md:text-4xl font-black text-white tracking-tight mb-4 leading-tight">
                 {venue.category || "Event venue"}
               </p>
-              <p className="text-blue-100 text-lg md:text-xl font-medium max-w-xl mx-auto">
+                <p className="text-blue-100 text-lg md:text-xl font-medium max-w-xl mx-auto">
                 {isUnclaimed
-                  ? "Is this your venue? Claim this page to publish real photos, pricing, and direct UPI bookings."
+                  ? "Is this your venue? Claim this page to manage the listing and respond to quote requests."
                   : `Request a direct quote for ${venue.propertyName}.`}
               </p>
             </div>
@@ -173,9 +198,9 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         <header className="mb-8">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <span className="bg-[#0A4D92]/5 border border-[#0A4D92]/15 text-[#0A4D92] text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest">{venue.category}</span>
-            {venue.verifiedByAdminId && (
-              <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" /> Checked by us
+                {venue.verifiedByAdminId && (
+                  <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
               </span>
             )}
           </div>
@@ -241,14 +266,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                     // FIX: previously showed venue.reviewCount || venue.bookingCount
                     // under a "Ratings" label -- a booking COUNT displayed as if
                     // it were a rating score is actively misleading. Now shows a
-                    // real star rating (derived from aiScore the same way
-                    // SchemaBuilder already does) when one exists, and an honest
-                    // "New listing" state rather than a fabricated "0" when it
-                    // doesn't -- consistent with never showing a rating signal
-                    // that isn't backed by real data (ADR-004).
-                    venue.aiScore
-                      ? { label: "Rating", value: `${(Number(venue.aiScore) / 20).toFixed(1)} ★`, icon: <Star className="w-6 h-6 text-blue-600 fill-blue-600" /> }
-                      : { label: "Rating", value: "New listing", icon: <Star className="w-6 h-6 text-blue-600" /> },
+                    { label: "Guest reviews", value: reviews.length ? `${reviews.length} ${reviews.length === 1 ? "review" : "reviews"}` : "No reviews yet", icon: <Star className="w-6 h-6 text-blue-600" /> },
                     { label: "City", value: venue.city, icon: <MapPin className="w-6 h-6 text-blue-600" /> },
                   ].map(s => (
                     <div key={s.label} className="bg-white rounded-[1.5rem] border border-gray-100 p-5 flex flex-col items-center text-center shadow-sm hover:border-blue-200 transition-colors">
@@ -356,12 +374,12 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                   <div className="flex flex-col md:flex-row items-start gap-5">
                     <div className="bg-blue-600 p-4 rounded-2xl shrink-0"><ShieldCheck className="w-8 h-8 text-white" /></div>
                     <div>
-                      <h3 className="text-xl font-black text-gray-900 mb-2">How Your Payment Is Protected</h3>
+                      <h3 className="text-xl font-black text-gray-900 mb-2">How payments work</h3>
                       <p className="text-sm text-gray-600 font-medium mb-4 leading-relaxed">
-                        Citiviser never holds your money. When you book, the advance goes by UPI to the host. We take zero guest commission. We only mark a listing verified after a real check.
+                        This inquiry does not collect payment. If you accept a host quote, you pay the host directly by UPI. Citiviser does not hold or reverse the transfer. Check the payee and terms before paying; the host must verify the transfer and confirm the booking.
                       </p>
                       <div className="flex flex-wrap gap-3">
-                        {["Direct-to-host UPI", "Zero guest commission", "Verified only after a real check"].map(t => (
+                        {["No payment at inquiry", "Direct payment to host", "Host confirms after checking transfer"].map(t => (
                           <span key={t} className="flex items-center gap-1.5 text-xs font-black text-gray-900 bg-white px-3 py-1.5 rounded-lg border border-gray-200 shadow-sm">
                             <CheckCircle2 className="w-3.5 h-3.5 text-green-500" /> {t}
                           </span>
@@ -383,7 +401,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               <section>
                 <h2 className="text-2xl font-black text-gray-900 mb-6">
                   What guests say
-                  {venue.aiScore ? <span className="text-gray-400 font-bold text-lg ml-2">· {(Number(venue.aiScore) / 20).toFixed(1)} ★</span> : null}
+                  {reviews.length > 0 ? <span className="text-gray-400 font-bold text-lg ml-2">· {(reviews.reduce((sum, review) => sum + Number(review.rating || 0), 0) / reviews.length).toFixed(1)} ★ from {reviews.length} {reviews.length === 1 ? "review" : "reviews"}</span> : null}
                 </h2>
                 <div className="space-y-5">
                   {reviews.map((review) => (
@@ -397,11 +415,6 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                             ))}
                           </div>
                         </div>
-                        {review.aiVerified && (
-                          <span className="flex items-center gap-1 text-[10px] font-black text-green-700 bg-green-50 px-2 py-1 rounded-md uppercase tracking-wide">
-                            <CheckCircle2 className="w-3 h-3" /> Verified stay
-                          </span>
-                        )}
                       </div>
                       {review.title && <p className="font-bold text-gray-900 text-sm mb-1.5">{review.title}</p>}
                       <p className="text-sm text-gray-600 leading-relaxed">{review.body}</p>
@@ -417,9 +430,15 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               </section>
             )}
           </div>
-                          <aside className="lg:col-span-1" aria-label="Booking options">
+          <aside className="lg:col-span-1" aria-label={isUnclaimed ? "Listing status" : "Quote request"}>
             <div className="lg:sticky top-28">
-              <VenueBookingWidget venue={venue} />
+              {isUnclaimed ? (
+                <div className="bg-white rounded-[1.5rem] border border-gray-200 p-6 shadow-sm">
+                  <h2 className="font-black text-gray-900 text-lg mb-2">Not accepting quote requests yet</h2>
+                  <p className="text-sm text-gray-600 leading-relaxed">This listing has not been claimed and published by a host. Do not send payment for it through Citiviser.</p>
+                  <Link href={`/host?claimId=${venue.id}`} className="mt-4 inline-flex font-bold text-[#0A4D92] underline">Claim this listing</Link>
+                </div>
+              ) : <VenueBookingWidget venue={bookingVenue} />}
             </div>
           </aside>
         </div>

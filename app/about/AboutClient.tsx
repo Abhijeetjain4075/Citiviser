@@ -14,24 +14,24 @@ const TABS: { id: Tab; label: string; emoji: string }[] = [
 ];
 
 const GUEST_STEPS = [
-  { n: "01", title: "Search your city", body: "Type your city or browse by category. Every listing shows real pricing upfront. No 'call for quote' ever." },
-  { n: "02", title: "Pick your date & book", body: "Select your event date and guest count. Your slot is locked instantly — no waiting for 'confirmation'." },
-  { n: "03", title: "Pay 20% via UPI", body: "Send just 20% advance via GPay, PhonePe, or Paytm. Enter your 12-character alphanumeric UTR. That's it — booking confirmed." },
-  { n: "04", title: "Pay the rest at the venue", body: "The remaining 80% is paid directly to the host on your event day. Citiviser never holds your money. Zero commission." },
+  { n: "01", title: "Explore listings", body: "Search by city and category. Listing prices are supplied by hosts; the final price and terms come from the host's quote." },
+  { n: "02", title: "Request a quote", body: "Send your event date and guest count. This is an inquiry, not a reserved or confirmed time slot. Agree the exact time and availability with the host." },
+  { n: "03", title: "Pay the host directly", body: "If you accept the host's quote, pay the stated advance directly through your UPI app and submit the UTR. The host manually checks the transfer and confirms the booking." },
+  { n: "04", title: "Agree remaining terms", body: "Citiviser does not hold the money. Confirm the remaining balance, event time, and other terms directly with the host." },
 ];
 
 const HOST_BENEFITS = [
-  { icon: "₹0", title: "Zero commission. Forever.", body: "We never take a cut from your earnings. Every rupee a guest pays you goes directly to your UPI." },
-  { icon: "📱", title: "Your venue on every phone", body: "Getting listed takes 5 minutes. Families searching will find your venue. AI writes your description." },
-  { icon: "✅", title: "AI-Verified badge", body: "Our AI reviews your listing and awards a verified badge. It's the difference between a booking and a skip." },
-  { icon: "📊", title: "Dedicated Partner Portal", body: "See all booking requests, confirm UTR payments, and track your calendar from one highly secure, siloed dashboard." },
+  { icon: "₹0", title: "No current listing fee or commission", body: "The current published terms set a ₹0 listing fee and 0% platform commission. Guests transfer money directly to the host." },
+  { icon: "📱", title: "Submit a listing", body: "Provide your listing details and photos for review. AI may help draft copy; it does not verify the property, owner, or identity." },
+  { icon: "✅", title: "Publication review", body: "Listings are reviewed before publication. A published listing is not a physical inspection or a guarantee of availability or accuracy." },
+  { icon: "📊", title: "Host dashboard", body: "Manage listing details and booking requests. Check any submitted UTR against your own bank statement before confirming a booking." },
 ];
 
 const INVESTOR_POINTS = [
-  { title: "The market nobody is serving", body: "Competitors focus on 8 metro cities. Citiviser is built for Tier-2 and Tier-3, where a large share of India's event demand originates beyond the metros." },
-  { title: "AI-governed marketplace", body: "Every venue goes through AI moderation. Every booking uses atomic Postgres transactions with row-level locks. This is strict infrastructure." },
-  { title: "UPI-native = 0 payment fee", body: "The platform operates via P2P UTR verification — no payment gateway in the loop, so there is no processing fee to pass on." },
-  { title: "Lean architecture", body: "Built mobile-first, deployed on Vercel, stored on Supabase Postgres, AI on Groq. The lean architecture is the ultimate moat." },
+  { title: "A marketplace for event venues", body: "Citiviser is building venue discovery and quote-request tools for hosts and guests in India. Coverage and availability vary by city." },
+  { title: "AI-assisted tools", body: "AI features may help with copy, search, and content review; they do not verify a venue or guarantee the factual accuracy of a listing." },
+  { title: "Direct UPI between guest and host", body: "Citiviser does not process or verify payments. Guests pay the host directly; the host checks any submitted UTR against their bank statement. Any bank or UPI-provider charges depend on that provider." },
+  { title: "Lean architecture", body: "Citiviser uses a mobile-first website, Vercel hosting, Supabase Postgres, and Groq-powered AI features." },
 ];
 
 export default function AboutClient() {
@@ -85,8 +85,8 @@ export default function AboutClient() {
           {/* GUEST PANEL */}
           {active === "guest" && (
             <div role="tabpanel" id="panel-guest" aria-labelledby="tab-guest" className="animate-fade-in">
-              <h2 className="font-display font-black text-2xl text-[#222222] mb-2">Book any venue in India in under 2 minutes.</h2>
-              <p className="text-[#6a6a6a] mb-10 leading-relaxed">No calls. No middlemen. No surprises. Real prices, instant confirmation, UPI payment.</p>
+              <h2 className="font-display font-black text-2xl text-[#222222] mb-2">Discover listings and request a host quote.</h2>
+              <p className="text-[#6a6a6a] mb-10 leading-relaxed">Review host-supplied listing details, agree terms directly with the host, and wait for host confirmation before treating a booking as confirmed.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
                 {GUEST_STEPS.map(s => (
                   <div key={s.n} className="flex gap-4">
@@ -105,7 +105,7 @@ export default function AboutClient() {
           {active === "host" && (
             <div role="tabpanel" id="panel-host" aria-labelledby="tab-host" className="animate-fade-in">
               <h2 className="font-display font-black text-2xl text-[#222222] mb-2">Fill your calendar. Keep every rupee.</h2>
-              <p className="text-[#6a6a6a] mb-10 leading-relaxed">Citiviser is the only platform that charges you nothing — ever.</p>
+              <p className="text-[#6a6a6a] mb-10 leading-relaxed">The current published terms set no listing fee and 0% platform commission. Review the current terms for any changes.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
                 {HOST_BENEFITS.map(b => (
                   <div key={b.title} className="border border-[#dddddd] rounded-[14px] p-6 hover:shadow-[rgba(0,0,0,0.1)_0_4px_8px] transition-shadow">
@@ -148,7 +148,7 @@ export default function AboutClient() {
               <p className="text-2xl mb-3" aria-hidden="true">🏛️</p>
               <h3 className="font-display font-black text-xl text-[#222222] mb-2">Find a venue</h3>
               <p className="text-[#6a6a6a] text-sm leading-relaxed mb-6">
-                Browse banquet halls, farmhouses, and resorts with host-checked photos. See real prices. Book with 20% UPI advance.
+                Browse banquet halls, farmhouses, and resorts with details supplied by hosts. Request a quote, then agree availability and terms directly.
               </p>
               <button onClick={handleGuestAction} className="inline-flex items-center gap-2 px-6 py-3 bg-ember text-white font-bold text-sm rounded-[8px] hover:bg-ember-light transition-all hover:-translate-y-0.5 shadow-ember">
                 Browse Venues →
@@ -159,7 +159,7 @@ export default function AboutClient() {
               <p className="text-2xl mb-3" aria-hidden="true">🏢</p>
               <h3 className="font-display font-black text-xl text-[#222222] mb-2">List your venue free</h3>
               <p className="text-[#6a6a6a] text-sm leading-relaxed mb-6">
-                Get discovered by thousands of event planners. Zero listing fee. Zero commission. Direct UPI payouts.
+                Submit a listing for review. The current published terms set no listing fee or platform commission; guests pay hosts directly by UPI.
               </p>
               <button onClick={handleHostAction} className="inline-flex items-center gap-2 px-6 py-3 bg-[#222222] text-white font-bold text-sm rounded-[8px] hover:bg-[#3f3f3f] transition-all hover:-translate-y-0.5">
                 Start Listing →

@@ -1,27 +1,39 @@
- 
-const CACHE_NAME = 'citiviser-cache-v2';
+const CACHE_NAME = "citiviser-shell-v3";
+const OFFLINE_URL = "/offline.html";
+const OWNED_CACHE_PREFIX = "citiviser-shell-";
 
-self.addEventListener('install', (event) => {
-  console.log('Service Worker: Installed');
-  self.skipWaiting();
-});
-
-self.addEventListener('activate', (event) => {
-  console.log('Service Worker: Activated');
-  event.waitUntil(self.clients.claim());
-});
-
-// Chrome strictly requires a fetch event to build a WebAPK
-self.addEventListener('fetch', (event) => {
-  // Pass through all requests to the network
-  event.respondWith(
-    fetch(event.request).catch(() => {
-      // If offline, return a simple offline response so the app doesn't crash
-      return new Response(
-        '<html><body style="background:#0A4D92;color:white;font-family:sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;text-align:center;"><div><h1>Citiviser is Offline</h1><p>Please check your internet connection.</p></div></body></html>',
-        { headers: { 'Content-Type': 'text/html' } }
-      );
-    })
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.add(OFFLINE_URL))
+      .then(() => self.skipWaiting())
   );
 });
 
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys
+        .filter((key) => key.startsWith(OWNED_CACHE_PREFIX) && key !== CACHE_NAME)
+        .map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
+});
+
+// Never intercept API calls, assets, POSTs, or cross-origin requests. Only a
+// failed same-origin page navigation receives the static offline explainer.
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" || request.mode !== "navigate") return;
+  if (new URL(request.url).origin !== self.location.origin) return;
+
+  event.respondWith(
+    fetch(request).catch(async () => {
+      const fallback = await caches.match(OFFLINE_URL);
+      return fallback || new Response("Citiviser needs an internet connection.", {
+        status: 503,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    })
+  );
+});

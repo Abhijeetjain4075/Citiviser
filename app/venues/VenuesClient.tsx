@@ -147,6 +147,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       <div>
         <label className="text-xs font-black text-gray-400 uppercase tracking-widest block mb-3">Sort Results</label>
         <select
+          aria-label="Sort venue results"
           value={filters.sort}
           onChange={(e) => handleFilterChange("sort", e.target.value)}
           className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] focus:border-transparent outline-none appearance-none cursor-pointer transition-all"
@@ -160,7 +161,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
       <div>
         <label className="text-xs font-black text-gray-400 uppercase tracking-widest block mb-3">Location</label>
-        <select value={filters.city} onChange={(e) => handleFilterChange("city", e.target.value)} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] focus:border-transparent outline-none appearance-none cursor-pointer transition-all">
+        <select aria-label="Filter venues by city" value={filters.city} onChange={(e) => handleFilterChange("city", e.target.value)} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] focus:border-transparent outline-none appearance-none cursor-pointer transition-all">
           <option value="">All Cities</option>
           {INDIAN_CITIES.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
@@ -168,7 +169,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
       <div>
         <label className="text-xs font-black text-gray-400 uppercase tracking-widest block mb-3">Property Type</label>
-        <select value={filters.category} onChange={(e) => handleFilterChange("category", e.target.value)} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] focus:border-transparent outline-none appearance-none cursor-pointer transition-all">
+        <select aria-label="Filter venues by property type" value={filters.category} onChange={(e) => handleFilterChange("category", e.target.value)} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] focus:border-transparent outline-none appearance-none cursor-pointer transition-all">
           <option value="">All Categories</option>
           {VENUE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
@@ -181,7 +182,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
             {filters.maxBudget >= 500000 ? "Any Price" : `Up to ${formatINR(filters.maxBudget)}`}
           </span>
         </div>
-        <input type="range" min="10000" max="500000" step="10000" value={filters.maxBudget} onChange={(e) => handleFilterChange("maxBudget", Number(e.target.value))} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#0A4D92]" />
+        <input aria-label="Maximum budget in Indian rupees" aria-valuetext={filters.maxBudget >= 500000 ? "Any price" : `Up to ${formatINR(filters.maxBudget)}`} type="range" min="10000" max="500000" step="10000" value={filters.maxBudget} onChange={(e) => handleFilterChange("maxBudget", Number(e.target.value))} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#0A4D92]" />
       </div>
 
       <div>
@@ -189,7 +190,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
           <label className="text-xs font-black text-gray-400 uppercase tracking-widest">Minimum Capacity</label>
           <span className="text-sm font-black text-[#0A4D92] bg-[#0A4D92]/5 px-2.5 py-1 rounded-lg">{filters.minCap} Guests+</span>
         </div>
-        <input type="range" min="0" max="2000" step="50" value={filters.minCap} onChange={(e) => handleFilterChange("minCap", Number(e.target.value))} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#0A4D92]" />
+        <input aria-label="Minimum guest capacity" aria-valuetext={`${filters.minCap} guests or more`} type="range" min="0" max="2000" step="50" value={filters.minCap} onChange={(e) => handleFilterChange("minCap", Number(e.target.value))} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#0A4D92]" />
       </div>
 
       <label className="flex items-center gap-3 p-4 border border-green-200 bg-green-50 rounded-xl cursor-pointer hover:bg-green-100 transition-colors">
@@ -205,7 +206,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       <div className="flex flex-col sm:flex-row gap-4 items-center justify-between mb-8 bg-white p-4 md:p-6 rounded-[2rem] border border-gray-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
         <div className="relative w-full sm:max-w-xl">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-          <input type="text" placeholder="Search venues by name, location, or type..." value={filters.q} onChange={(e) => handleFilterChange("q", e.target.value)} className="w-full pl-12 pr-4 py-4 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] outline-none transition-all" />
+          <input type="search" aria-label="Search venues by name, location, or type" placeholder="Search venues by name, location, or type..." value={filters.q} onChange={(e) => handleFilterChange("q", e.target.value)} className="w-full pl-12 pr-4 py-4 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] outline-none transition-all" />
         </div>
         <button onClick={() => setDrawerOpen(true)} className="lg:hidden w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-4 bg-gray-900 text-white font-black text-sm rounded-2xl shadow-md">
           <SlidersHorizontal className="w-4 h-4" /> Filters
@@ -224,7 +225,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         {/* Main Grid */}
         <div className="flex-1 min-w-0">
           <div className="mb-6 flex items-center justify-between bg-blue-50/50 p-4 rounded-2xl border border-blue-100">
-            <h2 className="text-sm font-black text-gray-900">
+            <h2 className="text-sm font-black text-gray-900" aria-live="polite" aria-atomic="true">
               Showing <span className="text-[#0A4D92]">{filteredVenues.length}</span> listings
             </h2>
           </div>

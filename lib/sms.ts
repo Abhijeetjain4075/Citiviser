@@ -63,7 +63,7 @@ export async function smsNewBooking(opts: {
   guestName:  string;
   eventDate:  string;
 }) {
-  const msg = `Hi ${opts.ownerName.split(" ")[0]}, NEW booking for ${opts.venueName} on ${opts.eventDate} by ${opts.guestName.split(" ")[0]}. Check citiviser.vercel.app/host/bookings -Citiviser`;
+  const msg = `Hi ${opts.ownerName.split(" ")[0]}, new inquiry for ${opts.venueName} on ${opts.eventDate} by ${opts.guestName.split(" ")[0]}. Check citiviser.vercel.app/host/bookings -Citiviser`;
   await sendSms(opts.phone, msg.slice(0, 160));
 }
 
@@ -82,7 +82,7 @@ export async function smsVenueApproved(opts: {
   ownerName: string;
   venueName: string;
 }) {
-  const msg = `Hi ${opts.ownerName.split(" ")[0]}, your venue "${opts.venueName}" is now LIVE on Citiviser! Guests can now book it. View at citiviser.vercel.app/host/listings -Citiviser`;
+  const msg = `Hi ${opts.ownerName.split(" ")[0]}, your listing "${opts.venueName}" is approved for publication on Citiviser. Confirm details with guests. citiviser.vercel.app/host/listings -Citiviser`;
   await sendSms(opts.phone, msg.slice(0, 160));
 }
 

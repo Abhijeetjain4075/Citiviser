@@ -1,13 +1,14 @@
 import React from "react";
 import { Metadata } from "next";
 import ContactClient from "./ContactClient";
+import { getBaseUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Contact Citiviser Support | Venue Assistance",
-  description: "Get in touch with the Citiviser support team — replies within 2 hours on business days — for 0% commission venue bookings, host listings, and UPI payments.",
+  description: "Contact Citiviser about venue listings, host quotes, direct UPI booking, or account support.",
+  alternates: { canonical: `${getBaseUrl()}/contact` },
 };
 
 export default function ContactPage() {
   return <ContactClient />;
 }
-

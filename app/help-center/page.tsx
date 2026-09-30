@@ -6,13 +6,13 @@ import HelpCenterClient from "./HelpCenterClient";
 const HELP_URL_PATH = "/help-center";
 
 export const metadata: Metadata = {
-  title: "Help Center | Citiviser - India's 0% Commission Venue Booking",
-  description: "Get help with Citiviser. Learn how to book farmhouses, banquet halls, and resorts across India with 0% commission.",
-  keywords: "Citiviser help, venue booking support, 0% commission venues, farmhouses India, event spaces, UPI booking support",
+  title: "Help Center | Citiviser Venue & Stay Booking",
+  description: "Get help with Citiviser listings, host quotes, direct UPI booking, cancellations, and support.",
+  keywords: "Citiviser help, venue booking support, host quote, UPI booking support, cancellations",
   alternates: { canonical: HELP_URL_PATH },
   openGraph: {
     title: "Citiviser Support & Help Center",
-    description: "Support for booking India's event spaces, answered during business hours.",
+    description: "Support for listings, host quotes, direct payments, and venue booking.",
     url: HELP_URL_PATH,
     siteName: "Citiviser",
     locale: "en_IN",
@@ -28,14 +28,15 @@ export default function HelpCenterPage() {
       {
         "@type": "Organization",
         "name": "Citiviser",
-        "url": "https://citiviser.com",
-        "logo": "https://citiviser.com/logo.png",
+        "url": "https://citiviser.vercel.app",
+        "logo": "https://citiviser.vercel.app/logo.png",
         "contactPoint": {
           "@type": "ContactPoint",
-          "telephone": "+91-99751-28499",
+          "email": "citiviser@gmail.com",
           "contactType": "customer service",
           "areaServed": "IN",
-          "availableLanguage": ["en", "hi"]
+          "url": "https://citiviser.vercel.app/contact",
+          "availableLanguage": ["en"]
         }
       },
       {
@@ -43,18 +44,18 @@ export default function HelpCenterPage() {
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "How does Citiviser ensure 0% commission on venue bookings?",
+            "name": "How do bookings and direct UPI payments work?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Citiviser eliminates the middleman. You negotiate and pay the venue host directly via secure UPI. Our platform charges zero commission, ensuring you get the lowest possible price."
+              "text": "Guests submit a date inquiry and receive a host quote. If they accept, they pay the host directly through UPI. The host manually checks the UTR and confirms the booking; Citiviser does not process or hold funds."
             }
           },
           {
             "@type": "Question",
-            "name": "What does AI-Verified mean for farmhouses and banquet halls in New Delhi?",
+            "name": "Does publication mean a venue is physically verified?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Our proprietary AI, Civi, scans and verifies every property. We cross-reference host IDs, location data, and visual imagery to guarantee the venue exists and matches the description perfectly."
+              "text": "No. Publication and AI-assisted copy review are not proof of property existence, ownership, identity, current photos, amenities, or availability. Confirm details directly with the host before paying."
             }
           }
         ]
@@ -77,5 +78,4 @@ export default function HelpCenterPage() {
     </>
   );
 }
-
 

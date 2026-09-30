@@ -17,6 +17,7 @@ import type { MetadataRoute } from "next";
 import { getBaseUrl } from "@/lib/site";
 import { listVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
+import { dedupeSitemapEntries } from "@/lib/sitemapUtils";
 
 // 🌟 THE RANK ENGINE IMPORTS
 import { 
@@ -63,9 +64,14 @@ function parseSafeDate(dateVal: any): Date {
 // ── 3. DYNAMIC DATABASE FETCHERS (Memory-Optimized) ──────────────────────────
 async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
   try {
-    // POSTGRES ROWS, not Firestore docs — `doc.data()` was a Firestore-ism
-    // that threw TypeError on every run and silently emptied the sitemap.
-    const rows = await listVenues({ status: "published" as const, limit: 2000 });
+    // listVenues caps each request at 100 rows; page in bounded batches so
+    // later published listings are not silently omitted from the sitemap.
+    const rows: any[] = [];
+    for (let offset = 0; offset < 5000; offset += 100) {
+      const page = await listVenues({ status: "published" as const, limit: 100, offset });
+      rows.push(...page);
+      if (page.length < 100) break;
+    }
     return rows
       .map((v: any) => {
         const slug = typeof v?.slug === "string" ? v.slug.trim() : "";
@@ -113,14 +119,19 @@ async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
 // separately told it not to index. Fixed with a single query fetching just
 // the `city` field (via select()) for all active venues, building a Set of
 // cities with real inventory, and filtering TARGET_CITIES against it --
-// one Firestore read total, not 31.
+// bounded Postgres pages, rather than 31 separate city queries.
 async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
   const pSeoLinks: MetadataRoute.Sitemap = [];
   if (!TARGET_CITIES || !VENUE_CATEGORIES_SEO) return pSeoLinks;
 
   let citiesWithInventory = new Set<string>();
   try {
-    const rows = await listVenues({ status: "published" as const, limit: 5000 });
+    const rows: any[] = [];
+    for (let offset = 0; offset < 5000; offset += 100) {
+      const page = await listVenues({ status: "published" as const, limit: 100, offset });
+      rows.push(...page);
+      if (page.length < 100) break;
+    }
     citiesWithInventory = new Set(
       (rows as any[]).map((d: any) => (d.city || "").toString().trim().toLowerCase())
     );
@@ -173,10 +184,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Verified green 2026-09-25: 25/25 blog slugs return 200 (root cause was
   // the jsdom sanitizer crash, fixed by dependency-free sanitizePure).
   // Combine every secure, high-value URL into the ultimate XML matrix
-  return [
+  return dedupeSitemapEntries([
     ...STATIC_ROUTES,
     ...pSeoEntries,
     ...venueEntries,
     ...blogEntries,
-  ];
+  ]);
 }

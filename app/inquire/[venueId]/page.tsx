@@ -120,7 +120,7 @@ export default function InquiryPage() {
           <span className="inline-flex items-center gap-1.5 bg-[#0A4D92]/5 border border-[#0A4D92]/15 text-[#0A4D92] text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest mb-4">
             <BadgeCheck className="w-3.5 h-3.5" /> Zero commission · Direct to host
           </span>
-          <h1 className="text-3xl md:text-4xl font-black text-gray-900 tracking-tight">Check Availability</h1>
+          <h1 className="text-3xl md:text-4xl font-black text-gray-900 tracking-tight">Request Availability</h1>
           <div className="flex items-center justify-center gap-2 text-gray-600 mt-3 font-semibold">
             <MapPin className="w-4 h-4 text-[#F26B21]" />
             <Link href={venue?.slug ? `/venues/${venue.slug}` : "#"} className="hover:text-[#0A4D92] transition-colors hover:underline underline-offset-2">
@@ -258,7 +258,7 @@ export default function InquiryPage() {
                 )}
               </button>
               <p className="text-center text-xs font-semibold text-gray-400 flex items-center justify-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" /> Secure inquiry. No payment required until quote is approved.
+                <ShieldCheck className="w-3.5 h-3.5" /> No payment is required to send an inquiry.
               </p>
             </div>
           </form>

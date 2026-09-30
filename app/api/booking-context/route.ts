@@ -1,13 +1,3 @@
-// app/api/booking-context/route.ts
-//
-// Returns the venue + lead data needed by the /booking/[venueId]
-// page to render the UTR submission flow. Replaces the previous
-// Firestore getDoc(venue, lead) calls.
-//
-// Auth: the caller must own the lead (lead.guestUid === caller.uid).
-// This prevents IDOR (Insecure Direct Object Reference) where one
-// guest could view another guest's quote by guessing the leadId.
-
 import { NextRequest, NextResponse } from "next/server";
 import { getVenueById } from "@/db/repo/venues";
 import { getLeadById } from "@/db/repo/bookings";
@@ -18,45 +8,68 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   let caller;
-  try { caller = await requireAuth(); } catch { return NextResponse.json({ error: "Unauthorized" }, { status: 401 }); }
-
-  const sp = req.nextUrl.searchParams;
-  const venueId = sp.get("venueId");
-  const leadId  = sp.get("leadId");
-  if (!venueId || !leadId) {
-    return NextResponse.json({ error: "venueId and leadId required" }, { status: 400 });
+  try {
+    caller = await requireAuth();
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const [venue, lead] = await Promise.all([
-    getVenueById(venueId),
-    getLeadById(leadId),
-  ]);
-  if (!venue || !lead) {
-    return NextResponse.json({ error: "Data not found. The quote may have expired." }, { status: 404 });
+  const venueId = req.nextUrl.searchParams.get("venueId");
+  const leadId = req.nextUrl.searchParams.get("leadId");
+  if (!venueId || !leadId || venueId.length > 120 || leadId.length > 120) {
+    return NextResponse.json({ error: "A valid venueId and leadId are required." }, { status: 400 });
   }
 
-  // IDOR firewall: only the lead's owner (or admin) can read it.
-  if ((lead as any).guestUid !== caller.uid && caller.role !== "admin") {
-    return NextResponse.json({ error: "Unauthorized. You do not have permission to view this quote." }, { status: 403 });
-  }
+  try {
+    const [venue, lead] = await Promise.all([getVenueById(venueId), getLeadById(leadId)]);
+    if (!venue || !lead || lead.venueId !== venueId) {
+      return NextResponse.json({ error: "Data not found. The quote may have expired." }, { status: 404 });
+    }
 
-  // Payout-PII gate: host contact/UPI is revealed only after a quote exists.
-  // Prevents harvesting host phone/UPI from own `new` leads before quoting.
-  const leadStatus = (lead as any).status;
-  const quotedAmount = Number((lead as any).hostQuoteAmount ?? 0);
-  if (caller.role !== "admin" && (leadStatus !== "quoted" || !(quotedAmount > 0))) {
-    return NextResponse.json({ error: "Quote not ready. The host has not quoted yet." }, { status: 403 });
-  }
+    // Checkout context is guest-only; an admin role does not need the guest's
+    // payment page or payout details.
+    if (lead.guestUid !== caller.uid) {
+      return NextResponse.json({ error: "Unauthorized. You do not own this quote." }, { status: 403 });
+    }
 
-  // Project venue to payment-step fields only (no owner PII beyond UPI needed for checkout).
-  const safeVenue = {
-    id: (venue as any).id,
-    slug: (venue as any).slug ?? null,
-    propertyName: (venue as any).propertyName,
-    city: (venue as any).city,
-    price: (venue as any).price,
-    hostUpiId: (venue as any).hostUpiId,
-    coverImage: (venue as any).coverImage ?? null,
-  };
-  return NextResponse.json({ venue: safeVenue, lead });
+    if (lead.status !== "quoted" || !(Number(lead.hostQuoteAmount) > 0)) {
+      return NextResponse.json({ error: "The host quote is not available for payment." }, { status: 409 });
+    }
+    const expiryMs = lead.expiresAt ? new Date(lead.expiresAt).getTime() : Number.NaN;
+    if (!Number.isFinite(expiryMs) || Date.now() > expiryMs) {
+      return NextResponse.json({ error: "This quote has expired. Please submit a new request." }, { status: 410 });
+    }
+
+    if (venue.deletedAt || venue.status !== "published" || !venue.ownerUid || !venue.hostUpiId) {
+      return NextResponse.json({ error: "This venue cannot accept payments while it is unpublished or inactive." }, { status: 409 });
+    }
+
+    const safeVenue = {
+      id: venue.id,
+      slug: venue.slug ?? null,
+      propertyName: venue.propertyName,
+      city: venue.city,
+      price: venue.price,
+      hostUpiId: venue.hostUpiId,
+      ownerName: venue.ownerName ?? null,
+      coverImage: venue.coverImage ?? null,
+    };
+    const safeLead = {
+      id: lead.id,
+      status: lead.status,
+      eventDate: lead.eventDate,
+      timeSlot: lead.timeSlot ?? null,
+      guestCount: lead.guestCount,
+      eventType: lead.eventType,
+      hostQuoteAmount: lead.hostQuoteAmount,
+      message: lead.message ?? null,
+      expiresAt: lead.expiresAt,
+    };
+
+    return NextResponse.json({ venue: safeVenue, lead: safeLead }, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  } catch {
+    return NextResponse.json({ error: "Could not load the quote right now." }, { status: 500 });
+  }
 }

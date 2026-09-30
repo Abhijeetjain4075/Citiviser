@@ -8,7 +8,7 @@ import AboutClient from "./AboutClient";
 
 export const metadata: Metadata = RankEngine.generateRankMetadata({
   title:       "About Citiviser — How It Works for Guests, Partners & Investors",
-  description: "Find out how Citiviser makes venue booking instant and transparent for event planners, how venue owners earn more with zero commission, and why investors are excited about Bharat's untapped venue market.",
+  description: "Learn how Citiviser helps guests browse published venue and stay listings, request a host quote, and coordinate booking details directly with the host.",
   urlPath:     "/about",
   keywords:    ["about citiviser", "how citiviser works", "list venue india", "venue booking platform india"],
 });
@@ -16,7 +16,7 @@ export const metadata: Metadata = RankEngine.generateRankMetadata({
 const pageSchema = RankEngine.generateGodLevelSchema({
   type:        "Article",
   title:       "About Citiviser",
-  description: "India's AI-governed venue booking marketplace. Zero commission. UPI-native. Built for Bharat.",
+  description: "Citiviser connects guests with published venue and stay listings and lets them request quotes directly from hosts.",
   urlPath:     "/about",
   authorName:  "Abhijeet Jain",
   datePublished: "2024-01-01",
@@ -34,12 +34,11 @@ export default function AboutPage() {
             Made in India · For India
           </p>
           <h1 className="font-display font-black text-4xl md:text-[3.25rem] text-white leading-[1.1] tracking-tight mb-5">
-            Booking a venue should take<br />
-            <span className="text-ember">2 minutes, not 2 days.</span>
+            Find a venue.<br />
+            <span className="text-ember">Request a quote from the host.</span>
           </h1>
           <p className="text-[#6a6a6a] text-lg max-w-2xl mx-auto leading-relaxed">
-            Citiviser connects people who need venues with verified partners across India&apos;s
-            Tier-2 and Tier-3 cities — instantly, transparently, commission-free.
+            Citiviser helps guests browse published venue and stay listings and send quote requests to hosts. Hosts provide final availability, terms, and pricing directly.
           </p>
         </div>
       </section>
@@ -47,9 +46,9 @@ export default function AboutPage() {
       <div className="border-b border-[#dddddd]">
         <div className="max-w-4xl mx-auto px-5 py-10 grid grid-cols-3 divide-x divide-[#dddddd]">
           {[
-            { n: "₹0",      label: "Commission charged",    sub: "ever, to any host" },
-            { n: "20%",     label: "Advance via UPI",       sub: "rest at the venue" },
-            { n: "40+",     label: "Cities targeted",       sub: "Tier-2 & Tier-3 India" },
+            { n: "₹0",      label: "Current platform fee", sub: "see current Terms" },
+            { n: "20%",      label: "Advance via UPI",       sub: "paid directly to the host; balance as agreed" },
+            { n: "India",   label: "Service area",           sub: "availability depends on published listings" },
           ].map(s => (
             <div key={s.label} className="text-center px-4">
               <p className="font-display font-black text-3xl md:text-4xl text-[#222222]">{s.n}</p>
@@ -105,4 +104,3 @@ export default function AboutPage() {
     </>
   );
 }
-

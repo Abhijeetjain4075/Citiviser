@@ -129,7 +129,7 @@ export default async function GuestTrackingPortal({
                 </div>
                 <div className="pb-4">
                   <h3 className={`font-black text-lg ${level >= 1 ? "text-slate-900" : "text-slate-400"}`}>Request Logged</h3>
-                  <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">Your requirements are saved and routed to the venue host instantly.</p>
+                  <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">Your request is saved. The host may review it and send a quote; response times vary.</p>
                 </div>
               </li>
 
@@ -143,7 +143,7 @@ export default async function GuestTrackingPortal({
                 </div>
                 <div className="pb-4">
                   <h3 className={`font-black text-lg ${level >= 2 ? "text-slate-900" : "text-[#0A4D92]"}`}>Host Notified</h3>
-                  <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">The venue owner has been alerted and is preparing your direct quote.</p>
+                  <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">The host has been notified in the platform and may respond with a quote.</p>
                 </div>
               </li>
 
@@ -190,7 +190,7 @@ export default async function GuestTrackingPortal({
                     <p className="text-sm font-medium text-amber-600 mt-1 leading-relaxed">Advance UTR received — the host is verifying your bank transfer.</p>
                   )}
                   {level >= 5 && (
-                    <p className="text-sm font-bold text-emerald-600 mt-1">Payment verified. Your slot is locked. See you there!</p>
+                    <p className="text-sm font-bold text-emerald-600 mt-1">The host confirmed this booking. If the exact event time is not shown, agree it directly with the host.</p>
                   )}
                   {level < 4 && (
                     <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">Pay the 20% advance via UPI once you accept the quote.</p>

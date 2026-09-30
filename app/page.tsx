@@ -62,8 +62,8 @@ export const viewport: Viewport = {
 };
 
 const baseMetadata = generateRankMetadata({
-  title:       "Citiviser | Event Venues Across India",
-  description: "India's marketplace for banquet halls and event spaces, launched in Delhi NCR. Direct owner bookings. Zero guest commission. Listings are not verified until we have actually checked them.",
+  title:       "Citiviser | Venues & Stays — Request a Host Quote",
+  description: "Discover published venue and stay listings, request a quote from the host, and coordinate booking details directly. Availability depends on live listings.",
   urlPath:     "",
   type:        "website",
   // Extremely targeted keywords, not stuffed or spammy.
@@ -115,7 +115,7 @@ const getLiveStats = cache(async () => {
       (async () => {
         try {
           const db = getDb();
-          const r = await db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL`);
+          const r = await db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL`);
           return { data: () => ({ count: Number((r as any)[0]?.c ?? 0) }) };
         } catch { return { data: () => ({ count: 0 }) }; }
       })(),
@@ -237,8 +237,8 @@ export default async function HomePage() {
   // 2-3 conflicting definitions per page (measured live).
   const faqData = [
     { question: "Does Citiviser charge a commission fee?", answer: "No. Citiviser is a zero-commission marketplace. You communicate and book directly with the venue owners." },
-    { question: "How do I secure a venue booking?", answer: "You inquire with the venue and, when both sides agree, pay a 20% advance directly via UPI to the host. The balance is paid at the venue. Citiviser does not take a guest commission." },
-    { question: "Are the venue prices on Citiviser verified?", answer: "Not by default. We will only mark a listing verified after a real check. Treat current prices as host-stated until then." }
+    { question: "How is a venue booking confirmed?", answer: "Submit a date inquiry and wait for a host quote. If you accept it, checkout calculates the current 20% advance; pay it directly to the host by UPI and submit the payment reference. The host checks their bank statement and confirms the booking in Citiviser; the request itself does not reserve a date. Citiviser does not process or hold the payment." },
+    { question: "Are the venue prices on Citiviser verified?", answer: "No. Prices are supplied by hosts and are not independently verified. Ask the host to confirm the current price, included services, and availability before paying." }
   ];
   
   const faqSchema = generateGodLevelSchema({
@@ -320,9 +320,9 @@ export default async function HomePage() {
             
             <div className="grid grid-cols-1 md:grid-cols-3 gap-12 max-w-5xl mx-auto">
               {[
-                { step: "01", title: "Find a space", body: "Browse banquet halls and event venues across India, starting with Delhi NCR. What you see is a listing, not a certificate." },
-                { step: "02", title: "Direct Contracting", body: "Bypass third-party brokers entirely. Communicate and finalize terms directly with the authorized property management." },
-                { step: "03", title: "Pay the host", body: "When you book, the 20% advance goes to the host via UPI. We do not sit in the middle of guest money." },
+                { step: "01", title: "Find a space", body: "Browse the venues and stays currently published on Citiviser. Coverage is limited and changes over time; a listing is not a certificate of ownership or availability." },
+                { step: "02", title: "Agree details with the host", body: "Ask the host to confirm availability, event time, price, inclusions, and terms before you decide." },
+                { step: "03", title: "Pay the host directly", body: "If you accept the quote, any advance is paid directly to the host via UPI. The host checks the transfer and confirms the booking; Citiviser does not hold funds." },
               ].map((s: any) => (
                 <article key={s.step} className="flex flex-col items-center md:items-start text-center md:text-left">
                   <span className="text-sm font-bold text-blue-600 tracking-widest mb-3">STEP {s.step}</span>
