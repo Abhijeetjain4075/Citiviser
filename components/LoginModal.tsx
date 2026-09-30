@@ -90,7 +90,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
     } catch (err: any) {
       const msg = err?.message || "";
       if (/missing initial state|web-storage-unsupported/i.test(msg)) {
-        setError("Google Sign-In couldn't complete — this can happen due to your browser's privacy settings. Please use email and password below instead.");
+        setError("Google Sign-In couldn't complete — this can happen due to your browser's privacy settings. Please use the email sign-in link below instead.");
       } else {
         setError("Google Sign-In failed. Please try email and password below instead.");
       }
