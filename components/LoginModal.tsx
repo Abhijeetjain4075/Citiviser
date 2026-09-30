@@ -31,7 +31,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
   // Standard dialog a11y: Escape closes the modal.
   useEscapeKey(open, onClose);
 
-  const { configured, loginGoogle, loginEmail } = useAuth();
+  const { configured, loginGoogle, loginEmail, user, loading: authLoading } = useAuth();
 
   const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -55,7 +55,10 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
     }
   }, [open, defaultType]);
 
-  if (!open) return null;
+  // A stale component may request the modal while the OAuth session is
+  // still hydrating. Never render login UI during that state, and never show
+  // a login form over an already-authenticated user.
+  if (!open || authLoading || user) return null;
 
   const postAuthPath = accountType === "host" ? "/host" : "/";
 

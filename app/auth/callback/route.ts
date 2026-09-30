@@ -1,10 +1,11 @@
 // app/auth/callback/route.ts — Supabase OAuth callback handler
 //
 // When a user signs in via Google (or any OAuth provider), Supabase
-// redirects them to this URL with the session token in the hash.
-// We extract the session, write the HttpOnly cookies via @supabase/ssr,
-// and bounce the user back to the home page (or to a `?next=` if
-// they were trying to reach a specific page).
+// redirects them to this URL with a PKCE authorization code.
+// We exchange the code server-side and write the SSR session cookies via
+// @supabase/ssr. The browser is then sent to a dedicated post-auth landing
+// page which waits for client-side session hydration before any Next.js
+// prefetched/protected navigation can occur.
 //
 // The actual session validation is in lib/auth.ts; this route just
 // establishes the cookie.
@@ -29,7 +30,8 @@ export async function GET(request: NextRequest) {
   // always the production site URL.
   const configuredOrigin = (process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app").replace(/\/$/, "");
   const origin   = configuredOrigin;
-  const redirect = new URL(next, origin);
+  const redirect = new URL("/auth/complete", origin);
+  redirect.searchParams.set("next", next);
   const response = NextResponse.redirect(redirect);
 
   if (code) {
