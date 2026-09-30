@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
   if (code) {
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)!,
       {
         // Remember-device: OAuth login persists across restarts from day one.
         cookieOptions: AUTH_COOKIE_OPTIONS,
