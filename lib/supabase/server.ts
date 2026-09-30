@@ -15,7 +15,7 @@ import { createServerClient } from "@supabase/ssr";
 import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
 import { cookies } from "next/headers";
 
-let _server: SupabaseClient | null = null;\n\nfunction getPublicKey(): string {\n  return process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || requireEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");\n}\n\nfunction getSecretKey(): string {\n  return process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || requireEnv("SUPABASE_SERVICE_ROLE_KEY");\n}
+let _server: SupabaseClient | null = null;
 
 function requireEnv(name: string): string {
   const v = process.env[name];
@@ -26,6 +26,22 @@ function requireEnv(name: string): string {
     );
   }
   return v;
+}
+
+function getPublicKey(): string {
+  return (
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    requireEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+  );
+}
+
+function getSecretKey(): string {
+  return (
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    requireEnv("SUPABASE_SERVICE_ROLE_KEY")
+  );
 }
 
 /**
@@ -43,7 +59,7 @@ export function getSupabaseServer(): SupabaseClient {
     {
       auth: {
         autoRefreshToken: false,
-        persistSession:   false,
+        persistSession: false,
       },
     }
   );
@@ -51,13 +67,47 @@ export function getSupabaseServer(): SupabaseClient {
 }
 
 /**
- * Read the current Supabase session on the server.
+ * Read the current Supabase claims on the server.
  *
- * Uses @supabase/ssr to read the cookie jar. Returns null if the
- * user is signed out or the cookie is missing. The cookie itself
- * is set on the browser by the AuthProvider after sign-in.
+ * Uses @supabase/ssr to read and refresh the auth cookie when needed.
+ * Returns null if the user is signed out or the cookie is missing.
  */
-export async function getServerClaims() {\n  const cookieStore = await cookies();\n  const supabase = createServerClient(requireEnv("NEXT_PUBLIC_SUPABASE_URL"), getPublicKey(), {\n    cookieOptions: AUTH_COOKIE_OPTIONS,\n    cookies: {\n      getAll() { return cookieStore.getAll(); },\n      setAll(toSet: { name: string; value: string; options: Parameters<typeof cookieStore.set>[2] }[]) {\n        try { toSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options)); } catch {}\n      },\n    },\n  });\n  const { data, error } = await supabase.auth.getClaims();\n  if (error) return null;\n  return data?.claims ?? null;\n}\n\nexport async function getServerSession() {
+export async function getServerClaims() {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(
+    requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
+    getPublicKey(),
+    {
+      cookieOptions: AUTH_COOKIE_OPTIONS,
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(
+          toSet: {
+            name: string;
+            value: string;
+            options: Parameters<typeof cookieStore.set>[2];
+          }[]
+        ) {
+          try {
+            toSet.forEach(({ name, value, options }) => {
+              cookieStore.set(name, value, options);
+            });
+          } catch {
+            // Called from a read-only Server Component context.
+          }
+        },
+      },
+    }
+  );
+
+  const { data, error } = await supabase.auth.getClaims();
+  if (error) return null;
+  return data?.claims ?? null;
+}
+
+export async function getServerSession() {
   const cookieStore = await cookies();
   const supabase = createServerClient(
     requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
@@ -66,8 +116,16 @@ export async function getServerClaims() {\n  const cookieStore = await cookies()
       // Remember-device: 400d persistent cookies (not session cookies).
       cookieOptions: AUTH_COOKIE_OPTIONS,
       cookies: {
-        getAll() { return cookieStore.getAll(); },
-        setAll(toSet: { name: string; value: string; options: Parameters<typeof cookieStore.set>[2] }[]) {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(
+          toSet: {
+            name: string;
+            value: string;
+            options: Parameters<typeof cookieStore.set>[2];
+          }[]
+        ) {
           try {
             toSet.forEach(({ name, value, options }) => {
               cookieStore.set(name, value, options);
