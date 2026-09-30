@@ -15,7 +15,7 @@ import { useEscapeKey } from "@/hooks/useEscapeKey";
 import NotificationBell from "@/components/NotificationBell";
 
 function NavbarContent() {
-  const { user, role, isAdmin, logout } = useAuth();
+  const { user, role, isAdmin, logout, loading: authLoading } = useAuth();
   const pathname = usePathname();
   
   const [open,      setOpen]      = useState(false);
@@ -73,7 +73,9 @@ function NavbarContent() {
           </nav>
 
           <div className="flex items-center gap-3">
-            {!user ? (
+            {authLoading ? (
+              <div className="w-28 h-10 rounded-xl bg-slate-100 animate-pulse" aria-label="Loading account" />
+            ) : !user ? (
               <>
                 <Link href="/host" className="hidden md:flex text-sm font-bold text-[#0A4D92] hover:text-[#06305e] transition-colors">List your Venue</Link>
                 <button type="button" onClick={() => setShowLogin(true)} className="px-5 py-2.5 rounded-xl bg-[#0A4D92] text-white font-bold text-sm shadow-md hover:-translate-y-0.5 transition-all">Sign In</button>
@@ -141,7 +143,7 @@ function NavbarContent() {
               </>
             )}
             
-            {!user && (
+            {!authLoading && !user && (
               <>
                 <Link href="/host" onClick={() => setOpen(false)} className="w-full text-left px-4 py-3.5 rounded-xl text-sm font-bold text-[#0A4D92] bg-[#0A4D92]/10 mt-2 block">List My Property — Free</Link>
                 <button type="button" onClick={() => { setShowLogin(true); setOpen(false); }} className="w-full mt-2 px-4 py-3.5 rounded-xl text-sm font-black bg-[#0A4D92] text-white shadow-md text-left">Sign In</button>
