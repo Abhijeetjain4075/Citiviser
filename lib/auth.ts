@@ -17,9 +17,8 @@
 
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { jwtVerify, type JWTPayload } from "jose";
 import { ensureUserRow } from "@/lib/supabase/mirror";
-import { getServerSession } from "@/lib/supabase/server";
+import { getServerClaims } from "@/lib/supabase/server";
 import { isBootstrapAdmin, getBootstrapAdminEmail } from "@/lib/authCookies";
 
 const SESSION_COOKIE_NAME  = "citiviser_token";
