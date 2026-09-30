@@ -50,7 +50,10 @@ export async function GET(request: NextRequest) {
       }
     );
 
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { error } = await supabase.auth.exchangeCodeForSession(
+      code,
+      flowId ? { flowId } : undefined
+    );
     if (error) {
       return NextResponse.redirect(
         new URL("/?auth_error=Unable+to+complete+sign-in", origin)
