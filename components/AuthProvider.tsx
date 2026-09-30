@@ -130,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let mounted = true;
+    let initialResolved = false;
     // Rehydrate from the persistent SSR cookie jar. getSession() restores
     // the client state and can refresh an expired access token; the server
     // remains the final authorization authority via verified claims.
@@ -156,13 +157,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }).catch(() => { if (mounted) setLoading(false); });
     };
-    revalidate();
+    revalidate().finally(() => { initialResolved = true; });
     const onVisible = () => {
       if (!document.hidden) revalidate();
     };
     document.addEventListener("visibilitychange", onVisible);
-    const { data: sub } = supabase.auth.onAuthStateChange((_event: any, newSession: any) => {
-      if (mounted) { setSession(newSession); setLoading(false); }
+    const { data: sub } = supabase.auth.onAuthStateChange((event: any, newSession: any) => {
+      if (!mounted) return;
+      // Do not let the SDK's initial null-state win a race against the
+      // explicit session rehydration above. Until that first read resolves,
+      // consumers must remain in the loading state rather than opening login UI.
+      if (event === "INITIAL_SESSION" && !initialResolved) return;
+      setSession(newSession);
+      setLoading(false);
     });
     return () => { mounted = false; document.removeEventListener("visibilitychange", onVisible); sub?.subscription?.unsubscribe?.(); };
   }, [supabase]);
