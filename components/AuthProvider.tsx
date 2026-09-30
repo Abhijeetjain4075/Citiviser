@@ -135,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // the client state and can refresh an expired access token; the server
     // remains the final authorization authority via verified claims.
     const revalidate = () => {
-      supabase.auth.getSession().then(async ({ data }: any) => {
+      return supabase.auth.getSession().then(async ({ data }: any) => {
         if (!mounted) return;
         if (!data.session) {
           setSession(null);
