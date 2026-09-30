@@ -47,17 +47,13 @@ export interface EdgeClaims extends JWTPayload {
 }
 
 export async function verifyIdTokenEdge(jwt: string | null | undefined): Promise<EdgeClaims | null> {
-  const jwtSecret = getEdgeJwtSecret();
-  if (!jwt || typeof jwt !== "string" || !jwtSecret) return null;
-  try {
-    const { payload } = await jwtVerify(jwt, jwtSecret, {
-      algorithms: ["HS256"],
-      audience: ["authenticated", getEdgeProjectRef()].filter((s): s is string => Boolean(s)),
-    });
-    return payload as EdgeClaims;
-  } catch {
-    return null;
-  }
+  // Keep this helper as a compatibility surface, but do not implement JWT
+  // verification here. Supabase now supports asymmetric ES256/RS256 signing
+  // keys, so a hard-coded HS256 + legacy JWT-secret verifier can reject valid
+  // production sessions. Proxy performs authoritative verification through
+  // supabase.auth.getClaims(), which handles the project's active signing key.
+  // This function is intentionally unused by the new proxy path.
+  return null;
 }
 
 export function isAdminFromClaims(claims: EdgeClaims | null): boolean {
