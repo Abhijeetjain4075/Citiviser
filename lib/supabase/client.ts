@@ -20,6 +20,7 @@ let _initialized = false;
 // These must remain direct property accesses. Next.js only inlines public
 // environment variables referenced this way in browser bundles.
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? null;
+const SUPABASE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? null;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? null;
 const SUPABASE_PROJECT_REF = process.env.NEXT_PUBLIC_SUPABASE_PROJECT_REF ?? null;
 
@@ -62,13 +63,13 @@ export function getSupabaseBrowser(): SupabaseClient | null {
   if (_initialized) return _browser;
   _initialized = true;
   const url = SUPABASE_URL;
-  const key = SUPABASE_ANON_KEY;
+  const key = SUPABASE_PUBLISHABLE_KEY ?? SUPABASE_ANON_KEY;
   if (!url || !key) {
     if (typeof window !== "undefined") {
       // eslint-disable-next-line no-console
       console.warn(
         "[supabase/client] NEXT_PUBLIC_SUPABASE_URL or " +
-        "NEXT_PUBLIC_SUPABASE_ANON_KEY is not set. Auth features " +
+        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/NEXT_PUBLIC_SUPABASE_ANON_KEY is not set. Auth features " +
         "are disabled until these are added to your Vercel env."
       );
     }
