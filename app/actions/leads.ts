@@ -79,7 +79,12 @@ export async function submitLead(
     if (!venue || venue.deletedAt) {
       return { success: false, error: "This venue is no longer listed." };
     }
-    // Only claimed, published inventory can receive guest inquiries.\n    // Keep this server-side gate independent of the UI so forged server-action\n    // requests cannot create leads against scraped/unclaimed inventory.\n    if (venue.status !== "published" || !venue.ownerUid) {\n      return { success: false, error: "This venue is not accepting inquiries right now." };\n    }
+    // Only claimed, published inventory can receive guest inquiries.
+    // Keep this server-side gate independent of the UI so forged server-action
+    // requests cannot create leads against scraped/unclaimed inventory.
+    if (venue.status !== "published" || !venue.ownerUid) {
+      return { success: false, error: "This venue is not accepting inquiries right now." };
+    }
 
     // ── 3b. Capacity sanity (host quotes blind without this) ──
     const minCap = (venue as any).minGuestCapacity ?? 0;
