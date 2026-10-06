@@ -54,7 +54,7 @@ export async function proxy(req: NextRequest) {
   const appMetadata = claims?.app_metadata as { role?: string } | undefined;
   const claimEmail = typeof claims?.email === "string" ? claims.email : null;
   const claimEmailVerified = claims?.email_verified === true;
-  const adminEmail = (process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL || "").trim().toLowerCase();
+  const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
   const isAdmin = appMetadata?.role === "admin" ||
     (!!adminEmail && !!claimEmail && claimEmail.trim().toLowerCase() === adminEmail && claimEmailVerified);
 
