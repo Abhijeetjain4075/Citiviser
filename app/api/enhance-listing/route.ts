@@ -3,7 +3,7 @@ import { enhanceVenueListing } from "@/lib/groq";
 import { requireApiAuth }       from "@/lib/auth";
 import { captureException }     from "@/lib/sentry";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
-import { captureMessage }       from "@/lib/sentry";
+import { captureMessage }       from "@/lib/sentry";\nimport { readJsonWithinLimit } from "@/lib/requestBody";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   if (!rl.allowed) {
     return NextResponse.json({ error: "Rate limit reached. Please try again later." }, { status: 429 });
   }
-  // 1. Auth — real ID token verification (calls Firebase public keys).
+  // 1. Auth — verified Supabase session claims.
   const authResult = await requireApiAuth(req);
   if (authResult instanceof Response) return authResult;
 
