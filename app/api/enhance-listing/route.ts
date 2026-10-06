@@ -3,7 +3,8 @@ import { enhanceVenueListing } from "@/lib/groq";
 import { requireApiAuth }       from "@/lib/auth";
 import { captureException }     from "@/lib/sentry";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
-import { captureMessage }       from "@/lib/sentry";\nimport { readJsonWithinLimit } from "@/lib/requestBody";
+import { captureMessage }       from "@/lib/sentry";
+import { readJsonWithinLimit } from "@/lib/requestBody";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
