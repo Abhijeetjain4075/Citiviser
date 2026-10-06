@@ -23,7 +23,7 @@ export const userRoleEnum = pgEnum("user_role", ["customer", "host", "admin"]);
 export const users = pgTable(
   "users",
   {
-    // Firebase Auth UID — primary key
+    // Supabase Auth UID — primary key
     id:           text("id").primaryKey(),
 
     // Profile
