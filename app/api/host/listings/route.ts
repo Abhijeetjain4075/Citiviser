@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { venues } from "@/db/schema";
 import { eq, desc, and, isNull } from "drizzle-orm";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth";\nimport { readJsonWithinLimit } from "@/lib/requestBody";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
