@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createErrorLog } from "@/db/repo/notifications";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
+import { readJsonWithinLimit } from "@/lib/requestBody";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,7 +22,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
+    const parsedBody = await readJsonWithinLimit(req, 32 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ ok: false }, { status: parsedBody.status });
+    }
+    if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
+      return NextResponse.json({ ok: false }, { status: 400 });
+    }
+    const body = parsedBody.value as Record<string, unknown>;
     const allowedCategories = new Set(["general", "booking", "payment", "venue", "auth", "ui"]);
     const rawCategory = String(body.category ?? "general").slice(0, 32);
     const category = allowedCategories.has(rawCategory) ? rawCategory : "general";
