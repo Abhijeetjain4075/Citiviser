@@ -9,6 +9,7 @@
 //           deployment time rather than silently mailing a baked-in address.
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
+import { readJsonWithinLimit } from "@/lib/requestBody";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,8 +37,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
-    const { name, email, subject, message } = body;
+    const parsedBody = await readJsonWithinLimit(req, 64 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: "Invalid or oversized request body." }, { status: parsedBody.status });
+    }
+    if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
+      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    }
+    const { name, email, subject, message } = parsedBody.value as Record<string, unknown>;
 
     // ── 2. Validation ──
     if (!name || !email || !message) {
