@@ -1,9 +1,8 @@
 // db/schema/users.ts — Users table
 //
-// Maps directly to Firebase Auth users. The `id` column IS the Firebase
-// Auth UID. We keep Firebase Auth for identity (Google + Phone + Email
-// sign-in) but store all the user profile data in Postgres so we can
-// query it with SQL and join it to the rest of the domain.
+// Maps directly to Supabase Auth users. The `id` column is the canonical
+// application identity, with Supabase UID linkage retained for migration
+// compatibility. Profile data is stored in Postgres for SQL queries and joins.
 
 import {
   pgTable,
