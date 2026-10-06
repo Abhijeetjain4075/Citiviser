@@ -25,10 +25,7 @@ function escapeHtml(str: string): string {
 
 export async function POST(req: NextRequest) {
   // ── 1. Distributed rate limiting (5 requests per 15 minutes per IP) ──
-  // FIX MED-5: switched from in-memory Map to the Firestore-backed
-  // checkRateLimit in lib/rateLimit.ts. In-memory is per-Vercel-instance
-  // and could be bypassed by spreading requests; the shared Firestore
-  // counter applies the limit across every instance in the region.
+  // Distributed Postgres-backed limiter; the counter is shared across Vercel instances.
   const ip = getClientIP(req);
   const rl = await checkRateLimit({ key: `contact:${ip}`, max: 5, windowMs: 15 * 60 * 1000 });
   if (!rl.allowed) {
@@ -73,10 +70,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!RESEND_KEY) {
-      console.warn("RESEND_API_KEY not set — contact form not emailed");
-      return NextResponse.json({ ok: true });
-    }
+    if (!RESEND_KEY) {\n      console.error("RESEND_API_KEY is not configured — contact form cannot deliver.");\n      return NextResponse.json(\n        { error: "Our contact service is temporarily unavailable. Please email us directly at citiviser@gmail.com." },\n        { status: 503 }\n      );\n    }
 
     // ── 4. FIX P0-3: Escape ALL user inputs before HTML interpolation ──
     const eName    = escapeHtml(safeName);
