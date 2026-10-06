@@ -177,8 +177,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const supabaseUser = (session as any)?.user ?? null;
   const user         = wrap(supabaseUser);
   const claimRole = deriveRole(supabaseUser);
-  // DB host claims (venue owners) merge with JWT claims; admin always wins.
-  // Browser privilege state is derived exclusively from verified Supabase app_metadata.\n  const role = claimRole;
+  // Browser privilege state is derived exclusively from verified Supabase app_metadata.
+  const role = claimRole;
   const isAdmin      = role === "admin";
   const isHost       = role === "host" || isAdmin;
 
