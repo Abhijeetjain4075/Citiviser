@@ -1,7 +1,6 @@
 // db/repo/rateLimit.ts — Distributed rate limit on Postgres
 //
-// Replaces the Firestore-backed checkRateLimit (lib/rateLimit.ts).
-// Postgres `ON CONFLICT ... DO UPDATE` is a single round-trip
+// Canonical distributed limiter for all server routes; lib/rateLimit.ts is a compatibility re-export.\n// Postgres `ON CONFLICT ... DO UPDATE` is a single round-trip
 // upsert that atomically increments the counter — perfect for
 // rate limiting. The `reset_at` window is computed at the DB level.
 
