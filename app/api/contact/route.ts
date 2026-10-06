@@ -51,6 +51,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
+    if (typeof email !== "string" || typeof name !== "string" || (subject !== undefined && subject !== null && typeof subject !== "string") || typeof message !== "string") {
+      return NextResponse.json({ error: "Invalid field types" }, { status: 400 });
+    }
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
