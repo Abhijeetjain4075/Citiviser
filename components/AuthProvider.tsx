@@ -176,35 +176,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const supabaseUser = (session as any)?.user ?? null;
   const user         = wrap(supabaseUser);
-  const [dbRole, setDbRole] = useState<Role | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    const uid = (supabaseUser as any)?.id;
-    if (!supabase || !uid) {
-      setDbRole(null);
-      return;
-    }
-    (async () => {
-      try {
-        const { data } = await supabase
-          .from("users")
-          .select("role,isHost,isAdmin")
-          .eq("id", uid)
-          .limit(1)
-          .maybeSingle();
-        if (cancelled || !data) return;
-        if ((data as any).isAdmin) setDbRole("admin");
-        else if ((data as any).isHost || (data as any).role === "host") setDbRole("host");
-        else setDbRole(null);
-      } catch { /* RLS/network — keep claim role */ }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [supabase, (supabaseUser as any)?.id]);
   const claimRole = deriveRole(supabaseUser);
   // DB host claims (venue owners) merge with JWT claims; admin always wins.
-  const role = claimRole === "admin" || dbRole === "admin" ? "admin" : dbRole === "host" || claimRole === "host" ? "host" : claimRole;
+  // Browser privilege state is derived exclusively from verified Supabase app_metadata.\n  const role = claimRole;
   const isAdmin      = role === "admin";
   const isHost       = role === "host" || isAdmin;
 
