@@ -79,7 +79,10 @@ export async function submitLead(
     if (!venue || venue.deletedAt) {
       return { success: false, error: "This venue is no longer listed." };
     }
-    if (venue.status !== "published" && venue.status !== "unclaimed") {
+    // Only claimed, published inventory can receive guest inquiries.
+    // Keep this server-side gate independent of the UI so forged server-action
+    // requests cannot create leads against scraped/unclaimed inventory.
+    if (venue.status !== "published" || !venue.ownerUid) {
       return { success: false, error: "This venue is not accepting inquiries right now." };
     }
 

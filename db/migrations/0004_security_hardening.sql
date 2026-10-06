@@ -14,6 +14,25 @@ CREATE POLICY "users_select_own_or_admin" ON "users"
   );
 
 -- ── 2. blogs.slug uniqueness (partial, ignores soft-deleted) ────────────
+WITH ranked AS (
+  SELECT id, slug,
+         row_number() OVER (
+           PARTITION BY slug
+           ORDER BY published_at DESC NULLS LAST, updated_at DESC NULLS LAST, id
+         ) AS rn
+  FROM public.blogs
+  WHERE deleted_at IS NULL
+),
+renames AS (
+  SELECT id, slug || '-' || rn AS new_slug
+  FROM ranked
+  WHERE rn > 1
+)
+UPDATE public.blogs b
+SET slug = r.new_slug, updated_at = now()
+FROM renames r
+WHERE b.id = r.id;
+
 CREATE UNIQUE INDEX IF NOT EXISTS "blogs_slug_unique_active"
   ON "blogs" ("slug")
   WHERE "deleted_at" IS NULL;

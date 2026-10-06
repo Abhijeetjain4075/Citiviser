@@ -9,6 +9,7 @@
 //           deployment time rather than silently mailing a baked-in address.
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
+import { readJsonWithinLimit } from "@/lib/requestBody";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,10 +26,7 @@ function escapeHtml(str: string): string {
 
 export async function POST(req: NextRequest) {
   // ── 1. Distributed rate limiting (5 requests per 15 minutes per IP) ──
-  // FIX MED-5: switched from in-memory Map to the Firestore-backed
-  // checkRateLimit in lib/rateLimit.ts. In-memory is per-Vercel-instance
-  // and could be bypassed by spreading requests; the shared Firestore
-  // counter applies the limit across every instance in the region.
+  // Distributed Postgres-backed limiter; the counter is shared across Vercel instances.
   const ip = getClientIP(req);
   const rl = await checkRateLimit({ key: `contact:${ip}`, max: 5, windowMs: 15 * 60 * 1000 });
   if (!rl.allowed) {
@@ -39,12 +37,22 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
-    const { name, email, subject, message } = body;
+    const parsedBody = await readJsonWithinLimit(req, 64 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: "Invalid or oversized request body." }, { status: parsedBody.status });
+    }
+    if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
+      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    }
+    const { name, email, subject, message } = parsedBody.value as Record<string, unknown>;
 
     // ── 2. Validation ──
     if (!name || !email || !message) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    }
+
+    if (typeof email !== "string" || typeof name !== "string" || (subject !== undefined && subject !== null && typeof subject !== "string") || typeof message !== "string") {
+      return NextResponse.json({ error: "Invalid field types" }, { status: 400 });
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -74,8 +82,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (!RESEND_KEY) {
-      console.warn("RESEND_API_KEY not set — contact form not emailed");
-      return NextResponse.json({ ok: true });
+      console.error("RESEND_API_KEY is not configured — contact form cannot deliver.");
+      return NextResponse.json(
+        { error: "Our contact service is temporarily unavailable. Please email us directly at citiviser@gmail.com." },
+        { status: 503 }
+      );
     }
 
     // ── 4. FIX P0-3: Escape ALL user inputs before HTML interpolation ──
