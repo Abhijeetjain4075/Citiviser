@@ -70,7 +70,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!RESEND_KEY) {\n      console.error("RESEND_API_KEY is not configured — contact form cannot deliver.");\n      return NextResponse.json(\n        { error: "Our contact service is temporarily unavailable. Please email us directly at citiviser@gmail.com." },\n        { status: 503 }\n      );\n    }
+    if (!RESEND_KEY) {
+      console.error("RESEND_API_KEY is not configured — contact form cannot deliver.");
+      return NextResponse.json(
+        { error: "Our contact service is temporarily unavailable. Please email us directly at citiviser@gmail.com." },
+        { status: 503 }
+      );
+    }
 
     // ── 4. FIX P0-3: Escape ALL user inputs before HTML interpolation ──
     const eName    = escapeHtml(safeName);
