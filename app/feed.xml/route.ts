@@ -201,7 +201,7 @@ export async function GET() {
 
   return new NextResponse(rss, {
     headers: {
-      'Content-Type': 'application/xml; charset=utf-8',
+      'Content-Type': 'application/rss+xml; charset=utf-8',
       'X-Content-Type-Options': 'nosniff',
       // EDGE CACHING: Caches the heavy DB query at the CDN level for 30 minutes, 
       // but revalidates in the background so users/bots never wait for the load.

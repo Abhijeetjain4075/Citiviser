@@ -46,7 +46,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/', '/venues', '/venues/*', '/blog', '/blog/*',
-          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/sitemap.xml', '/feed.xml'
+          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/sitemap.xml', '/feed.xml', '/atom.xml'
         ],
         disallow: APP_SURFACE_DISALLOW,
       },
@@ -60,7 +60,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/', '/venues', '/venues/*', '/blog', '/blog/*',
-          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/sitemap.xml', '/feed.xml'
+          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/sitemap.xml', '/feed.xml', '/atom.xml'
         ],
         disallow: APP_SURFACE_DISALLOW,
       },
@@ -79,7 +79,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/', '/venues', '/venues/*', '/blog', '/blog/*',
-          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/sitemap.xml', '/feed.xml'
+          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/sitemap.xml', '/feed.xml', '/atom.xml'
         ],
         disallow: APP_SURFACE_DISALLOW,
       },
@@ -93,7 +93,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/', '/venues', '/venues/*', '/blog', '/blog/*',
-          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/sitemap.xml', '/feed.xml'
+          '/about', '/contact', '/privacy', '/terms', '/host', '/help-center', '/announcements', '/sitemap.xml', '/feed.xml', '/atom.xml'
         ],
         disallow: APP_SURFACE_DISALLOW,
       },
@@ -102,7 +102,7 @@ export default function robots(): MetadataRoute.Robots {
         // Global safety lock to block all bots from your private logic.
         userAgent: '*',
         // Keep discovery endpoints explicitly crawlable for generic user agents too.
-        allow: ['/', '/sitemap.xml', '/feed.xml'],
+        allow: ['/', '/sitemap.xml', '/feed.xml', '/atom.xml'],
         disallow: [
           '/admin', '/admin/*',          // Host and Admin Portals
           '/api', '/api/*',              // Backend and Private routes
