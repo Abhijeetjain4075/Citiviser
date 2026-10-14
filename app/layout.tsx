@@ -74,6 +74,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // OpenGraph requires underscores (en_IN), which is automatically handled in rankEngine.ts
     <html lang="en-IN" dir="ltr" className="scroll-smooth">
       <head>
+        {/* Feed autodiscovery for browsers, feed readers, and compatible integrations. */}
+        <link rel="alternate" type="application/rss+xml" title="Citiviser RSS Feed" href="/feed.xml" />
+        <link rel="alternate" type="application/atom+xml" title="Citiviser Atom Feed" href="/atom.xml" />
+
         {/* DNS-Prefetch/preconnect: only origins the app actually talks to.
             (Firebase Auth/Firestore origins removed — that architecture is gone;
             Firebase Storage is kept for legacy image rows still in the DB.) */}
