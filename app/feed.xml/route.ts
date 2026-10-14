@@ -111,6 +111,8 @@ export async function GET() {
       { id: 'about', title: "About Citiviser", link: `${baseUrl}/about`, desc: "Learn about Citiviser's venue and stay discovery and quote-request process.", cat: "Company", date: platformLaunchDate },
       { id: 'venues-index', title: "Explore Published Venue Listings", link: `${baseUrl}/venues`, desc: "Browse currently published event-space listings and request a quote from a host.", cat: "Directory", date: now },
       { id: 'blog-index', title: "Citiviser Event Journal", link: `${baseUrl}/blog`, desc: "Venue, stay, and event-planning articles submitted to or published by Citiviser.", cat: "Journal", date: now },
+      { id: 'citiviser-insights', title: "Citiviser Insights", link: "https://citiviserinsights.wordpress.com/", desc: "Practical insights for better venues, stays, and event planning.", cat: "External Publication", date: now },
+      { id: 'citiviser-gems', title: "Citiviser Gems", link: "https://citiviser-gems.webflow.io/", desc: "Discover the exceptional: curated venue and stay stories from Citiviser Gems.", cat: "External Publication", date: now },
       { id: 'terms', title: "Terms & Conditions", link: `${baseUrl}/terms`, desc: "Official terms of service for Guests and Hosts using the Citiviser platform.", cat: "Legal", date: policiesUpdatedDate },
       { id: 'privacy', title: "Privacy Policy", link: `${baseUrl}/privacy`, desc: "How Citiviser collects and uses information for accounts, listings, and bookings.", cat: "Legal", date: policiesUpdatedDate },
     ];
