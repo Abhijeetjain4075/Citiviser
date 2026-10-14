@@ -75,26 +75,10 @@ function toEntryXml(item: AtomItem): string {
 
 export async function GET() {
   const baseUrl = getBaseUrl().replace(/\/$/, '');
-  const items: AtomItem[] = [
-    {
-      id: 'https://citiviserinsights.wordpress.com/',
-      title: 'Citiviser Insights',
-      link: 'https://citiviserinsights.wordpress.com/',
-      updatedAt: FEED_METADATA_DATE,
-      author: 'Citiviser Editorial',
-      category: 'External Publication',
-      summary: 'Practical insights for better venues, stays, and event planning. Read the latest articles on Citiviser Insights.',
-    },
-    {
-      id: 'https://citiviser-gems.webflow.io/',
-      title: 'Citiviser Gems',
-      link: 'https://citiviser-gems.webflow.io/',
-      updatedAt: FEED_METADATA_DATE,
-      author: 'Citiviser Editorial',
-      category: 'External Publication',
-      summary: 'Curated venue and stay stories from Citiviser Gems. Explore noteworthy places and inspiration.',
-    },
-  ];
+  // This feed can also be submitted to Google Search Console as an Atom sitemap.
+  // Keep every entry on Citiviser's canonical host; cross-domain publication links
+  // belong in site navigation, not in this crawl-discovery feed.
+  const items: AtomItem[] = [];
 
   try {
     const [blogs, venues] = await Promise.all([
@@ -146,8 +130,8 @@ export async function GET() {
       });
     });
   } catch (error) {
-    // Return the curated publication links rather than a broken feed, while making
-    // the database failure observable to deployment logs and monitoring.
+    // Return any entries gathered so far and make database failures observable
+    // to deployment logs and monitoring. Never fall back to cross-domain URLs.
     console.error('[atom.xml] Feed generation error:', error);
   }
 
@@ -162,7 +146,7 @@ export async function GET() {
   const xml = '<?xml version="1.0" encoding="utf-8"?>\n' +
     '<feed xmlns="' + ATOM_NAMESPACE + '" xml:lang="en-IN">' +
     '<title>Citiviser | Event Venues and Stays</title>' +
-    '<subtitle>Published venue and stay listings, Citiviser Journal updates, and links to Citiviser Insights and Citiviser Gems.</subtitle>' +
+    '<subtitle>Published venue and stay listings and Citiviser Journal updates.</subtitle>' +
     '<id>' + escapeXml(selfUrl) + '</id>' +
     '<link rel="self" type="application/atom+xml" href="' + escapeXml(selfUrl) + '"/>' +
     '<link rel="alternate" type="text/html" href="' + escapeXml(baseUrl + '/') + '"/>' +
