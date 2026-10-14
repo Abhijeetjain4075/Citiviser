@@ -46,11 +46,8 @@ const STATIC_ROUTES: MetadataRoute.Sitemap = [
   { url: `${BASE_URL}/announcements`, lastModified: new Date(), changeFrequency: "daily", priority: 0.6 },
   { url: `${BASE_URL}/about`,     lastModified: new Date(), changeFrequency: "monthly", priority: 0.4 },
   { url: `${BASE_URL}/contact`,   lastModified: new Date(), changeFrequency: "monthly", priority: 0.4 },
-  { url: "https://citiviserinsights.wordpress.com/", lastModified: new Date(), changeFrequency: "weekly", priority: 0.5 },
-  { url: "https://citiviser-gems.webflow.io/", lastModified: new Date(), changeFrequency: "weekly", priority: 0.5 },
-  // Feed endpoints are included explicitly for the requested feed discovery setup.
-  { url: `${BASE_URL}/feed.xml`, lastModified: new Date(), changeFrequency: "daily", priority: 0.2 },
-  { url: `${BASE_URL}/atom.xml`, lastModified: new Date(), changeFrequency: "daily", priority: 0.2 },
+  // Sitemap entries must be canonical, indexable URLs on this site. External publications
+  // are discovered through RSS/Atom entries and HTML feed autodiscovery instead.
   { url: `${BASE_URL}/terms`,     lastModified: new Date(), changeFrequency: "yearly",  priority: 0.2 },
   { url: `${BASE_URL}/privacy`,   lastModified: new Date(), changeFrequency: "yearly",  priority: 0.2 },
 ];
