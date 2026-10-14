@@ -34,7 +34,7 @@ function parseSafeDate(value: unknown, fallback: Date): Date {
     const converted = (value as { toDate: () => Date }).toDate();
     return Number.isNaN(converted.getTime()) ? fallback : converted;
   }
-  const parsed = new Date(value as string | number | Date);
+  const parsed = new Date(value as any);
   return Number.isNaN(parsed.getTime()) ? fallback : parsed;
 }
 
