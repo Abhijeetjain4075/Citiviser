@@ -13,7 +13,7 @@ const BRAND_NAME      = "Citiviser";
 // Falls back to the brand defaults below for local dev. Set
 //   NEXT_PUBLIC_TWITTER_HANDLE, NEXT_PUBLIC_FB_APP_ID, NEXT_PUBLIC_ENS_DOMAIN
 // in prod to override per environment.
-const TWITTER_HANDLE  = process.env.NEXT_PUBLIC_TWITTER_HANDLE || "@AbhijeetJain108";
+const TWITTER_HANDLE  = "@CITIVISER1";
 const DEFAULT_LOCALE  = "en_IN"; // 🌟 FIX: OpenGraph strictly requires an underscore
 
 // ── 2. GLOBAL TAXONOMY & NEURAL LSI MATRICES (For pSEO Dominance) ────────────
@@ -163,7 +163,7 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     applicationCategory: "BusinessApplication", operatingSystem: "All",
     foundingDate: "2024", areaServed: { "@type": "Country", name: "India" },
     sameAs: [
-      "https://twitter.com/AbhijeetJain108",
+      "https://twitter.com/CITIVISER1",
       "https://www.linkedin.com/company/citiviser"
     ],
     contactPoint: {
