@@ -45,3 +45,5 @@ jobs:
             echo "::error::Production dependency audit failed; resolve vulnerabilities before merging."
             exit 1
           fi
+
+# Trigger dependency remediation workflow.
