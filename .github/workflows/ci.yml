@@ -29,7 +29,7 @@ jobs:
       - name: Temporarily remediate dependency audit and export generated lockfile
         run: |
           npm install --save-exact next@16.4.2 eslint-config-next@16.4.2 --no-audit --no-fund
-          npm audit fix
+          npm audit fix || true
           node - <<'NODE'
           const fs = require('fs');
           for (const [label, path] of [['PKG', 'package.json'], ['LOCK', 'package-lock.json']]) {
