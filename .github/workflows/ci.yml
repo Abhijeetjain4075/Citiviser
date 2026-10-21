@@ -1,7 +1,6 @@
 name: CI
 
 on:
-  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -27,22 +26,6 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: Temporarily remediate dependency audit and export generated lockfile
-        run: |
-          npm install --save-exact next@16.4.2 eslint-config-next@16.4.2 --no-audit --no-fund
-          npm audit fix
-          node - <<'NODE'
-          const fs = require('fs');
-          for (const [label, path] of [['PKG', 'package.json'], ['LOCK', 'package-lock.json']]) {
-            const encoded = Buffer.from(fs.readFileSync(path)).toString('base64');
-            const size = 3000;
-            for (let i = 0; i < encoded.length; i += size) {
-              const index = String(Math.floor(i / size)).padStart(4, '0');
-              console.log(`${label}CHUNK_${index}:${encoded.slice(i, i + size)}`);
-            }
-            console.log(`${label}CHUNKS_TOTAL:${Math.ceil(encoded.length / size)}`);
-          }
-          NODE
       - name: Audit production dependencies (moderate and above)
         id: production-audit
         continue-on-error: true
@@ -62,7 +45,3 @@ jobs:
             echo "::error::Production dependency audit failed; resolve vulnerabilities before merging."
             exit 1
           fi
-
-# Trigger audit remediation workflow after fixing its expression syntax.
-
-# Re-run CI after dependency remediation workflow update.
