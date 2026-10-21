@@ -21,7 +21,7 @@ const GUEST_STEPS = [
 ];
 
 const HOST_BENEFITS = [
-  { icon: "₹0", title: "No current listing fee or commission", body: "The current published terms set a ₹0 listing fee and 0% platform commission. Guests transfer money directly to the host." },
+  { icon: "₹0", title: "List with clear terms", body: "The current published terms set a ₹0 listing fee and 0% platform commission. Guests transfer money directly to the host; check the current terms for details." },
   { icon: "📱", title: "Submit a listing", body: "Provide your listing details and photos for review. AI may help draft copy; it does not verify the property, owner, or identity." },
   { icon: "✅", title: "Publication review", body: "Listings are reviewed before publication. A published listing is not a physical inspection or a guarantee of availability or accuracy." },
   { icon: "📊", title: "Host dashboard", body: "Manage listing details and booking requests. Check any submitted UTR against your own bank statement before confirming a booking." },
@@ -121,8 +121,8 @@ export default function AboutClient() {
           {/* INVESTOR PANEL */}
           {active === "investor" && (
             <div role="tabpanel" id="panel-investor" aria-labelledby="tab-investor" className="animate-fade-in">
-              <h2 className="font-display font-black text-2xl text-[#222222] mb-2">The Airbnb for Bharat&apos;s event venues.</h2>
-              <p className="text-[#6a6a6a] mb-10 leading-relaxed">A pre-revenue, pre-funding marketplace built ground-up for India&apos;s towns and cities beyond the metros.</p>
+              <h2 className="font-display font-black text-2xl text-[#222222] mb-2">A focused platform for event venues and stays in India.</h2>
+              <p className="text-[#6a6a6a] mb-10 leading-relaxed">Citiviser is developing venue discovery and quote-request tools for guests and hosts across India. Coverage and availability depend on published listings.</p>
               <div className="space-y-5 mb-10">
                 {INVESTOR_POINTS.map(p => (
                   <div key={p.title} className="border-l-4 border-ember pl-5 py-1">
