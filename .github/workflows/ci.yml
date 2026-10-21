@@ -48,3 +48,5 @@ jobs:
           fi
 
 # Trigger audit remediation workflow after fixing its expression syntax.
+
+# Re-run CI after dependency remediation workflow update.
