@@ -1,6 +1,9 @@
 name: Temporary dependency audit remediation
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - feature/company-first-about-page
