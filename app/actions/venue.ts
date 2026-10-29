@@ -13,6 +13,7 @@ import { makeSlug } from "@/lib/utils";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { isVenueClaimable } from "@/lib/venueClaim";
+import { getSupabaseServer } from "@/lib/supabase/server";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
 import { pingWebSubHub } from "@/lib/rankEngine";
 import { audit } from "@/lib/audit";
@@ -42,11 +43,46 @@ const VenueSchema = z.object({
   upiId:             Schemas.upiId,
 });
 
-async function markHost(uid: string): Promise<void> {
+/**
+ * Supabase app_metadata.role is the authoritative host/admin role. Mirror it
+ * to public.users only after the Auth admin API succeeds; never overwrite an
+ * existing admin role or trust a client-provided role value.
+ *
+ * This remains best-effort after the venue transaction commits so a role-sync
+ * outage cannot make the user retry an already successful listing submission.
+ */
+async function markHost(uid: string): Promise<boolean> {
   try {
+    const supabase = getSupabaseServer();
+    const { data, error } = await supabase.auth.admin.getUserById(uid);
+    if (error || !data.user) {
+      throw new Error(error?.message ?? "Supabase user was not found for host promotion.");
+    }
+
+    const currentMetadata = (data.user.app_metadata ?? {}) as Record<string, unknown>;
+    const isAdmin = currentMetadata.role === "admin";
+    if (!isAdmin && currentMetadata.role !== "host") {
+      const { role: _oldRole, ...preservedMetadata } = currentMetadata;
+      const { error: updateError } = await supabase.auth.admin.updateUserById(uid, {
+        app_metadata: { ...preservedMetadata, role: "host" },
+      });
+      if (updateError) throw new Error(updateError.message);
+    }
+
     const db = getDb();
-    await db.update(users).set({ isHost: true, role: "host" }).where(eq(users.id, uid));
-  } catch { /* best-effort; listing already committed */ }
+    const updated = await db
+      .update(users)
+      .set({ isHost: true, isAdmin, role: isAdmin ? "admin" : "host" })
+      .where(eq(users.id, uid))
+      .returning({ id: users.id });
+    if (updated.length === 0) {
+      throw new Error("Host role was updated in Auth but no matching public.users row exists.");
+    }
+    return true;
+  } catch (err) {
+    console.error("[Venue Engine] Supabase host-role synchronization failed:", err);
+    return false;
+  }
 }
 
 // Only https image URLs on allowlisted hosts (matches next.config remotePatterns).

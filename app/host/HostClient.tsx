@@ -23,6 +23,7 @@ import {
 import * as RankEngine from "@/lib/rankEngine";
 import { generateGodLevelSchema } from "@/lib/rankEngine";
 import { parseCloudinarySecureUrl } from "@/lib/cloudinary";
+import { getSupabaseBrowser } from "@/lib/supabase/client";
 
 const AMENITIES_LIST = ["Parking","AC","Catering","DJ Setup","Pool","WiFi","Power Backup","Security","Decor","Projector","Lawn","Stage","Valet","Bar","CCTV","Changing Room","Bridal Suite"];
 
@@ -218,6 +219,7 @@ function HostAcquisitionPortal() {
         setResult({ venueId: claimId });
         setFormOpen(false);
         resetForm();
+        await refreshVerifiedRole();
         loadVenues();
       } catch (err: any) {
         setError(err.message || "Claim validation failed.");
@@ -249,11 +251,21 @@ function HostAcquisitionPortal() {
       setResult(res.data); 
       setFormOpen(false);
       resetForm();
+      await refreshVerifiedRole();
       loadVenues(); 
     } else {
       setError(res.error ?? "Submission failed.");
     }
     setSubmitting(false);
+  };
+
+  const refreshVerifiedRole = async () => {
+    // Server actions promote app_metadata; refresh the access token so the
+    // AuthProvider derives host/admin UI from the latest authoritative role.
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    const { error } = await supabase.auth.refreshSession();
+    if (error) console.warn("[Host Portal] Role refresh pending; sign in again if host UI does not update.");
   };
 
   const resetForm = () => {
