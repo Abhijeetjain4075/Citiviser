@@ -17,5 +17,9 @@
 // tags -- auto-blog's generator (app/api/cron/auto-blog/route.ts) always
 // produces markdown, so this should essentially only ever match content
 // that's genuinely, deliberately HTML.
+// Classify by the document's first meaningful token, not by a tag anywhere
+// in the body. Markdown articles may contain literal examples or inline HTML;
+// routing the entire document through SafeHtml leaves Markdown headings/CTAs
+// unparsed. ReactMarkdown safely escapes raw HTML because rehypeRaw is absent.
 export const isLikelyHtml = (text: string): boolean =>
-  /<(p|div|h[1-6]|ul|ol|li|table|tr|td|th|img|br|span|section|article|figure)[\s/>]/i.test(text || "");
+  /^\\s*(?:<!doctype\\s+html\\b|<html\\b|<(?:p|div|h[1-6]|ul|ol|li|table|tr|td|th|img|br|span|section|article|figure)\\b[\\s/>])/i.test(text || "");

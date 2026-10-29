@@ -57,3 +57,42 @@ UPDATE public.blogs AS b
  WHERE b.slug = f.slug
    AND b.deleted_at IS NULL
    AND b.seo_title IS DISTINCT FROM f.seo_title;
+
+-- CTA category parameters must use canonical database categories. The public
+-- API supports aliases for backward compatibility, but generated content should
+-- emit canonical URLs to keep SEO/internal-link targets stable.
+DO $cta_preflight$
+DECLARE
+  expected_count integer;
+BEGIN
+  SELECT count(*) INTO expected_count
+    FROM public.blogs
+   WHERE slug IN (
+     'jodhpur-rooftop-venues-monsoon-39lj',
+     'farmhouse-in-patna-during-monsoon-s1pi',
+     'premium-resort-bhopal-summer-2ls4',
+     'varanasi-conference-rooms-summer-huw3',
+     'vadodara-summer-banquet-halls-2ov5'
+   )
+     AND deleted_at IS NULL;
+  IF expected_count <> 5 THEN
+    RAISE EXCEPTION 'Expected all five audited CTA articles; found %', expected_count;
+  END IF;
+END
+$cta_preflight$;
+
+UPDATE public.blogs
+   SET body = replace(
+                replace(body, 'category=Rooftop%20Venue', 'category=Rooftop'),
+                'category=Premium%20Resort', 'category=Resort'
+              ),
+       updated_at = now()
+ WHERE slug IN (
+   'jodhpur-rooftop-venues-monsoon-39lj',
+   'premium-resort-bhopal-summer-2ls4'
+ )
+   AND deleted_at IS NULL
+   AND (
+     position('category=Rooftop%20Venue' in body) > 0
+     OR position('category=Premium%20Resort' in body) > 0
+   );
