@@ -9,6 +9,7 @@ import { useRouter, usePathname } from "next/navigation";
 import VenueCard from "@/components/VenueCard"; // Ensure this path points to your components folder
 import type { Venue } from "@/types";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
+import { getVenueCategoryAliasLabels, getVenueCategoryMatches } from "@/lib/venueTaxonomy";
 import { Search, SlidersHorizontal, X, ShieldCheck } from "lucide-react";
 
 interface Filters {
@@ -85,6 +86,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
   };
     // 🌟 PEAK LOGIC: The Filter & Sort Engine
   const filteredVenues = useMemo(() => {
+    const categoryMatches = getVenueCategoryMatches(filters.category);
     const filtered = initialVenues.filter((v) => {
       const q = filters.q.toLowerCase();
       const passesSearch =
@@ -94,7 +96,9 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         (v.category && v.category.toLowerCase().includes(q));
 
       const passesCity = !filters.city || filters.city === "All Cities" || v.city === filters.city;
-      const passesCat  = !filters.category || filters.category === "All Venues" || v.category === filters.category;
+      const passesCat = filters.category === "All Venues"
+        || categoryMatches === null
+        || (categoryMatches.length > 0 && categoryMatches.includes(v.category ?? ""));
       
       const vCap = v.maxGuestCapacity || v.capacity || 0;
       const passesCap  = vCap >= filters.minCap;
@@ -172,6 +176,9 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         <select aria-label="Filter venues by property type" value={filters.category} onChange={(e) => handleFilterChange("category", e.target.value)} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] focus:border-transparent outline-none appearance-none cursor-pointer transition-all">
           <option value="">All Categories</option>
           {VENUE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+          <optgroup label="More venue searches">
+            {getVenueCategoryAliasLabels().map(alias => <option key={alias} value={alias}>{alias}</option>)}
+          </optgroup>
         </select>
       </div>
 

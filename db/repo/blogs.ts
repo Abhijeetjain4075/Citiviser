@@ -103,9 +103,17 @@ export async function getBlogBySlug(slug: string) {
   const rows = await db
     .select()
     .from(blogs)
-    .where(and(eq(blogs.slug, slug), isNull(blogs.deletedAt)))
+    .where(and(
+      eq(blogs.slug, slug),
+      eq(blogs.status, "published"),
+      isNull(blogs.deletedAt),
+    ))
     .limit(1);
-  return rows[0] ?? null;
+  const blog = rows[0] ?? null;
+  // Second guard in application code: unpublish/draft transitions must never
+  // expose content just because a query predicate is later changed or removed.
+  if (!blog || blog.status !== "published" || blog.deletedAt !== null) return null;
+  return blog;
 }
 
 export async function listPublishedBlogs(filter: { category?: string; limit?: number; offset?: number } = {}) {

@@ -40,6 +40,27 @@ BEGIN
 END
 $revoke_client_grants$;
 
+-- RLS is an independent control plane. These restrictive policies keep the
+-- client roles blocked if a future migration accidentally re-adds a table grant
+-- or introduces a new permissive policy. The server connection remains outside
+-- these client roles; do not FORCE RLS on the table owner in this migration.
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.venues ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS users_deny_direct_data_api ON public.users;
+CREATE POLICY users_deny_direct_data_api
+  ON public.users AS RESTRICTIVE
+  FOR ALL TO anon, authenticated
+  USING (false)
+  WITH CHECK (false);
+
+DROP POLICY IF EXISTS venues_deny_direct_data_api ON public.venues;
+CREATE POLICY venues_deny_direct_data_api
+  ON public.venues AS RESTRICTIVE
+  FOR ALL TO anon, authenticated
+  USING (false)
+  WITH CHECK (false);
+
 -- Fail the migration instead of leaving plausible-looking partial hardening.
 DO $verify_client_grants$
 DECLARE
@@ -61,6 +82,26 @@ BEGIN
         END IF;
       END LOOP;
     END LOOP;
+
+    IF NOT EXISTS (
+         SELECT 1
+           FROM pg_policies
+          WHERE schemaname = 'public'
+            AND tablename = 'users'
+            AND policyname = 'users_deny_direct_data_api'
+            AND permissive = 'RESTRICTIVE'
+       )
+       OR NOT EXISTS (
+         SELECT 1
+           FROM pg_policies
+          WHERE schemaname = 'public'
+            AND tablename = 'venues'
+            AND policyname = 'venues_deny_direct_data_api'
+            AND permissive = 'RESTRICTIVE'
+       )
+    THEN
+      RAISE EXCEPTION 'Restrictive client-deny policies are missing; refusing partial hardening';
+    END IF;
 
     IF has_column_privilege(client_role, 'public.users', 'role', 'UPDATE')
        OR has_column_privilege(client_role, 'public.users', 'is_admin', 'UPDATE')
