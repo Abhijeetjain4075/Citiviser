@@ -168,7 +168,7 @@ BEGIN
     RAISE EXCEPTION '0008 did not canonicalize the resort CTA category';
   END IF;
 
-  SELECT seo_title INTO seo_title FROM public.blogs WHERE slug='ahmedabads-hidden-gems';
+  SELECT b.seo_title INTO seo_title FROM public.blogs AS b WHERE b.slug='ahmedabads-hidden-gems';
   IF seo_title IS DISTINCT FROM 'Ahmedabad Hidden Gems: Local Event Venues | Citiviser' THEN
     RAISE EXCEPTION '0008 did not set the expected distinct SEO title';
   END IF;
