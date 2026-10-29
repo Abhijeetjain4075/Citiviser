@@ -32,7 +32,7 @@ describe("isLikelyHtml", () => {
   });
 
   it("keeps Markdown rendering when an HTML-looking example appears later in the article", () => {
-    const body = "# Guide\\n\\nThe following is a literal HTML example: <p>not a complete HTML document.";
+    const body = "# Guide\n\nThe following is a literal HTML example: <p>not a complete HTML document.";
     expect(isLikelyHtml(body)).toBe(false);
   });
 

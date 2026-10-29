@@ -22,4 +22,4 @@
 // routing the entire document through SafeHtml leaves Markdown headings/CTAs
 // unparsed. ReactMarkdown safely escapes raw HTML because rehypeRaw is absent.
 export const isLikelyHtml = (text: string): boolean =>
-  /^\\s*(?:<!doctype\\s+html\\b|<html\\b|<(?:p|div|h[1-6]|ul|ol|li|table|tr|td|th|img|br|span|section|article|figure)\\b[\\s/>])/i.test(text || "");
+  /^\s*(?:<!doctype\s+html\b|<html\b|<(?:p|div|h[1-6]|ul|ol|li|table|tr|td|th|img|br|span|section|article|figure)\b[\s/>])/i.test(text || "");
