@@ -34,7 +34,7 @@ jobs:
       - name: Install the existing lockfile exactly
         run: npm ci --no-audit --no-fund
       - name: Apply non-breaking production dependency fixes
-        run: npm audit fix --omit=dev --no-fund
+        run: npm audit fix --omit=dev --no-fund || echo "A remaining major-version advisory is expected here; the explicit Zod migration and final enforced audit below decide success."
       - name: Upgrade Zod to the advisory-fixed major version
         run: npm install --save-exact zod@4.6.7 --no-fund --no-audit
       - name: Enforce production dependency audit
