@@ -169,7 +169,8 @@ export async function checkVenueDateConflict(venueId: string, eventDate: string)
       and(
         eq(bookings.venueId, venueId),
         eq(bookings.eventDate, eventDate),
-        inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"])
+        inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
+        isNull(bookings.deletedAt)
       )
     )
     .limit(1);

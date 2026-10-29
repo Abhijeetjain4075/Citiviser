@@ -3,8 +3,11 @@
  * Client-side validation is not an upload security boundary; the unsigned
  * preset must still enforce allowed formats, size, folder and overwrite policy.
  */
-export function parseCloudinarySecureUrl(responseText: string, cloudName: string): string {
-  if (!/^[A-Za-z0-9_-]+$/.test(cloudName)) {
+export function parseCloudinarySecureUrl(responseText: string, cloudName: string | undefined): string {
+  // Runtime environment variables can be absent despite TypeScript's non-null
+  // assertion at a call site. RegExp.test(undefined) coerces it to the literal
+  // string "undefined", so validate the type before applying the allowlist.
+  if (typeof cloudName !== "string" || !/^[A-Za-z0-9_-]+$/.test(cloudName)) {
     throw new Error("Cloudinary cloud name is not configured correctly.");
   }
 

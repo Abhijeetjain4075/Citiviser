@@ -21,7 +21,7 @@ describe("parseCloudinarySecureUrl", () => {
     expect(() => parseCloudinarySecureUrl(response, cloudName)).toThrow();
   });
 
-  it("rejects an invalid configured cloud name", () => {
-    expect(() => parseCloudinarySecureUrl("{}", "demo.example.com")).toThrow();
+  it.each(["demo.example.com", "", undefined])("rejects an invalid configured cloud name", (cloudName) => {
+    expect(() => parseCloudinarySecureUrl("{}", cloudName)).toThrow();
   });
 });
