@@ -159,20 +159,20 @@ export default async function GuestTrackingPortal({
                   <h3 className={`font-black text-lg ${level >= 3 ? "text-slate-900" : "text-slate-400"}`}>Quote Ready</h3>
                   {level === 3 && quoteAmount > 0 ? (
                     <div className="mt-4 bg-[#0A4D92]/[0.04] border border-[#0A4D92]/20 p-5 rounded-2xl w-full">
-                      <p className="text-sm font-bold text-[#0A4D92] mb-2">The host sent a verified quote for your dates.</p>
+                      <p className="text-sm font-bold text-[#0A4D92] mb-2">The host sent a quote for your requested dates.</p>
                       <p className="text-3xl font-black text-gray-900 tracking-tight mb-4">
                         ₹{quoteAmount.toLocaleString("en-IN")}
-                        <span className="text-sm text-slate-400 font-bold"> total · pay 20% advance to confirm</span>
+                        <span className="text-sm text-slate-400 font-bold"> total · host confirms after checking payment</span>
                       </p>
                       <Link
                         href={`/booking/${lead.venueId}?leadId=${lead.id}`}
                         className="inline-flex w-full items-center justify-center gap-2 py-4 bg-gradient-to-r from-[#0A4D92] to-[#083d75] text-white text-base font-black rounded-xl shadow-lg shadow-[#0A4D92]/25 transition-all hover:-translate-y-0.5"
                       >
-                        Review &amp; Secure Booking <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                        Review Quote &amp; Continue <ArrowRight className="w-5 h-5" aria-hidden="true" />
                       </Link>
                     </div>
                   ) : (
-                    <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">Awaiting final pricing from the host — usually within a few hours.</p>
+                    <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">Awaiting a quote from the host.</p>
                   )}
                 </div>
               </li>

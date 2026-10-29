@@ -187,7 +187,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
           </h1>
           <p className="text-slate-300 text-sm md:text-lg max-w-2xl font-medium leading-relaxed mx-auto md:mx-0">
             {venues.length > 0
-              ? <>Browse event spaces in {cityName}. Listing details are supplied by hosts; confirm availability, prices, and terms directly before paying.</>
+              ? <>Browse event venues in {cityName}. Listing details are supplied by hosts; confirm availability, prices, and terms directly before paying.</>
               : <>There are no published listings in {cityName} yet. Check back later, or submit your property for review.</>}
           </p>
 

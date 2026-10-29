@@ -1,6 +1,6 @@
 # Citiviser
 
-> India's AI-verified marketplace for booking event venues and premium stays — zero commission, direct UPI payments to hosts.
+> Citiviser helps people discover event venues and stays and request quotes from published hosts — zero commission, with direct UPI payments to hosts after quote acceptance.
 
 **Live:** [citiviser.vercel.app](https://citiviser.vercel.app)
 
@@ -32,18 +32,18 @@ Citiviser is a booking platform that helps users discover and book event venues 
 Key differentiators:
 
 - **Zero commission** — guests pay hosts directly via UPI. Guest commission 0%, host commission 0%, platform fee ₹0. Citiviser never holds guest funds.
-- **AI-verified listings** — venue data, photos, and content are scored and validated using AI
+- **AI-assisted listing enrichment** — AI can help organize descriptions and content; it does not verify ownership, host identity, physical condition, availability, payment receipt, or fraud risk.
 - **Instant discovery** — filter by city, capacity, budget, and venue type
 - **Host-friendly** — lightweight mobile-first onboarding with AI-assisted listing creation
-- **Manual payment verification** — the host — never an algorithm — confirms a booking after checking their own bank statement for the guest's UTR
+- **Host-confirmed booking** — the host checks their own bank statement before confirming; a submitted UTR/reference is a claim, not proof of receipt or a confirmed booking.
 
 ---
 
 ## Features
 
 ### For Guests
-- Browse and filter verified venues by city, type, capacity, and budget
-- View detailed venue pages with photos, AI scores, and amenities
+- Browse and filter published venue listings by city, type, capacity, and budget
+- View listing pages with available photos and host-supplied details and amenities; publication is not proof of ownership or availability.
 - Lead-based quote flow: inquire → host quotes → pay 20% advance via UPI → submit UTR → host confirms
 - Direct-flow booking with concrete date + time slot
 - Personalized feed based on city and venue-type preferences
@@ -254,11 +254,11 @@ Copy `.env.example` to `.env.local` and fill in the values.
 | `/venues` | Browse + filter all venues |
 | `/venues/[slug]` | Venue detail with photos, reviews, book CTA |
 | `/[city]` | City landing page (noindex until real inventory exists) |
-| `/booking/[venueId]?leadId=…` | Secure checkout: review quote → UPI advance → UTR |
+| `/booking/[venueId]?leadId=…` | Review quote → direct-to-host UPI advance → submit UTR; host confirms receipt and booking |
 | `/blog` · `/blog/[slug]` · `/blog/write` | Blog listing, article, write studio |
 | `/guest` · `/user/bookings` | Guest dashboard — my bookings |
 | `/host` · `/host/listings` · `/host/bookings` | Host portal |
-| `/host/quote/[leadId]` | Host quote gateway (owner-verified) |
+| `/host/quote/[leadId]` | Host quote gateway (authenticated owner check) |
 | `/admin/*` | Admin CRM (server-verified admin role) |
 | `/preferences` · `/notification` | User preferences & notification center |
 | `/contact`, `/help-center`, `/announcements` | Support pages |

@@ -43,7 +43,7 @@ If documentation conflicts with implementation, implementation wins initially; t
 
 1. UNDERSTAND THE COMPLETE CITIVISER PRODUCT
 
-Citiviser is an AI-assisted marketplace for discovering and booking event venues and premium stays in India.
+Citiviser is a platform for discovering event venues and stays and requesting quotes from published hosts. The public catalogue may be empty or incomplete; never fabricate inventory, availability, verification, or booking outcomes.
 
 Core product principles:
 
@@ -51,7 +51,7 @@ Core product principles:
 2. Guests pay hosts directly.
 3. Citiviser does not hold guest funds.
 4. Direct UPI payment is intentional.
-5. AI assists discovery, listing enrichment, verification, SEO and concierge functionality.
+5. AI may assist discovery, listing-copy enrichment, content quality checks, SEO and concierge functionality. It must not claim to independently verify property ownership, host identity, physical condition, payment receipt or fraud risk.
 6. Guests need reliable venue discovery and booking.
 7. Hosts need extremely simple mobile-first onboarding.
 8. Admins need reliable moderation and operational control.
