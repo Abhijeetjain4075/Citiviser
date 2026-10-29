@@ -10,6 +10,7 @@ WITH candidates AS (
     body,
     regexp_replace(
       regexp_replace(
+      regexp_replace(
         regexp_replace(
           regexp_replace(
             regexp_replace(
@@ -57,6 +58,10 @@ WITH candidates AS (
       ),
       'booking is secure',
       'the host must confirm receipt and booking status',
+      'gi'
+      ),
+      'secure booking',
+      'host-confirmed booking',
       'gi'
     ) AS rewritten_body
   FROM public.blogs
