@@ -224,7 +224,7 @@ BEGIN
   END IF;
 END
 $editorial_contract$;
-
+SQL
 
 printf '\n==> Seed stay/event fixtures and test database-enforced date and overlap rules\n'
 "${PSQL[@]}" <<'SQL'
