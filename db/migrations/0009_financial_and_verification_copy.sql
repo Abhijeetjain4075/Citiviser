@@ -17,6 +17,7 @@ candidates AS (
     body,
     regexp_replace(
       regexp_replace(
+        regexp_replace(
       regexp_replace(
         regexp_replace(
           regexp_replace(
@@ -70,6 +71,10 @@ candidates AS (
       'secure booking',
       'host-confirmed booking',
       'gi'
+      ),
+      'secure[[:space:]]+payments?([[:space:]]+(options?|methods?|process(es)?|systems?|flow|channels?))?',
+      'direct-to-host payment process',
+      'gi'
     ) AS rewritten_body
   FROM source
   WHERE (
@@ -81,6 +86,7 @@ candidates AS (
       OR normalized_body ILIKE '%secure direct 20% UPI advance%'
       OR normalized_body ILIKE '%secure UPI advance payment%'
       OR normalized_body ILIKE '%secure UPI payments%'
+      OR normalized_body ILIKE '%secure payment%'
       OR normalized_body ILIKE '%secure transaction%'
       OR normalized_body ILIKE '%payment is secure%'
       OR normalized_body ILIKE '%booking is secure%'
@@ -134,6 +140,7 @@ BEGIN
          OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure direct 20% UPI advance%'
          OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure UPI advance payment%'
          OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure UPI payments%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure payment%'
          OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure transaction%'
          OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%payment is secure%'
          OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%booking is secure%'

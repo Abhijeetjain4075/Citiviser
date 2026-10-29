@@ -137,7 +137,7 @@ VALUES
    '<p>Payment is secure; secure UPI payments. UPI advance payment.</p>',
    'published', 'Platform Updates', now()),
   ('ci-copy-entity', 'ci-direct-payment-entity-fixture', 'Direct Payment Entity Fixture',
-   '<p>AI-verified&nbsp;fraud protection; secure&nbsp;UPI payments; verified&nbsp;venues; payment&nbsp;is secure. UPI advance payment.</p>',
+   '<p>AI-verified&nbsp;fraud protection; secure&nbsp;UPI payments; secure&nbsp;payment options; verified&nbsp;venues; payment&nbsp;is secure. UPI advance payment.</p>',
    'published', 'Platform Updates', now());
 SQL
 
@@ -192,7 +192,7 @@ BEGIN
   SELECT body INTO html_body FROM public.blogs WHERE slug='ci-direct-payment-entity-fixture';
   IF regexp_replace(html_body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') !~* 'Payment and booking clarification'
      OR regexp_replace(html_body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') !~* 'paid directly to the venue host'
-     OR regexp_replace(html_body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ~* 'AI-verified fraud protection|secure UPI|verified venues|payment is secure' THEN
+     OR regexp_replace(html_body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ~* 'AI-verified fraud protection|secure UPI|secure payment|verified venues|payment is secure' THEN
     RAISE EXCEPTION '0009 failed to rewrite entity-separated HTML claims and append transparent direct-payment terms';
   END IF;
 
