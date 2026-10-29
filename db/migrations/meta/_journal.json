@@ -71,6 +71,13 @@
       "when": 1793297000000,
       "tag": "0009_financial_and_verification_copy",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793298000000,
+      "tag": "0010_stay_range_booking_integrity",
+      "breakpoints": true
     }
   ]
 }

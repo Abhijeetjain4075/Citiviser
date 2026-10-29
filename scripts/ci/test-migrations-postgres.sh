@@ -143,6 +143,7 @@ SQL
 
 apply_migration 0008
 apply_migration 0009
+apply_migration 0010
 
 printf '\n==> Assert editorial changes, preservation, canonical links and disclosure postconditions\n'
 "${PSQL[@]}" <<'SQL'
@@ -223,6 +224,134 @@ BEGIN
   END IF;
 END
 $editorial_contract$;
+
+
+printf '\n==> Seed stay/event fixtures and test database-enforced date and overlap rules\n'
+"${PSQL[@]}" <<'SQL'
+INSERT INTO public.users (id, name, email, role, is_host)
+VALUES
+  ('ci-stay-host', 'CI Stay Host', 'ci-stay-host@example.test', 'host', true),
+  ('ci-stay-guest-1', 'CI Stay Guest One', 'ci-stay-guest-1@example.test', 'customer', false),
+  ('ci-stay-guest-2', 'CI Stay Guest Two', 'ci-stay-guest-2@example.test', 'customer', false),
+  ('ci-stay-guest-3', 'CI Stay Guest Three', 'ci-stay-guest-3@example.test', 'customer', false);
+
+INSERT INTO public.venues (id, listing_type, property_name, property_type, slug, price, owner_uid, status)
+VALUES
+  ('ci-stay-venue', 'Stay', 'CI Test Stay', 'Homestay', 'ci-test-stay', 1000, 'ci-stay-host', 'published'),
+  ('ci-event-venue', 'Venue', 'CI Test Event Venue', 'Banquet Hall', 'ci-test-event-venue', 1000, 'ci-stay-host', 'published');
+
+INSERT INTO public.leads
+  (id, venue_id, owner_uid, guest_uid, guest_name, guest_email, guest_phone,
+   event_date, checkout_date, guest_count, event_type, status)
+VALUES
+  ('ci-stay-lead-1','ci-stay-venue','ci-stay-host','ci-stay-guest-1',
+   'CI Stay Guest One','ci-stay-guest-1@example.test','9876543210',
+   '2027-01-10','2027-01-13',2,'Leisure','new');
+
+DO $invalid_stay_lead$
+BEGIN
+  BEGIN
+    INSERT INTO public.leads
+      (id, venue_id, owner_uid, guest_uid, guest_name, guest_email, guest_phone,
+       event_date, guest_count, event_type, status)
+    VALUES
+      ('ci-stay-lead-invalid','ci-stay-venue','ci-stay-host','ci-stay-guest-2',
+       'CI Stay Guest Two','ci-stay-guest-2@example.test','9876543211',
+       '2027-01-10',2,'Leisure','new');
+    RAISE EXCEPTION 'Expected a stay lead without checkout_date to be rejected';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+  BEGIN
+    INSERT INTO public.leads
+      (id, venue_id, owner_uid, guest_uid, guest_name, guest_email, guest_phone,
+       event_date, checkout_date, guest_count, event_type, status)
+    VALUES
+      ('ci-stay-lead-invalid-range','ci-stay-venue','ci-stay-host','ci-stay-guest-2',
+       'CI Stay Guest Two','ci-stay-guest-2@example.test','9876543211',
+       '2027-01-10','2027-01-10',2,'Leisure','new');
+    RAISE EXCEPTION 'Expected same-day check-in/check-out to be rejected';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END
+$invalid_stay_lead$;
+
+INSERT INTO public.bookings
+  (id, venue_id, venue_name, owner_uid, owner_email, host_upi_id,
+   guest_uid, guest_name, guest_email, guest_phone,
+   event_date, checkout_date, time_slot, guest_count, event_type,
+   total_amount, advance_amount, balance_amount, status)
+VALUES
+  ('ci-stay-booking-1','ci-stay-venue','CI Test Stay','ci-stay-host','ci-stay-host@example.test','ci-stay-host@upi',
+   'ci-stay-guest-1','CI Stay Guest One','ci-stay-guest-1@example.test','9876543210',
+   '2027-01-10','2027-01-13','TBD',2,'Leisure',3000,600,2400,'slot_locked'),
+  ('ci-stay-booking-adjacent','ci-stay-venue','CI Test Stay','ci-stay-host','ci-stay-host@example.test','ci-stay-host@upi',
+   'ci-stay-guest-2','CI Stay Guest Two','ci-stay-guest-2@example.test','9876543211',
+   '2027-01-13','2027-01-15','TBD',2,'Leisure',2000,400,1600,'slot_locked'),
+  ('ci-stay-booking-before','ci-stay-venue','CI Test Stay','ci-stay-host','ci-stay-host@example.test','ci-stay-host@upi',
+   'ci-stay-guest-3','CI Stay Guest Three','ci-stay-guest-3@example.test','9876543212',
+   '2027-01-08','2027-01-10','TBD',2,'Leisure',2000,400,1600,'slot_locked');
+
+DO $overlap_test$
+BEGIN
+  BEGIN
+    INSERT INTO public.bookings
+      (id, venue_id, venue_name, owner_uid, owner_email, host_upi_id,
+       guest_uid, guest_name, guest_email, guest_phone,
+       event_date, checkout_date, time_slot, guest_count, event_type,
+       total_amount, advance_amount, balance_amount, status)
+    VALUES
+      ('ci-stay-booking-overlap','ci-stay-venue','CI Test Stay','ci-stay-host','ci-stay-host@example.test','ci-stay-host@upi',
+       'ci-stay-guest-2','CI Stay Guest Two','ci-stay-guest-2@example.test','9876543211',
+       '2027-01-12','2027-01-14','TBD',2,'Leisure',2000,400,1600,'slot_locked');
+    RAISE EXCEPTION 'Expected overlapping stay booking to be rejected';
+  EXCEPTION WHEN exclusion_violation THEN
+    NULL;
+  END;
+END
+$overlap_test$;
+
+DO $invalid_event_checkout$
+BEGIN
+  BEGIN
+    INSERT INTO public.bookings
+      (id, venue_id, venue_name, owner_uid, owner_email, host_upi_id,
+       guest_uid, guest_name, guest_email, guest_phone,
+       event_date, checkout_date, time_slot, guest_count, event_type,
+       total_amount, advance_amount, balance_amount, status)
+    VALUES
+      ('ci-event-booking-invalid','ci-event-venue','CI Test Event Venue','ci-stay-host','ci-stay-host@example.test','ci-stay-host@upi',
+       'ci-stay-guest-2','CI Stay Guest Two','ci-stay-guest-2@example.test','9876543211',
+       '2027-01-20','2027-01-21','18:00',50,'Wedding',10000,2000,8000,'slot_locked');
+    RAISE EXCEPTION 'Expected event booking checkout_date to be rejected';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END
+$invalid_event_checkout$;
+
+DO $assert_stay_invariants$
+BEGIN
+  IF (SELECT count(*) FROM public.bookings WHERE venue_id='ci-stay-venue' AND deleted_at IS NULL) <> 3 THEN
+    RAISE EXCEPTION 'Stay integration test should persist exactly three non-overlapping bookings';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.bookings WHERE id='ci-stay-booking-overlap') THEN
+    RAISE EXCEPTION 'Overlapping stay fixture unexpectedly persisted';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.bookings WHERE id='ci-event-booking-invalid') THEN
+    RAISE EXCEPTION 'Invalid event checkout fixture unexpectedly persisted';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.bookings
+     WHERE venue_id='ci-stay-venue' AND listing_type <> 'Stay'
+  ) THEN
+    RAISE EXCEPTION 'Booking listing type was not derived from its venue';
+  END IF;
+END
+$assert_stay_invariants$;
+SQL
+
 
 SELECT 'Migration contract tests passed' AS result;
 SQL
