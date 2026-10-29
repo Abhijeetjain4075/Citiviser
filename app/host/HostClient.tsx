@@ -22,10 +22,11 @@ import {
 } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
 import { generateGodLevelSchema } from "@/lib/rankEngine";
+import { parseCloudinarySecureUrl } from "@/lib/cloudinary";
 
 const AMENITIES_LIST = ["Parking","AC","Catering","DJ Setup","Pool","WiFi","Power Backup","Security","Decor","Projector","Lawn","Stage","Valet","Bar","CCTV","Changing Room","Bridal Suite"];
 
-// ── 14. GHO: Secure Cloudinary Upload Protocol ────────────────────────────────
+// Cloudinary client upload. Provider preset restrictions remain the security boundary.
 const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
 const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
 
@@ -41,19 +42,25 @@ function uploadToCloudinary(file: File, folder: string, onProgress: (pct: number
     fd.append("folder", folder);
 
     const xhr = new XMLHttpRequest();
-    
+    xhr.timeout = 120_000;
+
     xhr.upload.addEventListener("progress", (e) => {
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
     });
     xhr.addEventListener("load", () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve({ secureUrl: JSON.parse(xhr.responseText).secure_url });
-      } else {
-        reject(new Error(`Upload failed (HTTP ${xhr.status})`));
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(new Error(`Upload failed (HTTP ${xhr.status}).`));
+        return;
+      }
+      try {
+        resolve({ secureUrl: parseCloudinarySecureUrl(xhr.responseText, CLOUD_NAME) });
+      } catch {
+        reject(new Error("Upload failed: storage service returned an invalid image URL."));
       }
     });
-    xhr.addEventListener("error", () => reject(new Error("Network timeout.")));
-    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`);
+    xhr.addEventListener("error", () => reject(new Error("Network failure during upload.")));
+    xhr.addEventListener("timeout", () => reject(new Error("Upload timed out. Please retry.")));
+    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, true);
     xhr.send(fd);
   });
 }

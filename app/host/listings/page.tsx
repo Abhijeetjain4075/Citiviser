@@ -13,6 +13,8 @@ import Image from "next/image";
 import { Upload, CheckCircle, X, AlertCircle, Sparkles, Trash2, Loader2, Building2, ChevronRight, MapPin, ShieldCheck, Wallet, Lock } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
 
+import { parseCloudinarySecureUrl } from "@/lib/cloudinary";
+
 const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
 const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
 
@@ -54,18 +56,20 @@ async function uploadToCloudinary(rawFile: File, folder: string): Promise<{ secu
     fd.append("upload_preset", UPLOAD_PRESET);
     fd.append("folder", folder);
     const xhr = new XMLHttpRequest();
+    xhr.timeout = 120_000;
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status >= 300) {
         reject(new Error(`Upload failed (HTTP ${xhr.status})`));
         return;
       }
       try {
-        resolve({ secureUrl: JSON.parse(xhr.responseText).secure_url });
+        resolve({ secureUrl: parseCloudinarySecureUrl(xhr.responseText, CLOUD_NAME) });
       } catch {
-        reject(new Error("Upload failed (bad response)."));
+        reject(new Error("Upload failed: storage service returned an invalid image URL."));
       }
     };
     xhr.onerror = () => reject(new Error("Network failure during upload."));
+    xhr.ontimeout = () => reject(new Error("Upload timed out. Please retry."));
     xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, true);
     xhr.send(fd);
   });

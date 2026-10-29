@@ -11,6 +11,7 @@ import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
 import { makeSlug } from "@/lib/utils";
 import { requireAuth, requireAdmin } from "@/lib/auth";
+import { checkRateLimit } from "@/db/repo/rateLimit";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
 import { pingWebSubHub } from "@/lib/rankEngine";
 import { audit } from "@/lib/audit";
@@ -116,6 +117,21 @@ export async function createVenue(
   }
   if (!isSafeHttpsUrl(coverImage)) {
     return { success: false, error: "Cover image must be a valid https URL." };
+  }
+
+  // poka-yoke: bounds repeated listing submissions and the associated AI cost
+  // before any expensive external call. Fail closed if the limiter is unavailable.
+  try {
+    const createLimit = await checkRateLimit({
+      key: `venue:create:${caller.uid}`,
+      max: 5,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!createLimit.allowed) {
+      return { success: false, error: "You have reached the listing submission limit. Please try again later." };
+    }
+  } catch {
+    return { success: false, error: "Unable to verify submission limits right now. Please retry shortly." };
   }
 
   try {

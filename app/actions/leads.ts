@@ -55,23 +55,25 @@ function getClientIp(h: Headers): string {
 export async function submitLead(
   payload: SubmitLeadPayload
 ): Promise<ActionResult<{ leadId: string; venueName: string }>> {
-  // ── 1. Distributed rate limits: 8/venue/hour (NAT-safe) + 20/IP/hour (spam cap) ──
-  const h = await headers();
-  const rlVenue = await checkRateLimit({ key: `lead:v:${payload.venueId}:${getClientIp(h)}`, max: 8, windowMs: 60 * 60 * 1000 });
-  if (!rlVenue.allowed) {
-    return { success: false, error: "This venue has received several inquiries from you recently. Please wait a bit before sending another." };
-  }
-  const rlIp = await checkRateLimit({ key: `lead:${getClientIp(h)}`, max: 20, windowMs: 60 * 60 * 1000 });
-  if (!rlIp.allowed) {
-    return { success: false, error: "Too many requests from this network. Please try again later." };
-  }
-
-  // ── 2. Validate ──
+  // Validate untrusted client-controlled fields before using them in rate-limit keys.
   const parsed = LEAD_SCHEMA.safeParse(payload);
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0].message };
   }
   const data = parsed.data;
+
+  // poka-yoke: malformed payloads cannot consume a per-venue bucket or create
+  // attacker-controlled keys. Rate-limit only normalized, schema-validated IDs.
+  const h = await headers();
+  const clientIp = getClientIp(h);
+  const rlVenue = await checkRateLimit({ key: `lead:v:${data.venueId}:${clientIp}`, max: 8, windowMs: 60 * 60 * 1000 });
+  if (!rlVenue.allowed) {
+    return { success: false, error: "This venue has received several inquiries from you recently. Please wait a bit before sending another." };
+  }
+  const rlIp = await checkRateLimit({ key: `lead:${clientIp}`, max: 20, windowMs: 60 * 60 * 1000 });
+  if (!rlIp.allowed) {
+    return { success: false, error: "Too many requests from this network. Please try again later." };
+  }
 
   try {
     // ── 3. Venue must exist and be bookable ──

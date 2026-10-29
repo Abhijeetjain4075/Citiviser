@@ -23,8 +23,19 @@ export async function GET(_req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "Unauthorized" }, { status: 401 }); }
-  const body = await req.json().catch(() => ({}));
-  const { id, status } = body ?? {};
+  // poka-yoke: bound request size before parsing privileged admin input.
+  const parsedBody = await readJsonWithinLimit(req, 16 * 1024);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { error: parsedBody.status === 413 ? "Request body exceeds the 16 KB limit." : "Malformed JSON request body." },
+      { status: parsedBody.status },
+    );
+  }
+  const body = parsedBody.value;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "JSON object required." }, { status: 400 });
+  }
+  const { id, status } = body as Record<string, unknown>;
   if (typeof id !== "string" || typeof status !== "string") {
     return NextResponse.json({ error: "id and status required" }, { status: 400 });
   }

@@ -29,8 +29,19 @@ export async function GET(_req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   let caller;
   try { caller = await requireAuth(); } catch { return NextResponse.json({ error: "Unauthorized" }, { status: 401 }); }
-  const body = await req.json().catch(() => ({}));
-  const { id, images, coverImage } = body ?? {};
+  // poka-yoke: prevent oversized or malformed bodies from reaching validation and DB work.
+  const parsedBody = await readJsonWithinLimit(req, 32 * 1024);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { error: parsedBody.status === 413 ? "Request body exceeds the 32 KB limit." : "Malformed JSON request body." },
+      { status: parsedBody.status },
+    );
+  }
+  const body = parsedBody.value;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "JSON object required." }, { status: 400 });
+  }
+  const { id, images, coverImage } = body as Record<string, unknown>;
   if (typeof id !== "string" || !Array.isArray(images)) {
     return NextResponse.json({ error: "id and images[] required" }, { status: 400 });
   }

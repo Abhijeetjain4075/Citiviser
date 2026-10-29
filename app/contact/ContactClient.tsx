@@ -119,6 +119,8 @@ export default function ContactClient() {
                   </label>
                   <input
                     id="contact-name"
+                    name="name"
+                    autoComplete="name"
                     type="text"
                     required
                     value={form.name}
@@ -134,6 +136,8 @@ export default function ContactClient() {
                   </label>
                   <input
                     id="contact-email"
+                    name="email"
+                    autoComplete="email"
                     type="email"
                     required
                     maxLength={254}
@@ -151,6 +155,7 @@ export default function ContactClient() {
                 </label>
                 <select
                   id="contact-subject"
+                  name="subject"
                   value={form.subject}
                   onChange={e => setForm(f => ({ ...f, subject: e.target.value }))}
                   className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue/40 transition-all text-sm appearance-none"
@@ -171,6 +176,7 @@ export default function ContactClient() {
                 </label>
                 <textarea
                   id="contact-message"
+                  name="message"
                   required
                   rows={5}
                   value={form.message}
