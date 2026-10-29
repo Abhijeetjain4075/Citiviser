@@ -2,10 +2,10 @@
 // app/actions/venue.ts — Enterprise Venue Engine (Postgres-backed)
 
 import { revalidatePath } from "next/cache";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { dbAtomic } from "@/db/client";
-import { venues } from "@/db/schema";
+import { bookings, venues } from "@/db/schema";
 import { createVenue as repoCreateVenue } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
@@ -359,6 +359,24 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
       if (!isVenueClaimable(venue)) {
         throw new Error("This venue cannot be claimed. It may already have an owner or require admin review.");
       }
+
+      // Keep payout ownership stable for in-flight reservations. The venue
+      // row lock above serializes against booking creation; explicitly reject
+      // active booking references before changing owner contact/UPI details.
+      const activeBookings = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(and(
+          eq(bookings.venueId, venueId),
+          inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
+          isNull(bookings.deletedAt),
+        ))
+        .limit(1)
+        .for("update");
+      if (activeBookings.length > 0) {
+        throw new Error("This listing has an active reservation. Resolve it before transferring claim ownership.");
+      }
+
       // Sufficiency gate (mirrors createVenue): claims without any photo —
       // neither an upload nor the scraped row's images — stay unclaimed.
       if (!data.coverImage && (!venue.images || venue.images.length === 0)) {
