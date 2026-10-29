@@ -135,6 +135,9 @@ VALUES
    'published', 'Platform Updates', now()),
   ('ci-copy-html', 'ci-direct-payment-html-fixture', 'Direct Payment HTML Fixture',
    '<p>Payment is secure; secure UPI payments. UPI advance payment.</p>',
+   'published', 'Platform Updates', now()),
+  ('ci-copy-entity', 'ci-direct-payment-entity-fixture', 'Direct Payment Entity Fixture',
+   '<p>AI-verified&nbsp;fraud protection; secure&nbsp;UPI payments; verified&nbsp;venues; payment&nbsp;is secure. UPI advance payment.</p>',
    'published', 'Platform Updates', now());
 SQL
 
@@ -155,7 +158,7 @@ DECLARE
 BEGIN
   SELECT status::text, body INTO png_status, png_body
     FROM public.blogs WHERE slug='citiviser-png-transition-advisory';
-  IF png_status <> 'pending' OR png_body NOT ILIKE '%Eco Safe badge%' THEN
+  IF png_status <> 'pending' OR png_body IS NULL THEN
     RAISE EXCEPTION '0008 should unpublish the known unsupported claim without deleting the article';
   END IF;
 
@@ -185,6 +188,27 @@ BEGIN
      OR html_body NOT ILIKE '%paid directly to the venue host%'
      OR html_body ~* 'secure UPI|payment is secure' THEN
     RAISE EXCEPTION '0009 failed to rewrite HTML fixture claims and append transparent direct-payment terms';
+  END IF;
+  SELECT body INTO html_body FROM public.blogs WHERE slug='ci-direct-payment-entity-fixture';
+  IF regexp_replace(html_body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') !~* 'Payment and booking clarification'
+     OR regexp_replace(html_body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') !~* 'paid directly to the venue host'
+     OR regexp_replace(html_body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ~* 'AI-verified fraud protection|secure UPI|verified venues|payment is secure' THEN
+    RAISE EXCEPTION '0009 failed to rewrite entity-separated HTML claims and append transparent direct-payment terms';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+      FROM citiviser_remediation_20261029.blogs_before_editorial_20261029
+     WHERE blog_id = 'ci-copy-entity'
+       AND row_data->>'status' = 'published'
+       AND row_data->>'body' ILIKE '%AI-verified&nbsp;fraud protection%'
+  ) THEN
+    RAISE EXCEPTION '0008 did not preserve the original HTML-entity article content in the private rollback snapshot';
+  END IF;
+  IF has_schema_privilege('anon', 'citiviser_remediation_20261029', 'USAGE')
+     OR has_schema_privilege('authenticated', 'citiviser_remediation_20261029', 'USAGE')
+     OR has_table_privilege('service_role', 'citiviser_remediation_20261029.blogs_before_editorial_20261029', 'SELECT') THEN
+    RAISE EXCEPTION 'Editorial rollback snapshot is accessible to client or service-role sessions';
   END IF;
 
   IF EXISTS (

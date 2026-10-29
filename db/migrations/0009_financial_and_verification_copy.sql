@@ -4,7 +4,14 @@
 -- and payment-security promises. Preserve each full article, replace only exact
 -- claim phrases, append a transparent direct-to-host payment clarification, and
 -- fail closed if those known unsupported phrases remain.
-WITH candidates AS (
+WITH source AS (
+  SELECT id, body,
+         regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') AS normalized_body
+    FROM public.blogs
+   WHERE status = 'published'
+     AND deleted_at IS NULL
+),
+candidates AS (
   SELECT
     id,
     body,
@@ -19,7 +26,7 @@ WITH candidates AS (
                   regexp_replace(
                     regexp_replace(
                       regexp_replace(
-                        body,
+                        normalized_body,
                         'AI-verified fraud protection',
                         'advice to verify the recipient and booking terms before paying',
                         'gi'
@@ -64,25 +71,23 @@ WITH candidates AS (
       'host-confirmed booking',
       'gi'
     ) AS rewritten_body
-  FROM public.blogs
-  WHERE status = 'published'
-    AND deleted_at IS NULL
-    AND (
-      body ILIKE '%AI-verified fraud protection%'
-      OR body ILIKE '%AI-verified inventory%'
-      OR body ILIKE '%verified inventory%'
-      OR body ILIKE '%verified venues%'
-      OR body ILIKE '%secure, direct 20% UPI advance%'
-      OR body ILIKE '%secure direct 20% UPI advance%'
-      OR body ILIKE '%secure UPI advance payment%'
-      OR body ILIKE '%secure UPI payments%'
-      OR body ILIKE '%secure transaction%'
-      OR body ILIKE '%payment is secure%'
-      OR body ILIKE '%booking is secure%'
-      OR body ILIKE '%secure booking%'
+  FROM source
+  WHERE (
+      normalized_body ILIKE '%AI-verified fraud protection%'
+      OR normalized_body ILIKE '%AI-verified inventory%'
+      OR normalized_body ILIKE '%verified inventory%'
+      OR normalized_body ILIKE '%verified venues%'
+      OR normalized_body ILIKE '%secure, direct 20% UPI advance%'
+      OR normalized_body ILIKE '%secure direct 20% UPI advance%'
+      OR normalized_body ILIKE '%secure UPI advance payment%'
+      OR normalized_body ILIKE '%secure UPI payments%'
+      OR normalized_body ILIKE '%secure transaction%'
+      OR normalized_body ILIKE '%payment is secure%'
+      OR normalized_body ILIKE '%booking is secure%'
+      OR normalized_body ILIKE '%secure booking%'
       OR (
-        (body ILIKE '%UPI%' OR body ILIKE '%advance payment%')
-        AND body NOT ILIKE '%Payment and booking clarification%'
+        (normalized_body ILIKE '%UPI%' OR normalized_body ILIKE '%advance payment%')
+        AND normalized_body NOT ILIKE '%Payment and booking clarification%'
       )
     )
 ),
@@ -121,18 +126,18 @@ BEGIN
      WHERE status = 'published'
        AND deleted_at IS NULL
        AND (
-         body ILIKE '%AI-verified fraud protection%'
-         OR body ILIKE '%AI-verified inventory%'
-         OR body ILIKE '%verified inventory%'
-         OR body ILIKE '%verified venues%'
-         OR body ILIKE '%secure, direct 20% UPI advance%'
-         OR body ILIKE '%secure direct 20% UPI advance%'
-         OR body ILIKE '%secure UPI advance payment%'
-         OR body ILIKE '%secure UPI payments%'
-         OR body ILIKE '%secure transaction%'
-         OR body ILIKE '%payment is secure%'
-         OR body ILIKE '%booking is secure%'
-         OR body ILIKE '%secure booking%'
+         regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%AI-verified fraud protection%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%AI-verified inventory%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%verified inventory%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%verified venues%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure, direct 20% UPI advance%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure direct 20% UPI advance%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure UPI advance payment%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure UPI payments%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure transaction%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%payment is secure%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%booking is secure%'
+         OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%secure booking%'
        )
   ) THEN
     RAISE EXCEPTION 'Unsupported verification or payment-security claims remain in published blog content';
@@ -143,8 +148,8 @@ BEGIN
       FROM public.blogs
      WHERE status = 'published'
        AND deleted_at IS NULL
-       AND (body ILIKE '%UPI%' OR body ILIKE '%advance payment%')
-       AND body NOT ILIKE '%Payment and booking clarification%'
+       AND (regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%UPI%' OR regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%advance payment%')
+       AND regexp_replace(body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') NOT ILIKE '%Payment and booking clarification%'
   ) THEN
     RAISE EXCEPTION 'A published payment-related article is missing the direct-payment clarification';
   END IF;
