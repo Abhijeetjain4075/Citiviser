@@ -350,8 +350,6 @@ BEGIN
   END IF;
 END
 $assert_stay_invariants$;
-SQL
-
 
 SELECT 'Migration contract tests passed' AS result;
 SQL
