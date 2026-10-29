@@ -102,14 +102,14 @@ rendered AS (
 )
 UPDATE public.blogs AS b
    SET body = CASE
-         WHEN b.body ILIKE '%Payment and booking clarification%' THEN r.rewritten_body
+         WHEN regexp_replace(b.body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%Payment and booking clarification%' THEN r.rewritten_body
          ELSE r.next_body
        END,
        updated_at = now()
   FROM rendered AS r
  WHERE b.id = r.id
    AND b.body IS DISTINCT FROM CASE
-     WHEN b.body ILIKE '%Payment and booking clarification%' THEN r.rewritten_body
+     WHEN regexp_replace(b.body, '&nbsp;|&#160;|&#xA0;', ' ', 'gi') ILIKE '%Payment and booking clarification%' THEN r.rewritten_body
      ELSE r.next_body
    END;
 
