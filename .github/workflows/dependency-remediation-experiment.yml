@@ -1,0 +1,188 @@
+name: Dependency remediation experiment (isolated)
+
+on:
+  push:
+    branches: [mavis]
+    paths:
+      - ".github/workflows/dependency-remediation-experiment.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-remediation-experiment-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the candidate branch
+        uses: actions/checkout@v4
+
+      - name: Set up production-matching Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Record source dependency state
+        id: source
+        run: |
+          node -e 'const p=require("./package.json"); const l=require("./package-lock.json"); console.log(JSON.stringify({node:process.version,npm:require("child_process").execFileSync("npm",["--version"],{encoding:"utf8"}).trim(),root:p.dependencies,lockfileVersion:l.lockfileVersion,locked:{sentry:l.packages?.["node_modules/@sentry/nextjs"]?.version,dompurify:l.packages?.["node_modules/dompurify"]?.version,undici:l.packages?.["node_modules/undici"]?.version,zod:l.packages?.["node_modules/zod"]?.version,resolvers:l.packages?.["node_modules/@hookform/resolvers"]?.version}},null,2))' > dependency-source.json
+          cat dependency-source.json
+
+      - name: Prepare candidate manifest in ephemeral runner workspace
+        id: manifest
+        continue-on-error: true
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          p.dependencies["@sentry/nextjs"] = "^10.78.0";
+          p.dependencies["zod"] = "^4.6.7";
+          p.dependencies["@hookform/resolvers"] = "^6.0.2";
+          fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");
+          NODE
+
+      - name: Resolve updated lockfile without installing packages
+        id: lock
+        if: always() && steps.manifest.outcome == 'success'
+        continue-on-error: true
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm update --package-lock-only --ignore-scripts --no-audit --no-fund dompurify undici
+
+      - name: Install exactly from the candidate lockfile
+        id: install
+        if: always() && steps.lock.outcome == 'success'
+        continue-on-error: true
+        run: npm ci --no-audit --no-fund
+
+      - name: Show exact resolved dependency tree
+        id: tree
+        if: always() && steps.install.outcome == 'success'
+        continue-on-error: true
+        run: |
+          npm ls --all @sentry/nextjs @hookform/resolvers zod dompurify undici > dependency-tree.txt 2>&1 || true
+          cat dependency-tree.txt
+          node <<'NODE'
+          const fs = require("node:fs");
+          const l = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+          const targets = ["@sentry/nextjs", "@hookform/resolvers", "zod", "dompurify", "undici"];
+          const result = {};
+          for (const name of targets) {
+            result[name] = Object.entries(l.packages || {})
+              .filter(([path]) => path === "node_modules/" + name || path.endsWith("/node_modules/" + name))
+              .map(([path, data]) => ({ path, version: data.version }));
+          }
+          fs.writeFileSync("dependency-resolved-versions.json", JSON.stringify(result, null, 2) + "\n");
+          console.log(JSON.stringify(result, null, 2));
+          NODE
+
+      - name: Production dependency audit (must be clean)
+        id: audit
+        if: always() && steps.install.outcome == 'success'
+        continue-on-error: true
+        run: |
+          if npm audit --omit=dev --audit-level=moderate > dependency-audit.txt 2>&1; then
+            echo "result=success" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=failure" >> "$GITHUB_OUTPUT"
+          fi
+          cat dependency-audit.txt
+
+      - name: Unit tests
+        id: tests
+        if: always() && steps.install.outcome == 'success'
+        continue-on-error: true
+        run: npm test -- --reporter=dot
+
+      - name: Lint
+        id: lint
+        if: always() && steps.install.outcome == 'success'
+        continue-on-error: true
+        run: npm run lint
+
+      - name: Type check
+        id: types
+        if: always() && steps.install.outcome == 'success'
+        continue-on-error: true
+        run: npm run type-check
+
+      - name: Production build
+        id: build
+        if: always() && steps.install.outcome == 'success'
+        continue-on-error: true
+        run: npm run build
+
+      - name: Create review patch and machine-readable result
+        if: always()
+        run: |
+          git diff -- package.json package-lock.json > dependency-remediation.diff || true
+          node <<'NODE'
+          const fs = require("node:fs");
+          const l = fs.existsSync("package-lock.json") ? JSON.parse(fs.readFileSync("package-lock.json", "utf8")) : { packages: {} };
+          const targets = ["@sentry/nextjs", "@hookform/resolvers", "zod", "dompurify", "undici"];
+          const versions = {};
+          for (const name of targets) {
+            versions[name] = Object.entries(l.packages || {})
+              .filter(([path]) => path === "node_modules/" + name || path.endsWith("/node_modules/" + name))
+              .map(([path, data]) => ({ path, version: data.version }));
+          }
+          const status = {
+            manifest: "\${{ steps.manifest.outcome }}",
+            lock: "\${{ steps.lock.outcome }}",
+            install: "\${{ steps.install.outcome }}",
+            tree: "\${{ steps.tree.outcome }}",
+            audit: "\${{ steps.audit.outputs.result || 'not-run' }}",
+            tests: "\${{ steps.tests.outcome }}",
+            lint: "\${{ steps.lint.outcome }}",
+            typeCheck: "\${{ steps.types.outcome }}",
+            build: "\${{ steps.build.outcome }}",
+            versions,
+          };
+          fs.writeFileSync("dependency-remediation-result.json", JSON.stringify(status, null, 2) + "\n");
+          console.log(JSON.stringify(status, null, 2));
+          NODE
+
+      - name: Upload candidate lockfile, diff, and test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-remediation-\${{ github.run_id }}
+          path: |
+            package.json
+            package-lock.json
+            dependency-source.json
+            dependency-tree.txt
+            dependency-resolved-versions.json
+            dependency-audit.txt
+            dependency-remediation.diff
+            dependency-remediation-result.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Enforce experiment success
+        if: always()
+        run: |
+          echo "manifest=\${{ steps.manifest.outcome }}"
+          echo "lock=\${{ steps.lock.outcome }}"
+          echo "install=\${{ steps.install.outcome }}"
+          echo "audit=\${{ steps.audit.outputs.result || 'not-run' }}"
+          echo "tests=\${{ steps.tests.outcome }}"
+          echo "lint=\${{ steps.lint.outcome }}"
+          echo "types=\${{ steps.types.outcome }}"
+          echo "build=\${{ steps.build.outcome }}"
+          test "\${{ steps.manifest.outcome }}" = "success"
+          test "\${{ steps.lock.outcome }}" = "success"
+          test "\${{ steps.install.outcome }}" = "success"
+          test "\${{ steps.audit.outputs.result }}" = "success"
+          test "\${{ steps.tests.outcome }}" = "success"
+          test "\${{ steps.lint.outcome }}" = "success"
+          test "\${{ steps.types.outcome }}" = "success"
+          test "\${{ steps.build.outcome }}" = "success"
