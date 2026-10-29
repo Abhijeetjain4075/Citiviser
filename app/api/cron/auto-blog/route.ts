@@ -81,6 +81,8 @@ export async function GET(request: Request) {
             - Citiviser operates on a strict Zero-Commission model.
             - If payment is relevant, explain that a guest may pay the host directly by UPI after receiving and accepting a quote. Citiviser does not process, hold, or secure funds. Do not say a payment reserves a date before the host confirms it.
             - No venue/property facts, rates, availability, amenities, safety claims, contacts, or local conditions have been supplied for this article. Do not invent or present them as verified. Make clear when readers must check with a host or an official source.
+            - Never claim that Citiviser has verified inventory, venues, property ownership, host identity, physical safety, fraud risk, bank transfers, or payment security. Never say "verified inventory", "AI-verified", "fraud protection", or "secure UPI".
+            - If a payment is relevant, describe it only as a direct guest-to-host UPI transfer after the guest accepts a quote. Explicitly state that Citiviser does not process or hold the funds; the host must confirm receipt and booking status, and a UTR/reference is not proof of payment.
 
             RULES FOR #1 RANKING (NO SPAM):
             1. The body MUST be over 1,200 words of high-value, highly specific, non-fluff content.

@@ -73,7 +73,7 @@ BEGIN
     FOREACH target_table IN ARRAY ARRAY['public.users', 'public.venues']
     LOOP
       FOREACH privilege_name IN ARRAY ARRAY[
-        'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'
+        'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'
       ]
       LOOP
         IF has_table_privilege(client_role, target_table, privilege_name) THEN

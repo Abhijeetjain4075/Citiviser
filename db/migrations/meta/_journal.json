@@ -64,6 +64,13 @@
       "when": 1793296500000,
       "tag": "0008_content_integrity_fixes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793297000000,
+      "tag": "0009_financial_and_verification_copy",
+      "breakpoints": true
     }
   ]
 }

@@ -51,7 +51,7 @@ export async function generateMetadata({
   const [headersList, params] = await Promise.all([headers(), searchParams]);
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
   const userCity = params.city || resolveDisplayCity(rawCity);
-  const category = params.category || "Event Spaces";
+  const category = params.category || "Event venues and stays";
   const canonicalParams = new URLSearchParams();
   if (params.city) canonicalParams.set("city", params.city);
   if (params.category) canonicalParams.set("category", params.category);
@@ -69,7 +69,7 @@ export async function generateMetadata({
       `book venue ${userCity}`,
       "Citiviser venues",
       "zero commission booking",
-      "event spaces Delhi NCR", "event spaces India",
+      "event venues Delhi NCR", "event venues India", "stays in India",
       "direct owner booking"
     ],
   });
@@ -101,7 +101,7 @@ export default async function VenuesPage({
   
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
   const userCity = params.city || resolveDisplayCity(rawCity);
-  const currentCategory = params.category || "Event Spaces";
+  const currentCategory = params.category || "Event venues and stays";
   const canonicalParams = new URLSearchParams();
   if (params.city) canonicalParams.set("city", params.city);
   if (params.category) canonicalParams.set("category", params.category);
@@ -129,7 +129,7 @@ export default async function VenuesPage({
 
       {/* Semantic H1 for screen readers and strict HTML structure */}
       <h1 className="sr-only">
-        Event spaces, banquet halls and farmhouses in {userCity}
+        Event venues and stays in {userCity}
       </h1>
 
       {/* The Client-Side Filter Engine */}

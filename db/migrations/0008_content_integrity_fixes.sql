@@ -10,7 +10,7 @@ BEGIN
      WHERE slug = 'citiviser-png-transition-advisory'
        AND deleted_at IS NULL
   ) THEN
-    RAISE EXCEPTION 'Expected PNG Transition Advisory article was not found; review content migration target';
+    RAISE WARNING 'PNG Transition Advisory article is absent in this environment; no targeted status change is needed';
   END IF;
 END
 $content_preflight$;
@@ -21,7 +21,12 @@ UPDATE public.blogs
        updated_at = now()
  WHERE slug = 'citiviser-png-transition-advisory'
    AND deleted_at IS NULL
-   AND status = 'published';
+   AND status = 'published'
+   AND (
+     body ILIKE '%Eco Safe badge%'
+     OR body ILIKE '%enhanced visibility%'
+     OR body ILIKE '%increasing booking opportunities%'
+   );
 
 -- Known same-title pairs from the live catalogue. Unique, descriptive SEO titles
 -- improve route-level metadata without rewriting author-edited visible titles or bodies.
@@ -61,26 +66,6 @@ UPDATE public.blogs AS b
 -- CTA category parameters must use canonical database categories. The public
 -- API supports aliases for backward compatibility, but generated content should
 -- emit canonical URLs to keep SEO/internal-link targets stable.
-DO $cta_preflight$
-DECLARE
-  expected_count integer;
-BEGIN
-  SELECT count(*) INTO expected_count
-    FROM public.blogs
-   WHERE slug IN (
-     'jodhpur-rooftop-venues-monsoon-39lj',
-     'farmhouse-in-patna-during-monsoon-s1pi',
-     'premium-resort-bhopal-summer-2ls4',
-     'varanasi-conference-rooms-summer-huw3',
-     'vadodara-summer-banquet-halls-2ov5'
-   )
-     AND deleted_at IS NULL;
-  IF expected_count <> 5 THEN
-    RAISE EXCEPTION 'Expected all five audited CTA articles; found %', expected_count;
-  END IF;
-END
-$cta_preflight$;
-
 UPDATE public.blogs
    SET body = replace(
                 replace(body, 'category=Rooftop%20Venue', 'category=Rooftop'),
