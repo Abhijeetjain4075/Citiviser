@@ -51,14 +51,12 @@ export async function GET(request: Request) {
     console.log(`🚀 [CLUSTER BOMB ARMED] Targets: ${shuffledNeighborhoods.join(", ")}`);
     console.log(`🎯 [PAYLOADS] ${shuffledVenueTypes.join(", ")}`);
 
-    // 📡 Fire all 9 radars simultaneously!
-    const radarPromises: any[] = [];
-    for (const neighborhood of shuffledNeighborhoods) {
-      for (const vType of shuffledVenueTypes) {
-        radarPromises.push(discoverVenuesDynamically(`${neighborhood}, Delhi`, vType));
-      }
-    }
-
+    // Run only three bounded, paired searches. The provider throttle is
+    // serialized; launching the Cartesian product concurrently previously
+    // caused a burst and made the 60-second cron budget unpredictable.
+    const radarPromises = shuffledNeighborhoods.map((neighborhood, index) =>
+      discoverVenuesDynamically(`${neighborhood}, Delhi`, shuffledVenueTypes[index])
+    );
     const radarResults = await Promise.allSettled(radarPromises);
     let allVenues: any[] = [];
 
@@ -71,7 +69,7 @@ export async function GET(request: Request) {
 
     // 🧹 Remove duplicates
     const uniqueVenues = Array.from(new Map(allVenues.map((item: any) => [item.name, item])).values());
-    const targetVenues = uniqueVenues.slice(0, 50); 
+    const targetVenues = uniqueVenues.slice(0, 10); 
     
     if (targetVenues.length === 0) {
       return NextResponse.json({ status: "No Venues Found", neighborhoods: shuffledNeighborhoods });
