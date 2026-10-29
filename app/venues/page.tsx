@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from "next";
 import { getBaseUrl } from "@/lib/site";
 import { headers } from "next/headers";
 import { listVenues } from "@/db/repo/venues";
+import { toPublicVenueCard } from "@/lib/publicVenue";
 import type { Venue } from "@/types";
 import VenuesClient from "./VenuesClient";
 import SchemaBuilder from "@/components/SchemaBuilder";
@@ -80,7 +81,10 @@ async function getInitialVenues(): Promise<Venue[]> {
     // Public directory: published host listings only. Unclaimed/scraped rows
     // are not real inventory and must not appear as bookable venues.
     const active = await listVenues({ status: "published" as const, limit: 100 });
-    const rawVenues = active.map((v) => ({ ...v, id: v.id } as unknown as Venue));
+    // Never serialize raw Drizzle venue rows into a public React Server Component
+    // payload. Full rows contain owner email/phone, UPI handle, owner UID,
+    // moderation flags and SEO internals. Keep this public DTO allowlisted.
+    const rawVenues = active.map(toPublicVenueCard);
     return (compressPayload(rawVenues) as Venue[]) || [];
   } catch (error) {
     console.error("Venues page fetch error:", error);
