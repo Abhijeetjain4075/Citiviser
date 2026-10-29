@@ -12,6 +12,7 @@ import { enhanceVenueListing } from "@/lib/groq";
 import { makeSlug } from "@/lib/utils";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
+import { isVenueClaimable } from "@/lib/venueClaim";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
 import { pingWebSubHub } from "@/lib/rankEngine";
 import { audit } from "@/lib/audit";
@@ -126,6 +127,7 @@ export async function createVenue(
       key: `venue:create:${caller.uid}`,
       max: 5,
       windowMs: 60 * 60 * 1000,
+      failClosed: true,
     });
     if (!createLimit.allowed) {
       return { success: false, error: "You have reached the listing submission limit. Please try again later." };
@@ -257,7 +259,19 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
   }
 
   const venueId = formData.get("venueId")?.toString() || "";
-  if (!venueId) return { success: false, error: "Missing venueId." };
+  if (!venueId || venueId.length > 120) return { success: false, error: "Invalid venue ID." };
+
+  // Rate-limit claims per authenticated account. This does not prove property
+  // ownership; every successful claim enters the existing admin moderation queue.
+  const claimLimit = await checkRateLimit({
+    key: `venue:claim:${caller.uid}`,
+    max: 3,
+    windowMs: 60 * 60 * 1000,
+    failClosed: true,
+  });
+  if (!claimLimit.allowed) {
+    return { success: false, error: "You have reached the venue claim limit. Please try again later." };
+  }
 
   const raw = {
     propertyName:    (formData.get("propertyName")?.toString() || "").trim(),
@@ -303,7 +317,12 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
       const rows = await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1).for("update");
       if (rows.length === 0) throw new Error("Venue not found.");
       const venue = rows[0];
-      if (venue.status !== "unclaimed") throw new Error("This venue has already been claimed.");
+      // Legacy catalog rows may be marked "published" even though they have no
+      // owner. Such rows are not bookable; a claim atomically moves them to
+      // pending moderation. Already-owned, deleted, or other states are rejected.
+      if (!isVenueClaimable(venue)) {
+        throw new Error("This venue cannot be claimed. It may already have an owner or require admin review.");
+      }
       // Sufficiency gate (mirrors createVenue): claims without any photo —
       // neither an upload nor the scraped row's images — stay unclaimed.
       if (!data.coverImage && (!venue.images || venue.images.length === 0)) {

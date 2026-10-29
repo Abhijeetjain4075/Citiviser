@@ -137,7 +137,7 @@ function HostAcquisitionPortal() {
         if (!res.ok) return;
         const data = await res.json();
         const venue = data.venue;
-        if (venue && venue.status === "unclaimed") {
+        if (venue?.claimable === true) {
           setIsClaimMode(true);
           setFormOpen(true);
           setForm(f => ({
@@ -195,8 +195,8 @@ function HostAcquisitionPortal() {
     if (isClaimMode && claimId) {
       try {
         // SECURITY: claimVenue is a server action — identity comes from the
-        // verified session; the venue must still be unclaimed server-side.
-        // Claims route to the admin moderation queue (status: pending).
+        // verified session; the server rechecks the claimable state under a row lock.
+        // Legacy published-but-ownerless records also enter admin moderation (status: pending).
         const claimFd = new FormData();
         claimFd.append("venueId", claimId);
         Object.entries(form).forEach(([k, v]) => {

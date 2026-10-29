@@ -8,7 +8,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { venues } from "@/db/schema";
-import { eq, isNull, and, sql } from "drizzle-orm";
+import { eq, isNull, and, or, sql } from "drizzle-orm";
+import { isVenueClaimable } from "@/lib/venueClaim";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,15 +43,27 @@ export async function GET(
   try {
     const db = getDb();
     const rows = await db
-      .select(PUBLIC_COLUMNS)
+      .select({
+        ...PUBLIC_COLUMNS,
+        // These columns are used only to compute a boolean; they are removed
+        // before serialization so internal ownership/deletion state stays private.
+        ownerUid: venues.ownerUid,
+        deletedAt: venues.deletedAt,
+      })
       .from(venues)
-      .where(and(eq(venues.id, id), eq(venues.status, "published"), sql`${venues.ownerUid} IS NOT NULL`, isNull(venues.deletedAt)))
+      .where(and(
+        eq(venues.id, id),
+        or(eq(venues.status, "published"), eq(venues.status, "unclaimed")),
+        isNull(venues.deletedAt),
+      ))
       .limit(1);
-    const venue = rows[0];
-    if (!venue) {
+    const row = rows[0];
+    if (!row) {
       return NextResponse.json({ error: "Venue not found" }, { status: 404 });
     }
-    return NextResponse.json({ venue });
+    const claimable = isVenueClaimable(row);
+    const { ownerUid: _ownerUid, deletedAt: _deletedAt, ...publicVenue } = row;
+    return NextResponse.json({ venue: { ...publicVenue, claimable } });
   } catch {
     return NextResponse.json({ error: "Lookup failed" }, { status: 500 });
   }
