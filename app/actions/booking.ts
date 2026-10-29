@@ -22,6 +22,7 @@ import { dispatchNotification } from "@/db/repo/notifications";
 import { generateId } from "@/lib/id";
 import { isValidUTR, canonicalUtr } from "@/lib/utils";
 import { requireAuth } from "@/lib/auth";
+import { checkRateLimit } from "@/db/repo/rateLimit";
 import type { ActionResult } from "@/types";
 import { audit } from "@/lib/audit";
 import { indiaLocalDateTimeToEpoch, guestCancellationRefundAmount } from "@/lib/bookingPolicy";
@@ -86,6 +87,22 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
 
   const parsed = UTRSchema.safeParse(raw);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+
+  // Limit repeated UTR attempts per authenticated account. The durable ledger
+  // prevents replaying a UTR; this separate limit prevents unlimited attempts
+  // against the same or many leads. Fail closed if the limiter cannot be checked.
+  const attemptLimit = await checkRateLimit({
+    key: `utr:submit:${caller.uid}`,
+    max: 5,
+    windowMs: 60 * 60 * 1000,
+    failClosed: true,
+  });
+  if (!attemptLimit.allowed) {
+    return {
+      success: false,
+      error: "Too many UTR attempts, or attempt limits are temporarily unavailable. Please try again later.",
+    };
+  }
 
   const { leadId, venueId } = parsed.data;
   // Canonical form: UTRs are case-insensitive identifiers. Storing raw input
