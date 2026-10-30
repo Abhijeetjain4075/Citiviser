@@ -33,6 +33,10 @@ export async function GET(request: Request) {
     });
   }
 
+  if (!process.env.GROQ_API_KEY) {
+    return NextResponse.json({ error: "Missing GROQ_API_KEY environment variable." }, { status: 500 });
+  }
+
   // This endpoint is intentionally unscheduled. Even with a leaked/abused
   // cron token, only one generation attempt may consume AI budget per day.
   let generationLimit;
@@ -62,10 +66,6 @@ export async function GET(request: Request) {
         "Retry-After": String(Math.max(1, Math.ceil((generationLimit.resetAt - Date.now()) / 1000))),
       },
     });
-  }
-
-  if (!process.env.GROQ_API_KEY) {
-    return NextResponse.json({ error: "Missing GROQ_API_KEY environment variable." }, { status: 500 });
   }
 
   const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
