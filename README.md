@@ -134,7 +134,7 @@ citiviser/
 │   ├── migrations/          # SQL migrations (0000–0012 in this branch; production state must be checked)
 │   ├── client.ts            # postgres-js connection (pooler-safe)
 │   └── transaction.ts       # dbAtomic() — real BEGIN/COMMIT transactions
-├── automation/              # Venue discovery, contact extraction (SSRF-guarded), Sheets export
+├── automation/              # Legacy discovery/Sheets code (execution paused pending provider approval)
 ├── scripts/                 # migrate.ts, seed.ts, invite-users-to-supabase.ts
 ├── types/                   # Shared TypeScript types
 ├── proxy.ts                 # Edge middleware: admin/auth route protection + security headers
@@ -210,7 +210,7 @@ Copy `.env.example` to `.env.local` and fill in the values.
 | `GROQ_API_KEY` | Groq API key (server-only) |
 | `GROQ_MODEL_FAST` / `GROQ_MODEL_SMART` / `GROQ_MODEL_VISION` | Optional model overrides |
 | `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
-| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Unsigned upload preset |
+| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Cloudinary upload preset name. Account-side restrictions (allowed formats, size, folder, transformations, overwrite, moderation and delivery access) must be checked in Cloudinary; repository code cannot verify preset settings. |
 
 ### App & Notifications
 | Variable | Description |
@@ -334,7 +334,7 @@ Copy `.env.example` to `.env.local` and fill in the values.
 - **Booking integrity** — atomic transactions with `SELECT … FOR UPDATE` row locks; a partial unique index makes double-booking impossible at the DB level; UTR replay is prevented by an immutable ledger.
 - **XSS** — user HTML is sanitized server-side at write time (`lib/sanitizeServer.ts`, isomorphic-dompurify allowlist) and again at render time (`lib/sanitize.tsx`, DOMPurify). JSON-LD is generated from trusted data only.
 - **SSRF** — all outbound scrapes pass `lib/safeUrl.ts` (protocol allowlist, private-range blocking, size caps, redirect caps).
-- **Rate limiting** — distributed, Postgres-backed (`rate_limits` table) per endpoint; AI endpoints have explicit per-IP budgets.
+- **Rate limiting** — distributed, Postgres-backed (`rate_limits` table), with HMAC-digested caller keys and route-specific user/IP quotas. High-cost AI and mutation routes fail closed if the limiter is unavailable.
 - **Secrets** — service-role key, JWT secret, Groq/Resend/Fast2SMS keys are server-only (`server-only` imports enforced at build time).
 - **RLS and grants** — migrations enable RLS; migration `0011` additionally revokes direct `anon`/`authenticated` PostgREST table, column, sequence and function privileges and installs restrictive deny policies. The migration is in this branch; production application must be verified from Supabase migration history and effective grants before claiming it is live.
 - **Audit** — privileged actions append to `audit_log` / `moderation_logs`.
@@ -347,10 +347,14 @@ The repository contains a Vercel deployment configuration. Verify the active pro
 
 | Path | Schedule | Job |
 |---|---|---|
-| `/api/scraper/fuel-pump` | Mon/Wed/Fri 03:00 UTC | OSM venue discovery (SSRF-guarded) |
-| `/api/cron/runPipeline` | Daily 04:00 UTC | Lead pipeline → Google Sheets |
-| `/api/cron/auto-blog` | Daily 13:15 UTC | AI blog generation + verification gate |
-| `/api/seo/index-all` | Daily 14:00 UTC | IndexNow submission |
+| `/api/cron/retention` | `0 4 * * *` UTC | Delete diagnostic `error_logs` older than 30 days; preserve audit/booking/UTR evidence |
+| `/api/seo/index-all` | `0 14 * * *` UTC | Submit public static, claimed/published venue, published blog, and inventory-backed city URLs to IndexNow |
+
+The legacy scraper and lead pipeline are deliberately paused and are not scheduled.
+Auto-blog is also unscheduled; when invoked with the cron bearer it queues a
+`pending` draft for human review and never publishes automatically. Vercel
+automatically sends `Authorization: Bearer $CRON_SECRET` when the project
+environment variable is configured.
 
 ### Crawl-budget discipline (the Airbnb pattern)
 
