@@ -58,13 +58,27 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
   const digest = createHmac("sha256", hmacSecret).update(opts.key).digest("hex");
   const safeKey = `${scope}:${digest}`;
 
-  // Self-healing storage: rate_limits rows are otherwise immortal and grow
-  // unboundedly on a free-tier DB. Purge expired rows on ~1% of calls
-  // (probabilistic, so no request pays a consistent cleanup tax) with a
-  // hard 24h grace after expiry so in-flight windows stay observable.
+  // Best-effort bounded cleanup: expired counters are not security evidence.
+  // Cleanup must never break the primary limiter decision, including if getSql()
+  // throws synchronously before it can return a promise.
   if (Math.random() < 0.01) {
-    getSql()`DELETE FROM rate_limits WHERE reset_at < now() - interval '24 hours'`
-      .catch((e) => console.warn("[rateLimit] cleanup failed:", e));
+    try {
+      void getSql()`
+        WITH expired AS (
+          SELECT ctid
+            FROM rate_limits
+           WHERE reset_at < now() - interval '24 hours'
+           ORDER BY reset_at
+           LIMIT 500
+        )
+        DELETE FROM rate_limits
+         WHERE ctid IN (SELECT ctid FROM expired)
+      `.catch((error) => {
+        console.warn("[rateLimit] bounded cleanup failed:", error instanceof Error ? error.name : "unknown");
+      });
+    } catch (error) {
+      console.warn("[rateLimit] bounded cleanup could not start:", error instanceof Error ? error.name : "unknown");
+    }
   }
 
   try {
