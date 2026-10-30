@@ -44,12 +44,16 @@ export function compareVenuePrices(
   budgetUnit: ComparableVenuePriceUnit | "",
 ): number {
   if (!budgetUnit) return 0;
-  const priceA = normalizePriceUnit(a.priceUnit) === budgetUnit && Number.isFinite(Number(a.price)) && Number(a.price) > 0
-    ? Number(a.price)
-    : Number.POSITIVE_INFINITY;
-  const priceB = normalizePriceUnit(b.priceUnit) === budgetUnit && Number.isFinite(Number(b.price)) && Number(b.price) > 0
-    ? Number(b.price)
-    : Number.POSITIVE_INFINITY;
-  if (priceA === Number.POSITIVE_INFINITY && priceB === Number.POSITIVE_INFINITY) return 0;
+  const comparableA = normalizePriceUnit(a.priceUnit) === budgetUnit &&
+    Number.isFinite(Number(a.price)) && Number(a.price) > 0;
+  const comparableB = normalizePriceUnit(b.priceUnit) === budgetUnit &&
+    Number.isFinite(Number(b.price)) && Number(b.price) > 0;
+  // Non-comparable periods remain visible but never precede genuinely
+  // comparable amounts in either sorting direction.
+  if (!comparableA && !comparableB) return 0;
+  if (!comparableA) return 1;
+  if (!comparableB) return -1;
+  const priceA = Number(a.price);
+  const priceB = Number(b.price);
   return direction === "asc" ? priceA - priceB : priceB - priceA;
 }
