@@ -1,6 +1,8 @@
 "use client";
-// components/HeroSection.tsx — Animated hero for the homepage
-// Pure CSS transitions triggered after hydration — no JS animation libs needed.
+
+import { useState } from "react";
+// components/HeroSection.tsx — Progressive-enhancement-safe homepage hero.
+// Primary content is visible in server-rendered HTML; interactions hydrate on the client.
 
 
 import Link                    from "next/link";
