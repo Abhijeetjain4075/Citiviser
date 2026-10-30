@@ -11,7 +11,8 @@
 import { NextResponse } from "next/server";
 import Groq from "groq-sdk";
 import { verifyBlog } from "@/lib/groq";
-import { parseAutoBlogDraft } from "@/lib/aiOutput";
+import { mapVenueTopicToBlogCategory, parseAutoBlogDraft } from "@/lib/aiOutput";
+import { checkRateLimit } from "@/db/repo/rateLimit";
 import { createBlog } from "@/db/repo/blogs";
 import * as RankEngine from "@/lib/rankEngine";
 
@@ -26,7 +27,41 @@ export async function GET(request: Request) {
   }
   const authHeader = request.headers.get("authorization");
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: "Unauthorized. Invalid Cron Secret." }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized. Invalid Cron Secret." }, {
+      status: 401,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+
+  // This endpoint is intentionally unscheduled. Even with a leaked/abused
+  // cron token, only one generation attempt may consume AI budget per day.
+  let generationLimit;
+  try {
+    generationLimit = await checkRateLimit({
+      key: "auto-blog:global",
+      max: 1,
+      windowMs: 24 * 60 * 60 * 1000,
+      failClosed: true,
+    });
+  } catch {
+    return NextResponse.json({ error: "Editorial generation is temporarily unavailable." }, {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  if (!generationLimit.allowed) {
+    const unavailable = generationLimit.backendUnavailable === true;
+    return NextResponse.json({
+      error: unavailable
+        ? "Editorial generation is temporarily unavailable."
+        : "The daily editorial generation limit has been reached.",
+    }, {
+      status: unavailable ? 503 : 429,
+      headers: {
+        "Cache-Control": "no-store",
+        "Retry-After": String(Math.max(1, Math.ceil((generationLimit.resetAt - Date.now()) / 1000))),
+      },
+    });
   }
 
   if (!process.env.GROQ_API_KEY) {
@@ -44,6 +79,7 @@ export async function GET(request: Request) {
   const cityPool = [...RankEngine.TARGET_CITIES, "Jaipur", "Lucknow", "Indore", "Chandigarh", "Varanasi", "Bhopal"];
   const targetCity     = cityPool[Math.floor(Math.random() * cityPool.length)];
   const targetCategory = RankEngine.VENUE_CATEGORIES_SEO[Math.floor(Math.random() * RankEngine.VENUE_CATEGORIES_SEO.length)];
+  const targetBlogCategory = mapVenueTopicToBlogCategory(targetCategory);
   const seoLinks       = RankEngine.getSpiderwebLinks(targetCity, targetCategory);
   const primaryLink    = seoLinks[0];
 
@@ -98,7 +134,7 @@ export async function GET(request: Request) {
               "slug": "url-friendly-slug",
               "excerpt": "Meta description under 155 chars.",
               "body": "The full 1200+ word formatted Markdown article.",
-              "category": "${targetCategory}",
+              "category": "${targetBlogCategory}",
               "seoKeywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
               "imagePrompt": "5-word visual description of a luxury event space",
               "imageAltText": "descriptive image alt text"
@@ -149,7 +185,7 @@ export async function GET(request: Request) {
       title:    verifiedBlogData.title,
       excerpt:  verifiedBlogData.excerpt,
       body:     verifiedBlogData.body,
-      category: verifiedBlogData.category || targetCategory,
+      category: verifiedBlogData.category,
     });
     console.log(`🔍 AI Verifier result: ${aiVerification.approved ? "✅ APPROVED" : "❌ REJECTED"} — ${aiVerification.reason}`);
   } catch (verifyErr: any) {
@@ -174,10 +210,7 @@ export async function GET(request: Request) {
       excerpt:         verifiedBlogData.excerpt,
       body:            verifiedBlogData.body,
       coverImage:      dynamicCoverImage,
-      category:        (["Venue Guide","Wedding Tips","Corporate Events","Travel & Stays",
-                          "Host Guide","Platform Updates","City Spotlights"] as const)
-                          .includes(verifiedBlogData.category as any)
-                          ? (verifiedBlogData.category as any) : "Venue Guide",
+      category:        verifiedBlogData.category,
       status:          finalStatus,
       authorName:      "Citiviser Editorial",
       // System drafts have no human Auth identity. Keep this NULL so the
