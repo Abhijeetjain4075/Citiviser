@@ -20,8 +20,39 @@ const ImageRequestSchema = z.object({ imageUrl: z.string().trim().min(1).max(204
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 function isHostAllowed(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  return ALLOWED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  // poka-yoke: only the exact configured origins are trusted. A suffix match
+  // would also accept attacker-controlled hosts such as evil.res.cloudinary.com.
+  const host = hostname.toLowerCase().replace(/\\.$/, "");
+  return ALLOWED_DOMAINS.includes(host);
+}
+
+function sniffImageMime(bytes: Uint8Array): string | null {
+  // Content-Type is user/provider controlled metadata; verify the binary
+  // signature before forwarding the payload to the vision model.
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (
+    bytes.length >= 6 &&
+    String.fromCharCode(...bytes.slice(0, 6)).match(/^GIF8[79]a$/)
+  ) {
+    return "image/gif";
+  }
+  if (
+    bytes.length >= 12 &&
+    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+    String.fromCharCode(...bytes.slice(8, 12)) === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  return null;
 }
 
 async function downloadImageAsDataUrl(url: string): Promise<string> {
@@ -33,8 +64,8 @@ async function downloadImageAsDataUrl(url: string): Promise<string> {
   });
   if (!response.ok || !response.body) throw new Error("Image could not be fetched");
 
-  const mime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (!ALLOWED_IMAGE_TYPES.has(mime)) throw new Error("Unsupported image type");
+  const declaredMime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!ALLOWED_IMAGE_TYPES.has(declaredMime)) throw new Error("Unsupported image type");
   const declaredLength = response.headers.get("content-length");
   if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > MAX_IMAGE_BYTES) {
     throw new Error("Image too large");
@@ -58,8 +89,13 @@ async function downloadImageAsDataUrl(url: string): Promise<string> {
     reader.releaseLock();
   }
   if (total === 0) throw new Error("Image is empty");
-  const base64 = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("base64");
-  return `data:${mime};base64,${base64}`;
+  const bytes = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
+  const sniffedMime = sniffImageMime(bytes);
+  if (!sniffedMime || sniffedMime !== declaredMime) {
+    throw new Error("Image signature does not match the declared media type.");
+  }
+  const base64 = bytes.toString("base64");
+  return `data:${sniffedMime};base64,${base64}`;
 }
 
 export async function POST(req: NextRequest) {
@@ -76,10 +112,19 @@ export async function POST(req: NextRequest) {
   ]);
   const limit = !userLimit.allowed ? userLimit : !ipLimit.allowed ? ipLimit : null;
   if (limit) {
-    return NextResponse.json({ error: "Image review limit reached. Please try again later." }, {
-      status: 429,
+    return NextResponse.json({
+      error: limit.backendUnavailable
+        ? "Image review is temporarily unavailable."
+        : "Image review limit reached. Please try again later.",
+    }, {
+      status: limit.backendUnavailable ? 503 : 429,
       headers: { "Retry-After": String(Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000))) },
     });
+  }
+
+  const mediaType = req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (mediaType !== "application/json") {
+    return NextResponse.json({ error: "Content-Type must be application/json." }, { status: 415 });
   }
 
   const bounded = await readJsonWithinLimit(req, 4 * 1024);
