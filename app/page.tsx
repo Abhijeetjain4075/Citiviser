@@ -27,7 +27,6 @@ import { listVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import type { Blog } from "@/types";
 import { toPublicVenueCard, type PublicVenueCard } from "@/lib/publicVenue";
 
 // 🌟 YOUR MODULAR COMPONENTS
@@ -92,7 +91,12 @@ export const metadata: Metadata = {
   },
 };
 // ── 2. REAL-TIME DATABASE FETCHING (Per-Request Memoization) ──────────────────
-type HomeData = { venues: PublicVenueCard[]; blogs: Blog[]; venuesUnavailable: boolean; blogsUnavailable: boolean };
+type HomeData = {
+  venues: PublicVenueCard[];
+  blogs: Awaited<ReturnType<typeof listPublishedBlogs>>;
+  venuesUnavailable: boolean;
+  blogsUnavailable: boolean;
+};
 
 const fetchHomeData = cache(async (): Promise<HomeData> => {
   const [venuesResult, blogsResult] = await Promise.allSettled([
@@ -106,7 +110,7 @@ const fetchHomeData = cache(async (): Promise<HomeData> => {
   return {
     // Never serialize ORM rows: allowlist public card fields before crossing the RSC boundary.
     venues: venuesResult.status === "fulfilled" ? venuesResult.value.map(toPublicVenueCard) : [],
-    blogs: blogsResult.status === "fulfilled" ? blogsResult.value.map((blog) => ({ ...blog, id: blog.id } as Blog)) : [],
+    blogs: blogsResult.status === "fulfilled" ? blogsResult.value : [],
     venuesUnavailable: venuesResult.status === "rejected",
     blogsUnavailable: blogsResult.status === "rejected",
   };
