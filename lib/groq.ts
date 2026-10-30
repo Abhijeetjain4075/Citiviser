@@ -258,7 +258,7 @@ export const ASSISTANT_TOOLS: Groq.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "search_venues",
-      description: "Search published venue listings in a specific city. Results do not confirm date availability.",
+      description: "Search published venue listings in a specific city. Results do not confirm date availability. A budget is only compared when the user explicitly supplies its billing period.",
       parameters: {
         type: "object",
         required: ["city"],
@@ -266,7 +266,8 @@ export const ASSISTANT_TOOLS: Groq.Chat.Completions.ChatCompletionTool[] = [
           city: { type: "string", description: "The city to search in, e.g., Jaipur, Delhi" },
           category: { type: "string", description: "Type of venue, e.g., Banquet Hall, Farmhouse" },
           maxGuests: { type: "number", description: "Minimum capacity required by the user" },
-          maxBudget: { type: "number", description: "Maximum budget in INR; compare with host-listed amounts, whose unit may vary" },
+          maxBudget: { type: "number", description: "Maximum budget amount in INR" },
+          budgetUnit: { type: "string", enum: ["per_event", "per_day", "per_night"], description: "Provide only when the user explicitly specifies the price period; omit when unknown" },
         },
       },
     },
