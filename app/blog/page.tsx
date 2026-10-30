@@ -13,6 +13,7 @@ import Link                from "next/link";
 import { PenTool, ArrowRight, BookOpen, FileText } from "lucide-react";
 import Footer              from "@/components/Footer";
 import { BLOG_PAGE_SIZE, MAX_BLOG_PAGE, buildBlogPageHref, parseBlogPage } from "@/lib/blogPagination";
+import { getCollectionLoadState } from "@/lib/collectionLoadState";
 
 // 🌟 FULL RANK ENGINE INTEGRATION
 import { 
@@ -53,7 +54,7 @@ const DEFAULT_IMAGES: Record<string, string> = {
 };
 
 // 2. DATA: Secure Edge-Optimized Fetching with React cache()
-const getBlogs = cache(async (category: string | undefined, page: number): Promise<{ blogs: Blog[]; hasNextPage: boolean }> => {
+const getBlogs = cache(async (category: string | undefined, page: number): Promise<{ blogs: Blog[]; hasNextPage: boolean; unavailable: boolean }> => {
   try {
     const rows = await listPublishedBlogs({
       category: category && category !== "All" ? category : undefined,
@@ -78,10 +79,12 @@ const getBlogs = cache(async (category: string | undefined, page: number): Promi
     return {
       blogs: rawBlogs.slice(0, BLOG_PAGE_SIZE),
       hasNextPage: rawBlogs.length > BLOG_PAGE_SIZE,
+      unavailable: false,
     };
   } catch (err) {
     console.error("Blog feed fetch error:", err);
-    return { blogs: [], hasNextPage: false };
+    // A failed query is not a successfully empty journal.
+    return { blogs: [], hasNextPage: false, unavailable: true };
   }
 });
 
@@ -90,7 +93,8 @@ export default async function BlogPage({ searchParams }: Props) {
   const resolvedParams = await searchParams;
   const activeCategory = resolvedParams.category;
   const page = parseBlogPage(resolvedParams.page);
-  const { blogs, hasNextPage } = await getBlogs(activeCategory, page);
+  const { blogs, hasNextPage, unavailable } = await getBlogs(activeCategory, page);
+  const collectionState = getCollectionLoadState(unavailable, blogs.length);
   const canGoNext = hasNextPage && page < MAX_BLOG_PAGE;
 
   // 3. SEO: Knowledge Graph & Breadcrumb Construction
@@ -170,25 +174,30 @@ export default async function BlogPage({ searchParams }: Props) {
           </nav>
 
           {/* ── DYNAMIC BLOG GRID ── */}
-          {blogs.length > 0 ? (
+          {collectionState === "ready" ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {blogs.map((b: Blog) => (
                 <BlogCard key={b.id} blog={b} />
               ))}
             </div>
           ) : (
-            <div className="text-center py-32 bg-white rounded-3xl border border-slate-200 shadow-sm">
+            <div className="text-center py-32 bg-white rounded-3xl border border-slate-200 shadow-sm" role={collectionState === "unavailable" ? "alert" : undefined}>
               <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-6">
                 <FileText className="w-8 h-8 text-slate-400" aria-hidden="true" />
               </div>
-              <h3 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">No published insights yet</h3>
-              <p className="text-slate-500 text-base mb-8 font-medium">Nothing published yet that we would send a guest.</p>
-              <Link
-                href="/blog"
-                className="inline-flex items-center px-8 py-4 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 hover:-translate-y-1 shadow-md transition-all"
-              >
-                Clear Filters
-              </Link>
+              {collectionState === "unavailable" ? (
+                <>
+                  <h3 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">Journal temporarily unavailable</h3>
+                  <p className="text-slate-500 text-base mb-8 font-medium">We could not load published articles. Please try again shortly.</p>
+                  <Link href="/blog" className="inline-flex items-center px-8 py-4 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 hover:-translate-y-1 shadow-md transition-all">Try again</Link>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">No published insights yet</h3>
+                  <p className="text-slate-500 text-base mb-8 font-medium">Nothing published yet that we would send a guest.</p>
+                  <Link href="/blog" className="inline-flex items-center px-8 py-4 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 hover:-translate-y-1 shadow-md transition-all">Clear Filters</Link>
+                </>
+              )}
             </div>
           )}
 
