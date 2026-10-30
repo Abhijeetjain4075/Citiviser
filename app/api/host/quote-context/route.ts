@@ -23,6 +23,9 @@ export async function GET(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: PRIVATE_HEADERS });
   }
+  if (!caller.isHost && !caller.isAdmin) {
+    return NextResponse.json({ error: "Host access required." }, { status: 403, headers: PRIVATE_HEADERS });
+  }
 
   let rate;
   try {
