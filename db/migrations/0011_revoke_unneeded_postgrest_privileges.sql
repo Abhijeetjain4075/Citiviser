@@ -147,6 +147,37 @@ BEGIN
     END LOOP;
   END LOOP;
 
+  IF EXISTS (
+    SELECT 1
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relkind IN ('r', 'p')
+       AND NOT c.relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'An existing public table still has row-level security disabled';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relkind IN ('r', 'p')
+       AND NOT EXISTS (
+         SELECT 1
+           FROM pg_policies p
+          WHERE p.schemaname = n.nspname
+            AND p.tablename = c.relname
+            AND p.policyname = 'citiviser_deny_direct_data_api'
+            AND p.permissive = 'RESTRICTIVE'
+            AND p.cmd = 'ALL'
+            AND p.roles @> ARRAY['anon', 'authenticated']::name[]
+       )
+  ) THEN
+    RAISE EXCEPTION 'A public table is missing the restrictive direct Data API deny policy';
+  END IF;
+
   IF NOT has_table_privilege('service_role', 'public.users', 'SELECT')
      OR NOT has_table_privilege('service_role', 'public.venues', 'UPDATE')
      OR NOT has_table_privilege('service_role', 'public.bookings', 'INSERT')
@@ -168,6 +199,35 @@ BEGIN
        AND d.defaclobjtype IN ('r', 'S', 'f')
   ) THEN
     RAISE EXCEPTION 'Broad postgres default privileges remain for anon/authenticated in public';
+  END IF;
+
+  -- Preserve Supabase's trusted server-role defaults for future objects.
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_default_acl d
+      CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+     WHERE d.defaclrole = 'postgres'::regrole
+       AND d.defaclnamespace = 'public'::regnamespace
+       AND a.grantee = 'service_role'::regrole
+       AND d.defaclobjtype = 'r'
+  ) OR NOT EXISTS (
+    SELECT 1
+      FROM pg_default_acl d
+      CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+     WHERE d.defaclrole = 'postgres'::regrole
+       AND d.defaclnamespace = 'public'::regnamespace
+       AND a.grantee = 'service_role'::regrole
+       AND d.defaclobjtype = 'S'
+  ) OR NOT EXISTS (
+    SELECT 1
+      FROM pg_default_acl d
+      CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+     WHERE d.defaclrole = 'postgres'::regrole
+       AND d.defaclnamespace = 'public'::regnamespace
+       AND a.grantee = 'service_role'::regrole
+       AND d.defaclobjtype = 'f'
+  ) THEN
+    RAISE EXCEPTION 'Trusted service_role default privileges were unexpectedly removed';
   END IF;
 END
 $verify$;

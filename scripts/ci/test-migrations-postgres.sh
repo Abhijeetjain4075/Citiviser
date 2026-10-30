@@ -150,16 +150,16 @@ apply_migration 0010
 
 printf '\n==> Reproduce Supabase default Data API grants on all public objects\n'
 "${PSQL[@]}" <<'SQL'
-GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO anon, authenticated;
-GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_role;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  GRANT ALL ON TABLES TO anon, authenticated;
+  GRANT ALL ON TABLES TO anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  GRANT ALL ON SEQUENCES TO anon, authenticated;
+  GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  GRANT EXECUTE ON FUNCTIONS TO anon, authenticated;
+  GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
 
 DO $overgrant_fixture$
 BEGIN
@@ -185,6 +185,9 @@ BEGIN
      OR has_table_privilege('authenticated', 'public.ci_future_privilege_probe', 'INSERT') THEN
     RAISE EXCEPTION 'New public table inherited a direct Data API grant';
   END IF;
+  IF NOT has_table_privilege('service_role', 'public.ci_future_privilege_probe', 'SELECT') THEN
+    RAISE EXCEPTION 'New public table lost trusted service_role access';
+  END IF;
   EXECUTE 'DROP TABLE public.ci_future_privilege_probe';
 
   EXECUTE 'CREATE SEQUENCE public.ci_future_privilege_probe_seq';
@@ -192,12 +195,18 @@ BEGIN
      OR has_sequence_privilege('authenticated', 'public.ci_future_privilege_probe_seq', 'UPDATE') THEN
     RAISE EXCEPTION 'New public sequence inherited a direct Data API grant';
   END IF;
+  IF NOT has_sequence_privilege('service_role', 'public.ci_future_privilege_probe_seq', 'USAGE') THEN
+    RAISE EXCEPTION 'New public sequence lost trusted service_role access';
+  END IF;
   EXECUTE 'DROP SEQUENCE public.ci_future_privilege_probe_seq';
 
   EXECUTE 'CREATE FUNCTION public.ci_future_privilege_probe_fn() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$';
   IF has_function_privilege('anon', 'public.ci_future_privilege_probe_fn()', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.ci_future_privilege_probe_fn()', 'EXECUTE') THEN
     RAISE EXCEPTION 'New public function inherited a direct Data API EXECUTE grant';
+  END IF;
+  IF NOT has_function_privilege('service_role', 'public.ci_future_privilege_probe_fn()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'New public function lost trusted service_role access';
   END IF;
   EXECUTE 'DROP FUNCTION public.ci_future_privilege_probe_fn()';
 END
