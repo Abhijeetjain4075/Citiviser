@@ -86,8 +86,9 @@ describe("POST /api/contact", () => {
     expect(sent.reply_to).toBe(validBody.email);
     expect(sent.subject).not.toMatch(/[\r\n]/);
     expect(sent.html).toContain("&lt;img");
-    expect(sent.html).toContain("&lt;br");
-    expect(sent.html).not.toContain("onerror=alert(1)");
+    expect(sent.html).toContain("<br/>");
+    expect(sent.html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(sent.html).not.toContain("<img src=x");
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.resend.com/emails",
       expect.objectContaining({
