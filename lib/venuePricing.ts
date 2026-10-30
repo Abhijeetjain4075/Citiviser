@@ -17,7 +17,7 @@ export function getVenuePrice(value: string | number | null | undefined): number
 
   if (typeof value !== "string") return null;
   const normalized = value.trim();
-  if (!/^(?:0|[1-9]\\d*)(?:\\.\\d{1,2})?$/.test(normalized)) return null;
+  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(normalized)) return null;
 
   const parsed = Number(normalized);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
