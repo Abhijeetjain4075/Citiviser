@@ -30,6 +30,7 @@ function request(body: string, headers: Record<string, string> = {
 describe("POST /api/log-error", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("ERROR_LOG_IP_HMAC_SECRET", "test-error-log-hmac-secret");
     mocks.createErrorLog.mockResolvedValue(undefined);
     mocks.checkRateLimit.mockResolvedValue({ allowed: true });
     mocks.getClientIP.mockReturnValue("203.0.113.40");
@@ -105,7 +106,7 @@ describe("POST /api/log-error", () => {
 
   it("redacts personal data and strips URL query strings before persistence", async () => {
     const response = await POST(request(JSON.stringify({
-      message: "Failure for person@example.test at 9876543210; token=secret-token",
+      message: "Failure for person@example.test at 9876543210; access_token=secret-token",
       stack: "Bearer secret-stack-token",
       category: "general",
       url: "https://citiviser.test/guest?access_token=private-value#fragment",
