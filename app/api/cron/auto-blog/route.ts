@@ -4,13 +4,14 @@
 // runs it through the AI content verifier, and persists it to
 // Postgres via Drizzle (was: Firestore, no longer used).
 //
-// Status flow:
-//   approved → "published"  (live on /blog)
-//   rejected → "pending"    (manual review queue)
+// Publication policy:
+//   generated draft -> "pending" (manual review queue)
+//   only a separate authenticated human moderation action may publish.
 
 import { NextResponse } from "next/server";
 import Groq from "groq-sdk";
 import { verifyBlog } from "@/lib/groq";
+import { parseAutoBlogDraft } from "@/lib/aiOutput";
 import { createBlog } from "@/db/repo/blogs";
 import * as RankEngine from "@/lib/rankEngine";
 
@@ -103,9 +104,7 @@ export async function GET(request: Request) {
               "category": "${targetCategory}",
               "seoKeywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
               "imagePrompt": "5-word visual description of a luxury event space",
-              "imageAltText": "15-word descriptive alt text",
-              "authorName": "Citiviser Editorial",
-              "authorBio": "Local Event Specialist in ${targetCity}"
+              "imageAltText": "descriptive image alt text"
             }`
           }
         ]
@@ -113,7 +112,7 @@ export async function GET(request: Request) {
 
       const rawResponse = generatorCompletion.choices[0]?.message?.content || "{}";
       const sanitizedResponse = rawResponse.replace(/```json\n?|\n?```/g, "").trim();
-      const parsedData = JSON.parse(sanitizedResponse);
+      const parsedData = parseAutoBlogDraft(JSON.parse(sanitizedResponse));
 
       let score = 100;
       const feedback: string[] = [];
@@ -186,8 +185,10 @@ export async function GET(request: Request) {
                           .includes(verifiedBlogData.category as any)
                           ? (verifiedBlogData.category as any) : "Venue Guide",
       status:          finalStatus,
-      authorName:      verifiedBlogData.authorName || "Citiviser Editorial",
-      authorUid:       "system:auto-blog",
+      authorName:      "Citiviser Editorial",
+      // System drafts have no human Auth identity. Keep this NULL so the
+      // relational FK remains valid; the byline is a display label only.
+      authorUid:       null,
       aiGenerated:     true,
       aiModel:         "llama-3.3-70b-versatile",
       seoTitle:        `${verifiedBlogData.title} | Citiviser`,
@@ -208,6 +209,6 @@ export async function GET(request: Request) {
     });
   } catch (error: any) {
     console.error("Critical Publishing Phase Failure:", error);
-    return NextResponse.json({ error: "Publishing phase failed.", details: error.message ?? String(error) }, { status: 500 });
+    return NextResponse.json({ error: "Publishing phase failed. The editorial draft was not confirmed as saved." }, { status: 500, headers: { "Cache-Control": "no-store" } });
   }
 }
