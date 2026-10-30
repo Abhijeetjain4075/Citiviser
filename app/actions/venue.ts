@@ -67,8 +67,9 @@ const VenueSchema = z.object({
  * to public.users only after the Auth admin API succeeds; never overwrite an
  * existing admin role or trust a client-provided role value.
  *
- * This remains best-effort after the venue transaction commits so a role-sync
- * outage cannot make the user retry an already successful listing submission.
+ * This must complete before a venue is created or claimed. A failed Auth or
+ * profile mirror update blocks the inventory mutation so the listing cannot
+ * become inaccessible to its intended host.
  */
 async function markHost(uid: string): Promise<boolean> {
   try {
@@ -99,7 +100,15 @@ async function markHost(uid: string): Promise<boolean> {
     }
     return true;
   } catch (err) {
-    console.error("[Venue Engine] Supabase host-role synchronization failed:", err);
+    const candidate = err as { code?: unknown; cause?: { code?: unknown } };
+    const rawCode = candidate?.code ?? candidate?.cause?.code;
+    const code = typeof rawCode === "string" && /^[0-9A-Z_]{1,16}$/.test(rawCode)
+      ? rawCode
+      : undefined;
+    console.error("[Venue Engine] Supabase host-role synchronization failed.", {
+      errorName: err instanceof Error ? err.name : "UnknownError",
+      ...(code ? { code } : {}),
+    });
     return false;
   }
 }
