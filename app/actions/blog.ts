@@ -53,7 +53,7 @@ const generateSecureSlug = (title: string) => {
 
 const AdminPublishBlogSchema = z.object({
   title: z.string().trim().min(10).max(80),
-  excerpt: z.string().trim().min(20).max(160).optional().default(""),
+  excerpt: z.string().trim().max(160).optional().default(""),
   body: z.string().trim().min(1_000).max(60_000),
   category: z.enum([
     "Venue Guide",
@@ -184,7 +184,6 @@ export async function deleteBlogAsAdmin(blogId: string): Promise<ActionResult> {
       }).from(blogs).where(eq(blogs.id, id)).limit(1).for("update");
       const blog = rows[0];
       if (!blog || blog.deletedAt) return { kind: "missing" as const };
-      if (blog.status === "rejected") return { kind: "unchanged" as const };
 
       const [updated] = await tx.update(blogs)
         .set({ deletedAt: new Date(), status: "rejected", updatedAt: new Date() })
