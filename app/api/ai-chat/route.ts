@@ -160,10 +160,16 @@ export async function POST(req: NextRequest) {
   const ip = getClientIP(req);
   const rl = await checkRateLimit({ key: `ai-chat:${ip}`, max: 20, failClosed: true, windowMs: 60 * 60 * 1000 });
   if (!rl.allowed) {
+    const unavailable = rl.backendUnavailable === true;
     return NextResponse.json({
-        error: "Rate limit reached. Please wait before sending more messages.",
-        resetAt: rl.resetAt,
-      }, { status: 429, headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) } });
+      error: unavailable
+        ? "The AI assistant is temporarily unavailable. Please retry shortly."
+        : "Rate limit reached. Please wait before sending more messages.",
+      resetAt: rl.resetAt,
+    }, {
+      status: unavailable ? 503 : 429,
+      headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) },
+    });
   }
 
   try {
