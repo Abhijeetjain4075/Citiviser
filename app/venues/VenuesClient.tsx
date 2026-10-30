@@ -12,6 +12,7 @@ import type { PublicVenueCard } from "@/lib/publicVenue";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
 import { getVenueCategoryAliasLabels, getVenueCategoryMatches } from "@/lib/venueTaxonomy";
 import { getCollectionLoadState } from "@/lib/collectionLoadState";
+import { compareVenuePrices, passesVenueBudget } from "@/lib/venuePriceFilters";
 import { Search, SlidersHorizontal, X, ShieldCheck } from "lucide-react";
 
 interface Filters {
@@ -19,13 +20,14 @@ interface Filters {
   city: string; 
   category: string;
   minCap: number; 
-  maxBudget: number; 
+  maxBudget: number;
+  budgetUnit: "" | "per_event" | "per_day" | "per_night";
   verifiedOnly: boolean; 
   sort: string;
 }
 
 const DEFAULT_FILTERS: Filters = {
-  q: "", city: "", category: "", minCap: 0, maxBudget: 500000, verifiedOnly: false, sort: "relevance",
+  q: "", city: "", category: "", minCap: 0, maxBudget: 500000, budgetUnit: "", verifiedOnly: false, sort: "relevance",
 };
 
 interface VenuesClientProps {
@@ -108,7 +110,14 @@ export default function VenuesClient({ initialVenues, initialLoadError, serverCi
   }, [filters.city, filters.category, filters.q, pathname, router]);
 
   const handleFilterChange = (key: keyof Filters, val: any) => {
-    setFilters((prev) => ({ ...prev, [key]: val }));
+    setFilters((prev) => {
+      const next = { ...prev, [key]: val };
+      // Price sorting has no meaningful order across unlike price periods.
+      if (key === "budgetUnit" && !val && (prev.sort === "price_asc" || prev.sort === "price_desc")) {
+        next.sort = "relevance";
+      }
+      return next;
+    });
     setPage(1);
   };
     // 🌟 PEAK LOGIC: The Filter & Sort Engine
@@ -129,14 +138,9 @@ export default function VenuesClient({ initialVenues, initialLoadError, serverCi
       
       const vCap = v.maxGuestCapacity || v.capacity || 0;
       const passesCap = vCap >= filters.minCap;
-      const numericPrice = Number(v.price);
-      const hasComparablePrice = Number.isFinite(numericPrice) && numericPrice > 0;
-
-      // Budget filtering cannot compare an unknown host quote. Keep unpriced listings
-      // visible only when the user has not applied a restrictive budget ceiling.
-      const passesBudget = filters.maxBudget >= 500000
-        ? true
-        : hasComparablePrice && numericPrice <= filters.maxBudget;
+      // The budget amount is comparable only when its billing period matches
+      // this listing's stored unit. Unknown periods never hide a listing.
+      const passesBudget = passesVenueBudget(v, filters.maxBudget, filters.budgetUnit);
 
       // Strict toggle for active venues only
       const passesVerified = !filters.verifiedOnly || v.status === "published";
@@ -147,14 +151,10 @@ export default function VenuesClient({ initialVenues, initialLoadError, serverCi
     // 🌟 THE SORTING SHIELD FIX
     filtered.sort((a, b) => {
       if (filters.sort === "price_asc") {
-        const priceA = Number.isFinite(Number(a.price)) && Number(a.price) > 0 ? Number(a.price) : Infinity;
-        const priceB = Number.isFinite(Number(b.price)) && Number(b.price) > 0 ? Number(b.price) : Infinity;
-        return priceA - priceB;
+        return compareVenuePrices(a, b, "asc", filters.budgetUnit);
       }
       if (filters.sort === "price_desc") {
-        const priceA = Number.isFinite(Number(a.price)) && Number(a.price) > 0 ? Number(a.price) : -Infinity;
-        const priceB = Number.isFinite(Number(b.price)) && Number(b.price) > 0 ? Number(b.price) : -Infinity;
-        return priceB - priceA;
+        return compareVenuePrices(a, b, "desc", filters.budgetUnit);
       }
       if (filters.sort === "capacity_desc") {
         const capA = a.maxGuestCapacity || a.capacity || 0;
@@ -181,8 +181,8 @@ export default function VenuesClient({ initialVenues, initialLoadError, serverCi
           className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] focus:border-transparent outline-none appearance-none cursor-pointer transition-all"
         >
           <option value="relevance">Recommended</option>
-          <option value="price_asc">Price: Low to High</option>
-          <option value="price_desc">Price: High to Low</option>
+          <option value="price_asc" disabled={!filters.budgetUnit}>Price: Low to High (select price period)</option>
+          <option value="price_desc" disabled={!filters.budgetUnit}>Price: High to Low (select price period)</option>
           <option value="capacity_desc">Capacity: Largest First</option>
         </select>
       </div>
@@ -207,6 +207,21 @@ export default function VenuesClient({ initialVenues, initialLoadError, serverCi
       </div>
 
       <div>
+        <label className="text-xs font-black text-gray-600 uppercase tracking-widest block mb-3">Price Period</label>
+        <select
+          aria-label="Choose listing price period for budget comparison"
+          value={filters.budgetUnit}
+          onChange={(e) => handleFilterChange("budgetUnit", e.target.value)}
+          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] focus:border-transparent outline-none appearance-none cursor-pointer transition-all"
+        >
+          <option value="">Not specified — do not compare prices</option>
+          <option value="per_event">Per event</option>
+          <option value="per_day">Per day</option>
+          <option value="per_night">Per night</option>
+        </select>
+      </div>
+
+      <div>
         <div className="flex justify-between items-end mb-3">
           <label className="text-xs font-black text-gray-600 uppercase tracking-widest">Maximum Budget</label>
           <span className="text-sm font-black text-[#0A4D92] bg-[#0A4D92]/5 px-2.5 py-1 rounded-lg">
@@ -214,6 +229,11 @@ export default function VenuesClient({ initialVenues, initialLoadError, serverCi
           </span>
         </div>
         <input aria-label="Maximum budget in Indian rupees" aria-valuetext={filters.maxBudget >= 500000 ? "Any price" : `Up to ${formatINR(filters.maxBudget)}`} type="range" min="10000" max="500000" step="10000" value={filters.maxBudget} onChange={(e) => handleFilterChange("maxBudget", Number(e.target.value))} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#0A4D92]" />
+        {filters.maxBudget < 500000 && !filters.budgetUnit ? (
+          <p className="mt-2 text-xs text-amber-700" role="status">Budget comparison is not applied until you select Per event, Per day, or Per night.</p>
+        ) : filters.budgetUnit ? (
+          <p className="mt-2 text-xs text-slate-500">Prices are compared only with listings billed {filters.budgetUnit.replace("per_", "per ")}.</p>
+        ) : null}
       </div>
 
       <div>
