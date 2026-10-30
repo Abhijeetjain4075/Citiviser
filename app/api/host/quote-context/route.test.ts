@@ -13,7 +13,7 @@ vi.mock("@/db/client", () => ({ getDb: mocks.getDb }));
 
 import { GET } from "./route";
 
-const actor = { uid: "host-123", email: "host@example.test" };
+const actor = { uid: "host-123", email: "host@example.test", isHost: true, isAdmin: false };
 const lead = {
   id: "lead_abc123",
   venueId: "venue_abc123",
@@ -70,6 +70,20 @@ describe("GET /api/host/quote-context", () => {
     mocks.requireAuth.mockResolvedValue(actor);
     mocks.checkRateLimit.mockResolvedValue({ allowed: true, resetAt: Date.now() + 60_000 });
     setupDb();
+  });
+
+  it("rejects authenticated customers before reading host inquiry data", async () => {
+    mocks.requireAuth.mockResolvedValue({
+      uid: "customer-456",
+      email: "customer@example.test",
+      isHost: false,
+      isAdmin: false,
+    });
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(403);
+    expect(mocks.getDb).not.toHaveBeenCalled();
   });
 
   it("rejects unauthenticated callers before reading the database", async () => {
