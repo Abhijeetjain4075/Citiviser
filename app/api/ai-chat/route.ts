@@ -49,8 +49,8 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const city      = String(args.city || "");
         const category  = String(args.category || "");
         const maxGuests = Number(args.maxGuests) || 0;
-        const baseBudget = Number(args.maxBudget) || 999_999_999;
-        const maxBudget  = baseBudget;
+        const maxBudget = Number(args.maxBudget);
+        const budgetUnit = typeof args.budgetUnit === "string" ? args.budgetUnit : "";
         const rows = await listVenues({
           city: city || undefined,
           propertyType: category || undefined,
@@ -59,16 +59,23 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         });
         let venues = rows;
         if (maxGuests > 0) venues = venues.filter((v: any) => Number(v.maxGuestCapacity || v.capacity || 0) >= maxGuests);
-        if (maxBudget < 999_999_999) venues = venues.filter((v: any) => {
+        // Never compare price figures across different billing periods. Without an
+        // explicit user-provided billing period, keep matching venues visible and
+        // disclose that the budget comparison was not applied.
+        const budgetFilterApplied = Number.isFinite(maxBudget) && maxBudget > 0 && !!budgetUnit;
+        if (budgetFilterApplied) venues = venues.filter((v: any) => {
           const listedPrice = Number(v.price);
-          return Number.isFinite(listedPrice) && listedPrice > 0 && listedPrice <= maxBudget;
+          return v.priceUnit === budgetUnit && Number.isFinite(listedPrice) && listedPrice > 0 && listedPrice <= maxBudget;
         });
         if (!venues.length) return JSON.stringify({ found: 0, message: "No venues found matching those criteria." });
         return JSON.stringify({
           found: venues.length,
+          budgetComparison: Number.isFinite(maxBudget) && maxBudget > 0
+            ? (budgetUnit ? "Applied only to listings with the matching billing period." : "Not applied: specify per_event, per_day or per_night to compare listing prices fairly.")
+            : null,
           venues: venues.slice(0, 5).map((v: any) => ({
             id: v.id, name: v.propertyName, slug: v.slug, category: v.propertyType,
-            city: v.city, price: Number(v.price) > 0 ? Number(v.price) : null,
+            city: v.city, price: Number(v.price) > 0 ? Number(v.price) : null, priceUnit: v.priceUnit || null,
             minGuestCapacity: Number(v.minGuestCapacity || v.capacity) > 0 ? Number(v.minGuestCapacity || v.capacity) : null,
             maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity) > 0 ? Number(v.maxGuestCapacity || v.capacity) : null,
             url: `/venues/${v.slug}`,
@@ -84,6 +91,7 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         return JSON.stringify({
           name: (v as any).propertyName, category: (v as any).propertyType, city: (v as any).city,
           price: Number((v as any).price) > 0 ? Number((v as any).price) : null,
+          priceUnit: (v as any).priceUnit || null,
           minGuestCapacity: Number((v as any).minGuestCapacity || (v as any).capacity) > 0 ? Number((v as any).minGuestCapacity || (v as any).capacity) : null,
           maxGuestCapacity: Number((v as any).maxGuestCapacity || (v as any).capacity) > 0 ? Number((v as any).maxGuestCapacity || (v as any).capacity) : null,
           amenities: (v as any).amenities || [], description: (v as any).description || "",
@@ -233,6 +241,7 @@ ${platformData}`,
                     id: v.id, propertyName: String(d.propertyName || v.name || "Venue"),
                     category: String(d.category || v.category || "Venue"), city: String(d.city || v.city || ""),
                     price: Number(d.price || v.price || 0),
+                    priceUnit: d.priceUnit || v.priceUnit || null,
                     minGuestCapacity: Number(d.minGuestCapacity || d.capacity || 0),
                     maxGuestCapacity: Number(d.maxGuestCapacity || d.capacity || 0),
                     amenities: (Array.isArray(d.amenities) ? d.amenities : []) as string[],
