@@ -661,6 +661,10 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
     return { success: false, error: err instanceof Error ? err.message : "Please sign in to quote." };
   }
 
+  if (!caller.isHost && !caller.isAdmin) {
+    return { success: false, error: "Host access required." };
+  }
+
   if (!caller.email || !caller.emailVerified) {
     return { success: false, error: "A verified email address is required to submit a quote." };
   }
