@@ -23,6 +23,7 @@ const PUBLIC_COLUMNS = {
   city:           venues.city,
   state:          venues.state,
   price:          venues.price,
+  priceUnit:      venues.priceUnit,
   minGuestCapacity: venues.minGuestCapacity,
   maxGuestCapacity: venues.maxGuestCapacity,
   coverImage:     venues.coverImage,
