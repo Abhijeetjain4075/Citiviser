@@ -5,7 +5,8 @@ const validDraft = {
   title: "A Detailed Guide to Planning Event Venues",
   slug: "a-detailed-guide-to-planning-event-venues",
   excerpt: "A detailed guide to evaluating event venues, guest capacity, quotes, and host confirmations.",
-  body: Array.from({ length: 1_200 }, (_, index) => `Planning event venues requires careful consideration of guest requirements, access, availability and host confirmation. Section ${index} provides practical questions.`).join(" "),
+  // 100 × 14 words = 1,400 words while staying below the schema's 40k character cap.
+  body: Array.from({ length: 100 }, () => "Event venues need clear budgets, capacity limits, accessible routes, reliable quotes, and host confirmation.").join(" "),
   category: "Venue Guide",
   seoKeywords: ["event venues", "venue planning", "host quotes"],
   imagePrompt: "Luxury Indian event venue interior",
