@@ -1,11 +1,15 @@
-// Log retention purges (PII minimization).
-// error_logs: 30 days. audit_log: 365 days (subject to legal retention policy).
+// Retention purges for short-lived diagnostic telemetry only.
+//
+// error_logs: 30 days. Audit, moderation, booking, UTR and financial records
+// are deliberately preserved until the applicable legal, contractual and
+// operational retention policy is formally approved and documented.
 import { getSql } from "@/db/client";
 
 export interface RetentionPurgeResult {
   errorsRemoved: number;
-  auditsRemoved: number;
-  failures: Array<{ table: "error_logs" | "audit_log"; message: string }>;
+  /** Always zero: audit evidence is preserved pending an approved policy. */
+  auditsRemoved: 0;
+  failures: Array<{ table: "error_logs"; message: string }>;
 }
 
 export async function purgeExpiredLogs(): Promise<RetentionPurgeResult> {
@@ -31,20 +35,8 @@ export async function purgeExpiredLogs(): Promise<RetentionPurgeResult> {
     });
   }
 
-  try {
-    const rows = await sql`
-      DELETE FROM audit_log
-      WHERE created_at < now() - interval '365 days'
-      RETURNING id
-    `;
-    result.auditsRemoved = rows.length;
-  } catch (error) {
-    console.error("[retention] audit_log purge failed:", error);
-    result.failures.push({
-      table: "audit_log",
-      message: error instanceof Error ? error.message : "Unknown database error",
-    });
-  }
-
+  // Intentionally do not delete audit_log. Retention of access/security/
+  // administrative evidence requires an approved policy. The same safeguard
+  // applies to moderation_logs, bookings, leads, UTR ledger and payout evidence.
   return result;
 }
