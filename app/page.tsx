@@ -27,8 +27,8 @@ import { listVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { bookings } from "@/db/schema";
-import type { Venue, Blog } from "@/types";
+import type { Blog } from "@/types";
+import { toPublicVenueCard, type PublicVenueCard } from "@/lib/publicVenue";
 
 // 🌟 YOUR MODULAR COMPONENTS
 import HeroSection   from "@/components/HeroSection";
@@ -51,7 +51,8 @@ import {
   generateVoiceProps 
 } from "@/lib/rankEngine";
 
-export const dynamic = "force-dynamic";
+// Public homepage data is low-churn; revalidate the generated page every minute.
+export const revalidate = 60;
 
 // ── 1. NATIVE ANDROID PWA & SEO METADATA ──────────────────────────────────────────────
 export const viewport: Viewport = {
@@ -91,21 +92,24 @@ export const metadata: Metadata = {
   },
 };
 // ── 2. REAL-TIME DATABASE FETCHING (Per-Request Memoization) ──────────────────
-const fetchHomeData = cache(async () => {
-  try {
-    const [venuesSnap, blogsSnap] = await Promise.all([
-      listVenues({ status: "published" as const, limit: 16 }),
-      listPublishedBlogs({ limit: 3 }),
-    ]);
+type HomeData = { venues: PublicVenueCard[]; blogs: Blog[]; venuesUnavailable: boolean; blogsUnavailable: boolean };
 
-    const venues = (venuesSnap as any[]).map((v) => ({ ...v, id: v.id } as Venue));
-    const blogs  = (blogsSnap as any[]).map((b) => ({ ...b, id: b.id } as Blog));
+const fetchHomeData = cache(async (): Promise<HomeData> => {
+  const [venuesResult, blogsResult] = await Promise.allSettled([
+    listVenues({ status: "published" as const, limit: 16 }),
+    listPublishedBlogs({ limit: 3 }),
+  ]);
 
-    return { venues, blogs };
-  } catch (err: any) {
-    console.error("[page.tsx] Firestore fetch error:", err);
-    return { venues: [] as Venue[], blogs: [] as Blog[] };
-  }
+  if (venuesResult.status === "rejected") console.error("[homepage] Public venue query failed:", venuesResult.reason);
+  if (blogsResult.status === "rejected") console.error("[homepage] Published article query failed:", blogsResult.reason);
+
+  return {
+    // Never serialize ORM rows: allowlist public card fields before crossing the RSC boundary.
+    venues: venuesResult.status === "fulfilled" ? venuesResult.value.map(toPublicVenueCard) : [],
+    blogs: blogsResult.status === "fulfilled" ? blogsResult.value.map((blog) => ({ ...blog, id: blog.id } as Blog)) : [],
+    venuesUnavailable: venuesResult.status === "rejected",
+    blogsUnavailable: blogsResult.status === "rejected",
+  };
 });
 
 const getLiveStats = cache(async () => {
