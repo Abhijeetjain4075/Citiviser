@@ -328,7 +328,12 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     failClosed: true,
   });
   if (!claimLimit.allowed) {
-    return { success: false, error: "You have reached the venue claim limit. Please try again later." };
+    return {
+      success: false,
+      error: claimLimit.backendUnavailable
+        ? "Venue claiming is temporarily unavailable. Please retry shortly."
+        : "You have reached the venue claim limit. Please try again later.",
+    };
   }
 
   const raw = {
