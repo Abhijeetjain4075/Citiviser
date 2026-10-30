@@ -1,0 +1,145 @@
+-- 0011_revoke_unneeded_postgrest_privileges.sql
+--
+-- Citiviser uses a server-mediated data architecture. The browser Supabase
+-- client is used for Auth only; business data is accessed through server
+-- actions/API routes using the application PostgreSQL connection.
+--
+-- Therefore anon/authenticated must not have direct table, sequence, or
+-- function privileges in public. RLS remains enabled as defense in depth,
+-- but it is not relied upon as a substitute for GRANT/REVOKE controls.
+--
+-- Existing project defaults grant broad privileges to anon/authenticated.
+-- Remove those grants for existing objects and for future objects created by
+-- the postgres migration role. Supabase-managed supabase_admin default ACLs
+-- are platform-owned and cannot be changed by a project migration; keep the
+-- Data API "automatically expose new tables" setting disabled/reviewed too.
+
+DO $preflight$
+DECLARE
+  unprotected_table text;
+BEGIN
+  SELECT c.relname
+    INTO unprotected_table
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname = 'public'
+     AND c.relkind IN ('r', 'p')
+     AND NOT c.relrowsecurity
+   ORDER BY c.relname
+   LIMIT 1;
+
+  IF unprotected_table IS NOT NULL THEN
+    RAISE EXCEPTION 'Refusing to harden Data API grants while public.%.row-level security is disabled', unprotected_table;
+  END IF;
+END
+$preflight$;
+
+-- Remove both table-level and column-level grants (PostgreSQL REVOKE on a
+-- table also removes corresponding column grants).
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public
+  FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public
+  FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public
+  FROM PUBLIC, anon, authenticated;
+
+-- Future objects created by the postgres migration role must be opt-in.
+-- Keep service_role's existing grants intact for trusted server-side use.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE ALL ON TABLES FROM anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
+
+DO $verify$
+DECLARE
+  client_role text;
+  relation_oid oid;
+  relation_name text;
+  privilege_name text;
+  sequence_oid oid;
+  function_oid oid;
+BEGIN
+  FOREACH client_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+    FOR relation_oid, relation_name IN
+      SELECT c.oid, format('%I.%I', n.nspname, c.relname)
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public'
+         AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+       ORDER BY c.relname
+    LOOP
+      FOREACH privilege_name IN ARRAY ARRAY[
+        'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+        'REFERENCES', 'TRIGGER', 'MAINTAIN'
+      ] LOOP
+        IF has_table_privilege(client_role, relation_oid, privilege_name) THEN
+          RAISE EXCEPTION 'Direct Data API table grant remains: role %, privilege %, relation %',
+            client_role, privilege_name, relation_name;
+        END IF;
+      END LOOP;
+
+      FOREACH privilege_name IN ARRAY ARRAY[
+        'SELECT', 'INSERT', 'UPDATE', 'REFERENCES'
+      ] LOOP
+        IF has_any_column_privilege(client_role, relation_oid, privilege_name) THEN
+          RAISE EXCEPTION 'Direct Data API column grant remains: role %, privilege %, relation %',
+            client_role, privilege_name, relation_name;
+        END IF;
+      END LOOP;
+    END LOOP;
+
+    FOR sequence_oid IN
+      SELECT c.oid
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public'
+         AND c.relkind = 'S'
+    LOOP
+      FOREACH privilege_name IN ARRAY ARRAY['USAGE', 'SELECT', 'UPDATE'] LOOP
+        IF has_sequence_privilege(client_role, sequence_oid, privilege_name) THEN
+          RAISE EXCEPTION 'Direct Data API sequence grant remains: role %, privilege %, sequence %',
+            client_role, privilege_name, sequence_oid::regclass;
+        END IF;
+      END LOOP;
+    END LOOP;
+
+    FOR function_oid IN
+      SELECT p.oid
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'public'
+    LOOP
+      IF has_function_privilege(client_role, function_oid, 'EXECUTE') THEN
+        RAISE EXCEPTION 'Direct Data API function EXECUTE grant remains: role %, function %',
+          client_role, function_oid::regprocedure;
+      END IF;
+    END LOOP;
+  END LOOP;
+
+  IF NOT has_table_privilege('service_role', 'public.users', 'SELECT')
+     OR NOT has_table_privilege('service_role', 'public.venues', 'UPDATE')
+     OR NOT has_table_privilege('service_role', 'public.bookings', 'INSERT')
+     OR NOT has_table_privilege('service_role', 'public.leads', 'INSERT')
+     OR NOT has_table_privilege('service_role', 'public.utr_ledger', 'INSERT') THEN
+    RAISE EXCEPTION 'Trusted service_role privileges were unexpectedly revoked';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_default_acl d
+      CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+     WHERE d.defaclrole = 'postgres'::regrole
+       AND d.defaclnamespace = 'public'::regnamespace
+       AND a.grantee IN ('anon'::regrole, 'authenticated'::regrole)
+       AND d.defaclobjtype IN ('r', 'S', 'f')
+  ) THEN
+    RAISE EXCEPTION 'Broad postgres default privileges remain for anon/authenticated in public';
+  END IF;
+END
+$verify$;

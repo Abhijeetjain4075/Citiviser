@@ -148,6 +148,64 @@ apply_migration 0008
 apply_migration 0009
 apply_migration 0010
 
+printf '\n==> Reproduce Supabase default Data API grants on all public objects\n'
+"${PSQL[@]}" <<'SQL'
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT ALL ON TABLES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT ALL ON SEQUENCES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+
+DO $overgrant_fixture$
+BEGIN
+  IF NOT has_table_privilege('anon', 'public.audit_log', 'INSERT')
+     OR NOT has_table_privilege('authenticated', 'public.bookings', 'DELETE') THEN
+    RAISE EXCEPTION 'Test fixture failed to reproduce broad Supabase Data API grants';
+  END IF;
+  IF NOT has_any_column_privilege('anon', 'public.audit_log', 'UPDATE') THEN
+    RAISE EXCEPTION 'Test fixture failed to reproduce table/column grants';
+  END IF;
+END
+$overgrant_fixture$;
+SQL
+
+apply_migration 0011
+
+printf '\n==> Verify future public objects are not automatically exposed to Data API roles\n'
+"${PSQL[@]}" <<'SQL'
+DO $future_object_contract$
+BEGIN
+  EXECUTE 'CREATE TABLE public.ci_future_privilege_probe (id integer)';
+  IF has_table_privilege('anon', 'public.ci_future_privilege_probe', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.ci_future_privilege_probe', 'INSERT') THEN
+    RAISE EXCEPTION 'New public table inherited a direct Data API grant';
+  END IF;
+  EXECUTE 'DROP TABLE public.ci_future_privilege_probe';
+
+  EXECUTE 'CREATE SEQUENCE public.ci_future_privilege_probe_seq';
+  IF has_sequence_privilege('anon', 'public.ci_future_privilege_probe_seq', 'USAGE')
+     OR has_sequence_privilege('authenticated', 'public.ci_future_privilege_probe_seq', 'UPDATE') THEN
+    RAISE EXCEPTION 'New public sequence inherited a direct Data API grant';
+  END IF;
+  EXECUTE 'DROP SEQUENCE public.ci_future_privilege_probe_seq';
+
+  EXECUTE 'CREATE FUNCTION public.ci_future_privilege_probe_fn() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$';
+  IF has_function_privilege('anon', 'public.ci_future_privilege_probe_fn()', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.ci_future_privilege_probe_fn()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'New public function inherited a direct Data API EXECUTE grant';
+  END IF;
+  EXECUTE 'DROP FUNCTION public.ci_future_privilege_probe_fn()';
+END
+$future_object_contract$;
+SQL
+
 printf '\n==> Assert editorial changes, preservation, canonical links and disclosure postconditions\n'
 "${PSQL[@]}" <<'SQL'
 DO $editorial_contract$
