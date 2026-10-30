@@ -37,16 +37,19 @@ export async function GET(req: Request) {
   // A strict public-route allowlist excludes authenticated host/admin/account
   // surfaces from IndexNow. Never advertise a dashboard as indexable content.
   const allUrls: string[] = getPublicIndexableUrls(baseUrl);
+  const staticPageCount = allUrls.length;
 
   try {
     // 2. THE REAL DB SWEEP: Parallel fetching with explicit per-collection cap
-    const [venues, blogs, cities] = await Promise.all([
+    const [venues, blogs] = await Promise.all([
       listVenues({ status: "published", limit: MAX_DOCS_PER_COLLECTION } as VenueListFilter),
       listPublishedBlogs({ limit: MAX_DOCS_PER_COLLECTION }),
-      listVenues({ limit: MAX_DOCS_PER_COLLECTION } as VenueListFilter).then((vs) =>
-        Array.from(new Set(vs.map((v: any) => v.city).filter(Boolean))) as string[]
-      ),
     ]);
+    // City hubs must be derived from the same claimed/published inventory
+    // as venue URLs. Scraped/unclaimed rows are not public bookable inventory.
+    const cities = Array.from(new Set(
+      venues.map((venue: any) => String(venue.city ?? "").trim()).filter(Boolean)
+    ));
 
     // 3. THE ASSEMBLY: Map the live Firebase data to URLs (with hard cap on
     //    total URLs to stay under IndexNow's daily limit).
@@ -74,7 +77,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       message: `🚀 Success! Sent ${allUrls.length} total live pages to Bing.`,
       breakdown: {
-        staticPages: allUrls.length - venues.length - blogs.length - cities.length + dropped,
+        staticPages: staticPageCount,
         liveVenues: venues.length,
         liveBlogs: blogs.length,
         liveCities: cities.length,
