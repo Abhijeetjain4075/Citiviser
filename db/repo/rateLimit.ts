@@ -73,7 +73,8 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
   } catch (err) {
     // Fail-open for UX routes, fail-closed for AI-cost routes to prevent
     // cost blowout during DB outages.
-    console.warn(`[rateLimit] Postgres unavailable for key=${opts.key}, ${opts.failClosed ? "failing closed" : "failing open"}:`, err);
+    const scope = opts.key.split(":")[0] || "unknown";
+    console.warn("[rateLimit] Postgres unavailable for scope=" + scope + ", " + (opts.failClosed ? "failing closed" : "failing open") + ":", err);
     if (opts.failClosed) {
       return { allowed: false, remaining: 0, resetAt: now + opts.windowMs, backendUnavailable: true };
     }

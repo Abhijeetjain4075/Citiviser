@@ -17,6 +17,7 @@ describe("Postgres rate-limit outage behavior", () => {
   });
 
   it("marks a fail-closed denial as a backend outage, not a user rate-limit hit", async () => {
+    const logSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const result = await checkRateLimit({
       key: "contact:127.0.0.1",
       max: 5,
@@ -27,6 +28,7 @@ describe("Postgres rate-limit outage behavior", () => {
     expect(result.allowed).toBe(false);
     expect(result.remaining).toBe(0);
     expect(result.backendUnavailable).toBe(true);
+    expect(logSpy.mock.calls.flat().join(" ")).not.toContain("127.0.0.1");
   });
 
   it("keeps fail-open UX routes available while marking no false outage denial", async () => {
