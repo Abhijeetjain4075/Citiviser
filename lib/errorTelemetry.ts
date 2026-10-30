@@ -31,9 +31,8 @@ export function sanitizeTelemetryPath(value: string | null | undefined): string 
 
 /** IP attribution is optional; never use an unkeyed low-entropy IP hash. */
 export function hashTelemetryIp(ip: string): string | null {
-  const secret =
-    process.env.ERROR_LOG_IP_HMAC_SECRET ||
-    process.env.RATE_LIMIT_HMAC_SECRET;
+  // Use a dedicated telemetry key; do not cross-use the rate-limit pseudonym key.
+  const secret = process.env.ERROR_LOG_IP_HMAC_SECRET;
   if (!secret || !ip.trim() || ip === "unknown") return null;
 
   return "hmac:" + createHmac("sha256", secret)

@@ -46,9 +46,9 @@ describe("error telemetry privacy controls", () => {
 
   it("does not store a plain or unkeyed IP digest when no secret is configured", () => {
     vi.stubEnv("ERROR_LOG_IP_HMAC_SECRET", "");
-    vi.stubEnv("RATE_LIMIT_HMAC_SECRET", "");
-    vi.stubEnv("DATABASE_URL", "");
-    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    vi.stubEnv("RATE_LIMIT_HMAC_SECRET", "rate-limit-key-must-not-be-used");
+    vi.stubEnv("DATABASE_URL", "postgres://must-not-be-used");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "must-not-be-used");
     expect(hashTelemetryIp("203.0.113.40")).toBeNull();
   });
 

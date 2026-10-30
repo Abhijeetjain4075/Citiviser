@@ -50,11 +50,20 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
   // truncation collisions between distinct logical callers.
   const rawScope = opts.key.split(":", 1)[0] || "unknown";
   const scope = rawScope.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32) || "unknown";
-  const hmacSecret =
-    process.env.RATE_LIMIT_HMAC_SECRET ||
-    process.env.DATABASE_URL ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    "citiviser-rate-limit-development-only";
+  // This key is a separate cryptographic secret, not a database credential.
+  // Never derive stable caller pseudonyms from DATABASE_URL or a service-role key.
+  const hmacSecret = process.env.RATE_LIMIT_HMAC_SECRET;
+  if (!hmacSecret) {
+    console.warn("[rateLimit] dedicated HMAC key missing for scope=" + scope + ";", {
+      errorName: "ConfigurationError",
+      policy: opts.failClosed ? "fail-closed" : "fail-open",
+    });
+    if (opts.failClosed) {
+      return { allowed: false, remaining: 0, resetAt: now + opts.windowMs, backendUnavailable: true };
+    }
+    return { allowed: true, remaining: opts.max, resetAt: now + opts.windowMs };
+  }
+
   const digest = createHmac("sha256", hmacSecret).update(opts.key).digest("hex");
   const safeKey = `${scope}:${digest}`;
 

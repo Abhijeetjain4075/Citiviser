@@ -38,7 +38,8 @@ Configure each variable in the correct Vercel environment (Production, Preview, 
 | `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | Cloudinary cloud identifier |
 | `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Preset name used by browser uploads; not a secret, but its provider-side policy is security-critical |
 | `CRON_SECRET` | Random high-entropy bearer secret for scheduled endpoint authentication |
-| `RATE_LIMIT_HMAC_SECRET` | Recommended dedicated random secret for HMAC-digested rate-limit keys; changing it resets existing caller buckets |
+| `RATE_LIMIT_HMAC_SECRET` | Required independent 32-byte random secret for rate-limit HMAC keys; never derive it from database credentials. Rotation resets existing caller buckets. |
+| `ERROR_LOG_IP_HMAC_SECRET` | Independent 32-byte random secret for optional IP pseudonymisation in error telemetry. If absent, telemetry omits IP attribution; never reuse the rate-limit key. |
 | `RESEND_API_KEY`, `ADMIN_EMAIL`, `EMAIL_FROM` | All three are required for the contact-email delivery path |
 | `FAST2SMS_API_KEY` | Optional SMS delivery |
 | `INDEXNOW_API_KEY`, `INDEXNOW_HOST` | Optional IndexNow submission |
@@ -122,4 +123,5 @@ These must be closed with live evidence before calling the system production-rea
 - Cloudinary unsigned preset restrictions and historical private-asset retention have not been inspected in the provider account.
 - Resend sender setup and live delivery were not verified; prior environment inspection found missing delivery configuration.
 - Production cron invocations and deactivation of any older scheduled jobs must be verified in the Vercel Cron dashboard/runtime logs.
+- `RATE_LIMIT_HMAC_SECRET` and `ERROR_LOG_IP_HMAC_SECRET` must be independent production-only Vercel secrets before the new HMAC implementation is promoted. Preview must use different secrets if rate-limited paths are exercised.
 - Role-aware end-to-end tests, backup restore drill, and post-deployment smoke tests are release gates, not optional polish.

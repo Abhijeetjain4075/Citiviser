@@ -8,11 +8,13 @@ import { checkRateLimit } from "./rateLimit";
 describe("Postgres rate-limit outage behavior", () => {
   beforeEach(() => {
     getSql.mockReset();
+    vi.stubEnv("RATE_LIMIT_HMAC_SECRET", "test-rate-limit-hmac-secret");
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     getSql.mockReturnValue((..._args: unknown[]) => Promise.reject(new Error("database unavailable")));
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -88,6 +90,38 @@ describe("rate-limit key privacy and validation", () => {
     const firstKey = sqlCall.mock.calls[0][1] as string;
     const secondKey = sqlCall.mock.calls[1][1] as string;
     expect(firstKey).not.toBe(secondKey);
+  });
+
+  it("fails closed instead of falling back to database credentials when the dedicated key is missing", async () => {
+    vi.stubEnv("RATE_LIMIT_HMAC_SECRET", "");
+    vi.stubEnv("DATABASE_URL", "postgres://must-not-be-used");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "must-not-be-used");
+    const logSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const result = await checkRateLimit({
+      key: "payments:caller-123",
+      max: 5,
+      windowMs: 60_000,
+      failClosed: true,
+    });
+
+    expect(result).toMatchObject({ allowed: false, remaining: 0, backendUnavailable: true });
+    expect(getSql).not.toHaveBeenCalled();
+    expect(logSpy.mock.calls.flat().join(" ")).not.toContain("must-not-be-used");
+  });
+
+  it("keeps fail-open routes available without deriving a digest from database credentials", async () => {
+    vi.stubEnv("RATE_LIMIT_HMAC_SECRET", "");
+    vi.stubEnv("DATABASE_URL", "postgres://must-not-be-used");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "must-not-be-used");
+    const result = await checkRateLimit({
+      key: "health:caller-123",
+      max: 5,
+      windowMs: 60_000,
+    });
+
+    expect(result.allowed).toBe(true);
+    expect(getSql).not.toHaveBeenCalled();
   });
 
   it("continues the primary rate-limit decision when bounded cleanup rejects", async () => {
