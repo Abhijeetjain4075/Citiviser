@@ -195,7 +195,7 @@ export const AutoBlogDraftSchema = z.object({
   slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   excerpt: z.string().trim().min(30).max(160),
   body: z.string().trim().min(4_000).max(40_000).refine(
-    (body) => body.split(/\\s+/).filter(Boolean).length >= 1_200,
+    (body) => body.split(/\s+/).filter(Boolean).length >= 1_200,
     "Auto-generated article must contain at least 1,200 words.",
   ),
   category: z.enum(AUTO_BLOG_CATEGORIES),
