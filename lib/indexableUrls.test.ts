@@ -6,6 +6,7 @@ describe("public indexable URL allowlist", () => {
     const urls = getPublicIndexableUrls("https://citiviser.vercel.app");
     expect(urls).toContain("https://citiviser.vercel.app/venues");
     expect(urls).toContain("https://citiviser.vercel.app/help-center");
+    expect(urls).toContain("https://citiviser.vercel.app/announcements");
     expect(urls).not.toContain("https://citiviser.vercel.app/host/listings");
     expect(urls.some((url) => url.includes("/admin"))).toBe(false);
     expect(urls.some((url) => url.includes("/guest"))).toBe(false);
