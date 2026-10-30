@@ -350,6 +350,45 @@ BEGIN
   END IF;
 END
 $assert_stay_invariants$;
-
-SELECT 'Migration contract tests passed' AS result;
 SQL
+
+printf '\n==> Verify concurrent overlapping stay inserts serialize at the database boundary\n'
+parallel_tmp="$(mktemp -d)"
+stay_insert_a="INSERT INTO public.bookings
+  (id, venue_id, venue_name, owner_uid, owner_email, host_upi_id,
+   guest_uid, guest_name, guest_email, guest_phone,
+   event_date, checkout_date, time_slot, guest_count, event_type,
+   total_amount, advance_amount, balance_amount, status)
+VALUES
+  ('ci-stay-concurrent-a','ci-stay-venue','CI Test Stay','ci-stay-host','ci-stay-host@example.test','ci-stay-host@upi',
+   'ci-stay-guest-2','CI Stay Guest Two','ci-stay-guest-2@example.test','9876543211',
+   '2027-02-01','2027-02-04','TBD',2,'Leisure',3000,600,2400,'slot_locked');"
+
+stay_insert_b="INSERT INTO public.bookings
+  (id, venue_id, venue_name, owner_uid, owner_email, host_upi_id,
+   guest_uid, guest_name, guest_email, guest_phone,
+   event_date, checkout_date, time_slot, guest_count, event_type,
+   total_amount, advance_amount, balance_amount, status)
+VALUES
+  ('ci-stay-concurrent-b','ci-stay-venue','CI Test Stay','ci-stay-host','ci-stay-host@example.test','ci-stay-host@upi',
+   'ci-stay-guest-3','CI Stay Guest Three','ci-stay-guest-3@example.test','9876543212',
+   '2027-02-02','2027-02-05','TBD',2,'Leisure',3000,600,2400,'slot_locked');"
+
+${PSQL[@]} --command "BEGIN; $stay_insert_a SELECT pg_sleep(1.5); COMMIT;" >"$parallel_tmp/first.log" 2>&1 &
+first_pid=$!
+sleep 0.25
+set +e
+${PSQL[@]} --command "$stay_insert_b" >"$parallel_tmp/second.log" 2>&1
+second_status=$?
+set -e
+wait "$first_pid"
+if [[ "$second_status" -eq 0 ]] || ! grep -Fq 'Stay dates overlap an active booking for this venue' "$parallel_tmp/second.log"; then
+  cat "$parallel_tmp/first.log" >&2
+  cat "$parallel_tmp/second.log" >&2
+  rm -rf "$parallel_tmp"
+  printf 'Concurrent stay overlap was not rejected by the database trigger\n' >&2
+  exit 1
+fi
+rm -rf "$parallel_tmp"
+
+${PSQL[@]} --command "SELECT 'Migration contract tests passed' AS result;"

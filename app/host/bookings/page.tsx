@@ -10,7 +10,6 @@ import Link                                  from "next/link";
 import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
 import { confirmBooking, hostRejectBooking } from "@/app/actions/booking";
-import type { Booking }                      from "@/types";
 import { formatINR, formatDate }             from "@/lib/utils";
 import LoginModal                            from "@/components/LoginModal";
 import RejectUTRModal                        from "@/components/RejectUTRModal";
@@ -221,7 +220,7 @@ export default function HostBookingsPage() {
                   ["Asset Name",    activeBooking.venueName],
                   ["Client Name",   activeBooking.guestName],
                   ["Contact",       `${activeBooking.guestPhone} | ${activeBooking.guestEmail}`],
-                  ["Event Date",    `${activeBooking.eventDate} (${activeBooking.timeSlot})`],
+                  [activeBooking.listingType === "Stay" ? "Stay Dates" : "Event Date", activeBooking.eventDate + (activeBooking.listingType === "Stay" && activeBooking.checkoutDate ? " – " + activeBooking.checkoutDate : "") + " (" + activeBooking.timeSlot + ")"],
                   ["Logistics",     `${activeBooking.guestCount} Guests | ${activeBooking.eventType}`],
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between items-start gap-4 py-2 border-b border-slate-200/60 last:border-0 last:pb-0">
@@ -421,8 +420,8 @@ export default function HostBookingsPage() {
                 {/* Middle: Logistics Grid */}
                 <div className="flex-1 grid grid-cols-2 gap-y-4 gap-x-6">
                   <div>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Event Date</p>
-                    <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-slate-400" /> {b.eventDate}</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{b.listingType === "Stay" ? "Stay Dates" : "Event Date"}</p>
+                    <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-slate-400" /> {b.listingType === "Stay" && b.checkoutDate ? b.eventDate + " – " + b.checkoutDate : b.eventDate}</p>
                   </div>
                   <div>
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Contact</p>

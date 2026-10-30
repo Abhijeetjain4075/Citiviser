@@ -19,7 +19,8 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { createBrowserClient } from "@supabase/ssr";
-import type { Booking, Notification, Venue, ConnectionState } from "@/types";
+import type { Notification, Venue, ConnectionState } from "@/types";
+import type { GuestBookingFeedItem, HostBookingFeedItem } from "@/lib/bookingFeed";
 
 const POLL_INTERVAL_MS   = 30_000; // 30s — cheap, authenticated, fresh
 const POLL_INTERVAL_BG_MS = 120_000; // hidden tabs poll 4× slower (mobile battery + data)
@@ -39,7 +40,7 @@ function useSupabaseRealtime() {
 
 async function authedFetch(url: string): Promise<Response | null> {
   try {
-    const res = await fetch(url, { credentials: "include" });
+    const res = await fetch(url, { credentials: "include", cache: "no-store" });
     if (!res.ok) return null;
     return res;
   } catch {
@@ -48,42 +49,78 @@ async function authedFetch(url: string): Promise<Response | null> {
 }
 
 // ── Live bookings (guest or host) ─────────────────────────────────────────────
-// role "guest"  → bookings where guestUid = caller
-// role "host"   → bookings where ownerUid = caller
+type BookingFeedItem = GuestBookingFeedItem | HostBookingFeedItem;
+
+interface BookingFeedState {
+  identityKey: string;
+  bookings: BookingFeedItem[];
+  loading: boolean;
+}
+
 export function useRealtimeBookings(
-  uid:  string | null,
+  uid: string | null,
+  role: "guest",
+): { bookings: GuestBookingFeedItem[]; loading: boolean };
+export function useRealtimeBookings(
+  uid: string | null,
+  role: "host",
+): { bookings: HostBookingFeedItem[]; loading: boolean };
+export function useRealtimeBookings(
+  uid: string | null,
   role: "guest" | "host",
-): { bookings: Booking[]; loading: boolean } {
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [loading,  setLoading]  = useState(true);
+): { bookings: BookingFeedItem[]; loading: boolean } {
+  const identityKey = (uid ?? "anonymous") + ":" + role;
+  const [feed, setFeed] = useState<BookingFeedState>({
+    identityKey: "",
+    bookings: [],
+    loading: true,
+  });
 
   useEffect(() => {
-    if (!uid) { setLoading(false); return; }
     let cancelled = false;
+    setFeed({ identityKey, bookings: [], loading: true });
+
+    if (!uid) {
+      setFeed({ identityKey, bookings: [], loading: false });
+      return () => { cancelled = true; };
+    }
 
     const load = async () => {
-      const res = await authedFetch(`/api/bookings?role=${role}`);
-      if (!res || cancelled) { if (!cancelled) setLoading(false); return; }
+      const res = await authedFetch("/api/bookings?role=" + role);
+      if (cancelled) return;
+      if (!res) {
+        setFeed({ identityKey, bookings: [], loading: false });
+        return;
+      }
+
       try {
         const data = await res.json();
-        const rows: Booking[] = (data.bookings ?? []).map((b: any) => ({ ...b }));
-        if (!cancelled) { setBookings(rows); setLoading(false); }
+        const rows = Array.isArray(data?.bookings) ? data.bookings as BookingFeedItem[] : [];
+        if (!cancelled) {
+          setFeed({ identityKey, bookings: rows, loading: false });
+        }
       } catch {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setFeed({ identityKey, bookings: [], loading: false });
+        }
       }
     };
 
-    load();
+    void load();
 
-    // Visibility-aware adaptive polling: re-armed on every fire so the
-    // interval reflects current tab state; hidden tabs slow to 120s,
-    // and returning to the tab polls immediately.
+    // Visibility-aware adaptive polling: hidden tabs poll less frequently.
     let t: ReturnType<typeof setTimeout> | null = null;
     const arm = () => {
       if (t) clearTimeout(t);
-      t = setTimeout(() => { load(); arm(); }, getPollInterval());
+      t = setTimeout(() => { void load(); arm(); }, getPollInterval());
     };
-    const onVisible = () => { if (!document.hidden) load(); };
+    const onVisible = () => {
+      if (!document.hidden) {
+        if (t) clearTimeout(t);
+        void load();
+        arm();
+      }
+    };
     arm();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -91,9 +128,20 @@ export function useRealtimeBookings(
       document.removeEventListener("visibilitychange", onVisible);
       if (t) clearTimeout(t);
     };
-  }, [uid, role]);
+  }, [uid, role, identityKey]);
 
-  return { bookings, loading };
+  // Effects run after render. Key the state by UID+role so an account switch
+  // cannot render the previous account's feed for even one intermediate frame.
+  const currentFeed = feed.identityKey === identityKey ? feed : {
+    identityKey,
+    bookings: [],
+    loading: true,
+  };
+
+  if (role === "host") {
+    return { bookings: currentFeed.bookings as HostBookingFeedItem[], loading: currentFeed.loading };
+  }
+  return { bookings: currentFeed.bookings as GuestBookingFeedItem[], loading: currentFeed.loading };
 }
 
 // ── Live notifications ────────────────────────────────────────────────────────

@@ -109,6 +109,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     priceUnit: String(venue.priceUnit || ""),
     minGuestCapacity: venue.minGuestCapacity,
     maxGuestCapacity: venue.maxGuestCapacity,
+    listingType: venue.listingType === "Stay" ? "Stay" : "Venue",
   };
   
     return (

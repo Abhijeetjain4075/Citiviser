@@ -81,8 +81,8 @@ export default async function GuestTrackingPortal({
               <dd className="font-bold text-slate-900 truncate">{(lead as any).venueName || "Selected venue"}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Event Date</dt>
-              <dd className="font-bold text-slate-900">{lead.eventDate}</dd>
+              <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lead.checkoutDate ? "Stay Dates" : "Event Date"}</dt>
+              <dd className="font-bold text-slate-900">{lead.checkoutDate ? lead.eventDate + " – " + lead.checkoutDate : lead.eventDate}</dd>
             </div>
             <div>
               <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Guests</dt>

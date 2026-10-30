@@ -203,8 +203,8 @@ function BookingPaymentGateway() {
                     <dd className="font-black text-slate-900">{venue.propertyName}</dd>
                   </div>
                   <div className="flex justify-between items-center pb-4 border-b border-slate-200">
-                    <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">Event Date</dt>
-                    <dd className="font-black text-slate-900 text-right">{lead.eventDate}<span className="block text-xs font-medium text-slate-500">{lead.timeSlot || "Exact time to be agreed with host"}</span></dd>
+                    <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">{venue.listingType === "Stay" ? "Stay Dates" : "Event Date"}</dt>
+                    <dd className="font-black text-slate-900 text-right">{lead.checkoutDate ? lead.eventDate + " – " + lead.checkoutDate : lead.eventDate}<span className="block text-xs font-medium text-slate-500">{lead.timeSlot || "Exact time to be agreed with host"}</span></dd>
                   </div>
                   <div className="flex justify-between items-center pb-4 border-b border-slate-200">
                     <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">Guests</dt>

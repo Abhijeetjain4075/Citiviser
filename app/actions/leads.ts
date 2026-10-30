@@ -6,11 +6,11 @@
 // project (identitytoolkit returns 400 ADMIN_ONLY_OPERATION), so every
 // production inquiry died with "Failed to securely route request".
 //
-// NOW: a single server action that validates, rate-limits per IP, writes
-// the lead to Postgres via db/repo/bookings.createLead, and notifies the
-// host. No client-side auth is required — guestUid is nullable by design
-// for anonymous inquiries. If a Supabase session cookie IS present we
-// attach it via getOptionalCaller(), but its absence never blocks a lead.
+// NOW: a server action that validates, rate-limits per IP and account,
+// requires a verified Supabase guest identity, writes the lead to Postgres,
+// and notifies the host. Anonymous inquiries are deliberately disabled until
+// a verified guest-identity/claim flow exists; otherwise checkout cannot prove
+// that the person submitting a UTR owns the original inquiry.
 
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -18,7 +18,8 @@ import { Schemas } from "@/lib/validation";
 import { createLead } from "@/db/repo/bookings";
 import { getVenueById } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
-import { getOptionalCaller } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth";
+import { getUserById } from "@/db/repo/users";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import type { ActionResult } from "@/types";
@@ -28,6 +29,7 @@ const LEAD_SCHEMA = z.object({
   guestName:       z.string().trim().min(2,  "Please enter your full name").max(80),
   guestPhone:      Schemas.phoneIndia,
   eventDate:       z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose an event date"),
+  checkoutDate:    z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid check-out date").optional(),
   guestCount:      z.coerce.number().int("Guests must be a whole number").min(1, "At least 1 guest").max(100000),
   eventType:       z.string().trim().min(1).max(60).default("Wedding"),
   message:         z.string().trim().max(1000).optional(),
@@ -38,6 +40,7 @@ export interface SubmitLeadPayload {
   guestName:  string;
   guestPhone: string;
   eventDate:  string;
+  checkoutDate?: string;
   guestCount: number | string;
   eventType?: string;
   message?:   string;
@@ -66,13 +69,27 @@ export async function submitLead(
   // attacker-controlled keys. Rate-limit only normalized, schema-validated IDs.
   const h = await headers();
   const clientIp = getClientIp(h);
-  const rlVenue = await checkRateLimit({ key: `lead:v:${data.venueId}:${clientIp}`, max: 8, windowMs: 60 * 60 * 1000 });
-  if (!rlVenue.allowed) {
-    return { success: false, error: "This venue has received several inquiries from you recently. Please wait a bit before sending another." };
-  }
-  const rlIp = await checkRateLimit({ key: `lead:${clientIp}`, max: 20, windowMs: 60 * 60 * 1000 });
-  if (!rlIp.allowed) {
-    return { success: false, error: "Too many requests from this network. Please try again later." };
+  try {
+    const rlVenue = await checkRateLimit({
+      key: `lead:v:${data.venueId}:${clientIp}`,
+      max: 8,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    });
+    if (!rlVenue.allowed) {
+      return { success: false, error: "This venue has received several inquiries from you recently. Please wait a bit before sending another." };
+    }
+    const rlIp = await checkRateLimit({
+      key: `lead:${clientIp}`,
+      max: 20,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    });
+    if (!rlIp.allowed) {
+      return { success: false, error: "Too many requests from this network. Please try again later." };
+    }
+  } catch {
+    return { success: false, error: "Inquiry service is temporarily unavailable. Please try again shortly." };
   }
 
   try {
@@ -98,49 +115,94 @@ export async function submitLead(
       return { success: false, error: `This venue fits up to ${maxCap} guests. Please adjust your count.` };
     }
 
-    // ── 4. Event date must be in the future ──
+    // ── 4. Validate calendar dates in the platform business timezone ──
+    // Compare India-local calendar midnight against the same 24-hour
+    // minimum enforced again when the guest submits the UTR.
     const eventDateMs = indiaLocalDateTimeToEpoch(data.eventDate, "00:00");
-    if (eventDateMs === null || eventDateMs < Date.now()) {
-      return { success: false, error: "Please choose a future event date." };
+    if (eventDateMs === null || eventDateMs < Date.now() + 24 * 60 * 60 * 1000) {
+      return { success: false, error: "Choose a date at least 24 hours from now. This protects your request from expiring before payment." };
     }
 
-    // ── 5. Attach caller if logged in (optional) ──
-    let guestUid: string | null = null;
-    let guestEmail = "";
-    try {
-      const caller = await getOptionalCaller();
-      if (caller) { guestUid = caller.uid; guestEmail = caller.email ?? ""; }
-    } catch { /* anonymous is fine */ }
+    const isStay = venue.listingType === "Stay";
+    if (isStay) {
+      if (!data.checkoutDate) {
+        return { success: false, error: "A check-out date is required for a stay." };
+      }
+      const checkoutDateMs = indiaLocalDateTimeToEpoch(data.checkoutDate, "00:00");
+      if (checkoutDateMs === null || data.checkoutDate <= data.eventDate) {
+        return { success: false, error: "Check-out must be a valid date after check-in." };
+      }
+    } else if (data.checkoutDate) {
+      return { success: false, error: "Check-out dates are only valid for stay listings." };
+    }
 
-    if (!guestEmail) guestEmail = `${data.guestPhone}@leads.citiviser.in`;
+    // UTR submission requires lead.guestUid to equal the authenticated UID.
+    // Never create anonymous inquiries that cannot be securely checked out.
+    let caller;
+    try {
+      caller = await requireAuth();
+    } catch {
+      return { success: false, error: "Sign in before sending an inquiry so you can securely track and pay against your quote." };
+    }
+    if (!caller.email || !caller.emailVerified) {
+      return { success: false, error: "Verify your email address before sending an inquiry." };
+    }
+
+    // Auth UUIDs are canonical. Legacy profile rows are not silently merged
+    // by email: if a different legacy row owns the same email, keep the
+    // account blocked pending an evidence-backed identity crosswalk.
+    // poka-yoke: do not silently merge legacy profiles by email when Auth UUIDs diverge.
+    const appUser = await getUserById(caller.uid);
+    if (!appUser || appUser.deletedAt || (appUser.email && appUser.email.toLowerCase() !== caller.email.toLowerCase())) {
+      return { success: false, error: "Your account profile needs secure verification before it can create bookings. Contact Citiviser support; do not create a second account." };
+    }
+    // poka-yoke: new leads cannot be created without a canonical host UID;
+    // this blocks a syntactically valid inquiry that can never be paid/fulfilled.
+    const ownerUid = venue.ownerUid;
+    if (!ownerUid) {
+      return { success: false, error: "This listing does not have an approved host account yet. Please choose another listing." };
+    }
+    const venueOwner = await getUserById(ownerUid);
+    if (!venueOwner || venueOwner.deletedAt) {
+      return { success: false, error: "This listing's host account is not ready to accept inquiries. Please choose another listing." };
+    }
+
+    const accountLimit = await checkRateLimit({
+      key: "lead:account:" + caller.uid,
+      max: 8,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    });
+    if (!accountLimit.allowed) {
+      return { success: false, error: "Too many inquiries from this account. Please try again later." };
+    }
 
     // ── 6. Persist to Postgres ──
     const leadId = await createLead({
-      venueId:    data.venueId,
-      ownerUid:   venue.ownerUid ?? undefined,
-      guestUid:   guestUid ?? undefined,
-      guestName:  data.guestName,
-      guestEmail,
-      guestPhone: data.guestPhone,
-      eventDate:  data.eventDate,
-      guestCount: data.guestCount,
-      eventType:  data.eventType || "Wedding",
-      message:    data.message,
+      venueId:      data.venueId,
+      ownerUid,
+      guestUid:     caller.uid,
+      guestName:    data.guestName,
+      guestEmail:   caller.email,
+      guestPhone:   data.guestPhone,
+      eventDate:    data.eventDate,
+      checkoutDate: data.checkoutDate,
+      guestCount:   data.guestCount,
+      eventType:    isStay ? "Stay" : (data.eventType || "Wedding"),
+      message:      data.message,
     });
 
     // ── 7. Notify host (best-effort, non-blocking failure) ──
-    if (venue.ownerUid) {
-      try {
-        await dispatchNotification({
-          uid:     venue.ownerUid,
-          type:    "booking_created",
-          title:   "New inquiry received! 🔔",
-          message: `${data.guestName} wants to book ${venue.propertyName} on ${data.eventDate}. Submit your quote now before it expires.`,
-          link:    `/host/quote/${leadId}`,
-        });
-      } catch (err) {
-        console.error("[leads] host notification failed:", err);
-      }
+    try {
+      await dispatchNotification({
+        uid: ownerUid,
+        type: "booking_created",
+        title: "New inquiry received! 🔔",
+        message: data.guestName + " wants to book " + venue.propertyName + (isStay ? " from " + data.eventDate + " to " + data.checkoutDate : " on " + data.eventDate) + ". Submit your quote now before it expires.",
+        link: "/host/quote/" + leadId,
+      });
+    } catch (err) {
+      console.error("[leads] host notification failed:", err);
     }
 
     return { success: true, data: { leadId, venueName: venue.propertyName } };

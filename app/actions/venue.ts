@@ -12,6 +12,7 @@ import { enhanceVenueListing } from "@/lib/groq";
 import { makeSlug } from "@/lib/utils";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
+import { getUserById } from "@/db/repo/users";
 import { isVenueClaimable } from "@/lib/venueClaim";
 import { getSupabaseServer } from "@/lib/supabase/server";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
@@ -111,6 +112,13 @@ export async function createVenue(
   formData: FormData
 ): Promise<ActionResult<{ venueId: string }>> {
   const caller = await requireAuth();
+  if (!caller.email || !caller.emailVerified) {
+    return { success: false, error: "A verified email address is required to list a venue." };
+  }
+  const appUser = await getUserById(caller.uid);
+  if (!appUser || appUser.deletedAt || (appUser.email && appUser.email.toLowerCase() !== caller.email.toLowerCase())) {
+    return { success: false, error: "Your account profile needs secure verification before it can manage listings. Contact Citiviser support." };
+  }
   const amenities = formData.getAll("amenities") as string[];
 
   const raw = {
@@ -292,6 +300,14 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     caller = await requireAuth();
   } catch (err: unknown) {
     return { success: false, error: err instanceof Error ? err.message : "Please sign in to claim a venue." };
+  }
+
+  if (!caller.email || !caller.emailVerified) {
+    return { success: false, error: "A verified email address is required to claim a venue." };
+  }
+  const appUser = await getUserById(caller.uid);
+  if (!appUser || appUser.deletedAt || (appUser.email && appUser.email.toLowerCase() !== caller.email.toLowerCase())) {
+    return { success: false, error: "Your account profile needs secure verification before it can manage listings. Contact Citiviser support." };
   }
 
   const venueId = formData.get("venueId")?.toString() || "";

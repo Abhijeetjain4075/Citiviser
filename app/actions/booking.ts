@@ -13,7 +13,7 @@
 //     broken app layer cannot double-book a venue/date/slot.
 
 import { revalidatePath } from "next/cache";
-import { eq, and, inArray, isNull, sql } from "drizzle-orm";
+import { eq, and, inArray, isNull, sql, lt, gt } from "drizzle-orm";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
 import { dbAtomic, getDb } from "@/db/client";
@@ -22,6 +22,7 @@ import { dispatchNotification } from "@/db/repo/notifications";
 import { generateId } from "@/lib/id";
 import { isValidUTR, canonicalUtr } from "@/lib/utils";
 import { requireAuth } from "@/lib/auth";
+import { getUserById } from "@/db/repo/users";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import type { ActionResult } from "@/types";
 import { audit } from "@/lib/audit";
@@ -153,17 +154,40 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         throw new Error("This venue is not currently published and cannot accept payment. Please contact the host or choose another venue.");
       }
       if (!venue.hostUpiId) throw new Error("This venue cannot accept payments at this time. Please contact support.");
-      // Ownerless-but-published venues have nobody to receive the UPI
-      // advance — fail with an honest message instead of a cryptic FK error.
-      if (!venue.ownerUid) throw new Error("This venue is not accepting payments yet. Please contact support.");
+      // A quote belongs to the host who owned the listing when the inquiry
+      // was created. If ownership changed since then, do not redirect money
+      // to a different payout account under an old quote.
+      // poka-yoke: never route an old quote to a new owner's UPI account.
+      if (!venue.ownerUid || !lead.ownerUid || venue.ownerUid !== lead.ownerUid) {
+        throw new Error("The listing's ownership changed after this inquiry. Please ask the guest to submit a new request.");
+      }
 
-      // C. Conflict check
+      // C. Conflict check. Event venues use a date-level lock; stays use
+      // half-open [check-in, check-out) overlap semantics. The database
+      // migration independently enforces stay overlap under concurrency.
+      // poka-yoke: a Stay booking without a valid half-open range must not reach payment.
+      const isStay = venue.listingType === "Stay";
+      if (isStay && (!lead.checkoutDate || lead.checkoutDate <= lead.eventDate)) {
+        throw new Error("This stay inquiry has an invalid check-in/check-out range. Please submit a new request.");
+      }
+
+      const conflictWindow = isStay
+        ? and(
+            eq(bookings.listingType, "Stay"),
+            lt(bookings.eventDate, lead.checkoutDate!),
+            gt(bookings.checkoutDate, lead.eventDate),
+          )
+        : and(
+            eq(bookings.listingType, "Venue"),
+            eq(bookings.eventDate, lead.eventDate),
+          );
+
       const conflict = await tx
         .select({ id: bookings.id })
         .from(bookings)
         .where(and(
           eq(bookings.venueId, venueId),
-          eq(bookings.eventDate, lead.eventDate),
+          conflictWindow,
           inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
           isNull(bookings.deletedAt),
         ))
@@ -194,6 +218,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         venueName:         venue.propertyName,
         venueCity:         venue.city,
         venueImage:        venue.coverImage,
+        listingType:       venue.listingType === "Stay" ? "Stay" : "Venue",
         ownerUid:          venue.ownerUid,
         ownerEmail:        venue.ownerEmail ?? "",
         hostName:          venue.ownerName,
@@ -204,6 +229,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         guestEmail:        lead.guestEmail ?? "",
         guestPhone:        lead.guestPhone,
         eventDate:         lead.eventDate,
+        checkoutDate:      lead.checkoutDate ?? null,
         timeSlot:          lead.timeSlot?.trim() || "TBD",
         guestCount:        lead.guestCount,
         eventType:         lead.eventType,
@@ -291,6 +317,16 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
   if (!bookingId) return { success: false, error: "Missing required fields." };
 
   try {
+    const actionLimit = await checkRateLimit({
+      key: "booking:reject:" + caller.uid,
+      max: 30,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    });
+    if (!actionLimit.allowed) {
+      return { success: false, error: "Too many booking-rejection attempts. Please try again later." };
+    }
+
     const result = await dbAtomic(async (tx) => {
       const rows = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1).for("update");
       if (rows.length === 0) throw new Error("Booking not found.");
@@ -376,6 +412,16 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
   if (!bookingId) return { success: false, error: "Missing required fields." };
 
   try {
+    const actionLimit = await checkRateLimit({
+      key: "booking:cancel:" + caller.uid,
+      max: 10,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    });
+    if (!actionLimit.allowed) {
+      return { success: false, error: "Too many cancellation attempts. Please try again later." };
+    }
+
     const result = await dbAtomic(async (tx) => {
       const rows = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1).for("update");
       if (rows.length === 0) throw new Error("Booking not found.");
@@ -468,6 +514,16 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
   if (!bookingId) return { success: false, error: "Missing required security parameters." };
 
   try {
+    const actionLimit = await checkRateLimit({
+      key: "booking:confirm:" + caller.uid,
+      max: 30,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    });
+    if (!actionLimit.allowed) {
+      return { success: false, error: "Too many booking-confirmation attempts. Please try again later." };
+    }
+
     const result = await dbAtomic(async (tx) => {
       const rows = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1).for("update");
       if (rows.length === 0) throw new Error("Booking not found.");
@@ -518,15 +574,11 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
   }
 }
 
-// ── 8. LINK ANONYMOUS LEAD TO REAL ACCOUNT ────────────────────────────────────
-// SECURITY MODEL (v3 — capability-based): the unguessable leadId (generateId
-// random token, same secret that guards /track/[leadId]) IS the capability.
-// The previous phone-match check was client-supplied FormData — knowing a
-// guest's phone number (semi-public) would have authorized a hijack. Rules:
-//   • The lead must be anonymous (guestUid IS NULL) or already owned by the
-//     caller (idempotent re-link).
-//   • The caller's verified identity becomes the owner.
-//   • A supplied phone is treated as optional METADATA (never authorization).
+// ── 8. LEGACY ANONYMOUS LEAD LINK — FAIL CLOSED ───────────────────────────────
+// New inquiries are created with a verified Supabase UID. Legacy anonymous
+// rows do not carry a separate, verified ownership proof. Possession of a
+// tracking URL is sufficient to view the minimum tracking projection, but is
+// NOT sufficient to transfer the financial/booking identity to an account.
 export async function linkAnonLeadToRealUser(formData: FormData): Promise<ActionResult> {
   let caller;
   try {
@@ -535,42 +587,52 @@ export async function linkAnonLeadToRealUser(formData: FormData): Promise<Action
     return { success: false, error: err instanceof Error ? err.message : "Please sign in." };
   }
 
-  const leadId = formData.get("leadId")?.toString() || "";
-  const phone  = (formData.get("phone")?.toString() || "").replace(/\D/g, "").slice(0, 10);
-  if (!leadId) return { success: false, error: "Missing required fields." };
+  if (!caller.email || !caller.emailVerified) {
+    return { success: false, error: "A verified email address is required." };
+  }
+
+  const leadId = formData.get("leadId")?.toString().trim() || "";
+  if (!leadId || leadId.length > 120) {
+    return { success: false, error: "A valid inquiry reference is required." };
+  }
 
   try {
-    await dbAtomic(async (tx) => {
-      const leadRows = await tx.select().from(leads).where(eq(leads.id, leadId)).limit(1).for("update");
-      if (leadRows.length === 0) throw new Error("Lead not found.");
-      const lead = leadRows[0];
-
-      // Capability check: anonymous leads are claimable via their secret
-      // leadId; already-owned leads re-link only for their owner.
-      if (lead.guestUid !== null && lead.guestUid !== caller.uid) {
-        throw new Error("Unauthorised — this inquiry already belongs to another account.");
-      }
-      if (lead.guestUid === caller.uid) return; // idempotent no-op
-      if (["accepted", "rejected", "archived"].includes(lead.status)) {
-        throw new Error("Lead is already in a terminal state.");
-      }
-
-      const now = new Date();
-      await tx.update(leads).set({
-        guestUid:  caller.uid,
-        guestEmail: caller.email ?? lead.guestEmail,
-        // Optional metadata refinement — NOT an authorization factor
-        ...(phone.length === 10 ? { guestPhone: phone } : {}),
-        updatedAt: now,
-      }).where(eq(leads.id, leadId));
-
-      // NOTE: bookings always carry a verified guestUid (creation requires
-      // auth), so anonymous bookings cannot exist — no re-owning needed.
+    const linkLimit = await checkRateLimit({
+      key: "lead:legacy-link:" + caller.uid,
+      max: 10,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
     });
+    if (!linkLimit.allowed) {
+      return { success: false, error: "Too many inquiry-link attempts. Please try again later." };
+    }
 
-    return { success: true };
-  } catch (e: unknown) {
-    return { success: false, error: e instanceof Error ? e.message : "Lead link failed." };
+    const appUser = await getUserById(caller.uid);
+    if (!appUser || appUser.deletedAt || (appUser.email && appUser.email.toLowerCase() !== caller.email.toLowerCase())) {
+      return { success: false, error: "Your account profile needs secure verification before it can link an inquiry. Contact Citiviser support." };
+    }
+
+    const leadRows = await getDb()
+      .select({ guestUid: leads.guestUid, deletedAt: leads.deletedAt })
+      .from(leads)
+      .where(eq(leads.id, leadId))
+      .limit(1);
+    const lead = leadRows[0];
+    if (!lead || lead.deletedAt) {
+      return { success: false, error: "Inquiry not found." };
+    }
+    if (lead.guestUid === caller.uid) {
+      return { success: true }; // Already linked by the authoritative flow.
+    }
+    if (lead.guestUid === null) {
+      return {
+        success: false,
+        error: "This older inquiry was created without a verified account. It cannot be securely transferred using its tracking link. Please sign in and submit a new inquiry.",
+      };
+    }
+    return { success: false, error: "This inquiry already belongs to another account." };
+  } catch {
+    return { success: false, error: "Could not verify inquiry ownership. Please try again." };
   }
 }
 
@@ -579,14 +641,10 @@ export async function linkAnonLeadToRealUser(formData: FormData): Promise<Action
 // from the browser with no ownership check. Identity + ownership are now
 // verified server-side inside one atomic transaction.
 const QuoteSchema = z.object({
-  leadId:          z.string().trim().min(1),
+  leadId:          z.string().trim().min(1).max(120),
   hostQuoteAmount: z.coerce.number().min(500, "Quote must be at least ₹500").max(10000000),
   hostQuote:       z.string().trim().max(2000).optional(),
   timeSlot:        z.string().trim().max(40).optional(),
-  // Present only when claiming an unclaimed venue:
-  ownerPhone:      Schemas.phoneIndia.optional(),
-  upiId:           Schemas.upiId.optional(),
-  coverImage:      z.string().trim().url().optional().or(z.literal("")),
 });
 
 export async function submitQuote(formData: FormData): Promise<ActionResult> {
@@ -597,26 +655,35 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
     return { success: false, error: err instanceof Error ? err.message : "Please sign in to quote." };
   }
 
+  if (!caller.email || !caller.emailVerified) {
+    return { success: false, error: "A verified email address is required to submit a quote." };
+  }
+  const appUser = await getUserById(caller.uid);
+  if (!appUser || appUser.deletedAt || (appUser.email && appUser.email.toLowerCase() !== caller.email.toLowerCase())) {
+    return { success: false, error: "Your account profile needs secure verification before it can manage bookings. Contact Citiviser support." };
+  }
+
   const raw = {
     leadId:          formData.get("leadId")?.toString() || "",
     hostQuoteAmount: formData.get("hostQuoteAmount"),
     hostQuote:       formData.get("hostQuote")?.toString() || undefined,
     timeSlot:        formData.get("timeSlot")?.toString() || undefined,
-    ownerPhone:      formData.get("ownerPhone")?.toString() || undefined,
-    upiId:           formData.get("upiId")?.toString() || undefined,
-    coverImage:      formData.get("coverImage")?.toString() || "",
   };
   const parsed = QuoteSchema.safeParse(raw);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
   const data = parsed.data;
 
-  // Claim hardening: any claim field requires both phone + UPI (strict Schemas above). Full claim gate enforced in-tx for unclaimed venues.
-  const needsClaimData = !!data.ownerPhone || !!data.upiId;
-  if (needsClaimData && (!data.ownerPhone || !data.upiId)) {
-    return { success: false, error: "UPI ID and phone number are required to claim this venue." };
-  }
-
   try {
+    const actionLimit = await checkRateLimit({
+      key: "quote:submit:" + caller.uid,
+      max: 30,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    });
+    if (!actionLimit.allowed) {
+      return { success: false, error: "Too many quote submissions. Please try again later." };
+    }
+
     const result = await dbAtomic(async (tx) => {
       const leadRows = await tx.select().from(leads).where(eq(leads.id, data.leadId)).limit(1).for("update");
       if (leadRows.length === 0) throw new Error("Lead not found.");
@@ -626,46 +693,35 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       if (venueRows.length === 0) throw new Error("Venue not found.");
       const venue = venueRows[0];
 
-      // ── Authorization ──
-      // Case 1: claimed venue → only the verified owner may quote.
-      // Case 2: unclaimed venue → the caller CLAIMS it as part of quoting
-      //   (identity from the session — replaces the legacy anonymous-OTP
-      //   flow that wrote ownership straight from the browser).
-      let claimedNow = false;
-      if (venue.ownerUid === caller.uid) {
-        // owner path
-      } else if (!venue.ownerUid) {
-        claimedNow = true;
-      } else {
-        throw new Error("Unauthorized. This inquiry is not for your venue.");
+      // Quote submission is deliberately NOT a venue-claim mechanism.
+      // Ownership must be completed by claimVenue, which applies the
+      // claimability check, active-booking guard, rate limit and moderation.
+      if (venue.deletedAt || venue.status !== "published") {
+        throw new Error("This listing is not approved and published for quote requests.");
+      }
+      if (!venue.ownerUid || venue.ownerUid !== caller.uid || lead.ownerUid !== caller.uid) {
+        throw new Error("Only the approved owner assigned to this inquiry can submit a quote. Ownership changes require a new inquiry.");
+      }
+      if (!lead.guestUid) {
+        throw new Error("This legacy inquiry has no verified guest account and cannot proceed to payment. Ask the guest to sign in and submit a new inquiry.");
       }
 
       if (!["new", "pinged"].includes(lead.status)) {
-        throw new Error(`Cannot quote a lead in "${lead.status}" state.`);
+        throw new Error("Cannot quote a lead in " + lead.status + " state.");
       }
 
       const now = new Date();
-      const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
-
-      if (claimedNow) {
-        // Claim gate: unclaimed venues require contact details and the host’s UPI ID.
-        // Admin approval still required (status=pending); use adminResetVenueClaim for disputes.
-        if (!data.ownerPhone || !data.upiId) {
-          throw new Error("Phone number and UPI ID are required to claim this venue.");
-        }
-        // Claim: caller becomes owner; listing enters the moderation queue
-        // with the contact/UPI data supplied by the claimer.
-        await tx.update(venues).set({
-          ownerUid:   caller.uid,
-          ownerEmail: caller.email ?? "",
-          ownerName:  caller.name ?? caller.email?.split("@")[0] ?? "Host",
-          ownerPhone: data.ownerPhone ?? null,
-          hostUpiId:  data.upiId ?? null,
-          coverImage: data.coverImage || venue.coverImage,
-          status:     "pending",
-          updatedAt:  now,
-        }).where(eq(venues.id, venue.id));
+      // poka-yoke: enforce the initial host-response deadline in the locked
+      // database transaction; a client timer cannot make an old lead quoteable.
+      const leadExpiryMs = lead.expiresAt
+        ? (lead.expiresAt instanceof Date ? lead.expiresAt.getTime() : new Date(lead.expiresAt).getTime())
+        : lead.createdAt.getTime() + 24 * 60 * 60 * 1000;
+      if (!Number.isFinite(leadExpiryMs) || now.getTime() > leadExpiryMs) {
+        await tx.update(leads).set({ status: "expired", updatedAt: now }).where(eq(leads.id, data.leadId));
+        return { expired: true as const };
       }
+
+      const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
 
       await tx.update(leads).set({
         status:          "quoted",
@@ -677,18 +733,20 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
         updatedAt:       now,
       }).where(eq(leads.id, data.leadId));
 
-      await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: claimedNow ? "venue.claim" : "lead.quote", target: { type: claimedNow ? "venue" : "lead", id: claimedNow ? venue.id : data.leadId }, metadata: claimedNow ? { venueId: venue.id } : { amount: String(data.hostQuoteAmount) } });
-      if (claimedNow) {
-        // Promote to host so nav/quotas follow ownership (best-effort, tx already committed).
-        try {
-          const db2 = getDb();
-          const { users } = await import("@/db/schema");
-          await db2.update(users).set({ isHost: true, role: "host" }).where(eq(users.id, caller.uid));
-        } catch { /* best-effort */ }
-      }
+      await audit({
+        actor: { uid: caller.uid, email: caller.email },
+        action: "lead.quote",
+        target: { type: "lead", id: data.leadId },
+        metadata: { amount: String(data.hostQuoteAmount), venueId: venue.id },
+      });
 
-      return { guestUid: lead.guestUid, venueId: lead.venueId, claimedNow };
+      return { expired: false as const, guestUid: lead.guestUid, venueId: lead.venueId };
     });
+
+    if (result.expired) {
+      revalidatePath("/host/bookings");
+      return { success: false, error: "This inquiry has expired. Ask the guest to submit a new request." };
+    }
 
     // Notify the guest that their quote is ready (post-commit)
     if (result.guestUid) {

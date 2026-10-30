@@ -242,7 +242,7 @@ export default function GuestPage() {
                       </div>
                       
                       <div className="grid grid-cols-2 gap-4 text-sm font-semibold text-slate-600 mb-4">
-                        <div className="flex items-center gap-2"><Calendar className="w-4 h-4 text-blue" /> {b.eventDate}</div>
+                        <div className="flex items-center gap-2"><Calendar className="w-4 h-4 text-blue" /> {b.listingType === "Stay" && b.checkoutDate ? b.eventDate + " – " + b.checkoutDate : b.eventDate}</div>
                         <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-blue" /> {b.timeSlot || "Confirm time with host"}</div>
                         <div className="flex items-center gap-2 col-span-2"><MapPin className="w-4 h-4 text-blue" /> {b.venueCity}</div>
                       </div>
