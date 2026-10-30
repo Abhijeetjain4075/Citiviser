@@ -10,7 +10,14 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/db/repo/rateLimit", () => ({ checkRateLimit: mocks.checkRateLimit }));
-vi.mock("groq-sdk", () => ({ default: mocks.Groq }));
+vi.mock("groq-sdk", () => ({
+  default: class GroqMock {
+    chat = { completions: { create: mocks.groqCreate } };
+    constructor(_options: { apiKey: string }) {
+      mocks.Groq(_options);
+    }
+  },
+}));
 vi.mock("@/lib/groq", () => ({ verifyBlog: mocks.verifyBlog }));
 vi.mock("@/db/repo/blogs", () => ({ createBlog: mocks.createBlog }));
 vi.mock("@/lib/rankEngine", async () => {
@@ -63,9 +70,7 @@ describe("GET /api/cron/auto-blog", () => {
       allowed: true,
       resetAt: Date.now() + 24 * 60 * 60 * 1000,
     });
-    mocks.Groq.mockImplementation(() => ({
-      chat: { completions: { create: mocks.groqCreate } },
-    }));
+    mocks.Groq.mockReset();
     mocks.verifyBlog.mockResolvedValue({
       approved: true,
       reason: "AI content triage passed; human editorial approval is still required.",
