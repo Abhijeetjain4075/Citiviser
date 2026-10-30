@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { dbAtomic } from "@/db/client";
-import { bookings, venues } from "@/db/schema";
+import { auditLog, bookings, venues } from "@/db/schema";
 import { createVenue as repoCreateVenue } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
@@ -19,7 +19,7 @@ import { isVenuePriceUnitCompatible } from "@/lib/venuePricing";
 import { getSupabaseServer } from "@/lib/supabase/server";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
 import { pingWebSubHub } from "@/lib/rankEngine";
-import { audit } from "@/lib/audit";
+import { generateId } from "@/lib/id";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
 import { users } from "@/db/schema";
