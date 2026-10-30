@@ -8,5 +8,8 @@
       "path": "/api/cron/retention",
       "schedule": "0 4 * * *"
     }
+  ],
+  "regions": [
+    "icn1"
   ]
 }
