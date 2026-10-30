@@ -1,12 +1,13 @@
 import Link  from "next/link";
 import Image from "next/image";
-import type { Venue } from "@/types";
+import type { PublicVenueCard } from "@/lib/publicVenue";
+import { getVenuePrice, getVenuePriceUnitLabel } from "@/lib/venuePricing";
 import { AMENITY_ICONS } from "@/lib/utils";
 import { MapPin, Users, Star, Calendar, ShieldCheck, Lock } from "lucide-react";
 import { generateVoiceProps } from "@/lib/rankEngine";
 
 interface Props {
-  venue:    Venue;
+  venue:    PublicVenueCard & { rating?: number | null };
   priority?: boolean;
 }
 
@@ -14,13 +15,14 @@ export default function VenueCard({ venue, priority = false }: Props) {
   // Safe Fallbacks
   const cover        = venue.coverImage || venue.images?.[0] || "";
   const venueUrl     = `/venues/${venue.slug || venue.id}`;
-  const safeRating   = venue.rating || 0;
+  const safeRating   = Number.isFinite(Number(venue.rating)) ? Number(venue.rating) : 0;
   const safeCapacity = venue.maxGuestCapacity || venue.capacity || 0;
 
-  // 🌟 PEAK LOGIC: The State Machine Trigger (price is a numeric string —
-  // strict === 0 / !price never match "0", so coerce explicitly)
-  const numericPrice = Number((venue as any).price ?? 0);
-  const isUnclaimed = venue.status === "unclaimed" || !(numericPrice > 0);
+  // Listing state and price availability are separate concerns. A host-owned
+  // listing without a configured price must not be presented as unclaimed.
+  const numericPrice = getVenuePrice(venue.price);
+  const priceUnitLabel = getVenuePriceUnitLabel(venue.priceUnit);
+  const isUnclaimed = venue.status === "unclaimed";
 
   return (
     <article
@@ -29,14 +31,14 @@ export default function VenueCard({ venue, priority = false }: Props) {
       itemType="https://schema.org/Accommodation"
     >
       {/* ── IMAGE / FALLBACK BLOCK ── */}
-      <Link href={venueUrl} prefetch={false} className="relative overflow-hidden aspect-[4/3] block focus:outline-none bg-[#0A4D92]/5">
+      <Link href={venueUrl} prefetch={false} className="relative overflow-hidden aspect-[4/3] block bg-[#0A4D92]/5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#F26B21]">
         {cover ? (
           <Image 
             src={cover} 
             alt={venue.propertyName} 
             fill 
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw" 
-            className="object-cover group-hover:scale-105 transition-transform duration-700 ease-out" 
+            className="object-cover group-hover:scale-105 transition-transform duration-700 ease-out motion-reduce:transition-none" 
             priority={priority} 
           />
         ) : (
@@ -103,10 +105,16 @@ export default function VenueCard({ venue, priority = false }: Props) {
           <div className="flex-shrink-0 min-w-0">
             {isUnclaimed ? (
               <span className="text-[15px] font-black text-gray-900">Price on request</span>
+            ) : numericPrice === null ? (
+              <span className="text-[15px] font-black text-gray-900">Price on request</span>
             ) : (
               <p className="text-[15px] font-black text-gray-900 leading-tight">
-                {Number.isFinite(numericPrice) ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on request"}
-                <span className="text-xs font-bold text-gray-400"> / day</span>
+                ₹{numericPrice.toLocaleString("en-IN")}
+                {priceUnitLabel ? (
+                  <span className="text-xs font-bold text-gray-400"> {priceUnitLabel}</span>
+                ) : (
+                  <span className="block text-[11px] font-semibold text-gray-500">Host-listed rate · unit to confirm</span>
+                )}
                 <span className="block text-[11px] font-bold text-emerald-600">₹0 Citiviser fee</span>
               </p>
             )}
@@ -115,7 +123,7 @@ export default function VenueCard({ venue, priority = false }: Props) {
           <Link
             href={isUnclaimed ? venueUrl : `/inquire/${venue.id}`}
             prefetch={false}
-            className={`flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all whitespace-nowrap ${
+            className={`flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F26B21] ${
               isUnclaimed
                 ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 : "bg-[#0A4D92] text-white hover:bg-[#083d75] shadow-md shadow-[#0A4D92]/20"
