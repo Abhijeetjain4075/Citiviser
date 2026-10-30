@@ -235,11 +235,17 @@ ${platformData}`,
           if (turn1.toolCall) {
             const { name, args, callId } = turn1.toolCall;
             sse("tool_start", { name, label: toolLabel(name as ExtendedToolName) });
+            // Model tool-call arguments are untrusted JSON. The parser in
+            // lib/groq validates declared tool parameters, and this final
+            // boundary additionally requires a plain object before execution.
+            const rawArgs = args && typeof args === "object" && !Array.isArray(args)
+              ? args as Record<string, unknown>
+              : {};
             // Never trust a model-inferred budget period. The user's actual
             // conversation text is the source of truth for price comparisons.
-            const toolArgs = name === "search_venues"
-              ? { ...args, budgetUnit: getExplicitBudgetUnitFromMessages(safeMessages) ?? undefined }
-              : args;
+            const toolArgs: Record<string, unknown> = name === "search_venues"
+              ? { ...rawArgs, budgetUnit: getExplicitBudgetUnitFromMessages(safeMessages) ?? undefined }
+              : rawArgs;
             const rawResult = await executeTool(name as ExtendedToolName, toolArgs);
             const parsed    = JSON.parse(rawResult) as Record<string, unknown>;
             if (name === "search_venues" && Array.isArray(parsed.venues) && parsed.venues.length > 0) {
@@ -263,7 +269,7 @@ ${platformData}`,
                   };
                 });
               const lastUser = [...mutableMessages].reverse().find(m => m.role === "user")?.content ?? "";
-              const rag = await venueRAGAnswer({ question: lastUser, venues: venueContexts, city: String(args.city || "") });
+              const rag = await venueRAGAnswer({ question: lastUser, venues: venueContexts, city: typeof rawArgs.city === "string" ? rawArgs.city : "" });
               sse("rag_result", { answer: rag.answer, suggestedVenues: rag.suggestedVenues });
             }
             if (name === "suggest_price") sse("price_suggestion", { result: parsed });
