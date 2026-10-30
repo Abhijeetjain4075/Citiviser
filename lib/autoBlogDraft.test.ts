@@ -16,7 +16,7 @@ describe("automated blog draft schema", () => {
   it("accepts a complete long-form draft with a supported category", () => {
     const parsed = parseAutoBlogDraft(validDraft);
     expect(parsed.category).toBe("Venue Guide");
-    expect(parsed.body.split(/\\s+/).filter(Boolean).length).toBeGreaterThanOrEqual(1_200);
+    expect(parsed.body.split(/\s+/).filter(Boolean).length).toBeGreaterThanOrEqual(1_200);
   });
 
   it("rejects short content even when the JSON shape is valid", () => {
