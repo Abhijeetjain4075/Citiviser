@@ -22,7 +22,7 @@ vi.mock("@/db/repo/users", () => ({ getUserById: mocks.getUserById }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
-import { confirmBooking, hostRejectBooking, submitQuote } from "./booking";
+import { cancelBooking, confirmBooking, hostRejectBooking, submitQuote } from "./booking";
 
 function formData() {
   const data = new FormData();
@@ -97,6 +97,100 @@ describe("host-only booking actions", () => {
     expect(result).toMatchObject({ success: false, error: "Host access required." });
     expect(mocks.getUserById).not.toHaveBeenCalled();
     expect(mocks.checkRateLimit).not.toHaveBeenCalled();
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("reports a limiter outage separately from a host confirmation quota", async () => {
+    mocks.requireAuth.mockResolvedValue({
+      uid: "host-123",
+      email: "host@example.test",
+      isHost: true,
+      isAdmin: false,
+    });
+    mocks.checkRateLimit.mockResolvedValue({
+      allowed: false,
+      backendUnavailable: true,
+      resetAt: Date.now() + 60_000,
+    });
+
+    const result = await confirmBooking(formData());
+
+    expect(result).toMatchObject({
+      success: false,
+      error: "Booking confirmation is temporarily unavailable. Please retry shortly.",
+    });
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("reports a limiter outage separately from a host UTR-rejection quota", async () => {
+    mocks.requireAuth.mockResolvedValue({
+      uid: "host-123",
+      email: "host@example.test",
+      isHost: true,
+      isAdmin: false,
+    });
+    mocks.checkRateLimit.mockResolvedValue({
+      allowed: false,
+      backendUnavailable: true,
+      resetAt: Date.now() + 60_000,
+    });
+
+    const result = await hostRejectBooking(formData());
+
+    expect(result).toMatchObject({
+      success: false,
+      error: "UTR rejection is temporarily unavailable. Please retry shortly.",
+    });
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("reports a limiter outage separately from a host quote quota", async () => {
+    mocks.requireAuth.mockResolvedValue({
+      uid: "host-123",
+      email: "host@example.test",
+      emailVerified: true,
+      isHost: true,
+      isAdmin: false,
+    });
+    mocks.getUserById.mockResolvedValue({
+      id: "host-123",
+      email: "host@example.test",
+      deletedAt: null,
+    });
+    mocks.checkRateLimit.mockResolvedValue({
+      allowed: false,
+      backendUnavailable: true,
+      resetAt: Date.now() + 60_000,
+    });
+
+    const result = await submitQuote(quoteFormData());
+
+    expect(result).toMatchObject({
+      success: false,
+      error: "Quote submission is temporarily unavailable. Please retry shortly.",
+    });
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("reports a limiter outage separately from a guest cancellation quota", async () => {
+    mocks.requireAuth.mockResolvedValue({
+      uid: "guest-123",
+      email: "guest@example.test",
+      isHost: false,
+      isAdmin: false,
+    });
+    mocks.checkRateLimit.mockResolvedValue({
+      allowed: false,
+      backendUnavailable: true,
+      resetAt: Date.now() + 60_000,
+    });
+
+    const result = await cancelBooking(formData());
+
+    expect(result).toMatchObject({
+      success: false,
+      error: "Cancellation is temporarily unavailable. Please retry shortly.",
+    });
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
