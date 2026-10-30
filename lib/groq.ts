@@ -17,6 +17,7 @@
 
 import Groq from "groq-sdk";
 import type { BlogAIResult, VenueAIResult } from "@/types";
+import { parseBlogAIResult, parseReviewModerationResult, parseVenueAIResult } from "@/lib/aiOutput";
 
 // ── Models ───────────────────────────────────────────────────────────────────
 // All model IDs are env-overridable so a Groq deprecation never requires a
@@ -120,7 +121,7 @@ Respond with ONLY this exact JSON structure:
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw) as BlogAIResult;
+    return parseBlogAIResult(JSON.parse(raw)) as BlogAIResult;
   } catch (error) {
     console.error("verifyBlog AI Error:", error);
     return {
@@ -179,13 +180,13 @@ Respond ONLY with this exact JSON structure:
   const groq = getGroqClient();
   if (!groq) {
     return {
-      approved:       true,
-      reason:         "AI enhancement unavailable; no verification was performed.",
+      approved:       false,
+      reason:         "AI enhancement unavailable; manual review is required. No property or identity verification was performed.",
       aiDescription:  params.description,
       seoTitle:       `${params.propertyName} — ${params.category} in ${params.city}`,
       seoDescription: `Explore the ${params.propertyName} listing for ${params.category} in ${params.city}. Capacity and listed price are supplied by the host; confirm details directly.`,
       seoKeywords:    [params.category, params.city, "venue booking", "Citiviser India"],
-      score:          50,
+      score:          0,
     };
   }
 
@@ -199,7 +200,7 @@ Respond ONLY with this exact JSON structure:
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw) as VenueAIResult;
+    return parseVenueAIResult(JSON.parse(raw)) as VenueAIResult;
   } catch (error) {
     console.error("enhanceVenue AI Error:", error);
     return {
@@ -234,7 +235,7 @@ Respond ONLY with this exact JSON structure: {"approved": true, "reason": "Clear
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw);
+    return parseReviewModerationResult(JSON.parse(raw));
   } catch {
     return { approved: false, reason: "AI review unavailable — manual review is required." };
   }
