@@ -19,7 +19,7 @@ vi.mock("@/db/transaction", () => ({ dbAtomic: mocks.dbAtomic }));
 
 import { PATCH } from "./route";
 
-const actor = { uid: "host-123", email: "host@example.test" };
+const actor = { uid: "host-123", email: "host@example.test", isHost: true, isAdmin: false };
 const imageA = "https://res.cloudinary.com/demo/image/upload/v1/venue-a.jpg";
 const imageB = "https://res.cloudinary.com/demo/image/upload/v1/venue-b.jpg";
 const venue = {
@@ -81,6 +81,20 @@ describe("PATCH /api/host/listings", () => {
     mocks.checkRateLimit.mockResolvedValue({ allowed: true, resetAt: Date.now() + 60_000 });
     mocks.getClientIP.mockReturnValue("203.0.113.20");
     setupTransaction();
+  });
+
+  it("rejects authenticated customers before host listing reads", async () => {
+    mocks.requireAuth.mockResolvedValue({
+      uid: "customer-456",
+      email: "customer@example.test",
+      isHost: false,
+      isAdmin: false,
+    });
+
+    const response = await GET(request("https://citiviser.test/api/host/listings"));
+
+    expect(response.status).toBe(403);
+    expect(mocks.getDb).not.toHaveBeenCalled();
   });
 
   it("rejects unauthenticated callers before database work", async () => {
