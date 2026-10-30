@@ -117,7 +117,6 @@ export default async function AddVenuePage() {
                 <option value="per_event">Per event</option>
                 <option value="per_day">Per day</option>
                 <option value="per_night">Per night</option>
-                <option value="per_hour">Per hour</option>
               </select>
             </div>
             <div>
