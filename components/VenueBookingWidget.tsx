@@ -12,6 +12,7 @@ import { submitLead } from "@/app/actions/leads";
 import { formatINR } from "@/lib/utils";
 import { earliestBookableDateIST } from "@/lib/bookingPolicy";
 import { normalizeGuestCapacity } from "@/lib/venueCapacity";
+import { getVenuePrice, getVenuePriceUnitLabel } from "@/lib/venuePricing";
 
 export type BookingCardVenue = {
   id: string;
@@ -24,13 +25,6 @@ export type BookingCardVenue = {
 };
 
 const EVENT_TYPES = ["Wedding", "Reception", "Birthday", "Corporate Event", "Anniversary", "Engagement", "Conference", "Party", "Other"];
-const PRICE_UNIT_LABELS: Record<string, string> = {
-  day: "/ day", per_day: "/ day",
-  night: "/ night", per_night: "/ night",
-  event: "/ event", per_event: "/ event",
-  hour: "/ hour", per_hour: "/ hour",
-};
-
 function nextIsoDate(value: string): string {
   const parts = value.split("-").map(Number);
   if (parts.length !== 3 || parts.some((part) => !Number.isInteger(part))) return earliestBookableDateIST();
@@ -41,9 +35,9 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const isStay = venue.listingType === "Stay";
-  const listedPrice = Number(venue.price);
-  const hasPrice = Number.isFinite(listedPrice) && listedPrice > 0;
-  const unitLabel = PRICE_UNIT_LABELS[String(venue.priceUnit || "").toLowerCase()] || " (host-listed rate)";
+  const listedPrice = getVenuePrice(venue.price);
+  const hasPrice = listedPrice !== null;
+  const unitLabel = getVenuePriceUnitLabel(venue.priceUnit);
   const { minGuestCapacity: minG, maxGuestCapacity: maxG } = normalizeGuestCapacity(venue);
   const minimumBookingDate = useMemo(() => earliestBookableDateIST(), []);
 
@@ -120,8 +114,8 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
       <div className="flex items-baseline justify-between gap-3 mb-3">
         {hasPrice ? (
           <p className="text-[1.65rem] leading-none font-black text-gray-900 tracking-tight">
-            {formatINR(listedPrice)}
-            <span className="text-sm font-bold text-gray-400">{unitLabel}</span>
+            {formatINR(listedPrice!)}
+            {unitLabel ? <span className="text-sm font-bold text-gray-500"> {unitLabel}</span> : <span className="text-xs font-semibold text-gray-500"> · unit to confirm</span>}
           </p>
         ) : (
           <p className="text-xl font-black text-gray-900 tracking-tight">Price on host quote</p>
