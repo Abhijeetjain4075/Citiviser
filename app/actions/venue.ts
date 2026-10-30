@@ -454,7 +454,8 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
           if (adminUser) {
             await dispatchNotification({
               uid:     adminUser.id,
-              type:    "venue_approved",
+              // A submitted claim remains pending until an admin decision.
+              type:    "general",
               title:   "Venue claim submitted for review",
               message: `${data.propertyName} in ${data.city} was claimed and needs moderation.`,
               link:    "/admin",
