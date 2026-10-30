@@ -7,6 +7,11 @@ import { createErrorLog } from "@/db/repo/notifications";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { z } from "zod";
+import {
+  hashTelemetryIp,
+  sanitizeTelemetryPath,
+  sanitizeTelemetryText,
+} from "@/lib/errorTelemetry";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -76,9 +81,14 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ ok: true, message: "Error securely logged." });
-  } catch (error: any) {
-    // Never throw a 500 on the logger itself.
-    console.error("[Critical Logging Failure]:", error);
-    return NextResponse.json({ ok: false }, { status: 200 });
+  } catch (error: unknown) {
+    // Telemetry must not recurse; raw driver errors may include SQL and PII.
+    console.warn("[log-error] persistence failed; report dropped.", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return NextResponse.json({ ok: false }, {
+      status: 200,
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   }
 }
