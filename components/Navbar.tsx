@@ -90,7 +90,7 @@ function NavbarContent() {
                 <NotificationBell />
 
                 <div className="relative" data-usermenu>
-                  <button type="button" onClick={() => setUserMenu(v => !v)} className="flex items-center gap-2 rounded-full border-2 border-slate-200 hover:border-[#0A4D92] transition-colors p-0.5">
+                  <button type="button" onClick={() => setUserMenu(v => !v)} aria-label="Open account menu" aria-haspopup="menu" aria-expanded={userMenu} className="min-w-11 min-h-11 flex items-center justify-center gap-2 rounded-full border-2 border-slate-200 hover:border-[#0A4D92] transition-colors p-0.5">
                     {user.photoURL && !photoBroken ? (
                       <img src={user.photoURL} alt="Profile" width={32} height={32} onError={() => setPhotoBroken(true)} className="w-8 h-8 rounded-full object-cover" referrerPolicy="no-referrer" />
                     ) : (
@@ -134,7 +134,7 @@ function NavbarContent() {
               <>
                 <Link href="/venues" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Explore Venues</Link>
                 <Link href="/host/listings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Properties</Link>
-                <Link href="/host/bookings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Financial Ledger</Link>
+                <Link href="/host/bookings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Bookings & payments</Link>
               </>
             ) : (
               <>
@@ -149,7 +149,7 @@ function NavbarContent() {
                 <button type="button" onClick={() => { setShowLogin(true); setOpen(false); }} className="w-full mt-2 px-4 py-3.5 rounded-xl text-sm font-black bg-[#0A4D92] text-white shadow-md text-left">Sign In</button>
               </>
             )}
-          </div>
+          </nav>
         )}
       </header>
 
