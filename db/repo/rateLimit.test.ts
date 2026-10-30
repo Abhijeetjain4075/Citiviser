@@ -43,3 +43,69 @@ describe("Postgres rate-limit outage behavior", () => {
     expect(result.backendUnavailable).toBeUndefined();
   });
 });
+
+
+describe("rate-limit key privacy and validation", () => {
+  beforeEach(() => {
+    getSql.mockReset();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    vi.stubEnv("RATE_LIMIT_HMAC_SECRET", "test-hmac-secret");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("stores stable keyed digests rather than raw IP addresses", async () => {
+    const sqlCall = vi.fn().mockResolvedValue([
+      { count: 1, reset_ms: Date.now() + 60_000 },
+    ]);
+    getSql.mockReturnValue(sqlCall);
+
+    await checkRateLimit({
+      key: "public-venues:list:203.0.113.20",
+      max: 60,
+      windowMs: 60_000,
+      failClosed: true,
+    });
+
+    const storedKey = sqlCall.mock.calls[0][1] as string;
+    expect(storedKey).toMatch(/^public-venues:[a-f0-9]{64}$/);
+    expect(storedKey).not.toContain("203.0.113.20");
+    expect(sqlCall.mock.calls[0].slice(1)).not.toContain("203.0.113.20");
+  });
+
+  it("does not collapse distinct punctuation variants into the same rate-limit counter", async () => {
+    const sqlCall = vi.fn().mockResolvedValue([
+      { count: 1, reset_ms: Date.now() + 60_000 },
+    ]);
+    getSql.mockReturnValue(sqlCall);
+
+    await checkRateLimit({ key: "public-search:user/a", max: 20, windowMs: 60_000 });
+    await checkRateLimit({ key: "public-search:user_a", max: 20, windowMs: 60_000 });
+
+    const firstKey = sqlCall.mock.calls[0][1] as string;
+    const secondKey = sqlCall.mock.calls[1][1] as string;
+    expect(firstKey).not.toBe(secondKey);
+  });
+
+  it("rejects invalid limits instead of silently creating a weak counter", async () => {
+    await expect(checkRateLimit({
+      key: "test:key",
+      max: 0,
+      windowMs: 60_000,
+    })).rejects.toThrow("maximum must be a positive safe integer");
+    await expect(checkRateLimit({
+      key: "test:key",
+      max: 5,
+      windowMs: 0,
+    })).rejects.toThrow("window must be between 1 second and 7 days");
+    await expect(checkRateLimit({
+      key: "x".repeat(1_025),
+      max: 5,
+      windowMs: 60_000,
+    })).rejects.toThrow("key must contain between 1 and 1,024 characters");
+    expect(getSql).not.toHaveBeenCalled();
+  });
+});
