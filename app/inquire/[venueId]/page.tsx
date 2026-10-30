@@ -14,6 +14,7 @@ import Link from "next/link";
 import { Calendar, Users, ArrowRight, ShieldCheck, Loader2, MapPin, User, PartyPopper, Music, Wine, UtensilsCrossed, BadgeCheck } from "lucide-react";
 import { submitLead } from "@/app/actions/leads";
 import { formatINR } from "@/lib/utils";
+import { getVenuePrice, getVenuePriceUnitLabel } from "@/lib/venuePricing";
 import { earliestBookableDateIST } from "@/lib/bookingPolicy";
 
 interface VenueContext {
@@ -23,7 +24,8 @@ interface VenueContext {
   propertyType?: string;
   listingType?: "Venue" | "Stay" | null;
   city?: string;
-  price?: number | null;
+  price?: number | string | null;
+  priceUnit?: string | null;
   minGuestCapacity?: number | null;
   maxGuestCapacity?: number | null;
   coverImage?: string | null;
@@ -151,7 +153,9 @@ export default function InquiryPage() {
   };
 
   // ── 5. PRICE HINT (never shows a fake ₹0) ────────────────────────────────
-  const showPrice = !!venue?.price && venue.price > 0;
+  const listedPrice = getVenuePrice(venue?.price);
+  const priceUnitLabel = getVenuePriceUnitLabel(venue?.priceUnit);
+  const showPrice = listedPrice !== null;
   const capHint = venue?.maxGuestCapacity ? `Up to ${venue.maxGuestCapacity.toLocaleString("en-IN")} guests` : null;
 
   // ── 6. RENDER ────────────────────────────────────────────────────────────
@@ -176,7 +180,7 @@ export default function InquiryPage() {
           </div>
           {(showPrice || capHint) && (
             <div className="flex items-center justify-center gap-3 mt-3 text-sm font-bold text-gray-500">
-              {showPrice && <span className="text-gray-900">{formatINR(venue!.price!)}<span className="text-gray-400 font-semibold"> / day</span></span>}
+              {showPrice && <span className="text-gray-900">{formatINR(listedPrice!)}{priceUnitLabel ? <span className="text-gray-500 font-semibold"> {priceUnitLabel}</span> : <span className="text-gray-500 font-semibold"> · unit to confirm</span>}</span>}
               {capHint && <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{capHint}</span>}
             </div>
           )}
