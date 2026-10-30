@@ -44,3 +44,124 @@ export function parseVenueAIResult(value: unknown) {
 export function parseReviewModerationResult(value: unknown) {
   return ReviewModerationResultSchema.parse(value);
 }
+
+export const AssistantToolNameSchema = z.enum([
+  "search_venues",
+  "get_booking_help",
+  "suggest_price",
+]);
+
+const AssistantSearchArgsSchema = z.object({
+  city: z.string().trim().min(1).max(100),
+  category: z.string().trim().max(80).optional(),
+  maxGuests: z.number().int().min(1).max(100_000).optional(),
+  maxBudget: z.number().finite().min(0).max(9_999_999_999.99).optional(),
+}).strict();
+
+const AssistantBookingHelpArgsSchema = z.object({}).strict();
+
+const AssistantSuggestPriceArgsSchema = z.object({
+  venueName: z.string().trim().min(1).max(120),
+  basePrice: z.number().finite().gt(0).max(100_000_000),
+  userOffer: z.number().finite().gt(0).max(100_000_000),
+}).strict();
+
+export function parseAssistantToolCall(name: unknown, argumentsText: unknown) {
+  const parsedName = AssistantToolNameSchema.parse(name);
+  if (typeof argumentsText !== "string" || argumentsText.length > 8_192) {
+    throw new Error("Invalid or oversized assistant tool arguments.");
+  }
+  const rawArgs: unknown = JSON.parse(argumentsText);
+  let args: unknown;
+  switch (parsedName) {
+    case "search_venues":
+      args = AssistantSearchArgsSchema.parse(rawArgs);
+      break;
+    case "get_booking_help":
+      args = AssistantBookingHelpArgsSchema.parse(rawArgs);
+      break;
+    case "suggest_price":
+      args = AssistantSuggestPriceArgsSchema.parse(rawArgs);
+      break;
+  }
+  return { name: parsedName, args };
+}
+
+export const VenueRagOutputSchema = z.object({
+  answer: z.string().trim().min(1).max(4_000),
+  suggestedVenueNumbers: z.array(z.number().int().min(1)).max(3),
+}).strict();
+
+export function parseVenueRagOutput(value: unknown, venueCount: number) {
+  const parsed = VenueRagOutputSchema.parse(value);
+  if (parsed.suggestedVenueNumbers.some((number) => number > venueCount)) {
+    throw new Error("RAG output referenced an unknown venue index.");
+  }
+  return parsed;
+}
+
+export const AgentPlanSchema = z.object({
+  steps: z.array(z.string().trim().min(1).max(120)).min(1).max(8),
+  city: z.string().trim().max(100),
+  category: z.string().trim().max(80),
+  minCapacity: z.number().int().min(0).max(100_000),
+  maxBudget: z.number().finite().min(0).max(9_999_999_999.99),
+  eventType: z.string().trim().min(1).max(60),
+}).strict();
+
+export function parseAgentPlan(value: unknown) {
+  return AgentPlanSchema.parse(value);
+}
+
+export const AgentRankOutputSchema = z.object({
+  recommendations: z.array(z.object({
+    venueIndex: z.number().int().min(0),
+  }).strict()).max(3),
+}).strict();
+
+export function parseAgentRankOutput(value: unknown, venueCount: number) {
+  const parsed = AgentRankOutputSchema.parse(value);
+  if (parsed.recommendations.some((item) => item.venueIndex >= venueCount)) {
+    throw new Error("Agent ranking referenced an unknown venue index.");
+  }
+  return parsed;
+}
+
+export const ScrapedVenueAIResultSchema = z.object({
+  approved: z.literal(false),
+  refinedName: z.string().trim().min(1).max(160),
+  inferredCapacity: z.string().max(120),
+  aiDescription: z.string().max(5_000),
+  seoTitle: z.string().max(120),
+  seoDescription: z.string().max(300),
+  spatialVibe: z.string().max(1_000),
+  capacityTier: z.union([
+    z.enum(["Intimate (Up to 50)", "Mid-Size (50-200)", "Grand (200+)"]),
+    z.literal(""),
+  ]),
+  idealFor: z.array(z.string().trim().min(1).max(80)).max(8),
+}).strict();
+
+export const VendorModerationResultSchema = z.object({
+  approved: z.literal(false),
+  spamDetected: z.boolean(),
+  cleanedName: z.string().trim().min(1).max(160),
+  cleanedDescription: z.string().max(5_000),
+  reason: z.string().trim().min(1).max(500),
+}).strict();
+
+export const VendorOutreachMessageSchema = z.object({
+  message: z.string().trim().min(20).max(600),
+}).strict();
+
+export function parseScrapedVenueAIResult(value: unknown) {
+  return ScrapedVenueAIResultSchema.parse(value);
+}
+
+export function parseVendorModerationResult(value: unknown) {
+  return VendorModerationResultSchema.parse(value);
+}
+
+export function parseVendorOutreachMessage(value: unknown) {
+  return VendorOutreachMessageSchema.parse(value);
+}
