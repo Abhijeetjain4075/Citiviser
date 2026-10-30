@@ -17,7 +17,7 @@ vi.mock("@/lib/rateLimit", () => ({
 vi.mock("@/db/client", () => ({ getDb: mocks.getDb }));
 vi.mock("@/db/transaction", () => ({ dbAtomic: mocks.dbAtomic }));
 
-import { PATCH } from "./route";
+import { GET, PATCH } from "./route";
 
 const actor = { uid: "host-123", email: "host@example.test", isHost: true, isAdmin: false };
 const imageA = "https://res.cloudinary.com/demo/image/upload/v1/venue-a.jpg";
