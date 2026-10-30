@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { NextRequest } from "next/server";
+import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
@@ -43,7 +43,7 @@ const venue = {
 };
 
 function request(query = "leadId=lead_abc123") {
-  return new Request(`https://citiviser.test/api/host/quote-context?${query}`) as unknown as NextRequest;
+  return new NextRequest(`https://citiviser.test/api/host/quote-context?${query}`);
 }
 
 function setupDb(leadRows: unknown[] = [lead], venueRows: unknown[] = [venue]) {
