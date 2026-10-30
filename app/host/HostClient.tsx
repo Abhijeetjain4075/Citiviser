@@ -330,7 +330,7 @@ function HostAcquisitionPortal() {
   // =========================================================================
   return (
     <>
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} forceType="host" />
       <div className="min-h-screen bg-slate-50/30 pb-20">
         
         <header className="bg-gradient-to-r from-[#0b1120] to-[#1e293b] py-12 border-b border-white/10 relative overflow-hidden">
