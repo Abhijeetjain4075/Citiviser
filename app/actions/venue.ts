@@ -247,7 +247,8 @@ export async function createVenue(
         if (adminUser) {
           await dispatchNotification({
             uid:     adminUser.id,
-            type:    "venue_approved",
+            // A submission is pending moderation, not an approval event.
+            type:    "general",
             title:   "New venue submitted for review",
             message: `${data.propertyName} in ${data.city} submitted by ${data.ownerName}.`,
             link:    "/admin",
