@@ -21,6 +21,18 @@ describe("billing-period-aware public venue price filters", () => {
     expect(passesVenueBudget({ price: 80_000, priceUnit: "day" }, 100_000, "per_event")).toBe(false);
   });
 
+  it("keeps legacy rows with a missing billing unit visible but non-comparable", () => {
+    const legacy = { price: 45_000 };
+    expect(passesVenueBudget(legacy, 100_000, "per_event")).toBe(false);
+    expect(passesVenueBudget(legacy, 100_000, "")).toBe(true);
+    expect(compareVenuePrices(
+      legacy,
+      { price: 20_000, priceUnit: "event" },
+      "asc",
+      "per_event",
+    )).toBe(1);
+  });
+
   it("does not treat unknown, zero or nonnumeric price as a comparable price", () => {
     expect(passesVenueBudget({ price: 0, priceUnit: "per_event" }, 100_000, "per_event")).toBe(false);
     expect(passesVenueBudget({ price: "unknown", priceUnit: "per_event" }, 100_000, "per_event")).toBe(false);
