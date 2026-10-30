@@ -90,6 +90,49 @@ describe("rate-limit key privacy and validation", () => {
     expect(firstKey).not.toBe(secondKey);
   });
 
+  it("continues the primary rate-limit decision when bounded cleanup rejects", async () => {
+    const cleanupSql = vi.fn().mockRejectedValue(new Error("cleanup unavailable"));
+    const primarySql = vi.fn().mockResolvedValue([
+      { count: 1, reset_ms: Date.now() + 60_000 },
+    ]);
+    getSql.mockReturnValueOnce(cleanupSql).mockReturnValueOnce(primarySql);
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const result = await checkRateLimit({
+      key: "public-search:203.0.113.80",
+      max: 10,
+      windowMs: 60_000,
+      failClosed: true,
+    });
+
+    expect(result.allowed).toBe(true);
+    expect(cleanupSql).toHaveBeenCalledTimes(1);
+    expect(String(cleanupSql.mock.calls[0][0])).toContain("LIMIT 500");
+    expect(primarySql).toHaveBeenCalledTimes(1);
+  });
+
+  it("continues the primary rate-limit decision when cleanup cannot initialize", async () => {
+    const primarySql = vi.fn().mockResolvedValue([
+      { count: 1, reset_ms: Date.now() + 60_000 },
+    ]);
+    getSql.mockImplementationOnce(() => {
+      throw new Error("connection not configured");
+    }).mockReturnValueOnce(primarySql);
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const result = await checkRateLimit({
+      key: "public-search:203.0.113.81",
+      max: 10,
+      windowMs: 60_000,
+      failClosed: true,
+    });
+
+    expect(result.allowed).toBe(true);
+    expect(primarySql).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects invalid limits instead of silently creating a weak counter", async () => {
     await expect(checkRateLimit({
       key: "test:key",
