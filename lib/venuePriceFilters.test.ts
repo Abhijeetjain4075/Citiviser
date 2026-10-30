@@ -14,6 +14,13 @@ describe("billing-period-aware public venue price filters", () => {
     expect(passesVenueBudget({ price: 80_000, priceUnit: "per_night" }, 100_000, "per_event")).toBe(false);
   });
 
+  it("accepts normalized public DTO units from the public venue adapter", () => {
+    expect(passesVenueBudget({ price: 80_000, priceUnit: "event" }, 100_000, "per_event")).toBe(true);
+    expect(passesVenueBudget({ price: 80_000, priceUnit: "day" }, 100_000, "per_day")).toBe(true);
+    expect(passesVenueBudget({ price: 80_000, priceUnit: "night" }, 100_000, "per_night")).toBe(true);
+    expect(passesVenueBudget({ price: 80_000, priceUnit: "day" }, 100_000, "per_event")).toBe(false);
+  });
+
   it("does not treat unknown, zero or nonnumeric price as a comparable price", () => {
     expect(passesVenueBudget({ price: 0, priceUnit: "per_event" }, 100_000, "per_event")).toBe(false);
     expect(passesVenueBudget({ price: "unknown", priceUnit: "per_event" }, 100_000, "per_event")).toBe(false);
