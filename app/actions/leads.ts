@@ -77,7 +77,12 @@ export async function submitLead(
       failClosed: true,
     });
     if (!rlVenue.allowed) {
-      return { success: false, error: "This venue has received several inquiries from you recently. Please wait a bit before sending another." };
+      return {
+        success: false,
+        error: rlVenue.backendUnavailable
+          ? "Inquiry submission is temporarily unavailable. Please retry shortly."
+          : "This venue has received several inquiries from you recently. Please wait a bit before sending another.",
+      };
     }
     const rlIp = await checkRateLimit({
       key: `lead:${clientIp}`,
@@ -86,7 +91,12 @@ export async function submitLead(
       failClosed: true,
     });
     if (!rlIp.allowed) {
-      return { success: false, error: "Too many requests from this network. Please try again later." };
+      return {
+        success: false,
+        error: rlIp.backendUnavailable
+          ? "Inquiry submission is temporarily unavailable. Please retry shortly."
+          : "Too many requests from this network. Please try again later.",
+      };
     }
   } catch {
     return { success: false, error: "Inquiry service is temporarily unavailable. Please try again shortly." };
