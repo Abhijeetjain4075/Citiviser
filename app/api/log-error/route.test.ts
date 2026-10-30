@@ -103,6 +103,26 @@ describe("POST /api/log-error", () => {
     expect(mocks.createErrorLog).not.toHaveBeenCalled();
   });
 
+  it("redacts personal data and strips URL query strings before persistence", async () => {
+    const response = await POST(request(JSON.stringify({
+      message: "Failure for person@example.test at 9876543210; token=secret-token",
+      stack: "Bearer secret-stack-token",
+      category: "general",
+      url: "https://citiviser.test/guest?access_token=private-value#fragment",
+    })));
+
+    expect(response.status).toBe(200);
+    const stored = mocks.createErrorLog.mock.calls[0][0];
+    expect(stored.message).toContain("[REDACTED_EMAIL]");
+    expect(stored.message).toContain("[REDACTED_PHONE]");
+    expect(stored.message).toContain("[REDACTED]");
+    expect(stored.message).not.toContain("person@example.test");
+    expect(stored.message).not.toContain("9876543210");
+    expect(stored.stack).toContain("Bearer [REDACTED]");
+    expect(stored.url).toBe("/guest");
+    expect(stored.ip).toMatch(/^hmac:[a-f0-9]{32}$/);
+  });
+
   it("keeps telemetry best-effort when the database write fails", async () => {
     mocks.createErrorLog.mockRejectedValue(new Error("database unavailable"));
     const response = await POST(request(JSON.stringify({ message: "test", category: "general" })));
