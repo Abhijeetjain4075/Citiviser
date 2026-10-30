@@ -40,7 +40,7 @@ vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServer: mocks.getSupabaseServer }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
-import { claimVenue, createVenue, updateVenueStatus } from "./venue";
+import { claimVenue, createVenue, deleteVenueAsAdmin, updateVenuePriceAsAdmin, updateVenueStatus } from "./venue";
 
 const actor = {
   uid: "host-123",
@@ -325,6 +325,87 @@ describe("updateVenueStatus moderation state machine", () => {
     });
     expect(tx.update).toHaveBeenCalledTimes(1);
     expect(tx.insert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("admin venue maintenance actions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.requireAdmin.mockResolvedValue({
+      uid: "admin-123",
+      email: "admin@example.test",
+      isAdmin: true,
+      isHost: true,
+    });
+  });
+
+  it("validates admin price edits before opening a transaction", async () => {
+    const result = await updateVenuePriceAsAdmin("venue_123", "-100");
+
+    expect(result).toMatchObject({ success: false });
+    expect((result as { error: string }).error).toContain("at least ₹500");
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("updates price and writes audit evidence inside the transaction", async () => {
+    const { updateSet, insertValues } = setupModerationTransaction();
+
+    const result = await updateVenuePriceAsAdmin("venue_pending_123", "120000");
+
+    expect(result).toEqual({ success: true });
+    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({
+      price: "120000.00",
+    }));
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      actorUid: "admin-123",
+      action: "venue.price_updated",
+      targetType: "venue",
+      targetId: "venue_pending_123",
+      metadata: expect.objectContaining({ toPrice: "120000.00" }),
+    }));
+  });
+
+  it("does not soft-delete a venue while active bookings exist", async () => {
+    const { tx } = setupModerationTransaction({
+      activeBookings: [{ id: "booking_active_123" }],
+    });
+
+    const result = await deleteVenueAsAdmin("venue_pending_123");
+
+    expect(result).toMatchObject({ success: false });
+    expect((result as { error: string }).error).toContain("Resolve active bookings");
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("soft-deletes a venue and audits the status change atomically", async () => {
+    const { updateSet, insertValues } = setupModerationTransaction();
+
+    const result = await deleteVenueAsAdmin("venue_pending_123");
+
+    expect(result).toEqual({ success: true });
+    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({
+      status: "deleted",
+      deletedAt: expect.any(Date),
+      updatedAt: expect.any(Date),
+    }));
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      actorUid: "admin-123",
+      action: "venue.soft_deleted",
+      targetId: "venue_pending_123",
+      metadata: expect.objectContaining({ toStatus: "deleted" }),
+    }));
+  });
+
+  it("does not report successful deletion if the audit write fails", async () => {
+    setupModerationTransaction({ auditFailure: true });
+
+    const result = await deleteVenueAsAdmin("venue_pending_123");
+
+    expect(result).toMatchObject({
+      success: false,
+      error: "The venue could not be deleted. No deletion was committed.",
+    });
   });
 });
 
