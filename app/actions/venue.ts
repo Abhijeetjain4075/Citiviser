@@ -33,7 +33,7 @@ const VenueSchema = z.object({
   state:             z.string().trim().min(2,  "State is required"),
   pincode:           z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
   price:             z.coerce.number().min(500, "Price must be at least ₹500"),
-  priceUnit:         z.enum(["per_day", "per_night", "per_event", "per_hour"]).default("per_event"),
+  priceUnit:         z.enum(["per_day", "per_night", "per_event"]).default("per_event"),
   advancePercentage: z.coerce.number().min(1).max(100).default(20),
   minGuestCapacity:  z.coerce.number().min(1).default(1),
   maxGuestCapacity:  z.coerce.number().min(1, "Maximum capacity is required"),
@@ -45,7 +45,7 @@ const VenueSchema = z.object({
   upiId:             Schemas.upiId,
 }).refine((value) => value.listingType === "Stay"
   ? ["per_night", "per_day"].includes(value.priceUnit)
-  : ["per_event", "per_hour", "per_day"].includes(value.priceUnit), {
+  : ["per_event", "per_day"].includes(value.priceUnit), {
   message: "Choose a billing unit that matches the listing type.",
   path: ["priceUnit"],
 });
