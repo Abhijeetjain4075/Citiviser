@@ -14,25 +14,45 @@
 -- are platform-owned and cannot be changed by a project migration; keep the
 -- Data API "automatically expose new tables" setting disabled/reviewed too.
 
-DO $preflight$
+-- The production project has an ensure_rls DDL event trigger, but plain
+-- PostgreSQL migration-contract environments do not necessarily have that
+-- Supabase-managed trigger. Explicitly enable RLS on each existing public
+-- table and add an independent restrictive deny policy for browser roles.
+-- This migration intentionally makes all public-schema business data
+-- server-mediated; browser clients use Supabase Auth only.
+DO $enable_public_rls$
 DECLARE
-  unprotected_table text;
+  relation record;
 BEGIN
-  SELECT c.relname
-    INTO unprotected_table
-    FROM pg_class c
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-   WHERE n.nspname = 'public'
-     AND c.relkind IN ('r', 'p')
-     AND NOT c.relrowsecurity
-   ORDER BY c.relname
-   LIMIT 1;
+  FOR relation IN
+    SELECT n.nspname, c.relname
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relkind IN ('r', 'p')
+     ORDER BY c.relname
+  LOOP
+    EXECUTE format(
+      'ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY',
+      relation.nspname,
+      relation.relname
+    );
 
-  IF unprotected_table IS NOT NULL THEN
-    RAISE EXCEPTION 'Refusing to harden Data API grants while public.%.row-level security is disabled', unprotected_table;
-  END IF;
+    EXECUTE format(
+      'DROP POLICY IF EXISTS %I ON %I.%I',
+      'citiviser_deny_direct_data_api',
+      relation.nspname,
+      relation.relname
+    );
+    EXECUTE format(
+      'CREATE POLICY %I ON %I.%I AS RESTRICTIVE FOR ALL TO anon, authenticated USING (false) WITH CHECK (false)',
+      'citiviser_deny_direct_data_api',
+      relation.nspname,
+      relation.relname
+    );
+  END LOOP;
 END
-$preflight$;
+$enable_public_rls$;
 
 -- Remove both table-level and column-level grants (PostgreSQL REVOKE on a
 -- table also removes corresponding column grants).
@@ -55,6 +75,11 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
+
+-- New PostgreSQL functions grant EXECUTE to PUBLIC by default. Do not allow
+-- future public routines to become browser-callable unless explicitly granted.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
 DO $verify$
 DECLARE
@@ -136,7 +161,10 @@ BEGIN
       CROSS JOIN LATERAL aclexplode(d.defaclacl) a
      WHERE d.defaclrole = 'postgres'::regrole
        AND d.defaclnamespace = 'public'::regnamespace
-       AND a.grantee IN ('anon'::regrole, 'authenticated'::regrole)
+       AND (
+         a.grantee IN ('anon'::regrole, 'authenticated'::regrole)
+         OR (a.grantee = 0 AND d.defaclobjtype = 'f')
+       )
        AND d.defaclobjtype IN ('r', 'S', 'f')
   ) THEN
     RAISE EXCEPTION 'Broad postgres default privileges remain for anon/authenticated in public';
