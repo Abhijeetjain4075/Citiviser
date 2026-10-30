@@ -38,6 +38,12 @@ export async function POST(req: NextRequest) {
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
+  if (rl.backendUnavailable) {
+    return NextResponse.json(
+      { error: "Our contact service is temporarily unavailable. Please try again shortly." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many requests. Please wait 15 minutes before trying again." },
@@ -80,6 +86,7 @@ export async function POST(req: NextRequest) {
     // ── 3. Config check ──
     const RESEND_KEY  = process.env.RESEND_API_KEY;
     const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
+    const EMAIL_FROM  = process.env.EMAIL_FROM;
 
     // Fail loudly if ADMIN_EMAIL is not set — but give the user an honest,
     // actionable message instead of a bare "Service misconfigured" 500.
@@ -92,11 +99,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!RESEND_KEY) {
-      console.error("RESEND_API_KEY is not configured — contact form cannot deliver.");
+    if (!RESEND_KEY || !EMAIL_FROM) {
+      console.error("RESEND_API_KEY or EMAIL_FROM is not configured — contact form cannot deliver.");
       return NextResponse.json(
         { error: "Our contact service is temporarily unavailable. Please email us directly at citiviser@gmail.com." },
-        { status: 503 }
+        { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -113,7 +120,7 @@ export async function POST(req: NextRequest) {
         "Content-Type":  "application/json",
       },
       body: JSON.stringify({
-        from:    process.env.EMAIL_FROM || "Citiviser <onboarding@resend.dev>",
+        from:    EMAIL_FROM,
         to:      [ADMIN_EMAIL],
         reply_to: safeEmail,
         subject: `[Contact] ${eSubject || "Website Enquiry"} — ${eName}`,

@@ -20,6 +20,8 @@ export interface RateLimitResult {
   allowed:   boolean;
   remaining: number;
   resetAt:   number;
+  /** True when the backing store failed and failClosed denied the request. */
+  backendUnavailable?: boolean;
 }
 
 /**
@@ -73,7 +75,7 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
     // cost blowout during DB outages.
     console.warn(`[rateLimit] Postgres unavailable for key=${opts.key}, ${opts.failClosed ? "failing closed" : "failing open"}:`, err);
     if (opts.failClosed) {
-      return { allowed: false, remaining: 0, resetAt: now + opts.windowMs };
+      return { allowed: false, remaining: 0, resetAt: now + opts.windowMs, backendUnavailable: true };
     }
     return { allowed: true, remaining: opts.max, resetAt: now + opts.windowMs };
   }
