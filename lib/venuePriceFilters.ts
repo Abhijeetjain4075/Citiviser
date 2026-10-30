@@ -5,6 +5,22 @@ export interface VenuePriceComparable {
   priceUnit: string | null | undefined;
 }
 
+function normalizePriceUnit(value: string | null | undefined): ComparableVenuePriceUnit | "" {
+  switch (value) {
+    case "per_event":
+    case "event":
+      return "per_event";
+    case "per_day":
+    case "day":
+      return "per_day";
+    case "per_night":
+    case "night":
+      return "per_night";
+    default:
+      return "";
+  }
+}
+
 /**
  * Do not compare price amounts that represent different billing periods.
  * With no explicit period, a budget slider must not hide listings.
@@ -18,7 +34,7 @@ export function passesVenueBudget(
     return true;
   }
   const price = Number(venue.price);
-  return venue.priceUnit === budgetUnit && Number.isFinite(price) && price > 0 && price <= maxBudget;
+  return normalizePriceUnit(venue.priceUnit) === budgetUnit && Number.isFinite(price) && price > 0 && price <= maxBudget;
 }
 
 export function compareVenuePrices(
@@ -28,11 +44,12 @@ export function compareVenuePrices(
   budgetUnit: ComparableVenuePriceUnit | "",
 ): number {
   if (!budgetUnit) return 0;
-  const priceA = a.priceUnit === budgetUnit && Number.isFinite(Number(a.price)) && Number(a.price) > 0
+  const priceA = normalizePriceUnit(a.priceUnit) === budgetUnit && Number.isFinite(Number(a.price)) && Number(a.price) > 0
     ? Number(a.price)
     : Number.POSITIVE_INFINITY;
-  const priceB = b.priceUnit === budgetUnit && Number.isFinite(Number(b.price)) && Number(b.price) > 0
+  const priceB = normalizePriceUnit(b.priceUnit) === budgetUnit && Number.isFinite(Number(b.price)) && Number(b.price) > 0
     ? Number(b.price)
     : Number.POSITIVE_INFINITY;
+  if (priceA === Number.POSITIVE_INFINITY && priceB === Number.POSITIVE_INFINITY) return 0;
   return direction === "asc" ? priceA - priceB : priceB - priceA;
 }
