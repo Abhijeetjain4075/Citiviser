@@ -101,7 +101,9 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   if (!attemptLimit.allowed) {
     return {
       success: false,
-      error: "Too many UTR attempts, or attempt limits are temporarily unavailable. Please try again later.",
+      error: attemptLimit.backendUnavailable
+        ? "UTR submission is temporarily unavailable. Please retry shortly."
+        : "Too many UTR attempts. Please try again later.",
     };
   }
 
@@ -327,7 +329,12 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       failClosed: true,
     });
     if (!actionLimit.allowed) {
-      return { success: false, error: "Too many booking-rejection attempts. Please try again later." };
+      return {
+        success: false,
+        error: actionLimit.backendUnavailable
+          ? "UTR rejection is temporarily unavailable. Please retry shortly."
+          : "Too many booking-rejection attempts. Please try again later.",
+      };
     }
 
     const result = await dbAtomic(async (tx) => {
@@ -422,7 +429,12 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
       failClosed: true,
     });
     if (!actionLimit.allowed) {
-      return { success: false, error: "Too many cancellation attempts. Please try again later." };
+      return {
+        success: false,
+        error: actionLimit.backendUnavailable
+          ? "Cancellation is temporarily unavailable. Please retry shortly."
+          : "Too many cancellation attempts. Please try again later.",
+      };
     }
 
     const result = await dbAtomic(async (tx) => {
@@ -527,7 +539,12 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
       failClosed: true,
     });
     if (!actionLimit.allowed) {
-      return { success: false, error: "Too many booking-confirmation attempts. Please try again later." };
+      return {
+        success: false,
+        error: actionLimit.backendUnavailable
+          ? "Booking confirmation is temporarily unavailable. Please retry shortly."
+          : "Too many booking-confirmation attempts. Please try again later.",
+      };
     }
 
     const result = await dbAtomic(async (tx) => {
@@ -610,7 +627,12 @@ export async function linkAnonLeadToRealUser(formData: FormData): Promise<Action
       failClosed: true,
     });
     if (!linkLimit.allowed) {
-      return { success: false, error: "Too many inquiry-link attempts. Please try again later." };
+      return {
+        success: false,
+        error: linkLimit.backendUnavailable
+          ? "Inquiry linking is temporarily unavailable. Please retry shortly."
+          : "Too many inquiry-link attempts. Please try again later.",
+      };
     }
 
     const appUser = await getUserById(caller.uid);
@@ -691,7 +713,12 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       failClosed: true,
     });
     if (!actionLimit.allowed) {
-      return { success: false, error: "Too many quote submissions. Please try again later." };
+      return {
+        success: false,
+        error: actionLimit.backendUnavailable
+          ? "Quote submission is temporarily unavailable. Please retry shortly."
+          : "Too many quote submissions. Please try again later.",
+      };
     }
 
     const result = await dbAtomic(async (tx) => {
