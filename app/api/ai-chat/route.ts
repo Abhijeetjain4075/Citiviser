@@ -16,6 +16,7 @@ import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import type { Venue } from "@/types";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import { readJsonWithinLimit } from "@/lib/requestBody";
+import { getExplicitBudgetUnitFromMessages } from "@/lib/budgetPolicy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -228,7 +229,12 @@ ${platformData}`,
           if (turn1.toolCall) {
             const { name, args, callId } = turn1.toolCall;
             sse("tool_start", { name, label: toolLabel(name as ExtendedToolName) });
-            const rawResult = await executeTool(name as ExtendedToolName, args);
+            // Never trust a model-inferred budget period. The user's actual
+            // conversation text is the source of truth for price comparisons.
+            const toolArgs = name === "search_venues"
+              ? { ...args, budgetUnit: getExplicitBudgetUnitFromMessages(safeMessages) ?? undefined }
+              : args;
+            const rawResult = await executeTool(name as ExtendedToolName, toolArgs);
             const parsed    = JSON.parse(rawResult) as Record<string, unknown>;
             if (name === "search_venues" && Array.isArray(parsed.venues) && parsed.venues.length > 0) {
               const venueList      = parsed.venues as any[];
