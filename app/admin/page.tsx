@@ -19,7 +19,7 @@ import { requireAdmin } from "@/lib/auth";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
-import { createBlog, softDeleteBlog } from "@/db/repo/blogs";
+import { publishBlogAsAdmin, deleteBlogAsAdmin } from "@/app/actions/blog";
 import { createVenue, updateVenue } from "@/db/repo/venues";
 import {
   updateVenueStatus as persistVenueStatus,
@@ -168,42 +168,21 @@ async function deleteVenue(venueId: string) {
 }
 
 async function publishBlog(formData: FormData) {
-  "use server"; await verifySuperAdmin();
-  try {
-    const _t = (formData.get("title") as string) || "";
-    const _b = (formData.get("content") as string) || "";
-    if ((_b || "").trim().length < 1000) throw new Error("Article too short for direct publish (min 1000 chars) — use /blog/write for drafts.");
-    const _hay = `${_t} ${_b}`.toLowerCase();
-    if (!["venue", "banquet", "farmhouse", "wedding", "event", "resort", "marriage", "rooftop", "conference", "homestay", "lawn", "hotel"].some((w) => _hay.includes(w))) {
-      throw new Error("Off-vertical for the journal — venue/event topics only.");
-    }
-    const title       = formData.get("title") as string;
-    const categoryRaw = formData.get("category") as string;
-    const validCategories = ["Venue Guide","Wedding Tips","Corporate Events","Travel & Stays","Host Guide","Platform Updates","City Spotlights"] as const;
-    const category    = (validCategories as readonly string[]).includes(categoryRaw) ? categoryRaw as any : "Platform Updates";
-    const coverFile   = formData.get("coverImage") as File;
-    const coverImage  = coverFile && coverFile.size > 0
-      ? (await processAndUploadFile(coverFile, "blogs")) ?? undefined
-      : undefined;
-
-    await createBlog({
-      title,
-      excerpt: (formData.get("excerpt") as string) ?? undefined,
-      body:    (formData.get("content") as string) ?? "",
-      coverImage: coverImage || undefined,
-      category,
-      authorName: (formData.get("authorName") as string) ?? "Citiviser Editorial",
-      authorUid:  "admin",
-      status:     "published",
-    });
-  } catch (err: any) { console.error("[admin:publishBlog]", err); }
-  revalidatePath("/admin"); revalidatePath("/blog");
+  "use server";
+  await verifySuperAdmin();
+  const result = await publishBlogAsAdmin(formData);
+  if (!result.success) throw new Error(result.error || "Blog publication failed.");
+  revalidatePath("/admin");
+  revalidatePath("/blog");
 }
 
 async function deleteBlog(blogId: string) {
-  "use server"; await verifySuperAdmin();
-  try { await softDeleteBlog(blogId); } catch (err: any) { console.error("[admin:deleteBlog]", err); }
-  revalidatePath("/admin"); revalidatePath("/blog");
+  "use server";
+  await verifySuperAdmin();
+  const result = await deleteBlogAsAdmin(blogId);
+  if (!result.success) throw new Error(result.error || "Blog deletion failed.");
+  revalidatePath("/admin");
+  revalidatePath("/blog");
 }
 
 export default async function AdminDashboard() {
@@ -255,8 +234,8 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
           <Input name="authorName" placeholder="Author" className="md:col-span-2" defaultValue="Citiviser Editorial" />
           <Input name="category" placeholder="Category" defaultValue="Platform Updates" />
           <Input name="excerpt" placeholder="Excerpt (optional)" className="md:col-span-6" />
-          <textarea name="content" placeholder="Body (Markdown)" className="md:col-span-6 border rounded p-2 min-h-[120px]" />
-          <input name="coverImage" type="file" accept="image/*" className="md:col-span-6 text-sm" />
+          <textarea name="content" placeholder="Body (Markdown; minimum 1,000 characters; event venues and stays topics only)" minLength={1000} maxLength={60000} required className="md:col-span-6 border rounded p-2 min-h-[120px]" />
+          <input name="coverImage" type="url" placeholder="Optional approved HTTPS image URL (Cloudinary or Unsplash)" className="md:col-span-6 text-sm border rounded p-2" />
           <button type="submit" className="md:col-span-6 px-4 py-2 bg-amber-600 text-white rounded font-bold">Publish</button>
         </form>
       </Section>
