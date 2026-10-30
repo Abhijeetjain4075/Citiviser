@@ -4,6 +4,7 @@ import { getBaseUrl } from "@/lib/site";
 import { submitBulkIndexNow } from "@/lib/indexnow";
 import { listVenues, type VenueListFilter } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
+import { getPublicIndexableUrls } from "@/lib/indexableUrls";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,17 +34,9 @@ export async function GET(req: Request) {
   const baseUrl = getBaseUrl();
 
   // 1. THE FOUNDATION: Core Static Pages
-  const allUrls: string[] = [
-    `${baseUrl}/`,
-    `${baseUrl}/venues`,
-    `${baseUrl}/blog`,
-    `${baseUrl}/host`,
-    `${baseUrl}/about`,
-    `${baseUrl}/contact`,
-    `${baseUrl}/terms`,
-    `${baseUrl}/privacy`,
-    `${baseUrl}/host/listings`
-  ];
+  // A strict public-route allowlist excludes authenticated host/admin/account
+  // surfaces from IndexNow. Never advertise a dashboard as indexable content.
+  const allUrls: string[] = getPublicIndexableUrls(baseUrl);
 
   try {
     // 2. THE REAL DB SWEEP: Parallel fetching with explicit per-collection cap
@@ -81,7 +74,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       message: `🚀 Success! Sent ${allUrls.length} total live pages to Bing.`,
       breakdown: {
-        staticPages: 9,
+        staticPages: allUrls.length - venues.length - blogs.length - cities.length + dropped,
         liveVenues: venues.length,
         liveBlogs: blogs.length,
         liveCities: cities.length,
