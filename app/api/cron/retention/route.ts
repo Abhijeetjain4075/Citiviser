@@ -30,6 +30,7 @@ export async function GET(request: Request) {
           status: "partial_failure",
           errorsRemoved: result.errorsRemoved,
           auditsRemoved: result.auditsRemoved,
+          auditLogRetention: "preserved_until_approved_policy",
           failedTables: result.failures.map((failure) => failure.table),
         },
         { status: 500, headers: PRIVATE_HEADERS },
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
         status: "completed",
         errorsRemoved: result.errorsRemoved,
         auditsRemoved: result.auditsRemoved,
+        auditLogRetention: "preserved_until_approved_policy",
       },
       { headers: PRIVATE_HEADERS },
     );
