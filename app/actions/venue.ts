@@ -34,20 +34,33 @@ const VenueSchema = z.object({
   city:              z.string().trim().min(2,  "City is required"),
   state:             z.string().trim().min(2,  "State is required"),
   pincode:           z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
-  price:             z.coerce.number().min(500, "Price must be at least ₹500"),
+  // numeric(12,2) is the persistent price column: reject overflow before SQL.
+  price:             z.coerce.number().finite().min(500, "Price must be at least ₹500").max(9_999_999_999.99),
   priceUnit:         z.enum(["per_day", "per_night", "per_event"]).default("per_event"),
-  advancePercentage: z.coerce.number().min(1).max(100).default(20),
-  minGuestCapacity:  z.coerce.number().min(1).default(1),
-  maxGuestCapacity:  z.coerce.number().min(1, "Maximum capacity is required"),
+  advancePercentage: z.coerce.number().int().min(1).max(100).default(20),
+  minGuestCapacity:  z.coerce.number().int().min(1).max(100_000).default(1),
+  maxGuestCapacity:  z.coerce.number().int().min(1, "Maximum capacity is required").max(100_000),
   amenities:         z.array(z.string().trim().max(60)).max(30).default([]),
   ownerUid:          z.string().trim().min(1,  "Owner UID missing"),
   ownerEmail:        z.string().trim().email("Invalid email address").optional().or(z.literal("")),
   ownerName:         z.string().trim().min(1,  "Owner name missing"),
   ownerPhone:        Schemas.phoneIndia,
   upiId:             Schemas.upiId,
-}).refine((value) => isVenuePriceUnitCompatible(value.listingType, value.priceUnit), {
-  message: "Choose a billing unit that matches the listing type.",
-  path: ["priceUnit"],
+}).superRefine((value, context) => {
+  if (!isVenuePriceUnitCompatible(value.listingType, value.priceUnit)) {
+    context.addIssue({
+      code: "custom",
+      path: ["priceUnit"],
+      message: "Choose a billing unit that matches the listing type.",
+    });
+  }
+  if (value.maxGuestCapacity < value.minGuestCapacity) {
+    context.addIssue({
+      code: "custom",
+      path: ["maxGuestCapacity"],
+      message: "Maximum capacity must be greater than or equal to minimum capacity.",
+    });
+  }
 });
 
 /**
@@ -215,14 +228,9 @@ export async function createVenue(
       listingType:       data.listingType,
     });
 
-    // Also patch in the description column (not on createVenue API)
-    if (aiDescription) {
-      const db = getDb();
-      await db.update(venues)
-        .set({ description: aiDescription })
-        .where(eq(venues.id, venueId));
-    }
-
+    // The repository insert already persists this description. Keep listing
+    // creation to one durable write so a follow-up patch cannot turn a
+    // committed listing into a reported failure and unsafe retry.
     await markHost(caller.uid);
     revalidatePath("/");
     revalidatePath("/venues");
