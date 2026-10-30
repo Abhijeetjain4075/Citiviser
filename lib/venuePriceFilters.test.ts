@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { compareVenuePrices, passesVenueBudget } from "@/lib/venuePriceFilters";
+
+describe("billing-period-aware public venue price filters", () => {
+  it("does not apply a budget ceiling when the user has not specified a period", () => {
+    expect(passesVenueBudget({ price: 900_000, priceUnit: "per_night" }, 100_000, "")).toBe(true);
+    expect(passesVenueBudget({ price: 900_000, priceUnit: "per_event" }, 100_000, "")).toBe(true);
+  });
+
+  it("filters only listings whose price period exactly matches the selected period", () => {
+    expect(passesVenueBudget({ price: 80_000, priceUnit: "per_event" }, 100_000, "per_event")).toBe(true);
+    expect(passesVenueBudget({ price: 120_000, priceUnit: "per_event" }, 100_000, "per_event")).toBe(false);
+    expect(passesVenueBudget({ price: 80_000, priceUnit: "per_day" }, 100_000, "per_event")).toBe(false);
+    expect(passesVenueBudget({ price: 80_000, priceUnit: "per_night" }, 100_000, "per_event")).toBe(false);
+  });
+
+  it("does not treat unknown, zero or nonnumeric price as a comparable price", () => {
+    expect(passesVenueBudget({ price: 0, priceUnit: "per_event" }, 100_000, "per_event")).toBe(false);
+    expect(passesVenueBudget({ price: "unknown", priceUnit: "per_event" }, 100_000, "per_event")).toBe(false);
+    expect(passesVenueBudget({ price: null, priceUnit: "per_event" }, 100_000, "per_event")).toBe(false);
+  });
+
+  it("treats the catalogue's Any Price maximum as no budget filter", () => {
+    expect(passesVenueBudget({ price: 900_000, priceUnit: "per_night" }, 500_000, "per_event")).toBe(true);
+  });
+
+  it("does not order prices across incompatible billing periods", () => {
+    const a = { price: 20_000, priceUnit: "per_day" };
+    const b = { price: 80_000, priceUnit: "per_event" };
+    expect(compareVenuePrices(a, b, "asc", "")).toBe(0);
+    expect(compareVenuePrices(a, b, "asc", "per_day")).toBeLessThan(0);
+    expect(compareVenuePrices(a, b, "desc", "per_day")).toBeGreaterThan(0);
+  });
+});
