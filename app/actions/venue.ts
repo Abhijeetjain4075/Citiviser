@@ -560,14 +560,14 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     city:            z.string().trim().min(2,  "City is required").max(80),
     state:           z.string().trim().min(2,  "State is required").max(80),
     pincode:         z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
-    price:           z.coerce.number().min(500, "Price must be at least ₹500"),
+    price:           z.coerce.number().finite().min(500, "Price must be at least ₹500").max(9_999_999_999.99),
     priceUnit:       z.enum(["per_day", "per_night", "per_event"]).default("per_event"),
-    maxGuestCapacity: z.coerce.number().min(1, "Capacity is required"),
+    maxGuestCapacity: z.coerce.number().int().min(1, "Capacity is required").max(100_000),
     amenities:       z.array(z.string().trim().max(60)).max(30).default([]),
     ownerPhone:      Schemas.phoneIndia,
     upiId:           Schemas.upiId,
     listingType:     z.enum(["Venue", "Stay"]),
-    coverImage:      z.string().trim().url("Invalid image URL").optional().or(z.literal("")),
+    coverImage:      z.string().trim().max(2048).url("Invalid image URL").optional().or(z.literal("")),
   }).refine((value) => isVenuePriceUnitCompatible(value.listingType, value.priceUnit), {
     message: "Choose a billing unit that matches the listing type.",
     path: ["priceUnit"],
@@ -618,12 +618,20 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
         throw new Error("This listing has an active reservation. Resolve it before transferring claim ownership.");
       }
 
-      // Sufficiency gate (mirrors createVenue): claims without any photo —
-      // neither an upload nor the scraped row's images — stay unclaimed.
-      if (!data.coverImage && (!venue.images || venue.images.length === 0)) {
-        throw new Error("A cover photo is required to claim — upload one first.");
+      // Revalidate every legacy image at the trust boundary. Scraped/imported
+      // galleries predate the current provider allowlist and are not trusted
+      // merely because they are already stored in Postgres.
+      const existingImages = Array.isArray(venue.images)
+        ? venue.images.filter((image): image is string => isSafeHttpsUrl(image))
+        : [];
+      const existingCover = isSafeHttpsUrl(venue.coverImage) ? venue.coverImage : null;
+      const selectedCover = data.coverImage || existingCover || existingImages[0] || null;
+      if (!selectedCover) {
+        throw new Error("A valid HTTPS cover photo from a supported image provider is required to claim this venue.");
       }
       if (venue.ownerUid) throw new Error("This venue already has an owner.");
+
+      const safeImages = Array.from(new Set([selectedCover, ...existingImages])).slice(0, 10);
 
       await tx.update(venues).set({
         // Ownership — ALWAYS the verified caller
@@ -644,8 +652,8 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
         maxGuestCapacity: data.maxGuestCapacity,
         amenities:       data.amenities,
         listingType:     data.listingType,
-        coverImage:      data.coverImage || venue.coverImage,
-        images:          data.coverImage ? [data.coverImage, ...(venue.images ?? [])].slice(0, 10) : venue.images,
+        coverImage:      selectedCover,
+        images:          safeImages,
         // Moderation: claims go to the admin review queue, never auto-publish
         status:          "pending",
         updatedAt:       new Date(),
