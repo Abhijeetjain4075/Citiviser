@@ -49,7 +49,7 @@ describe("GET /api/health", () => {
     expect(body.ok).toBe(false);
     expect(body.checks.postgres).toMatchObject({
       ok: false,
-      error: "Postgres ping returned false",
+      error: "Database connection unavailable",
     });
   });
 
@@ -61,7 +61,7 @@ describe("GET /api/health", () => {
 
     expect(response.status).toBe(503);
     expect(body.ok).toBe(false);
-    expect(body.checks.postgres).toMatchObject({ ok: false, error: "connection refused" });
+    expect(body.checks.postgres).toMatchObject({ ok: false, error: "Database connection unavailable" });
   });
 
   it("does not ping PostgreSQL when the caller is rate limited", async () => {
