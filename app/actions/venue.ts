@@ -2,6 +2,7 @@
 // app/actions/venue.ts — Enterprise Venue Engine (Postgres-backed)
 
 import { revalidatePath } from "next/cache";
+import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { dbAtomic } from "@/db/client";
@@ -15,6 +16,7 @@ import { requireAuth, requireAdmin } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { getUserById } from "@/db/repo/users";
 import { isVenueClaimable } from "@/lib/venueClaim";
+import { isVenuePubliclyBookable } from "@/lib/venuePublication";
 import { isVenuePriceUnitCompatible } from "@/lib/venuePricing";
 import { getSupabaseServer } from "@/lib/supabase/server";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
@@ -309,6 +311,7 @@ export async function updateVenueStatus(
         id: venues.id,
         status: venues.status,
         ownerUid: venues.ownerUid,
+        verified: venues.verified,
         deletedAt: venues.deletedAt,
         price: venues.price,
         coverImage: venues.coverImage,
@@ -317,7 +320,12 @@ export async function updateVenueStatus(
 
       const venue = rows[0];
       if (!venue || venue.deletedAt || venue.status === "deleted") return { kind: "missing" as const };
-      if (venue.status === status) return { kind: "unchanged" as const };
+      if (venue.status === status) {
+        if (status === "published" && !isVenuePubliclyBookable(venue)) {
+          return { kind: "verification_required" as const };
+        }
+        return { kind: "unchanged" as const };
+      }
 
       const transitions: Record<string, readonly string[]> = {
         draft: ["pending"],
@@ -335,6 +343,7 @@ export async function updateVenueStatus(
         const hasImage = Boolean(venue.coverImage) ||
           (Array.isArray(venue.images) && venue.images.some((image) => typeof image === "string" && image.trim().length > 0));
         if (!venue.ownerUid) return { kind: "unclaimed" as const };
+        if (venue.verified !== true) return { kind: "verification_required" as const };
         if (!Number.isFinite(price) || price < 500) return { kind: "incomplete" as const, message: "A valid host-listed price of at least ₹500 is required." };
         if (!hasImage) return { kind: "incomplete" as const, message: "At least one listing photo is required before publication." };
       }
@@ -368,6 +377,7 @@ export async function updateVenueStatus(
 
     if (result.kind === "missing") return { success: false, error: "Venue not found." };
     if (result.kind === "unclaimed") return { success: false, error: "The venue must be claimed by an approved host before publication." };
+    if (result.kind === "verification_required") return { success: false, error: "An administrator must record a host-authority review with a restricted evidence reference before publication." };
     if (result.kind === "incomplete") return { success: false, error: result.message };
     if (result.kind === "active") return { success: false, error: "Resolve active bookings and UTR checks before hiding or rejecting this venue." };
     if (result.kind === "invalid") return { success: false, error: `Cannot change a venue from "${result.currentStatus}" to "${status}". Return it to pending review first.` };
@@ -380,6 +390,186 @@ export async function updateVenueStatus(
   } catch (error) {
     console.error("[updateVenueStatus] Transaction failed:", error instanceof Error ? error.name : "unknown");
     return { success: false, error: "Venue moderation could not be completed. No status change was committed." };
+  }
+}
+
+
+// ── Host-authority verification (admin) ───────────────────────────────────────
+// The evidence record itself must live in a separate restricted store. This
+// action accepts only its opaque internal reference, never a document URL,
+// phone number, email, identity number or free-form personal data.
+const VenueVerificationSchema = z.object({
+  venueId: z.string().trim().min(1).max(120),
+  method: z.enum([
+    "government_registry",
+    "official_website",
+    "authorization_document",
+    "live_video",
+    "phone_confirmed",
+  ]),
+  evidenceReference: z.string().trim().min(12).max(128)
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]+$/, "Use the opaque ID of a restricted evidence record."),
+});
+
+const VerificationRevocationSchema = z.object({
+  venueId: z.string().trim().min(1).max(120),
+  reason: z.enum([
+    "ownership_changed",
+    "business_mismatch",
+    "evidence_expired",
+    "risk_flag",
+    "manual_recheck",
+  ]),
+});
+
+export async function verifyVenueAsAdmin(formData: FormData): Promise<ActionResult> {
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch {
+    return { success: false, error: "Admin access required." };
+  }
+
+  const parsed = VenueVerificationSchema.safeParse({
+    venueId: formData.get("venueId")?.toString() ?? "",
+    method: formData.get("method")?.toString() ?? "",
+    evidenceReference: formData.get("evidenceReference")?.toString() ?? "",
+  });
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid verification request." };
+
+  const { venueId, method, evidenceReference } = parsed.data;
+  const evidenceReferenceHash = createHash("sha256").update(evidenceReference).digest("hex");
+
+  try {
+    const result = await dbAtomic(async (tx) => {
+      const rows = await tx.select({
+        id: venues.id,
+        status: venues.status,
+        ownerUid: venues.ownerUid,
+        verified: venues.verified,
+        deletedAt: venues.deletedAt,
+      }).from(venues).where(eq(venues.id, venueId)).limit(1).for("update");
+
+      const venue = rows[0];
+      if (!venue || venue.deletedAt || venue.status === "deleted") return { kind: "missing" as const };
+      if (!venue.ownerUid) return { kind: "unclaimed" as const };
+      if (venue.status !== "pending" && venue.status !== "inactive") {
+        return { kind: "status" as const, status: venue.status };
+      }
+      if (venue.verified) return { kind: "unchanged" as const };
+
+      const [updated] = await tx.update(venues)
+        .set({ verified: true, updatedAt: new Date() })
+        .where(and(
+          eq(venues.id, venueId),
+          eq(venues.status, venue.status),
+          eq(venues.verified, false),
+          isNull(venues.deletedAt),
+        ))
+        .returning({ id: venues.id });
+      if (!updated) return { kind: "concurrent" as const };
+
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "venue.host_authority_reviewed",
+        targetType: "venue",
+        targetId: venueId,
+        metadata: {
+          method,
+          evidenceReferenceHash,
+          policyVersion: "host-authority-review-v1",
+          outcome: "approved",
+        },
+      });
+      return { kind: "updated" as const };
+    });
+
+    if (result.kind === "missing") return { success: false, error: "Venue not found." };
+    if (result.kind === "unclaimed") return { success: false, error: "A listing must first be claimed by an authenticated host before authority review." };
+    if (result.kind === "status") return { success: false, error: `Move this listing to pending or inactive review before verifying it (current: ${result.status}).` };
+    if (result.kind === "concurrent") return { success: false, error: "The listing changed during review. Refresh and retry." };
+
+    revalidatePath("/admin");
+    revalidatePath("/venues");
+    revalidatePath("/");
+    return { success: true };
+  } catch (error) {
+    console.error("[verifyVenueAsAdmin] Transaction failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "The host-authority review could not be recorded. No verification change was committed." };
+  }
+}
+
+export async function revokeVenueVerificationAsAdmin(formData: FormData): Promise<ActionResult> {
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch {
+    return { success: false, error: "Admin access required." };
+  }
+
+  const parsed = VerificationRevocationSchema.safeParse({
+    venueId: formData.get("venueId")?.toString() ?? "",
+    reason: formData.get("reason")?.toString() ?? "",
+  });
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid verification-revocation request." };
+
+  const { venueId, reason } = parsed.data;
+  try {
+    const result = await dbAtomic(async (tx) => {
+      const rows = await tx.select({
+        id: venues.id,
+        status: venues.status,
+        verified: venues.verified,
+        deletedAt: venues.deletedAt,
+      }).from(venues).where(eq(venues.id, venueId)).limit(1).for("update");
+
+      const venue = rows[0];
+      if (!venue || venue.deletedAt || venue.status === "deleted") return { kind: "missing" as const };
+      const mustDelist = venue.status === "published";
+      if (!venue.verified && !mustDelist) return { kind: "unchanged" as const };
+
+      const nextStatus = mustDelist ? "inactive" as const : venue.status;
+      const [updated] = await tx.update(venues)
+        .set({ verified: false, status: nextStatus, updatedAt: new Date() })
+        .where(and(
+          eq(venues.id, venueId),
+          eq(venues.status, venue.status),
+          eq(venues.verified, venue.verified),
+          isNull(venues.deletedAt),
+        ))
+        .returning({ id: venues.id });
+      if (!updated) return { kind: "concurrent" as const };
+
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "venue.host_authority_review_revoked",
+        targetType: "venue",
+        targetId: venueId,
+        metadata: {
+          reason,
+          policyVersion: "host-authority-review-v1",
+          previousStatus: venue.status,
+          nextStatus,
+          previousVerified: venue.verified,
+        },
+      });
+      return { kind: "updated" as const, delisted: mustDelist };
+    });
+
+    if (result.kind === "missing") return { success: false, error: "Venue not found." };
+    if (result.kind === "concurrent") return { success: false, error: "The listing changed during revocation. Refresh and retry." };
+
+    revalidatePath("/admin");
+    revalidatePath("/venues");
+    revalidatePath("/");
+    return { success: true };
+  } catch (error) {
+    console.error("[revokeVenueVerificationAsAdmin] Transaction failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "The verification revocation could not be recorded. No change was committed." };
   }
 }
 
@@ -665,6 +855,7 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
         images:          safeImages,
         // Moderation: claims go to the admin review queue, never auto-publish
         status:          "pending",
+        verified:        false,
         updatedAt:       new Date(),
       }).where(eq(venues.id, venueId));
       return true;

@@ -18,6 +18,7 @@ import {
   index,
   uniqueIndex,
   pgEnum,
+  check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { users } from "./users";
@@ -112,6 +113,10 @@ export const venues = pgTable(
     statusTypeIdx:    index("venues_status_type_idx").on(t.status, t.propertyType, t.city),
     ownerIdx:         index("venues_owner_idx").on(t.ownerUid, t.status, t.updatedAt.desc()),
     featuredIdx:      index("venues_featured_idx").on(t.featured).where(sql`${t.featured} = true`),
+    publishedRequiresVerifiedOwner: check(
+      "venues_published_requires_verified_owner",
+      sql`${t.status} <> 'published' OR (${t.verified} IS TRUE AND ${t.ownerUid} IS NOT NULL)`,
+    ),
   })
 );
 

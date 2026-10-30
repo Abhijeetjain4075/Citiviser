@@ -40,7 +40,7 @@ vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServer: mocks.getSupabaseServer }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
-import { claimVenue, createVenue, deleteVenueAsAdmin, updateVenuePriceAsAdmin, updateVenueStatus } from "./venue";
+import { claimVenue, createVenue, deleteVenueAsAdmin, revokeVenueVerificationAsAdmin, updateVenuePriceAsAdmin, updateVenueStatus, verifyVenueAsAdmin } from "./venue";
 
 const actor = {
   uid: "host-123",
@@ -137,6 +137,7 @@ function setupModerationTransaction(options: {
     price: "80000.00",
     coverImage: "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg",
     images: [],
+    verified: true,
   }];
   let selectCount = 0;
   const select = vi.fn(() => {
@@ -300,6 +301,7 @@ describe("updateVenueStatus moderation state machine", () => {
         id: "venue_pending_123",
         status: "published",
         ownerUid: "host-123",
+        verified: true,
         deletedAt: null,
         price: "80000.00",
         coverImage: "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg",
@@ -326,6 +328,116 @@ describe("updateVenueStatus moderation state machine", () => {
     expect(tx.update).toHaveBeenCalledTimes(1);
     expect(tx.insert).toHaveBeenCalledTimes(1);
   });
+});
+
+  it("refuses to publish a claimed listing until an administrator records host-authority review", async () => {
+    const { tx } = setupModerationTransaction({
+      venue: {
+        id: "venue_pending_123",
+        status: "pending",
+        ownerUid: "host-123",
+        verified: false,
+        deletedAt: null,
+        price: "80000.00",
+        coverImage: "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg",
+        images: [],
+      },
+    });
+
+    const result = await updateVenueStatus("venue_pending_123", "published");
+
+    expect(result).toMatchObject({ success: false });
+    expect((result as { error: string }).error).toContain("host-authority review");
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("records a structured authority review and hashes the restricted evidence reference", async () => {
+    const { updateSet, insertValues } = setupModerationTransaction({
+      venue: {
+        id: "venue_pending_123",
+        status: "pending",
+        ownerUid: "host-123",
+        verified: false,
+        deletedAt: null,
+      },
+    });
+    const form = new FormData();
+    form.set("venueId", "venue_pending_123");
+    form.set("method", "official_website");
+    form.set("evidenceReference", "restricted-record-2026-001");
+
+    const result = await verifyVenueAsAdmin(form);
+
+    expect(result).toEqual({ success: true });
+    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ verified: true }));
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      actorUid: "admin-123",
+      action: "venue.host_authority_reviewed",
+      metadata: expect.objectContaining({
+        method: "official_website",
+        evidenceReferenceHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        policyVersion: "host-authority-review-v1",
+        outcome: "approved",
+      }),
+    }));
+    expect(JSON.stringify(insertValues.mock.calls)).not.toContain("restricted-record-2026-001");
+  });
+
+  it("does not verify an ownerless legacy listing", async () => {
+    const { tx } = setupModerationTransaction({
+      venue: {
+        id: "venue_pending_123",
+        status: "pending",
+        ownerUid: null,
+        verified: false,
+        deletedAt: null,
+      },
+    });
+    const form = new FormData();
+    form.set("venueId", "venue_pending_123");
+    form.set("method", "government_registry");
+    form.set("evidenceReference", "restricted-record-2026-002");
+
+    const result = await verifyVenueAsAdmin(form);
+
+    expect(result).toMatchObject({ success: false });
+    expect((result as { error: string }).error).toContain("must first be claimed");
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("revokes authority review and delists a currently published venue atomically", async () => {
+    const { updateSet, insertValues } = setupModerationTransaction({
+      venue: {
+        id: "venue_pending_123",
+        status: "published",
+        ownerUid: "host-123",
+        verified: true,
+        deletedAt: null,
+      },
+    });
+    const form = new FormData();
+    form.set("venueId", "venue_pending_123");
+    form.set("reason", "evidence_expired");
+
+    const result = await revokeVenueVerificationAsAdmin(form);
+
+    expect(result).toEqual({ success: true });
+    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({
+      verified: false,
+      status: "inactive",
+    }));
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      action: "venue.host_authority_review_revoked",
+      metadata: expect.objectContaining({
+        reason: "evidence_expired",
+        previousStatus: "published",
+        nextStatus: "inactive",
+      }),
+    }));
+  });
+
 });
 
 describe("admin venue maintenance actions", () => {
