@@ -6,6 +6,7 @@ const PUBLIC_STATIC_PATHS = [
   "/about",
   "/contact",
   "/help-center",
+  "/announcements",
   "/terms",
   "/privacy",
 ] as const;
