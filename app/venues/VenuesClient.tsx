@@ -6,8 +6,9 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { useRouter, usePathname } from "next/navigation";
+import Link from "next/link";
 import VenueCard from "@/components/VenueCard"; // Ensure this path points to your components folder
-import type { Venue } from "@/types";
+import type { PublicVenueCard } from "@/lib/publicVenue";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
 import { getVenueCategoryAliasLabels, getVenueCategoryMatches } from "@/lib/venueTaxonomy";
 import { Search, SlidersHorizontal, X, ShieldCheck } from "lucide-react";
@@ -27,7 +28,7 @@ const DEFAULT_FILTERS: Filters = {
 };
 
 interface VenuesClientProps {
-  initialVenues: Venue[];
+  initialVenues: PublicVenueCard[];
   serverCity:    string;
   initialParams: { category?: string; city?: string; q?: string };
 }
@@ -35,14 +36,38 @@ interface VenuesClientProps {
 export default function VenuesClient({ initialVenues, serverCity, initialParams }: VenuesClientProps) {
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const filterTriggerRef = useRef<HTMLButtonElement>(null);
+  const filterDialogRef = useRef<HTMLDivElement>(null);
+  const filterCloseRef = useRef<HTMLButtonElement>(null);
   useEscapeKey(drawerOpen, () => setDrawerOpen(false));
 
   useEffect(() => {
     if (!drawerOpen) return;
-    const prev = document.body.style.overflow;
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const frame = window.requestAnimationFrame(() => filterCloseRef.current?.focus());
+    const handleTab = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !filterDialogRef.current) return;
+      const items = Array.from(filterDialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      )).filter((element) => element.offsetParent !== null);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleTab);
     return () => {
-      document.body.style.overflow = prev;
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", handleTab);
+      document.body.style.overflow = previousOverflow;
+      filterTriggerRef.current?.focus();
     };
   }, [drawerOpen]);
   
@@ -101,17 +126,15 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         || (categoryMatches.length > 0 && categoryMatches.includes(v.category ?? ""));
       
       const vCap = v.maxGuestCapacity || v.capacity || 0;
-      const passesCap  = vCap >= filters.minCap;
-      
-      // 🌟 THE UNCLAIMED BUDGET TRAP FIX
-      // If a venue is unclaimed (scraped), its price is 0. 
-      const isUnclaimed = v.status === "unclaimed" || !v.price || v.price === 0;
-      
-      // If the slider is at max (500k), let unclaimed venues show up to capture leads.
-      // If the user actively slides the budget down, aggressively hide 0-price venues to protect trust.
-      const passesBudget = filters.maxBudget >= 500000 
-        ? true 
-        : (!isUnclaimed && (v.price || 0) <= filters.maxBudget);
+      const passesCap = vCap >= filters.minCap;
+      const numericPrice = Number(v.price);
+      const hasComparablePrice = Number.isFinite(numericPrice) && numericPrice > 0;
+
+      // Budget filtering cannot compare an unknown host quote. Keep unpriced listings
+      // visible only when the user has not applied a restrictive budget ceiling.
+      const passesBudget = filters.maxBudget >= 500000
+        ? true
+        : hasComparablePrice && numericPrice <= filters.maxBudget;
 
       // Strict toggle for active venues only
       const passesVerified = !filters.verifiedOnly || v.status === "published";
@@ -125,13 +148,14 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       const bUnclaimed = b.status === "unclaimed" || !b.price;
 
       if (filters.sort === "price_asc") {
-        // If sorting "Low to High", push scraped 0-price venues to the absolute bottom (Infinity)
-        const priceA = aUnclaimed ? Infinity : a.price;
-        const priceB = bUnclaimed ? Infinity : b.price;
+        const priceA = Number.isFinite(Number(a.price)) && Number(a.price) > 0 ? Number(a.price) : Infinity;
+        const priceB = Number.isFinite(Number(b.price)) && Number(b.price) > 0 ? Number(b.price) : Infinity;
         return priceA - priceB;
       }
       if (filters.sort === "price_desc") {
-        return (b.price || 0) - (a.price || 0);
+        const priceA = Number.isFinite(Number(a.price)) && Number(a.price) > 0 ? Number(a.price) : -Infinity;
+        const priceB = Number.isFinite(Number(b.price)) && Number(b.price) > 0 ? Number(b.price) : -Infinity;
+        return priceB - priceA;
       }
       if (filters.sort === "capacity_desc") {
         const capA = a.maxGuestCapacity || a.capacity || 0;
@@ -215,7 +239,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
           <input type="search" aria-label="Search venues by name, location, or type" placeholder="Search venues by name, location, or type..." value={filters.q} onChange={(e) => handleFilterChange("q", e.target.value)} className="w-full pl-12 pr-4 py-4 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] outline-none transition-all" />
         </div>
-        <button onClick={() => setDrawerOpen(true)} className="lg:hidden w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-4 bg-gray-900 text-white font-black text-sm rounded-2xl shadow-md">
+        <button ref={filterTriggerRef} type="button" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen} aria-controls="venue-filter-dialog" className="lg:hidden w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-4 bg-gray-900 text-white font-black text-sm rounded-2xl shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F26B21]">
           <SlidersHorizontal className="w-4 h-4" /> Filters
         </button>
       </div>
@@ -224,7 +248,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         {/* Desktop Sidebar */}
         <aside className="hidden lg:block w-72 shrink-0">
           <div className="sticky top-24 bg-white rounded-[2rem] border border-gray-100 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-            <h2 className="font-black text-xl text-gray-900 mb-6 pb-4 border-b border-gray-100">Filter Portfolio</h2>
+            <h2 className="font-black text-xl text-gray-900 mb-6 pb-4 border-b border-gray-100">Filter venues</h2>
             {filterPanel}
           </div>
         </aside>
@@ -245,11 +269,19 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Search className="w-8 h-8 text-gray-400" />
                 </div>
-                <h3 className="text-xl font-black text-gray-900 mb-2">No matching venues</h3>
-                <p className="text-gray-500 font-medium max-w-sm mx-auto">Adjust your filters to find spaces in this list.</p>
-                <button onClick={() => { setFilters(initialFilters.current); setPage(1); }} className="mt-6 px-6 py-3 bg-gray-900 text-white font-black text-sm rounded-xl hover:-translate-y-0.5 transition-all shadow-md">
-                  Reset All Filters
-                </button>
+                {initialVenues.length === 0 ? (
+                  <>
+                    <h3 className="text-xl font-black text-gray-900 mb-2">No live listings yet</h3>
+                    <p className="text-gray-500 font-medium max-w-lg mx-auto">There are no host-claimed, published venues or stays in the public catalogue right now. Listings appear after a host submits a property and it passes review.</p>
+                    <Link href="/host" className="inline-flex items-center justify-center mt-6 px-6 py-3 bg-[#0A4D92] text-white font-black text-sm rounded-xl hover:bg-[#083d75] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F26B21]">List a venue or stay</Link>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="text-xl font-black text-gray-900 mb-2">No matching venues</h3>
+                    <p className="text-gray-500 font-medium max-w-sm mx-auto">Change or reset the filters to see more listings.</p>
+                    <button type="button" onClick={() => { setFilters(initialFilters.current); setPage(1); }} className="mt-6 px-6 py-3 bg-gray-900 text-white font-black text-sm rounded-xl hover:-translate-y-0.5 transition-all shadow-md">Reset All Filters</button>
+                  </>
+                )}
               </div>
             )}
             
@@ -266,12 +298,12 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
       {/* Mobile Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-[100] lg:hidden" aria-modal="true" role="dialog" aria-label="Filter options">
+        <div ref={filterDialogRef} id="venue-filter-dialog" className="fixed inset-0 z-[100] lg:hidden" aria-modal="true" role="dialog" aria-labelledby="venue-filter-title">
           <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm transition-opacity" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
           <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2rem] p-6 max-h-[85vh] overflow-y-auto shadow-2xl transition-transform">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
-              <h3 className="font-black text-xl text-gray-900">Filters</h3>
-              <button autoFocus onClick={() => setDrawerOpen(false)} className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center hover:bg-gray-200 transition-colors" aria-label="Close filters">
+              <h3 id="venue-filter-title" className="font-black text-xl text-gray-900">Filters</h3>
+              <button ref={filterCloseRef} type="button" onClick={() => setDrawerOpen(false)} className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center hover:bg-gray-200 transition-colors" aria-label="Close filters">
                 <X className="w-5 h-5 text-gray-900" />
               </button>
             </div>
