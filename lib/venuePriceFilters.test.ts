@@ -27,6 +27,13 @@ describe("billing-period-aware public venue price filters", () => {
     expect(passesVenueBudget({ price: null, priceUnit: "per_event" }, 100_000, "per_event")).toBe(false);
   });
 
+  it("keeps incompatible price periods after comparable listings for both sort directions", () => {
+    const comparable = { price: 80_000, priceUnit: "event" };
+    const incompatible = { price: 1_000, priceUnit: "day" };
+    expect(compareVenuePrices(incompatible, comparable, "asc", "per_event")).toBeGreaterThan(0);
+    expect(compareVenuePrices(incompatible, comparable, "desc", "per_event")).toBeGreaterThan(0);
+  });
+
   it("treats the catalogue's Any Price maximum as no budget filter", () => {
     expect(passesVenueBudget({ price: 900_000, priceUnit: "per_night" }, 500_000, "per_event")).toBe(true);
   });
