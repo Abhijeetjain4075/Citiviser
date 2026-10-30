@@ -71,12 +71,23 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
       h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       "unknown"
     ).slice(0, 45);
-    const rl = await checkRateLimit({ key: `blog-ip:${ip.slice(0, 45)}`, max: 6, windowMs: 24 * 60 * 60 * 1000 });
+    const rl = await checkRateLimit({
+      key: `blog-ip:${ip}`,
+      max: 6,
+      windowMs: 24 * 60 * 60 * 1000,
+      failClosed: true,
+    });
     if (!rl.allowed) {
-      return { success: false, error: "Too many submissions from this network today. Please try again tomorrow." };
+      return {
+        success: false,
+        error: rl.backendUnavailable
+          ? "Blog submissions are temporarily unavailable. Please retry shortly."
+          : "Too many submissions from this network today. Please try again tomorrow.",
+      };
     }
   } catch (err) {
     console.error("[Blog Engine] IP rate limit check failed:", err);
+    return { success: false, error: "Blog submissions are temporarily unavailable. Please retry shortly." };
   }
 
   const raw = {
@@ -110,7 +121,8 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
       return { success: false, error: "You've submitted 3 blogs in the last 24 hours. Please wait before submitting another." };
     }
   } catch (err: unknown) {
-    console.error("[Blog Engine] Rate limit check failed:", err);
+    console.error("[Blog Engine] Author rate limit check failed:", err);
+    return { success: false, error: "Blog submissions are temporarily unavailable. Please retry shortly." };
   }
 
   // ── 4. SECURITY: sanitize user HTML server-side BEFORE storage ──
