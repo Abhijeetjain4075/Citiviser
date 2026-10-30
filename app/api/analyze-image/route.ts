@@ -5,7 +5,7 @@ import { analyzeVenueImage } from "@/lib/groq";
 import { requireAuth } from "@/lib/auth";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
-import { hasMatchingImageMime, isAllowedAnalysisImageUrl } from "@/lib/imageSource";
+import { hasMatchingImageMime, isAllowedAnalysisImageUrl, sniffImageMime } from "@/lib/imageSource";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
