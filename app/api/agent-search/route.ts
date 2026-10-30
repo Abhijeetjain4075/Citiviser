@@ -86,10 +86,13 @@ export async function POST(req: NextRequest) {
     
     // Treat the requested budget as a hard ceiling. Unknown/unlisted prices cannot
     // be represented as free or as confirmed budget matches.
-    if (plan.maxBudget > 0 && plan.maxBudget < 999_999_999) {
+    const budgetFilterApplied = plan.maxBudget > 0 &&
+      plan.maxBudget < 999_999_999 && !!plan.budgetUnit;
+    if (budgetFilterApplied) {
       venues = venues.filter(v => {
         const price = Number(v.price);
-        return Number.isFinite(price) && price > 0 && price <= plan.maxBudget;
+        return v.priceUnit === plan.budgetUnit &&
+          Number.isFinite(price) && price > 0 && price <= plan.maxBudget;
       });
     }
         // ── Step 5: Strict Mapping to VenueContext (100% Crash-Proof) ─────────
@@ -100,6 +103,7 @@ export async function POST(req: NextRequest) {
       category:         String(v.category || "Venue Space"),
       city:             String(v.city || "Location not provided"),
       price:            Number(v.price || 0),
+      priceUnit:        v.priceUnit === "per_event" || v.priceUnit === "per_day" || v.priceUnit === "per_night" ? v.priceUnit : null,
       
       minGuestCapacity: Number(v.minGuestCapacity || v.capacity || 0),
       maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity || 0),
@@ -114,7 +118,14 @@ export async function POST(req: NextRequest) {
     // ── Step 6: Agent ranks and recommends autonomously ───────────────────
     const result = await agentRankVenues(venueContexts, plan);
 
-    return NextResponse.json(result);
+    return NextResponse.json({
+      ...result,
+      budgetComparison: plan.maxBudget > 0 && plan.maxBudget < 999_999_999 && !plan.budgetUnit
+        ? "Not applied: specify per_event, per_day or per_night to compare listing prices fairly."
+        : budgetFilterApplied
+          ? "Applied only to listings with the matching billing period."
+          : null,
+    });
 
   } catch (err: unknown) {
     console.error("[Agent Search Error]:", err);
