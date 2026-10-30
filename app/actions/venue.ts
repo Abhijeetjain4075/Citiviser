@@ -365,7 +365,7 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     upiId:           Schemas.upiId,
     listingType:     z.enum(["Venue", "Stay"]),
     coverImage:      z.string().trim().url("Invalid image URL").optional().or(z.literal("")),
- ).refine((value) => value.listingType === "Stay"
+  }).refine((value) => value.listingType === "Stay"
     ? ["per_night", "per_day"].includes(value.priceUnit)
     : ["per_event", "per_hour", "per_day"].includes(value.priceUnit), {
     message: "Choose a billing unit that matches the listing type.",
