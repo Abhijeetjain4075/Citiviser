@@ -33,11 +33,14 @@ async function buildReadyReport(): Promise<ReadyReport> {
       throw new Error("Postgres ping returned false");
     }
     checks.postgres = { ok: true, latencyMs: Date.now() - t0 };
-  } catch (err) {
+  } catch {
+    // poka-yoke: public readiness responses must not disclose database
+    // hostnames, credentials, SQL fragments, pooler details or driver errors.
+    // Internal diagnostics belong in restricted runtime logs, not this route.
     checks.postgres = {
       ok: false,
       latencyMs: Date.now() - t0,
-      error: err instanceof Error ? err.message : "unknown",
+      error: "Database connection unavailable",
     };
   }
 
