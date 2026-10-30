@@ -12,6 +12,7 @@ import { venues } from "@/db/schema";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { VENUE_CATEGORIES } from "@/lib/utils";
 import { getVenueCategoryAliasLabels, getVenueCategoryMatches } from "@/lib/venueTaxonomy";
+import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,6 +42,25 @@ const PUBLIC_COLUMNS = {
 };
 
 export async function GET(req: NextRequest) {
+  const limitResult = await checkRateLimit({
+    key: `public-venues:list:${getClientIP(req)}`,
+    max: 60,
+    windowMs: 60 * 1000,
+    failClosed: true,
+  });
+  if (!limitResult.allowed) {
+    const unavailable = limitResult.backendUnavailable === true;
+    return NextResponse.json({
+      error: unavailable ? "Venue catalogue is temporarily unavailable." : "Too many catalogue requests.",
+    }, {
+      status: unavailable ? 503 : 429,
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+        "Retry-After": String(Math.max(1, Math.ceil((limitResult.resetAt - Date.now()) / 1000))),
+      },
+    });
+  }
+
   const sp = req.nextUrl.searchParams;
   const rawLimit = sp.get("limit");
   const requestedLimit = rawLimit == null || rawLimit.trim() === "" ? 12 : Number(rawLimit);
@@ -80,8 +100,8 @@ export async function GET(req: NextRequest) {
       .where(and(...conds))
       .orderBy(desc(venues.createdAt))
       .limit(limit);
-    return NextResponse.json({ venues: result });
+    return NextResponse.json({ venues: result }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
   } catch {
-    return NextResponse.json({ error: "Failed to list venues" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to list venues" }, { status: 500, headers: { "Cache-Control": "no-store, max-age=0" } });
   }
 }
