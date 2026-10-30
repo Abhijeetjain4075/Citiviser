@@ -22,7 +22,7 @@ vi.mock("@/db/repo/users", () => ({ getUserById: mocks.getUserById }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
-import { confirmBooking, hostRejectBooking } from "./booking";
+import { confirmBooking, hostRejectBooking, submitQuote } from "./booking";
 
 function formData() {
   const data = new FormData();
@@ -30,6 +30,16 @@ function formData() {
   data.set("reason", "Payment reference does not match the bank statement.");
   return data;
 }
+
+function quoteFormData() {
+  const data = new FormData();
+  data.set("leadId", "lead_abc123");
+  data.set("hostQuoteAmount", "25000");
+  data.set("hostQuote", "Quote details for the requested date.");
+  data.set("timeSlot", "18:00");
+  return data;
+}
+
 
 describe("host-only booking actions", () => {
   beforeEach(() => {
@@ -78,6 +88,15 @@ describe("host-only booking actions", () => {
       key: "booking:confirm:host-123",
       failClosed: true,
     }));
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("does not allow a customer to submit a host quote", async () => {
+    const result = await submitQuote(quoteFormData());
+
+    expect(result).toMatchObject({ success: false, error: "Host access required." });
+    expect(mocks.getUserById).not.toHaveBeenCalled();
+    expect(mocks.checkRateLimit).not.toHaveBeenCalled();
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
