@@ -74,6 +74,18 @@ function setupTransaction(
   return { tx, selectChain, updateChain, insertChain };
 }
 
+function setupListingsRead(rows: unknown[] = []) {
+  const chain = {
+    from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockResolvedValue(rows),
+  };
+  const select = vi.fn(() => chain);
+  mocks.getDb.mockReturnValue({ select });
+  return { chain, select };
+}
+
 describe("PATCH /api/host/listings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -94,6 +106,50 @@ describe("PATCH /api/host/listings", () => {
     const response = await GET(request("https://citiviser.test/api/host/listings"));
 
     expect(response.status).toBe(403);
+    expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+
+  it("denies customer PATCH requests before checking quota or entering a transaction", async () => {
+    mocks.requireAuth.mockResolvedValue({
+      uid: "customer-456",
+      email: "customer@example.test",
+      isHost: false,
+      isAdmin: false,
+    });
+
+    const response = await PATCH(request(JSON.stringify({
+      id: venue.id,
+      images: [imageA, imageB],
+    })));
+
+    expect(response.status).toBe(403);
+    expect(mocks.checkRateLimit).not.toHaveBeenCalled();
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("allows a host to read a bounded listings page", async () => {
+    const { chain, select } = setupListingsRead([]);
+
+    const response = await GET(new Request("https://citiviser.test/api/host/listings") as unknown as NextRequest);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ venues: [] });
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(chain.limit).toHaveBeenCalledWith(200);
+    expect(mocks.checkRateLimit).toHaveBeenCalledTimes(2);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+  });
+
+  it("fails closed when the host listing read limiter is unavailable", async () => {
+    mocks.checkRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      backendUnavailable: true,
+      resetAt: Date.now() + 60_000,
+    });
+
+    const response = await GET(new Request("https://citiviser.test/api/host/listings") as unknown as NextRequest);
+
+    expect(response.status).toBe(503);
     expect(mocks.getDb).not.toHaveBeenCalled();
   });
 
