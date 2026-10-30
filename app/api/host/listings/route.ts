@@ -80,13 +80,50 @@ export async function GET(_req: NextRequest) {
     return jsonError("Host access required.", 403);
   }
 
+  let limits;
+  try {
+    const [userLimit, ipLimit] = await Promise.all([
+      checkRateLimit({
+        key: `host-listings:read:user:${caller.uid}`,
+        max: 120,
+        windowMs: 60 * 60 * 1000,
+        failClosed: true,
+      }),
+      checkRateLimit({
+        key: `host-listings:read:ip:${getClientIP(_req)}`,
+        max: 240,
+        windowMs: 60 * 60 * 1000,
+        failClosed: true,
+      }),
+    ]);
+    limits = !userLimit.allowed ? userLimit : !ipLimit.allowed ? ipLimit : null;
+  } catch {
+    return jsonError("Your listings are temporarily unavailable.", 503);
+  }
+  if (limits) {
+    return NextResponse.json({
+      error: limits.backendUnavailable
+        ? "Your listings are temporarily unavailable."
+        : "Too many listing refreshes. Please try again later.",
+    }, {
+      status: limits.backendUnavailable ? 503 : 429,
+      headers: {
+        ...PRIVATE_HEADERS,
+        "Retry-After": String(Math.max(1, Math.ceil((limits.resetAt - Date.now()) / 1000))),
+      },
+    });
+  }
+
   try {
     const db = getDb();
+    // This dashboard uses a bounded recent-listings window. Keep the response
+    // shape stable, but never materialize an unbounded host collection.
     const rows = await db
       .select()
       .from(venues)
       .where(and(eq(venues.ownerUid, caller.uid), isNull(venues.deletedAt)))
-      .orderBy(desc(venues.createdAt));
+      .orderBy(desc(venues.createdAt))
+      .limit(200);
 
     return NextResponse.json({ venues: rows }, { headers: PRIVATE_HEADERS });
   } catch {
@@ -100,6 +137,9 @@ export async function PATCH(req: NextRequest) {
     caller = await requireAuth();
   } catch {
     return jsonError("Unauthorized", 401);
+  }
+  if (!caller.isHost && !caller.isAdmin) {
+    return jsonError("Host access required.", 403);
   }
 
   // This is a cookie-authenticated browser mutation. A missing Origin is
