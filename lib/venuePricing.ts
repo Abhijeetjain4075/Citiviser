@@ -28,3 +28,15 @@ export function getVenuePriceUnitLabel(value: string | null | undefined): string
   if (typeof value !== "string") return null;
   return PRICE_UNIT_LABELS[value.trim().toLowerCase()] ?? null;
 }
+
+/**
+ * Billing units that the current date-based booking model can represent.
+ * Hourly prices remain display-compatible for historical rows, but new
+ * Venue/Stay writes must not accept them until duration/time-slot booking
+ * semantics exist end-to-end.
+ */
+export function isVenuePriceUnitCompatible(listingType: string, priceUnit: string): boolean {
+  if (listingType === "Venue") return priceUnit === "per_event" || priceUnit === "per_day";
+  if (listingType === "Stay") return priceUnit === "per_night" || priceUnit === "per_day";
+  return false;
+}
