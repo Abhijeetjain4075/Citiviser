@@ -59,32 +59,48 @@ export default function AdminLeadsDashboard() {
       toast.error("Enter a valid 10-digit Indian mobile number.");
       return;
     }
-    setProcessingId(lead.id);
-    try {
-      const res = await fetch("/api/admin/leads", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: lead.id, status: "pinged" }),
-      });
-      if (!res.ok) { toast.error("Database sync failed. Please check your connection."); return; }
-      setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: "pinged" } : l));
+    // Open a blank tab synchronously within the click gesture. Opening
+    // WhatsApp after the awaited API call was popup-blocked in many browsers.
+    const whatsappWindow = window.open("about:blank", "_blank");
+    if (!whatsappWindow) {
+      toast.error("Allow pop-ups for Citiviser to open the WhatsApp handoff.");
+      return;
+    }
 
-      const magicLink = `${window.location.origin}/host/quote/${lead.id}`;
-      const message =
-`Hi, a guest is requesting booking details for your venue (${lead.venueName ?? "your venue"}) for ${lead.eventDate} for ${lead.guestCount} guests.
+    const magicLink = `${window.location.origin}/host/quote/${lead.id}`;
+    const message =
+`Hi, a guest has submitted an inquiry for your venue (${lead.venueName ?? "your venue"}) for ${lead.eventDate} for ${lead.guestCount} guests.
 
-We are holding this request for a short time.
+This inquiry does not reserve the date or confirm a booking. Please review the request and submit your quote only if the venue is available.
 
-You can view the exact requirements and submit your price quote directly here:
+View the requirements and submit your price quote here:
 ${magicLink}
 
 – Citiviser Venue Management`;
 
-      const whatsappUrl = `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`;
-      window.open(whatsappUrl, "_blank");
-    } catch (error: any) {
-      console.error("Failed to ping vendor:", error);
-      toast.error("Database sync failed. Please check your connection.");
+    const whatsappUrl = `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`;
+
+    setProcessingId(lead.id);
+    try {
+      const res = await fetch("/api/admin/leads", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: lead.id, status: "pinged" }),
+      });
+      if (!res.ok) {
+        whatsappWindow.close();
+        toast.error("Could not record the outreach handoff. Please retry.");
+        return;
+      }
+      setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: "pinged" } : l));
+      // Prevent the opened destination from retaining a reference to this tab.
+      whatsappWindow.opener = null;
+      whatsappWindow.location.href = whatsappUrl;
+    } catch (error: unknown) {
+      whatsappWindow.close();
+      console.error("Failed to initiate host WhatsApp handoff:", error);
+      toast.error("Could not initiate the WhatsApp handoff. Please retry.");
     } finally {
       setProcessingId(null);
     }
