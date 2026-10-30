@@ -10,6 +10,7 @@ import { getDb } from "@/db/client";
 import { venues } from "@/db/schema";
 import { eq, isNull, and, or, sql } from "drizzle-orm";
 import { isVenueClaimable } from "@/lib/venueClaim";
+import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,9 +35,28 @@ const PUBLIC_COLUMNS = {
 };
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   ctx: { params: Promise<{ id: string }> }
 ) {
+  const limitResult = await checkRateLimit({
+    key: `public-venues:detail:${getClientIP(req)}`,
+    max: 120,
+    windowMs: 60 * 1000,
+    failClosed: true,
+  });
+  if (!limitResult.allowed) {
+    const unavailable = limitResult.backendUnavailable === true;
+    return NextResponse.json({
+      error: unavailable ? "Venue lookup is temporarily unavailable." : "Too many venue lookup requests.",
+    }, {
+      status: unavailable ? 503 : 429,
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+        "Retry-After": String(Math.max(1, Math.ceil((limitResult.resetAt - Date.now()) / 1000))),
+      },
+    });
+  }
+
   const { id } = await ctx.params;
   if (!id || id.length > 120) {
     return NextResponse.json({ error: "Invalid venue id" }, { status: 400 });
@@ -60,12 +80,12 @@ export async function GET(
       .limit(1);
     const row = rows[0];
     if (!row) {
-      return NextResponse.json({ error: "Venue not found" }, { status: 404 });
+      return NextResponse.json({ error: "Venue not found" }, { status: 404, headers: { "Cache-Control": "no-store, max-age=0" } });
     }
     const claimable = isVenueClaimable(row);
     const { ownerUid: _ownerUid, deletedAt: _deletedAt, ...publicVenue } = row;
-    return NextResponse.json({ venue: { ...publicVenue, claimable } });
+    return NextResponse.json({ venue: { ...publicVenue, claimable } }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
   } catch {
-    return NextResponse.json({ error: "Lookup failed" }, { status: 500 });
+    return NextResponse.json({ error: "Lookup failed" }, { status: 500, headers: { "Cache-Control": "no-store, max-age=0" } });
   }
 }
