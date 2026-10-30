@@ -199,6 +199,7 @@ export async function createVenue(
         minGuestCapacity: data.minGuestCapacity,
         maxGuestCapacity: data.maxGuestCapacity,
         price:            data.price,
+        priceUnit:        data.priceUnit,
         amenities:        data.amenities,
         description:      data.description,
       });
