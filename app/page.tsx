@@ -112,31 +112,25 @@ const fetchHomeData = cache(async (): Promise<HomeData> => {
   };
 });
 
-const getLiveStats = cache(async () => {
+type LiveStats = { venueCount: number; bookingCount: number; available: boolean };
+
+const getLiveStats = cache(async (): Promise<LiveStats> => {
   try {
-    const [vSnap, bSnap] = await Promise.all([
-      // Approximate count via listVenues
-      (async () => {
-        try {
-          const db = getDb();
-          const r = await db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL`);
-          return { data: () => ({ count: Number((r as any)[0]?.c ?? 0) }) };
-        } catch { return { data: () => ({ count: 0 }) }; }
-      })(),
-      (async () => {
-        try {
-          const db = getDb();
-          const r = await db.execute(sql`SELECT count(*)::int AS c FROM bookings WHERE status = 'confirmed' AND deleted_at IS NULL`);
-          return { data: () => ({ count: Number((r as any)[0]?.c ?? 0) }) };
-        } catch { return { data: () => ({ count: 0 }) }; }
-      })(),
+    const db = getDb();
+    const [venueRows, bookingRows] = await Promise.all([
+      db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL`),
+      db.execute(sql`SELECT count(*)::int AS c FROM bookings WHERE status = 'confirmed' AND deleted_at IS NULL`),
     ]);
+
     return {
-      venueCount:   vSnap.data().count   ?? 0,
-      bookingCount: bSnap.data().count   ?? 0,
+      venueCount: Number((venueRows as any)[0]?.c ?? 0),
+      bookingCount: Number((bookingRows as any)[0]?.c ?? 0),
+      available: true,
     };
-  } catch {
-    return { venueCount: 0, bookingCount: 0 };
+  } catch (error) {
+    // A failed count is not a zero count; do not report a false empty catalogue.
+    console.error("[homepage] Live statistics query failed:", error);
+    return { venueCount: 0, bookingCount: 0, available: false };
   }
 });
 
