@@ -18,7 +18,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, gte, sql } from "drizzle-orm";
 import { dbAtomic, getDb } from "@/db/client";
-import { blogs, moderationLogs } from "@/db/schema";
+import { auditLog, blogs, moderationLogs } from "@/db/schema";
 import { generateId } from "@/lib/id";
 import { verifyBlog } from "@/lib/groq";
 import { calcReadTime } from "@/lib/utils";
@@ -29,7 +29,7 @@ import { pingWebSubHub } from "@/lib/rankEngine";
 import { headers } from "next/headers";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
-import { resolveCover } from "@/lib/cover";
+import { isAllowedImageUrl, resolveCover } from "@/lib/cover";
 
 const BlogSchema = z.object({
   title:       z.string().trim().min(10, "Title too short").max(80, "Title too long for SEO"),
@@ -50,6 +50,170 @@ const generateSecureSlug = (title: string) => {
   const randomStr = Math.random().toString(36).substring(2, 7);
   return `${base}-${randomStr}`;
 };
+
+const AdminPublishBlogSchema = z.object({
+  title: z.string().trim().min(10).max(80),
+  excerpt: z.string().trim().min(20).max(160).optional().default(""),
+  body: z.string().trim().min(1_000).max(60_000),
+  category: z.enum([
+    "Venue Guide",
+    "Wedding Tips",
+    "Corporate Events",
+    "Travel & Stays",
+    "Host Guide",
+    "Platform Updates",
+    "City Spotlights",
+  ]),
+  authorName: z.string().trim().min(2).max(80).default("Citiviser Editorial"),
+  coverImage: z.string().trim().max(2048).optional().default(""),
+}).strict();
+
+export async function publishBlogAsAdmin(formData: FormData): Promise<ActionResult<{ id: string; slug: string }>> {
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch {
+    return { success: false, error: "Admin access required to publish editorial content." };
+  }
+
+  const parsed = AdminPublishBlogSchema.safeParse({
+    title: formData.get("title"),
+    excerpt: formData.get("excerpt") || "",
+    body: formData.get("content"),
+    category: formData.get("category"),
+    authorName: formData.get("authorName") || "Citiviser Editorial",
+    coverImage: formData.get("coverImage") || "",
+  });
+  if (!parsed.success) {
+    return { success: false, error: "Please provide a valid title, excerpt, category and article body." };
+  }
+
+  const rawCover = parsed.data.coverImage;
+  if (rawCover && !isAllowedImageUrl(rawCover)) {
+    return { success: false, error: "Cover image must use an approved HTTPS image provider." };
+  }
+
+  const contentHaystack = `${parsed.data.title} ${parsed.data.body}`.toLowerCase();
+  const topicTerms = ["venue", "banquet", "farmhouse", "wedding", "event", "resort", "marriage", "rooftop", "conference", "homestay", "lawn", "hotel", "stay"];
+  if (!topicTerms.some((term) => contentHaystack.includes(term))) {
+    return { success: false, error: "Direct publication is limited to event venues and stays editorial content." };
+  }
+
+  const sanitizedBody = sanitizeUserHtml(parsed.data.body).trim();
+  if (sanitizedBody.length < 1_000) {
+    return { success: false, error: "Article content is too short after sanitization." };
+  }
+  const excerpt = parsed.data.excerpt ||
+    sanitizedBody.replace(/[#*_>\`\[\]()]/g, " ").replace(/\s+/g, " ").trim().slice(0, 155);
+  if (excerpt.length < 20) {
+    return { success: false, error: "A descriptive excerpt is required." };
+  }
+
+  const slug = generateSecureSlug(parsed.data.title);
+  const coverImage = resolveCover(rawCover, parsed.data.category, slug);
+  const now = new Date();
+  const id = generateId("blog");
+
+  try {
+    await dbAtomic(async (tx) => {
+      await tx.insert(blogs).values({
+        id,
+        slug,
+        title: parsed.data.title,
+        excerpt,
+        body: sanitizedBody,
+        coverImage,
+        category: parsed.data.category,
+        status: "published",
+        authorUid: caller.uid,
+        authorName: parsed.data.authorName,
+        aiGenerated: false,
+        seoTitle: parsed.data.title,
+        seoDescription: excerpt,
+        seoKeywords: [],
+        readTimeMin: calcReadTime(sanitizedBody),
+        publishedAt: now,
+        verifiedBy: caller.uid,
+        verifiedAt: now,
+      });
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "blog.admin_published",
+        targetType: "blog",
+        targetId: id,
+        metadata: {
+          slug,
+          category: parsed.data.category,
+          bodyLength: sanitizedBody.length,
+          status: "published",
+        },
+      });
+    });
+
+    revalidatePath("/admin");
+    revalidatePath("/blog");
+    void pingWebSubHub().catch((error) => {
+      console.error("[blog:admin-publish] WebSub ping failed:", error instanceof Error ? error.name : "unknown");
+    });
+    return { success: true, data: { id, slug } };
+  } catch (error) {
+    console.error("[blog:admin-publish] Transaction failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "The article could not be published. No publication was committed." };
+  }
+}
+
+export async function deleteBlogAsAdmin(blogId: string): Promise<ActionResult> {
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch {
+    return { success: false, error: "Admin access required to delete editorial content." };
+  }
+
+  const id = blogId.trim();
+  if (!id || id.length > 120) return { success: false, error: "Invalid blog ID." };
+
+  try {
+    const result = await dbAtomic(async (tx) => {
+      const rows = await tx.select({
+        id: blogs.id,
+        status: blogs.status,
+        deletedAt: blogs.deletedAt,
+      }).from(blogs).where(eq(blogs.id, id)).limit(1).for("update");
+      const blog = rows[0];
+      if (!blog || blog.deletedAt) return { kind: "missing" as const };
+      if (blog.status === "rejected") return { kind: "unchanged" as const };
+
+      const [updated] = await tx.update(blogs)
+        .set({ deletedAt: new Date(), status: "rejected", updatedAt: new Date() })
+        .where(and(eq(blogs.id, id), eq(blogs.status, blog.status), sql`${blogs.deletedAt} IS NULL`))
+        .returning({ id: blogs.id });
+      if (!updated) return { kind: "concurrent" as const };
+
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "blog.admin_deleted",
+        targetType: "blog",
+        targetId: id,
+        metadata: { fromStatus: blog.status, toStatus: "rejected", deletedAt: true },
+      });
+      return { kind: "deleted" as const };
+    });
+
+    if (result.kind === "missing") return { success: false, error: "Blog post not found." };
+    if (result.kind === "concurrent") return { success: false, error: "The blog post changed during deletion. Refresh and retry." };
+    revalidatePath("/admin");
+    revalidatePath("/blog");
+    return { success: true };
+  } catch (error) {
+    console.error("[blog:admin-delete] Transaction failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "The blog post could not be deleted. No deletion was committed." };
+  }
+}
 
 export async function submitBlog(formData: FormData): Promise<ActionResult<{ slug: string; approved: boolean; pending: boolean }>> {
   // ── 1. Authenticated authors only (was: fully public + spoofable author) ──
