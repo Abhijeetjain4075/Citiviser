@@ -29,9 +29,13 @@ export async function POST(req: NextRequest) {
   // FIX P1-1 + MED-5: Distributed rate limiting — 30 searches per hour per IP.
   const rl = await checkRateLimit({ key: `agent-search:${getClientIP(req)}`, max: 30, failClosed: true, windowMs: 60 * 60 * 1000 });
   if (!rl.allowed) {
+    const unavailable = rl.backendUnavailable === true;
     return NextResponse.json(
-      { error: "Rate limit reached. Please wait before searching again." },
-      { status: 429, headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) } }
+      { error: unavailable ? "Search is temporarily unavailable." : "Rate limit reached. Please wait before searching again." },
+      {
+        status: unavailable ? 503 : 429,
+        headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) },
+      }
     );
   }
   try {
