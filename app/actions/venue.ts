@@ -177,7 +177,12 @@ export async function createVenue(
       failClosed: true,
     });
     if (!createLimit.allowed) {
-      return { success: false, error: "You have reached the listing submission limit. Please try again later." };
+      return {
+        success: false,
+        error: createLimit.backendUnavailable
+          ? "Listing submission is temporarily unavailable. Please retry shortly."
+          : "You have reached the listing submission limit. Please try again later.",
+      };
     }
   } catch {
     return { success: false, error: "Unable to verify submission limits right now. Please retry shortly." };
