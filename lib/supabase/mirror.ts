@@ -11,7 +11,7 @@
 //   role/is_admin/is_host remain server-authored from verified claims/app_metadata
 //   and are not rewritten from mutable user_metadata on routine requests.
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { users } from "@/db/schema";
 
@@ -25,6 +25,12 @@ export interface MirrorClaims {
   role?: "customer" | "host" | "admin";
   isAdmin?: boolean;
   isHost?: boolean;
+}
+
+function isUniqueConstraintViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; cause?: { code?: unknown } };
+  return candidate.code === "23505" || candidate.cause?.code === "23505";
 }
 
 async function findByCanonicalUid(db: ReturnType<typeof getDb>, uid: string) {
@@ -114,10 +120,17 @@ export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
 
   // 3. Ignore a concurrent insert for this exact UID, but do not ignore
   //    unique collisions on legacy contact fields; those are handled below.
-  await db
-    .insert(users)
-    .values(baseProfile)
-    .onConflictDoNothing({ target: users.id });
+  try {
+    await db
+      .insert(users)
+      .values(baseProfile)
+      .onConflictDoNothing({ target: users.id });
+  } catch (error) {
+    // A contact value may become occupied after the preflight SELECT. Only
+    // retry a uniqueness violation; transient/permission/schema failures must
+    // still surface to the caller's error handling.
+    if (!isUniqueConstraintViolation(error)) throw error;
+  }
 
   let created = await findByCanonicalUid(db, uid);
   if (!created) {
