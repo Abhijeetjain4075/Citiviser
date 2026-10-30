@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAutoBlogDraft } from "@/lib/aiOutput";
+import { mapVenueTopicToBlogCategory, parseAutoBlogDraft } from "@/lib/aiOutput";
 
 const validDraft = {
   title: "A Detailed Guide to Planning Event Venues",
@@ -12,6 +12,22 @@ const validDraft = {
   imagePrompt: "Luxury Indian event venue interior",
   imageAltText: "An elegant event venue interior photographed before guests arrive.",
 };
+
+describe("venue topic to editorial category mapping", () => {
+  it.each([
+    ["Banquet Hall", "Wedding Tips"],
+    ["Marriage Garden", "Wedding Tips"],
+    ["Conference Room", "Corporate Events"],
+    ["Corporate Retreat", "Corporate Events"],
+    ["Premium Resort", "Travel & Stays"],
+    ["Luxury Homestay", "Travel & Stays"],
+    ["5-Star Hotel", "Travel & Stays"],
+    ["Farmhouse", "Venue Guide"],
+    ["Party Lawn", "Venue Guide"],
+  ])("maps %s to %s", (topic, expected) => {
+    expect(mapVenueTopicToBlogCategory(topic)).toBe(expected);
+  });
+});
 
 describe("automated blog draft schema", () => {
   it("accepts a complete long-form draft with a supported category", () => {
