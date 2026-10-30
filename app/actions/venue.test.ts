@@ -40,7 +40,7 @@ vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServer: mocks.getSupabaseServer }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
-import { claimVenue, createVenue } from "./venue";
+import { claimVenue, createVenue, updateVenueStatus } from "./venue";
 
 const actor = {
   uid: "host-123",
@@ -122,6 +122,204 @@ function setupHostRoleSync(options: { userMissing?: boolean; updateError?: boole
   });
   return { authGetUserById, updateUserById, updateSet, updateReturning };
 }
+
+function setupModerationTransaction(options: {
+  venue?: Record<string, unknown> | null;
+  activeBookings?: Array<{ id: string }>;
+  updateRows?: Array<{ id: string }>;
+  auditFailure?: boolean;
+} = {}) {
+  const venueRows = options.venue === null ? [] : [options.venue ?? {
+    id: "venue_pending_123",
+    status: "pending",
+    ownerUid: "host-123",
+    deletedAt: null,
+    price: "80000.00",
+    coverImage: "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg",
+    images: [],
+  }];
+  const selectionResults = [venueRows, options.activeBookings ?? []];
+  const select = vi.fn(() => {
+    const rows = selectionResults.shift() ?? [];
+    const chain = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue(rows),
+      for: vi.fn().mockResolvedValue(rows),
+    };
+    return chain;
+  });
+  const updateReturning = vi.fn().mockResolvedValue(options.updateRows ?? [{ id: "venue_pending_123" }]);
+  const updateWhere = vi.fn().mockReturnValue({ returning: updateReturning });
+  const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
+  const insertValues = vi.fn().mockImplementation(() => {
+    if (options.auditFailure) throw new Error("audit insert failed");
+    return Promise.resolve([]);
+  });
+  const tx = {
+    select,
+    update: vi.fn(() => ({ set: updateSet })),
+    insert: vi.fn(() => ({ values: insertValues })),
+  };
+  mocks.dbAtomic.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx));
+  return { tx, select, updateSet, updateReturning, insertValues };
+}
+
+describe("updateVenueStatus moderation state machine", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.requireAdmin.mockResolvedValue({
+      uid: "admin-123",
+      email: "admin@example.test",
+      isAdmin: true,
+      isHost: true,
+    });
+  });
+
+  it("publishes only a claimed, complete pending listing and writes audit in the transaction", async () => {
+    const { tx, updateSet, insertValues } = setupModerationTransaction();
+
+    const result = await updateVenueStatus("venue_pending_123", "published");
+
+    expect(result).toEqual({ success: true });
+    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ status: "published" }));
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      actorUid: "admin-123",
+      action: "venue.moderation_status",
+      targetType: "venue",
+      targetId: "venue_pending_123",
+      metadata: expect.objectContaining({ fromStatus: "pending", toStatus: "published" }),
+    }));
+    expect(tx.update).toHaveBeenCalledTimes(1);
+    expect(tx.insert).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses to publish an ownerless legacy venue", async () => {
+    const { tx } = setupModerationTransaction({
+      venue: {
+        id: "venue_pending_123",
+        status: "pending",
+        ownerUid: null,
+        deletedAt: null,
+        price: "80000.00",
+        coverImage: "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg",
+        images: [],
+      },
+    });
+
+    const result = await updateVenueStatus("venue_pending_123", "published");
+
+    expect(result).toMatchObject({ success: false });
+    expect((result as { error: string }).error).toContain("claimed by an approved host");
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("refuses to publish an incomplete listing without a price or photo", async () => {
+    const { tx } = setupModerationTransaction({
+      venue: {
+        id: "venue_pending_123",
+        status: "pending",
+        ownerUid: "host-123",
+        deletedAt: null,
+        price: "0.00",
+        coverImage: null,
+        images: [],
+      },
+    });
+
+    const result = await updateVenueStatus("venue_pending_123", "published");
+
+    expect(result).toMatchObject({ success: false });
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("refuses to hide a published venue while an active booking exists", async () => {
+    const { tx } = setupModerationTransaction({
+      venue: {
+        id: "venue_pending_123",
+        status: "published",
+        ownerUid: "host-123",
+        deletedAt: null,
+        price: "80000.00",
+        coverImage: "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg",
+        images: [],
+      },
+      activeBookings: [{ id: "booking_active_123" }],
+    });
+
+    const result = await updateVenueStatus("venue_pending_123", "inactive");
+
+    expect(result).toMatchObject({ success: false });
+    expect((result as { error: string }).error).toContain("Resolve active bookings");
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("requires rejected listings to return to pending review before republishing", async () => {
+    const { tx } = setupModerationTransaction({
+      venue: {
+        id: "venue_pending_123",
+        status: "rejected",
+        ownerUid: "host-123",
+        deletedAt: null,
+        price: "80000.00",
+        coverImage: "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg",
+        images: [],
+      },
+    });
+
+    const result = await updateVenueStatus("venue_pending_123", "published");
+
+    expect(result).toMatchObject({ success: false });
+    expect((result as { error: string }).error).toContain("Return it to pending review first");
+    expect(tx.update).not.toHaveBeenCalled();
+  });
+
+  it("returns a failure for missing venues without creating audit records", async () => {
+    const { tx } = setupModerationTransaction({ venue: null });
+
+    const result = await updateVenueStatus("venue_missing_123", "published");
+
+    expect(result).toMatchObject({ success: false, error: "Venue not found." });
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("does not create another audit event for an idempotent status request", async () => {
+    const { tx } = setupModerationTransaction({
+      venue: {
+        id: "venue_pending_123",
+        status: "published",
+        ownerUid: "host-123",
+        deletedAt: null,
+        price: "80000.00",
+        coverImage: "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg",
+        images: [],
+      },
+    });
+
+    const result = await updateVenueStatus("venue_pending_123", "published");
+
+    expect(result).toEqual({ success: true });
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("fails the moderation action if the audit insert fails", async () => {
+    const { tx } = setupModerationTransaction({ auditFailure: true });
+
+    const result = await updateVenueStatus("venue_pending_123", "published");
+
+    expect(result).toMatchObject({
+      success: false,
+      error: "Venue moderation could not be completed. No status change was committed.",
+    });
+    expect(tx.update).toHaveBeenCalledTimes(1);
+    expect(tx.insert).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("venue onboarding role synchronization", () => {
   beforeEach(() => {
