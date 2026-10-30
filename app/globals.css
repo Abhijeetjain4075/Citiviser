@@ -104,7 +104,7 @@
     /* Stops phones from artificially zooming in on text */
     -webkit-text-size-adjust: 100%;
     /* Prevents horizontal overflow breaking the mobile layout */
-    overflow-x: hidden;
+    overflow-x: clip;
   }
   
   body {
@@ -115,7 +115,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   /* Stops images from showing a "Save Image" popup if a user long-presses them */
