@@ -14,6 +14,44 @@ describe("cover truth (verified live 2026-09-25)", () => {
       )
     ).toBe(false);
   });
+  it("accepts only exact allowlisted provider hostnames", () => {
+    for (const hostname of [
+      "firebasestorage.googleapis.com",
+      "storage.googleapis.com",
+      "lh3.googleusercontent.com",
+      "lh4.googleusercontent.com",
+      "lh5.googleusercontent.com",
+      "lh6.googleusercontent.com",
+      "res.cloudinary.com",
+      "images.unsplash.com",
+      "www.gstatic.com",
+      "gen.pollinations.ai",
+    ]) {
+      expect(isAllowedImageUrl(`https://${hostname}/image.jpg`)).toBe(true);
+    }
+  });
+
+  it.each([
+    "https://evil.res.cloudinary.com/demo/image/upload/venue.jpg",
+    "https://res.cloudinary.com.evil.example/demo/image/upload/venue.jpg",
+    "https://attacker.storage.googleapis.com/venue.jpg",
+    "https://lh3.googleusercontent.com.attacker.example/venue.jpg",
+    "https://cdn.images.unsplash.com.attacker.example/venue.jpg",
+    "https://evil.gen.pollinations.ai/venue.jpg",
+  ])("rejects a provider lookalike or untrusted subdomain: %s", (url) => {
+    expect(isAllowedImageUrl(url)).toBe(false);
+  });
+
+  it.each([
+    "http://res.cloudinary.com/demo/image/upload/venue.jpg",
+    "https://user:pass@res.cloudinary.com/demo/image/upload/venue.jpg",
+    "https://res.cloudinary.com:8443/demo/image/upload/venue.jpg",
+    "https://res.cloudinary.com/demo/image/upload/venue.jpg#fragment",
+    "data:image/png;base64,AAAA",
+  ])("rejects unsafe URL components: %s", (url) => {
+    expect(isAllowedImageUrl(url)).toBe(false);
+  });
+
   it("accepts real Cloudinary uploads", () => {
     expect(
       isAllowedImageUrl(
