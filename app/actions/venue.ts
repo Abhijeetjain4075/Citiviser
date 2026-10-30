@@ -33,6 +33,7 @@ const VenueSchema = z.object({
   state:             z.string().trim().min(2,  "State is required"),
   pincode:           z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
   price:             z.coerce.number().min(500, "Price must be at least ₹500"),
+  priceUnit:         z.enum(["per_day", "per_night", "per_event", "per_hour"]).default("per_event"),
   advancePercentage: z.coerce.number().min(1).max(100).default(20),
   minGuestCapacity:  z.coerce.number().min(1).default(1),
   maxGuestCapacity:  z.coerce.number().min(1, "Maximum capacity is required"),
@@ -42,6 +43,11 @@ const VenueSchema = z.object({
   ownerName:         z.string().trim().min(1,  "Owner name missing"),
   ownerPhone:        Schemas.phoneIndia,
   upiId:             Schemas.upiId,
+}).refine((value) => value.listingType === "Stay"
+  ? ["per_night", "per_day"].includes(value.priceUnit)
+  : ["per_event", "per_hour", "per_day"].includes(value.priceUnit), {
+  message: "Choose a billing unit that matches the listing type.",
+  path: ["priceUnit"],
 });
 
 /**
@@ -131,6 +137,7 @@ export async function createVenue(
     state:            formData.get("state")?.toString()            || "",
     pincode:          formData.get("pincode")?.toString()          || "",
     price:            formData.get("price"),
+    priceUnit:        formData.get("priceUnit")?.toString() || (formData.get("listingType")?.toString() === "Stay" ? "per_night" : "per_event"),
     advancePercentage: formData.get("advancePercentage") ?? "20",
     minGuestCapacity: formData.get("minGuestCapacity") ?? "1",
     maxGuestCapacity: formData.get("maxGuestCapacity") || formData.get("capacity"),
@@ -210,6 +217,7 @@ export async function createVenue(
       country:           "India",
       pincode:           data.pincode,
       price:             data.price,
+      priceUnit:         data.priceUnit,
       minGuestCapacity:  data.minGuestCapacity,
       maxGuestCapacity:  data.maxGuestCapacity,
       description:       aiDescription || data.description,
@@ -333,6 +341,7 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     state:           (formData.get("state")?.toString() || "").trim(),
     pincode:         (formData.get("pincode")?.toString() || "").trim(),
     price:           formData.get("price"),
+    priceUnit:       formData.get("priceUnit")?.toString() || (formData.get("listingType")?.toString() === "Stay" ? "per_night" : "per_event"),
     maxGuestCapacity: formData.get("capacity"),
     amenities:       formData.getAll("amenities") as string[],
     ownerPhone:      (formData.get("ownerPhone")?.toString() || "").trim(),
@@ -349,12 +358,18 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     state:           z.string().trim().min(2,  "State is required").max(80),
     pincode:         z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
     price:           z.coerce.number().min(500, "Price must be at least ₹500"),
+    priceUnit:       z.enum(["per_day", "per_night", "per_event", "per_hour"]).default("per_event"),
     maxGuestCapacity: z.coerce.number().min(1, "Capacity is required"),
     amenities:       z.array(z.string().trim().max(60)).max(30).default([]),
     ownerPhone:      Schemas.phoneIndia,
     upiId:           Schemas.upiId,
     listingType:     z.enum(["Venue", "Stay"]),
     coverImage:      z.string().trim().url("Invalid image URL").optional().or(z.literal("")),
+ ).refine((value) => value.listingType === "Stay"
+    ? ["per_night", "per_day"].includes(value.priceUnit)
+    : ["per_event", "per_hour", "per_day"].includes(value.priceUnit), {
+    message: "Choose a billing unit that matches the listing type.",
+    path: ["priceUnit"],
   });
   const parsed = ClaimSchema.safeParse(raw);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
@@ -415,6 +430,7 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
         state:           data.state,
         pincode:         data.pincode,
         price:           String(data.price),
+        priceUnit:       data.priceUnit,
         maxGuestCapacity: data.maxGuestCapacity,
         amenities:       data.amenities,
         listingType:     data.listingType,
