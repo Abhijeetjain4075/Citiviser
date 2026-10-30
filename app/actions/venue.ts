@@ -374,6 +374,127 @@ export async function updateVenueStatus(
   }
 }
 
+export async function updateVenuePriceAsAdmin(
+  venueId: string,
+  rawPrice: string
+): Promise<ActionResult> {
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch {
+    return { success: false, error: "Admin access required." };
+  }
+
+  const id = venueId.trim();
+  const parsedPrice = z.coerce.number().finite().min(500).max(9_999_999_999.99).safeParse(rawPrice);
+  if (!id || id.length > 120) return { success: false, error: "Invalid venue ID." };
+  if (!parsedPrice.success) return { success: false, error: "Price must be a valid amount of at least ₹500." };
+
+  try {
+    const result = await dbAtomic(async (tx) => {
+      const rows = await tx.select({
+        id: venues.id,
+        price: venues.price,
+        status: venues.status,
+        deletedAt: venues.deletedAt,
+      }).from(venues).where(eq(venues.id, id)).limit(1).for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt || venue.status === "deleted") return { kind: "missing" as const };
+
+      const nextPrice = parsedPrice.data.toFixed(2);
+      const previousPrice = Number(venue.price);
+      if (Number.isFinite(previousPrice) && previousPrice.toFixed(2) === nextPrice) {
+        return { kind: "unchanged" as const };
+      }
+
+      const [updated] = await tx.update(venues)
+        .set({ price: nextPrice, updatedAt: new Date() })
+        .where(and(eq(venues.id, id), eq(venues.status, venue.status), isNull(venues.deletedAt)))
+        .returning({ id: venues.id });
+      if (!updated) return { kind: "concurrent" as const };
+
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "venue.price_updated",
+        targetType: "venue",
+        targetId: id,
+        metadata: { fromPrice: venue.price, toPrice: nextPrice },
+      });
+      return { kind: "updated" as const };
+    });
+
+    if (result.kind === "missing") return { success: false, error: "Venue not found." };
+    if (result.kind === "concurrent") return { success: false, error: "This venue changed during the price update. Refresh and retry." };
+    revalidatePath("/admin");
+    revalidatePath("/venues");
+    return { success: true };
+  } catch (error) {
+    console.error("[updateVenuePriceAsAdmin] Transaction failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "The price update could not be completed. No price change was committed." };
+  }
+}
+
+export async function deleteVenueAsAdmin(venueId: string): Promise<ActionResult> {
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch {
+    return { success: false, error: "Admin access required." };
+  }
+
+  const id = venueId.trim();
+  if (!id || id.length > 120) return { success: false, error: "Invalid venue ID." };
+
+  try {
+    const result = await dbAtomic(async (tx) => {
+      const rows = await tx.select({
+        id: venues.id,
+        status: venues.status,
+        deletedAt: venues.deletedAt,
+      }).from(venues).where(eq(venues.id, id)).limit(1).for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt || venue.status === "deleted") return { kind: "missing" as const };
+
+      const active = await tx.select({ id: bookings.id }).from(bookings).where(and(
+        eq(bookings.venueId, id),
+        inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
+        isNull(bookings.deletedAt),
+      )).limit(1);
+      if (active.length > 0) return { kind: "active" as const };
+
+      const [deleted] = await tx.update(venues)
+        .set({ deletedAt: new Date(), status: "deleted", updatedAt: new Date() })
+        .where(and(eq(venues.id, id), eq(venues.status, venue.status), isNull(venues.deletedAt)))
+        .returning({ id: venues.id });
+      if (!deleted) return { kind: "concurrent" as const };
+
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "venue.soft_deleted",
+        targetType: "venue",
+        targetId: id,
+        metadata: { fromStatus: venue.status, toStatus: "deleted" },
+      });
+      return { kind: "deleted" as const };
+    });
+
+    if (result.kind === "missing") return { success: false, error: "Venue not found." };
+    if (result.kind === "active") return { success: false, error: "Resolve active bookings and UTR checks before deleting this venue." };
+    if (result.kind === "concurrent") return { success: false, error: "This venue changed during deletion. Refresh and retry." };
+    revalidatePath("/admin");
+    revalidatePath("/venues");
+    revalidatePath("/");
+    return { success: true };
+  } catch (error) {
+    console.error("[deleteVenueAsAdmin] Transaction failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "The venue could not be deleted. No deletion was committed." };
+  }
+}
+
 // ── CLAIM an unclaimed (scraped/imported) venue ───────────────────────────────
 // SECURITY: replaces the legacy client-side Firestore updateDoc that let any
 // visitor claim a venue by writing ownerUid from the browser. Identity comes
