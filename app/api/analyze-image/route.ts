@@ -5,55 +5,14 @@ import { analyzeVenueImage } from "@/lib/groq";
 import { requireAuth } from "@/lib/auth";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
+import { hasMatchingImageMime, isAllowedAnalysisImageUrl } from "@/lib/imageSource";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const ALLOWED_DOMAINS = [
-  "firebasestorage.googleapis.com",
-  "res.cloudinary.com",
-  "citiviser.vercel.app",
-];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const ImageRequestSchema = z.object({ imageUrl: z.string().trim().min(1).max(2048).url() }).strict();
-const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-
-function isHostAllowed(hostname: string): boolean {
-  // poka-yoke: only the exact configured origins are trusted. A suffix match
-  // would also accept attacker-controlled hosts such as evil.res.cloudinary.com.
-  const host = hostname.toLowerCase().replace(/\\.$/, "");
-  return ALLOWED_DOMAINS.includes(host);
-}
-
-function sniffImageMime(bytes: Uint8Array): string | null {
-  // Content-Type is user/provider controlled metadata; verify the binary
-  // signature before forwarding the payload to the vision model.
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return "image/jpeg";
-  }
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
-    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
-  ) {
-    return "image/png";
-  }
-  if (
-    bytes.length >= 6 &&
-    String.fromCharCode(...bytes.slice(0, 6)).match(/^GIF8[79]a$/)
-  ) {
-    return "image/gif";
-  }
-  if (
-    bytes.length >= 12 &&
-    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
-    String.fromCharCode(...bytes.slice(8, 12)) === "WEBP"
-  ) {
-    return "image/webp";
-  }
-  return null;
-}
 
 async function downloadImageAsDataUrl(url: string): Promise<string> {
   const response = await fetch(url, {
@@ -65,7 +24,7 @@ async function downloadImageAsDataUrl(url: string): Promise<string> {
   if (!response.ok || !response.body) throw new Error("Image could not be fetched");
 
   const declaredMime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (!ALLOWED_IMAGE_TYPES.has(declaredMime)) throw new Error("Unsupported image type");
+  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(declaredMime)) throw new Error("Unsupported image type");
   const declaredLength = response.headers.get("content-length");
   if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > MAX_IMAGE_BYTES) {
     throw new Error("Image too large");
@@ -91,7 +50,7 @@ async function downloadImageAsDataUrl(url: string): Promise<string> {
   if (total === 0) throw new Error("Image is empty");
   const bytes = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
   const sniffedMime = sniffImageMime(bytes);
-  if (!sniffedMime || sniffedMime !== declaredMime) {
+  if (!sniffedMime || !hasMatchingImageMime(bytes, declaredMime)) {
     throw new Error("Image signature does not match the declared media type.");
   }
   const base64 = bytes.toString("base64");
@@ -135,12 +94,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "A valid image URL is required." }, { status: 400 });
 
   const url = new URL(parsed.data.imageUrl);
-  if (
-    url.protocol !== "https:" ||
-    !isHostAllowed(url.hostname) ||
-    (url.port !== "" && url.port !== "443") ||
-    url.username !== "" || url.password !== "" || url.hash !== ""
-  ) {
+  if (!isAllowedAnalysisImageUrl(url.toString())) {
     return NextResponse.json({ error: "Image URL must use an allowed HTTPS image host." }, { status: 403 });
   }
 
