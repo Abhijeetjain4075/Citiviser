@@ -101,6 +101,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     category: venue.category,
     city: venue.city,
     price: Number(venue.price) || 0,
+    priceUnit: String(venue.priceUnit || ""),
   };
   const bookingVenue = {
     id: venue.id,
