@@ -188,6 +188,16 @@ export async function createVenue(
     return { success: false, error: "Unable to verify submission limits right now. Please retry shortly." };
   }
 
+  // Synchronize verified Auth metadata and the public role mirror before
+  // creating inventory. Never return success for a listing its owner cannot
+  // access through host-only APIs.
+  if (!(await markHost(caller.uid))) {
+    return {
+      success: false,
+      error: "Host access could not be activated safely. No listing was created; please retry or contact support.",
+    };
+  }
+
   try {
     // AI enhancement
     let aiDescription = "";
@@ -233,10 +243,7 @@ export async function createVenue(
       listingType:       data.listingType,
     });
 
-    // The repository insert already persists this description. Keep listing
-    // creation to one durable write so a follow-up patch cannot turn a
-    // committed listing into a reported failure and unsafe retry.
-    await markHost(caller.uid);
+    // The role mirror was synchronized before inventory creation.
     revalidatePath("/");
     revalidatePath("/venues");
     pingWebSubHub().catch((err) => console.error("[Venue Engine] WebSub Ping Failed:", err));
@@ -379,6 +386,15 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     return { success: false, error: "Cover image must be a valid https URL." };
   }
 
+  // Make host access usable before transferring the listing owner. The
+  // database transaction below still re-checks claimability and locks the row.
+  if (!(await markHost(caller.uid))) {
+    return {
+      success: false,
+      error: "Host access could not be activated safely. The venue was not claimed; please retry or contact support.",
+    };
+  }
+
   try {
     const db = getDb();
     const claimed = await dbAtomic(async (tx) => {
@@ -465,7 +481,7 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
           console.warn("[claimVenue] admin notification failed:", notifyErr);
         }
       }
-      await markHost(caller.uid);
+      // Host role/profile synchronization completed before the claim transaction.
       revalidatePath("/");
       revalidatePath("/venues");
       return { success: true, data: { venueId } };
