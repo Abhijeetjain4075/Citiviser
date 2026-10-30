@@ -27,9 +27,8 @@ export default function CategoryTabs() {
   const active       = searchParams.get("category") ?? "";
 
   return (
-    <div
-      className="sticky top-[64px] md:top-[80px] z-40 bg-white border-b border-slate-200"
-      role="navigation"
+    <nav
+      className="sticky top-16 z-40 bg-white border-b border-slate-200"
       aria-label="Venue category filter"
     >
       <div className="mx-auto w-full max-w-7xl px-5">
@@ -61,7 +60,7 @@ export default function CategoryTabs() {
           })}
         </div>
       </div>
-    </div>
+    </nav>
   );
 }
 
