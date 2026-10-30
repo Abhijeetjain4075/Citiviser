@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getVenuePrice, getVenuePriceUnitLabel } from "./venuePricing";
+import { getVenuePrice, getVenuePriceUnitLabel, isVenuePriceUnitCompatible } from "./venuePricing";
 
 describe("getVenuePrice", () => {
   it("accepts positive numeric and decimal string prices", () => {
@@ -37,5 +37,21 @@ describe("getVenuePriceUnitLabel", () => {
     expect(getVenuePriceUnitLabel(null)).toBeNull();
     expect(getVenuePriceUnitLabel(undefined)).toBeNull();
     expect(getVenuePriceUnitLabel("monthly")).toBeNull();
+  });
+});
+
+describe("isVenuePriceUnitCompatible", () => {
+  it.each([
+    ["Venue", "per_event", true],
+    ["Venue", "per_day", true],
+    ["Venue", "per_night", false],
+    ["Venue", "per_hour", false],
+    ["Stay", "per_night", true],
+    ["Stay", "per_day", true],
+    ["Stay", "per_event", false],
+    ["Stay", "per_hour", false],
+    ["Unknown", "per_day", false],
+  ])("checks %s / %s against the date-based booking contract", (listingType, priceUnit, expected) => {
+    expect(isVenuePriceUnitCompatible(listingType, priceUnit)).toBe(expected);
   });
 });
