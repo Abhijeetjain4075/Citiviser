@@ -144,9 +144,6 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
     // 🌟 THE SORTING SHIELD FIX
     filtered.sort((a, b) => {
-      const aUnclaimed = a.status === "unclaimed" || !a.price;
-      const bUnclaimed = b.status === "unclaimed" || !b.price;
-
       if (filters.sort === "price_asc") {
         const priceA = Number.isFinite(Number(a.price)) && Number(a.price) > 0 ? Number(a.price) : Infinity;
         const priceB = Number.isFinite(Number(b.price)) && Number(b.price) > 0 ? Number(b.price) : Infinity;
