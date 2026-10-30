@@ -19,9 +19,6 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const calculateReadTime = (text: string): number =>
-  Math.max(1, Math.ceil(text.trim().split(/\s+/).length / 200));
-
 export async function GET(request: Request) {
   // ── 1. CRON SECURITY (fail-closed before comparison) ──
   if (!process.env.CRON_SECRET) {
@@ -162,7 +159,6 @@ export async function GET(request: Request) {
 
   // Never auto-publish generated copy. Queue for a human. Live blogs should be worth reading.
   const finalStatus       = "pending";
-  const finalPublishedAt  = undefined;
 
   // ── 5. VISUAL SEO & IMAGE GENERATION ──
   const safePrompt        = verifiedBlogData.imagePrompt.replace(/[^a-zA-Z0-9 ]/g, "").trim().split(" ").slice(0, 6).join(" ");
@@ -172,8 +168,6 @@ export async function GET(request: Request) {
   const dynamicCoverImage = `https://gen.pollinations.ai/image/${encodedPrompt}?width=1200&height=630&model=flux&seed=${seed}`;
 
   // ── 6. ATOMIC DATABASE PUBLISH (Postgres via Drizzle) ──
-  const currentDateISO = new Date().toISOString();
-
   try {
     const id = await createBlog({
       title:           verifiedBlogData.title,
