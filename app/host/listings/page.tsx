@@ -9,6 +9,7 @@ import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { formatINR } from "@/lib/utils";
+import { getVenuePriceUnitLabel } from "@/lib/venuePricing";
 import Image from "next/image";
 import { Upload, CheckCircle, X, AlertCircle, Sparkles, Trash2, Loader2, Building2, ChevronRight, MapPin, ShieldCheck, Wallet, Lock } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
@@ -192,7 +193,7 @@ export default function HostListingsPage() {
                     <p className="text-sm text-slate-500 flex items-center gap-1"><MapPin className="w-3 h-3" /> {v.city} · {v.propertyType}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-lg font-black">{formatINR(Number(v.price))}</p>
+                    <p className="text-lg font-black">{formatINR(Number(v.price))}<span className="text-xs text-slate-500 font-semibold"> {getVenuePriceUnitLabel(v.priceUnit) || "· unit to confirm"}</span></p>
                     <p className="text-xs text-slate-500">{v.status}</p>
                   </div>
                 </div>
