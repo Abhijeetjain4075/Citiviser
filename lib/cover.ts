@@ -36,7 +36,9 @@ export function isAllowedImageUrl(value: unknown): value is string {
   ) return false;
 
   const h = u.hostname.toLowerCase().replace(/\.$/, "");
-  if (!IMAGE_HOSTS.some((domain) => h === domain || h.endsWith(`.${domain}`))) return false;
+  // Exact host matching is intentional. A suffix match would also accept
+  // attacker-controlled hosts such as "evil.res.cloudinary.com".
+  if (!IMAGE_HOSTS.includes(h)) return false;
 
   // Cloudinary demo assets (/samples/*, cld-sample*) are placeholders, never
   // real covers — kittens and bicycles shipped on venue guides (verified live
