@@ -71,7 +71,7 @@ function createForm() {
   data.set("ownerUid", actor.uid);
   data.set("ownerEmail", actor.email);
   data.set("ownerName", "Host Name");
-  data.set("ownerPhone", "+919876543210");
+  data.set("ownerPhone", "9876543210");
   data.set("upiId", "host@upi");
   data.set("coverImage", "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg");
   return data;
@@ -89,7 +89,7 @@ function claimForm() {
   data.set("price", "80000");
   data.set("priceUnit", "per_event");
   data.set("capacity", "300");
-  data.set("ownerPhone", "+919876543210");
+  data.set("ownerPhone", "9876543210");
   data.set("upiId", "host@upi");
   data.set("listingType", "Venue");
   data.set("coverImage", "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg");
