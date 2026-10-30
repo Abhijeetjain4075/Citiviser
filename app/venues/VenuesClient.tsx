@@ -11,6 +11,7 @@ import VenueCard from "@/components/VenueCard"; // Ensure this path points to yo
 import type { PublicVenueCard } from "@/lib/publicVenue";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
 import { getVenueCategoryAliasLabels, getVenueCategoryMatches } from "@/lib/venueTaxonomy";
+import { getCollectionLoadState } from "@/lib/collectionLoadState";
 import { Search, SlidersHorizontal, X, ShieldCheck } from "lucide-react";
 
 interface Filters {
@@ -29,11 +30,12 @@ const DEFAULT_FILTERS: Filters = {
 
 interface VenuesClientProps {
   initialVenues: PublicVenueCard[];
+  initialLoadError: boolean;
   serverCity:    string;
   initialParams: { category?: string; city?: string; q?: string };
 }
 
-export default function VenuesClient({ initialVenues, serverCity, initialParams }: VenuesClientProps) {
+export default function VenuesClient({ initialVenues, initialLoadError, serverCity, initialParams }: VenuesClientProps) {
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
@@ -166,6 +168,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
   }, [filters, initialVenues]);
 
   const displayedVenues = filteredVenues.slice(0, page * 12);
+  const collectionState = getCollectionLoadState(initialLoadError, initialVenues.length);
     // ── FILTER COMPONENT ────────────────────────────────────────────────────────
   const filterPanel = (
     <div className="space-y-8">
@@ -254,7 +257,11 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
         <div className="flex-1 min-w-0">
           <div className="mb-6 flex items-center justify-between bg-blue-50/50 p-4 rounded-2xl border border-blue-100">
             <h2 className="text-sm font-black text-gray-900" aria-live="polite" aria-atomic="true">
-              Showing <span className="text-[#0A4D92]">{filteredVenues.length}</span> listings
+              {collectionState === "unavailable" ? (
+                "Listings temporarily unavailable"
+              ) : (
+                <>Showing <span className="text-[#0A4D92]">{filteredVenues.length}</span> listings</>
+              )}
             </h2>
           </div>
 
@@ -266,7 +273,13 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Search className="w-8 h-8 text-gray-400" />
                 </div>
-                {initialVenues.length === 0 ? (
+                {collectionState === "unavailable" ? (
+                  <>
+                    <h3 className="text-xl font-black text-gray-900 mb-2">Listings temporarily unavailable</h3>
+                    <p className="text-gray-500 font-medium max-w-lg mx-auto">We could not load the venue and stay catalogue. Please try again shortly; no conclusion about listing availability can be made while the service is unavailable.</p>
+                    <button type="button" onClick={() => router.refresh()} className="inline-flex items-center justify-center mt-6 px-6 py-3 bg-[#0A4D92] text-white font-black text-sm rounded-xl hover:bg-[#083d75] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F26B21]">Try again</button>
+                  </>
+                ) : initialVenues.length === 0 ? (
                   <>
                     <h3 className="text-xl font-black text-gray-900 mb-2">No live listings yet</h3>
                     <p className="text-gray-500 font-medium max-w-lg mx-auto">There are no host-claimed, published venues or stays in the public catalogue right now. Listings appear after a host submits a property and it passes review.</p>
