@@ -1,3 +1,7 @@
+> **SUPERSEDED / HISTORICAL — DO NOT FOLLOW AS AN OPERATING GUIDE.**
+>
+> This 23 July 2026 note describes an early Neon + Firebase migration proposal. The current application data plane is Supabase Auth + Supabase PostgreSQL, not Neon + Firebase. It contains retired commands, credentials, migration-state statements and destructive cleanup/rollback suggestions that must not be executed. Use [docs/DATABASE.md](./DATABASE.md), [docs/DEPLOYMENT.md](./DEPLOYMENT.md) and [docs/BACKUP.md](./BACKUP.md) instead. This file is retained only as historical migration context.
+
 # Citiviser Database Migration — Firestore → PostgreSQL (Neon)
 
 > **Status:** Drizzle ORM + Neon Postgres. Firebase Auth stays (Google/Phone/Email).
