@@ -143,6 +143,7 @@ export async function enhanceVenueListing(params: {
   minGuestCapacity: number; 
   maxGuestCapacity: number;
   price: number;
+  priceUnit?: string;
   amenities: string[];
   description: string;
 }): Promise<VenueAIResult> {
@@ -154,7 +155,7 @@ Name: ${params.propertyName}
 Category: ${params.category}
 Location: ${params.location}, ${params.city}
 Capacity Range: From ${params.minGuestCapacity} up to ${params.maxGuestCapacity} guests
-Price: ₹${params.price}/day
+Price: ₹${params.price} (${params.priceUnit || "billing unit not supplied; do not infer"})
 Amenities: ${params.amenities.join(", ")}
 Owner's Raw Description: ${params.description}
 
@@ -169,7 +170,7 @@ Respond ONLY with this exact JSON structure:
   "reason": "Copy reviewed; this is not property or identity verification.",
   "aiDescription": "150-word enhanced description tailored for Voice Search and Conversational AI.",
   "seoTitle": "High-conversion title under 60 chars",
-  "seoDescription": "Meta description under 160 chars highlighting the capacity (up to ${params.maxGuestCapacity}), price, and city",
+  "seoDescription": "Meta description under 160 chars highlighting the capacity (up to ${params.maxGuestCapacity}), supplied price and billing unit, and city",
   "seoKeywords": ["keyword1", "keyword2", "keyword3"],
   "score": 90
 }`;
