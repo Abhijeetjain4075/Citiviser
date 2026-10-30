@@ -43,6 +43,8 @@ describe("billing-period-aware public venue price filters", () => {
     const b = { price: 80_000, priceUnit: "per_event" };
     expect(compareVenuePrices(a, b, "asc", "")).toBe(0);
     expect(compareVenuePrices(a, b, "asc", "per_day")).toBeLessThan(0);
-    expect(compareVenuePrices(a, b, "desc", "per_day")).toBeGreaterThan(0);
+    // A non-matching billing period remains visible but is not comparable,
+    // so it must remain after the per-day listing for either sort direction.
+    expect(compareVenuePrices(a, b, "desc", "per_day")).toBeLessThan(0);
   });
 });
