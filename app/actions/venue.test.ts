@@ -138,16 +138,23 @@ function setupModerationTransaction(options: {
     coverImage: "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg",
     images: [],
   }];
-  const selectionResults = [venueRows, options.activeBookings ?? []];
+  let selectCount = 0;
   const select = vi.fn(() => {
-    const rows = selectionResults.shift() ?? [];
-    const chain = {
+    const rows = selectCount++ === 0 ? venueRows : (options.activeBookings ?? []);
+    if (selectCount === 1) {
+      const forUpdate = vi.fn().mockResolvedValue(rows);
+      const limit = vi.fn().mockReturnValue({ for: forUpdate });
+      return {
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        limit,
+      };
+    }
+    return {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
       limit: vi.fn().mockResolvedValue(rows),
-      for: vi.fn().mockResolvedValue(rows),
     };
-    return chain;
   });
   const updateReturning = vi.fn().mockResolvedValue(options.updateRows ?? [{ id: "venue_pending_123" }]);
   const updateWhere = vi.fn().mockReturnValue({ returning: updateReturning });
