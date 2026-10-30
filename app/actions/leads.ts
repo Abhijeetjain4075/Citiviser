@@ -174,7 +174,12 @@ export async function submitLead(
       failClosed: true,
     });
     if (!accountLimit.allowed) {
-      return { success: false, error: "Too many inquiries from this account. Please try again later." };
+      return {
+        success: false,
+        error: accountLimit.backendUnavailable
+          ? "Inquiry submission is temporarily unavailable. Please retry shortly."
+          : "Too many inquiries from this account. Please try again later.",
+      };
     }
 
     // ── 6. Persist to Postgres ──
