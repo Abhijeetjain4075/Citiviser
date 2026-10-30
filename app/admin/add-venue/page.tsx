@@ -116,7 +116,6 @@ export default async function AddVenuePage() {
               <select id="priceUnit" name="priceUnit" required className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors">
                 <option value="per_event">Per event</option>
                 <option value="per_day">Per day</option>
-                <option value="per_night">Per night</option>
               </select>
             </div>
             <div>
