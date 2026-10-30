@@ -23,6 +23,7 @@ import { z } from "zod";
 import { resolveCover } from "@/lib/cover";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
+import { canAssignHostRole } from "@/lib/authRolePolicy";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { createBlog } from "@/db/repo/blogs";
 import { dbAtomic } from "@/db/client";
@@ -34,15 +35,26 @@ import type { ActionResult } from "@/types";
 import { audit } from "@/lib/audit";
 
 async function syncUserRoleRow(uid: string, patch: { isAdmin?: boolean; isHost?: boolean; role?: "customer" | "host" | "admin" }): Promise<void> {
-  // Best-effort: public.users mirrors app_metadata for UI gating. A stale
-  // row here resurrected demoted admins (verified audit 2026-09-25), so
-  // every grant/revoke writes both stores. Never throws into the caller.
+  // Supabase Auth app_metadata is authoritative; public.users is a denormalized
+  // mirror consumed by operational screens and foreign-key-linked workflows.
+  // Never report a complete role change when this mirror failed to synchronize.
   try {
     const { getDb } = await import("@/db/client");
     const { users } = await import("@/db/schema");
-    await getDb().update(users).set(patch).where(eq(users.id, uid));
+    const updated = await getDb()
+      .update(users)
+      .set(patch)
+      .where(eq(users.id, uid))
+      .returning({ id: users.id });
+    if (updated.length !== 1) {
+      throw new Error("No matching public.users profile row exists for this Supabase Auth user.");
+    }
   } catch (err) {
     console.error("[admin] users role sync failed:", err);
+    const detail = err instanceof Error ? err.message : "Unknown database error";
+    throw new Error(
+      `Supabase Auth role metadata was updated, but public.users mirror synchronization failed: ${detail}. Retry the role action or reconcile the missing profile; Auth metadata remains authoritative.`
+    );
   }
 }
 
@@ -130,9 +142,18 @@ export async function setHostRole(formData: FormData): Promise<ActionResult> {
   try {
     const targetUser = await findUserByEmail(parsed.data.targetEmail);
     if (!targetUser) return { success: false, error: `No account found for ${parsed.data.targetEmail}.` };
+
+    const bootstrapEmail = (process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL || "").toLowerCase();
+    if (bootstrapEmail && parsed.data.targetEmail.toLowerCase() === bootstrapEmail) {
+      return { success: false, error: "The bootstrap admin account cannot be changed to a host role." };
+    }
+    if (!canAssignHostRole(targetUser.role)) {
+      return { success: false, error: "This account has an administrator or unsupported role. Host promotion cannot downgrade or overwrite it." };
+    }
+
     const existing = await getPreservedMetadata(targetUser.id);
     await setAppMetadataRole(targetUser.id, "host", existing);
-    await syncUserRoleRow(targetUser.id, { isHost: true, role: "host" });
+    await syncUserRoleRow(targetUser.id, { isAdmin: false, isHost: true, role: "host" });
     return { success: true };
   } catch (e: unknown) {
     console.error("[setHostRole] Failed:", e);
@@ -144,7 +165,8 @@ export async function setHostRole(formData: FormData): Promise<ActionResult> {
 async function getPreservedMetadata(userId: string): Promise<Record<string, unknown>> {
   const supabase = getSupabaseServer();
   const { data, error } = await supabase.auth.admin.getUserById(userId);
-  if (error || !data?.user) return {};
+  if (error) throw new Error(`Failed to read authorization metadata before update: ${error.message}`);
+  if (!data?.user) throw new Error("Supabase Auth user was not found while preserving authorization metadata.");
   const md = data.user.app_metadata as Record<string, unknown> | null;
   // Never propagate a stale role — it is set explicitly by the caller.
   const { role, ...rest } = md ?? {};
@@ -190,11 +212,25 @@ export async function removeAdminClaim(formData: FormData): Promise<ActionResult
     try {
       const { getDb } = await import("@/db/client");
       const { users } = await import("@/db/schema");
-      const rows = await getDb().select({ isHost: users.isHost }).from(users).where(eq(users.id, targetUser.id)).limit(1);
-      const keepHost = rows[0]?.isHost === true;
-      await syncUserRoleRow(targetUser.id, { isAdmin: false, role: keepHost ? "host" : "customer" });
+      const rows = await getDb()
+        .select({ isHost: users.isHost })
+        .from(users)
+        .where(eq(users.id, targetUser.id))
+        .limit(1);
+      if (rows.length !== 1) {
+        throw new Error("No matching public.users profile row exists for this Supabase Auth user.");
+      }
+      const keepHost = rows[0].isHost === true;
+      await syncUserRoleRow(targetUser.id, {
+        isAdmin: false,
+        isHost: keepHost,
+        role: keepHost ? "host" : "customer",
+      });
     } catch (err) {
-      console.error("[removeAdminClaim] users role sync failed:", err);
+      const detail = err instanceof Error ? err.message : "Unknown database error";
+      throw new Error(
+        `Admin access was revoked in Supabase Auth, but public.users mirror synchronization failed: ${detail}. Retry the role action or reconcile the profile; Auth metadata remains authoritative.`
+      );
     }
 
     return { success: true };
