@@ -385,6 +385,7 @@ export interface RecentVenue {
   category:     string;
   city:         string;
   price:        number;
+  priceUnit?:    string;
   viewedAt?:    number; 
 }
 
