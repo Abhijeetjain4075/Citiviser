@@ -13,52 +13,47 @@ describe("log retention", () => {
     vi.clearAllMocks();
   });
 
-  it("deletes expired rows from both log tables and reports exact counts", async () => {
-    const sql = vi.fn()
-      .mockResolvedValueOnce([{ id: "error-1" }, { id: "error-2" }])
-      .mockResolvedValueOnce([{ id: "audit-1" }]);
+  it("purges only expired diagnostic errors and preserves audit evidence", async () => {
+    const sql = vi.fn().mockResolvedValue([{ id: "error-1" }, { id: "error-2" }]);
     mockedGetSql.mockReturnValue(sql as unknown as ReturnType<typeof getSql>);
 
     const result = await purgeExpiredLogs();
 
     expect(result).toEqual({
       errorsRemoved: 2,
-      auditsRemoved: 1,
+      auditsRemoved: 0,
       failures: [],
     });
-    expect(sql).toHaveBeenCalledTimes(2);
+    expect(sql).toHaveBeenCalledTimes(1);
     expect(String(sql.mock.calls[0][0].join(" "))).toContain("30 days");
-    expect(String(sql.mock.calls[1][0].join(" "))).toContain("365 days");
+    expect(String(sql.mock.calls[0][0].join(" "))).toContain("DELETE FROM error_logs");
   });
 
-  it("reports partial failures instead of claiming a successful purge", async () => {
-    const sql = vi.fn()
-      .mockRejectedValueOnce(new Error("error_logs unavailable"))
-      .mockResolvedValueOnce([{ id: "audit-1" }]);
-    mockedGetSql.mockReturnValue(sql as unknown as ReturnType<typeof getSql>);
-
-    const result = await purgeExpiredLogs();
-
-    expect(result.errorsRemoved).toBe(0);
-    expect(result.auditsRemoved).toBe(1);
-    expect(result.failures).toEqual([
-      { table: "error_logs", message: "error_logs unavailable" },
-    ]);
-  });
-
-  it("reports failures independently for both log tables", async () => {
-    const sql = vi.fn()
-      .mockRejectedValueOnce(new Error("error_logs unavailable"))
-      .mockRejectedValueOnce(new Error("audit_log unavailable"));
+  it("reports failure when diagnostic error retention fails", async () => {
+    const sql = vi.fn().mockRejectedValue(new Error("error_logs unavailable"));
     mockedGetSql.mockReturnValue(sql as unknown as ReturnType<typeof getSql>);
 
     const result = await purgeExpiredLogs();
 
     expect(result.errorsRemoved).toBe(0);
     expect(result.auditsRemoved).toBe(0);
-    expect(result.failures.map((failure) => failure.table)).toEqual([
-      "error_logs",
-      "audit_log",
+    expect(result.failures).toEqual([
+      { table: "error_logs", message: "error_logs unavailable" },
     ]);
+  });
+
+  it("never issues a delete against audit or financial evidence tables", async () => {
+    const sql = vi.fn().mockResolvedValue([]);
+    mockedGetSql.mockReturnValue(sql as unknown as ReturnType<typeof getSql>);
+
+    await purgeExpiredLogs();
+
+    expect(sql).toHaveBeenCalledTimes(1);
+    const statement = String(sql.mock.calls[0][0].join(" ")).toLowerCase();
+    expect(statement).not.toContain("audit_log");
+    expect(statement).not.toContain("moderation_logs");
+    expect(statement).not.toContain("bookings");
+    expect(statement).not.toContain("leads");
+    expect(statement).not.toContain("utr_ledger");
   });
 });
