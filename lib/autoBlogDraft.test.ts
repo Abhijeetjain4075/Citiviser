@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { parseAutoBlogDraft } from "@/lib/aiOutput";
+
+const validDraft = {
+  title: "A Detailed Guide to Planning Event Venues",
+  slug: "a-detailed-guide-to-planning-event-venues",
+  excerpt: "A detailed guide to evaluating event venues, guest capacity, quotes, and host confirmations.",
+  body: Array.from({ length: 1_200 }, (_, index) => `Planning event venues requires careful consideration of guest requirements, access, availability and host confirmation. Section ${index} provides practical questions.`).join(" "),
+  category: "Venue Guide",
+  seoKeywords: ["event venues", "venue planning", "host quotes"],
+  imagePrompt: "Luxury Indian event venue interior",
+  imageAltText: "An elegant event venue interior photographed before guests arrive.",
+};
+
+describe("automated blog draft schema", () => {
+  it("accepts a complete long-form draft with a supported category", () => {
+    const parsed = parseAutoBlogDraft(validDraft);
+    expect(parsed.category).toBe("Venue Guide");
+    expect(parsed.body.split(/\\s+/).filter(Boolean).length).toBeGreaterThanOrEqual(1_200);
+  });
+
+  it("rejects short content even when the JSON shape is valid", () => {
+    expect(() => parseAutoBlogDraft({ ...validDraft, body: "Too short ".repeat(500) })).toThrow();
+  });
+
+  it("rejects unsupported categories and injected fields", () => {
+    expect(() => parseAutoBlogDraft({ ...validDraft, category: "Cryptocurrency" })).toThrow();
+    expect(() => parseAutoBlogDraft({ ...validDraft, published: true })).toThrow();
+  });
+
+  it("rejects an invalid slug and oversized SEO metadata", () => {
+    expect(() => parseAutoBlogDraft({ ...validDraft, slug: "../admin" })).toThrow();
+    expect(() => parseAutoBlogDraft({ ...validDraft, seoKeywords: ["x".repeat(81), "venues", "events"] })).toThrow();
+  });
+});
