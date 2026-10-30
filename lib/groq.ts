@@ -17,7 +17,7 @@
 
 import Groq from "groq-sdk";
 import type { BlogAIResult, VenueAIResult } from "@/types";
-import { parseBlogAIResult, parseReviewModerationResult, parseVenueAIResult } from "@/lib/aiOutput";
+import { parseAgentPlan, parseAgentRankOutput, parseAssistantToolCall, parseBlogAIResult, parseReviewModerationResult, parseScrapedVenueAIResult, parseVendorModerationResult, parseVendorOutreachMessage, parseVenueAIResult, parseVenueRagOutput } from "@/lib/aiOutput";
 
 // ── Models ───────────────────────────────────────────────────────────────────
 // All model IDs are env-overridable so a Groq deprecation never requires a
@@ -324,9 +324,15 @@ export async function runAssistantTurn(messages: ChatMessage[], systemPrompt?: s
     const choice = response.choices[0];
     if (choice.finish_reason === "tool_calls" && choice.message.tool_calls?.length) {
       const tc = choice.message.tool_calls[0];
+      if (typeof tc.id !== "string" || tc.id.length < 1 || tc.id.length > 128) {
+        throw new Error("Groq returned an invalid tool call identifier.");
+      }
+      // Model output is untrusted input: allow only declared tools and validate
+      // their arguments before the API route can execute any database query.
+      const parsedCall = parseAssistantToolCall(tc.function.name, tc.function.arguments ?? "{}");
       return {
         text: null,
-        toolCall: { name: tc.function.name as ToolName, args: JSON.parse(tc.function.arguments ?? "{}"), callId: tc.id },
+        toolCall: { ...parsedCall, callId: tc.id },
       };
     }
     return { text: choice.message.content ?? "", toolCall: null };
@@ -388,11 +394,11 @@ export async function venueRAGAnswer(params: { question: string; venues: VenueCo
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    const parsed = JSON.parse(raw);
-    
+    const parsed = parseVenueRagOutput(JSON.parse(raw), params.venues.length);
+
     return {
       answer: parsed.answer,
-      suggestedVenues: (parsed.suggestedVenueNumbers || []).map((n: number) => params.venues[n - 1]).filter(Boolean),
+      suggestedVenues: parsed.suggestedVenueNumbers.map((n) => params.venues[n - 1]),
     };
   } catch (error) {
     console.error("venueRAGAnswer Error:", error);
@@ -485,7 +491,7 @@ export async function agentPlanSearch(userMessage: string): Promise<AgentPlan> {
     });
     
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw) as AgentPlan;
+    return parseAgentPlan(JSON.parse(raw)) as AgentPlan;
   } catch {
     return { steps: ["Fallback Search"], city: "", category: "", minCapacity: 0, maxBudget: 999999999, eventType: "unspecified" };
   }
@@ -571,21 +577,20 @@ export async function agentRankVenues(
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    const parsed = JSON.parse(raw);
+    const parsed = parseAgentRankOutput(JSON.parse(raw), venues.length);
+    const uniqueIndexes = [...new Set(parsed.recommendations.map((item) => item.venueIndex))];
 
-    const recs: AgentRecommendation[] = (parsed.recommendations ?? [])
-      .filter((r: any) => Number.isInteger(Number(r?.venueIndex)) && Number(r.venueIndex) >= 0 && Number(r.venueIndex) < venues.length)
-      .map((r: any, index: number) => {
-        const v = venues[Number(r.venueIndex)];
-        return {
-          venueId: v.id,
-          name: v.propertyName,
-          slug: v.slug,
-          reasoning: agentRecommendationReason(),
-          rank: index + 1,
-          priceNote: agentPriceNote(v.price),
-        };
-      });
+    const recs: AgentRecommendation[] = uniqueIndexes.map((venueIndex, index) => {
+      const v = venues[venueIndex];
+      return {
+        venueId: v.id,
+        name: v.propertyName,
+        slug: v.slug,
+        reasoning: agentRecommendationReason(),
+        rank: index + 1,
+        priceNote: agentPriceNote(v.price),
+      };
+    });
 
     const safeRecommendations = recs.length ? recs : venues.slice(0, 3).map((v, index) => ({
       venueId: v.id,
@@ -732,7 +737,7 @@ Respond ONLY with valid JSON:
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw) as ScrapedVenueAIResult;
+    return parseScrapedVenueAIResult(JSON.parse(raw)) as ScrapedVenueAIResult;
   } catch (error) {
     console.error("verifyAndEnrichScrapedVenue AI Error:", error);
     // 🌟 PEAK LOGIC: Failsafe fallback ensures Firebase never crashes on missing data
@@ -809,7 +814,7 @@ Respond ONLY with valid JSON:
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw) as VendorModerationResult;
+    return parseVendorModerationResult(JSON.parse(raw)) as VendorModerationResult;
   } catch (error) {
     console.error("moderateVendorSubmission AI Error:", error);
     return {
@@ -867,7 +872,7 @@ Respond ONLY with valid JSON:
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw) as { message: string };
+    return parseVendorOutreachMessage(JSON.parse(raw));
   } catch (error) {
     console.error("draftVendorOutreach AI Error:", error);
     return {
