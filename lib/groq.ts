@@ -205,13 +205,13 @@ Respond ONLY with this exact JSON structure:
   } catch (error) {
     console.error("enhanceVenue AI Error:", error);
     return {
-      approved:       true,
-      reason:         "AI enhancement unavailable; no verification was performed.",
+      approved:       false,
+      reason:         "AI enhancement unavailable; manual review is required. No property or identity verification was performed.",
       aiDescription:  params.description,
       seoTitle:       `${params.propertyName} — ${params.category} in ${params.city}`,
       seoDescription: `Explore the ${params.propertyName} listing for ${params.category} in ${params.city}. Capacity and listed price are supplied by the host; confirm details directly.`,
       seoKeywords:    [params.category, params.city, "venue booking", "Citiviser India"],
-      score:          50,
+      score:          0,
     };
   }
 }
