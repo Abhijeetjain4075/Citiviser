@@ -10,6 +10,7 @@ import { getDb } from "@/db/client";
 import { venues } from "@/db/schema";
 import { eq, isNull, and, or, sql } from "drizzle-orm";
 import { isVenueClaimable } from "@/lib/venueClaim";
+import { isVenuePubliclyBookable } from "@/lib/venuePublication";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -32,6 +33,7 @@ const PUBLIC_COLUMNS = {
   amenities:      venues.amenities,
   description:    venues.description,
   status:         venues.status,
+  verified:       venues.verified,
 };
 
 export async function GET(
@@ -83,6 +85,10 @@ export async function GET(
       return NextResponse.json({ error: "Venue not found" }, { status: 404, headers: { "Cache-Control": "no-store, max-age=0" } });
     }
     const claimable = isVenueClaimable(row);
+    const bookable = isVenuePubliclyBookable(row);
+    if (!claimable && !bookable) {
+      return NextResponse.json({ error: "Venue not found" }, { status: 404, headers: { "Cache-Control": "no-store, max-age=0" } });
+    }
     const { ownerUid: _ownerUid, deletedAt: _deletedAt, ...publicVenue } = row;
     return NextResponse.json({ venue: { ...publicVenue, claimable } }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
   } catch {

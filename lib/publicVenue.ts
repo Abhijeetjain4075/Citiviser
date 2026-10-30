@@ -23,6 +23,7 @@ export type PublicVenueSource = {
   images: string[] | null;
   amenities: string[] | null;
   status: string;
+  verified: boolean;
 };
 
 export type PublicVenueCard = Pick<
@@ -30,7 +31,7 @@ export type PublicVenueCard = Pick<
   | "id" | "slug" | "propertyName" | "description" | "category"
   | "listingType" | "city" | "state" | "price" | "priceUnit"
   | "capacity" | "minGuestCapacity" | "maxGuestCapacity"
-  | "amenities" | "images" | "coverImage" | "status"
+  | "amenities" | "images" | "coverImage" | "status" | "verified"
 >;
 
 const CATEGORIES: readonly VenueCategory[] = [
@@ -96,5 +97,6 @@ export function toPublicVenueCard(source: PublicVenueSource): PublicVenueCard {
     images: Array.isArray(source.images) ? source.images.filter((v): v is string => typeof v === "string") : [],
     coverImage: source.coverImage || undefined,
     status,
+    verified: source.verified === true,
   };
 }

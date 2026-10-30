@@ -122,7 +122,7 @@ const getLiveStats = cache(async (): Promise<LiveStats> => {
   try {
     const db = getDb();
     const [venueRows, bookingRows] = await Promise.all([
-      db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL`),
+      db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL AND verified IS TRUE`),
       db.execute(sql`SELECT count(*)::int AS c FROM bookings WHERE status = 'confirmed' AND deleted_at IS NULL`),
     ]);
 

@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { leads, venues } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
+import { isVenuePubliclyBookable } from "@/lib/venuePublication";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -93,6 +94,8 @@ export async function GET(req: NextRequest) {
           hostUpiId: venues.hostUpiId,
           ownerUid: venues.ownerUid,
           status: venues.status,
+          verified: venues.verified,
+          deletedAt: venues.deletedAt,
           listingType: venues.listingType,
           ownerName: venues.ownerName,
           coverImage: venues.coverImage,
@@ -106,6 +109,7 @@ export async function GET(req: NextRequest) {
         eq(leads.guestUid, caller.uid),
         isNull(leads.deletedAt),
         isNull(venues.deletedAt),
+        eq(venues.verified, true),
       ))
       .limit(1);
 
@@ -140,8 +144,8 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    if (venue.status !== "published" || !venue.hostUpiId) {
-      return NextResponse.json({ error: "This venue cannot accept payments while it is unpublished or inactive." }, {
+    if (!isVenuePubliclyBookable(venue) || !venue.hostUpiId) {
+      return NextResponse.json({ error: "This venue cannot accept payments until its host-authority review is current." }, {
         status: 409,
         headers: PRIVATE_HEADERS,
       });

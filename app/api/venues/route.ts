@@ -81,10 +81,15 @@ export async function GET(req: NextRequest) {
 
   try {
     const db = getDb();
-    // Directory parity: published AND claimed. Unclaimed scrapes (ownerUid
-    // NULL, typically price 0) are not bookable inventory and must not
-    // appear as public listings — matches listVenues({status:"published"}).
-    const conds = [eq(venues.status, "published"), isNull(venues.deletedAt), sql`${venues.ownerUid} IS NOT NULL`];
+    // Public bookable inventory requires published status, a real owner and
+    // an administrator-recorded host-authority review. It is not a property
+    // condition, price, amenity or availability certificate.
+    const conds = [
+      eq(venues.status, "published"),
+      isNull(venues.deletedAt),
+      sql`${venues.ownerUid} IS NOT NULL`,
+      eq(venues.verified, true),
+    ];
     if (city) conds.push(eq(venues.city, city));
     if (categoryMatches && categoryMatches.length === 1) {
       conds.push(eq(venues.propertyType, categoryMatches[0] as typeof venues.$inferSelect.propertyType));

@@ -22,6 +22,7 @@ export async function listVenues(filter: VenueListFilter = {}) {
   // Public published directory must be claimed inventory, not scraped halls.
   if (filter.status === "published") {
     conds.push(sql`${venues.ownerUid} IS NOT NULL`);
+    conds.push(eq(venues.verified, true));
   }
   if (filter.city)       conds.push(eq(venues.city, filter.city));
   if (filter.propertyType) conds.push(eq(venues.propertyType, filter.propertyType as any));

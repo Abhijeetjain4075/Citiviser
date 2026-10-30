@@ -440,7 +440,7 @@ function HostAcquisitionPortal() {
                 <div className="p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                   <div>
                     <h2 className="font-display font-black text-2xl text-slate-900 tracking-tight">
-                      {isClaimMode ? "Claim & Verify Ownership" : "List Property"}
+                      {isClaimMode ? "Submit Ownership Claim" : "List Property"}
                     </h2>
                     <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">
                       {isClaimMode ? "Unlock 0% commission bookings" : "Network Entry Form"}
@@ -655,7 +655,7 @@ function HostAcquisitionPortal() {
                       {submitting ? (
                         <><Loader2 className="w-5 h-5 animate-spin" /> Processing Matrix...</>
                       ) : (
-                        <>{isClaimMode ? "Verify & Claim Profile →" : "Submit to Network →"}</>
+                        <>{isClaimMode ? "Submit Claim for Review →" : "Submit to Network →"}</>
                       )}
                     </button>
                   </div>

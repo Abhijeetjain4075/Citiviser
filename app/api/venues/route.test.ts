@@ -83,12 +83,12 @@ describe("GET /api/venues", () => {
   });
 
   it("returns the explicit public projection without caching private results", async () => {
-    setup([{ id: "venue_1", propertyName: "Garden Banquet" }]);
+    setup([{ id: "venue_1", propertyName: "Garden Banquet", verified: true }]);
 
     const response = await GET(request());
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ venues: [{ id: "venue_1", propertyName: "Garden Banquet" }] });
+    expect(await response.json()).toEqual({ venues: [{ id: "venue_1", propertyName: "Garden Banquet", verified: true }] });
     expect(response.headers.get("cache-control")).toContain("no-store");
   });
 });

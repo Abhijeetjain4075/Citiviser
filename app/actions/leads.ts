@@ -17,6 +17,7 @@ import { z } from "zod";
 import { Schemas } from "@/lib/validation";
 import { createLead } from "@/db/repo/bookings";
 import { getVenueById } from "@/db/repo/venues";
+import { isVenuePubliclyBookable } from "@/lib/venuePublication";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { requireAuth } from "@/lib/auth";
 import { getUserById } from "@/db/repo/users";
@@ -111,8 +112,8 @@ export async function submitLead(
     // Only claimed, published inventory can receive guest inquiries.
     // Keep this server-side gate independent of the UI so forged server-action
     // requests cannot create leads against scraped/unclaimed inventory.
-    if (venue.status !== "published" || !venue.ownerUid) {
-      return { success: false, error: "This venue is not accepting inquiries right now." };
+    if (!isVenuePubliclyBookable(venue)) {
+      return { success: false, error: "This venue is not accepting inquiries until its host-authority review is complete." };
     }
 
     // ── 3b. Capacity sanity (host quotes blind without this) ──

@@ -13,6 +13,8 @@ import { MapPin, Users, Star, ShieldCheck, CheckCircle2, ChevronRight } from "lu
 import RecentlyViewedTracker from "@/components/RecentlyViewedTracker";
 import SchemaBuilder from "@/components/SchemaBuilder";
 import * as RankEngine from "@/lib/rankEngine";
+import { isVenueClaimable } from "@/lib/venueClaim";
+import { isVenuePubliclyBookable } from "@/lib/venuePublication";
 import VenueBookingWidget from "@/components/VenueBookingWidget"; 
 
 export const dynamic = "force-dynamic";
@@ -29,10 +31,9 @@ async function getVenue(slug: string): Promise<Venue | null> {
   try {
     const row = await getVenueBySlug(slug);
     if (!row) return null;
-    // Prod reality: scraped rows are often status=published with no owner
-    // yet. Render anything published/unclaimed; bookability is decided
-    // separately (canBook) so claim pages never offer orphan bookings.
-    if (row.status !== "published" && row.status !== "unclaimed") return null;
+    // Expose only approved bookable listings or ownerless legacy rows eligible
+    // for a claim. An owned but unreviewed listing is not a public claim page.
+    if (!isVenuePubliclyBookable(row) && !isVenueClaimable(row)) return null;
     return row as unknown as Venue;
   } catch (e) {
     console.error("Venue Fetch Error:", e);
@@ -54,8 +55,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   
   if (!venue) return { title: "Venue Not Found | Citiviser", robots: { index: false, follow: false } };
   const bookable =
-    venue.status === "published" &&
-    !!venue.ownerUid &&
+    isVenuePubliclyBookable(venue) &&
     Number((venue as any).price || 0) >= 500;
   if (!bookable) {
     return { title: `${venue.propertyName} — Claim this venue | Citiviser`, robots: { index: false, follow: false } };
@@ -87,8 +87,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   // Bookable = published + real owner + real price. Everything else is a
   // claim page (no booking widget, no Offer schema, noindex).
   const canBook =
-    venue.status === "published" &&
-    !!venue.ownerUid &&
+    isVenuePubliclyBookable(venue) &&
     Number(venue.price || 0) >= 500;
   const isUnclaimed = !canBook;
   // Only send the fields each client component actually needs. Never serialize
@@ -163,9 +162,9 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               <div className="absolute bottom-0 left-0 right-0 p-5 md:p-10">
                 <div className="container max-w-7xl mx-auto flex flex-wrap gap-2 mb-3">
                   <span className="bg-white/20 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
-                    {venue.verifiedByAdminId && (
+                    {canBook && (
                     <span className="bg-green-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
-                      <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
+                      <ShieldCheck className="w-3.5 h-3.5" /> Host authority reviewed
                     </span>
                   )}
                 </div>
@@ -179,7 +178,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           <section className="relative w-full h-[45vh] md:h-[55vh] bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center overflow-hidden">
             <div className="relative z-10 text-center px-4 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white font-bold text-sm mb-6 shadow-xl">
-                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verifiedByAdminId ? "Listing reviewed" : "Listing, not a certificate"}
+                <ShieldCheck className="w-4 h-4 text-green-400" /> {canBook ? "Host authority reviewed" : "Claim required — authority review pending"}
               </div>
               <p className="text-2xl md:text-4xl font-black text-white tracking-tight mb-4 leading-tight">
                 {venue.category || "Event venue"}
@@ -200,9 +199,9 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         <header className="mb-8">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <span className="bg-[#0A4D92]/5 border border-[#0A4D92]/15 text-[#0A4D92] text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest">{venue.category}</span>
-                {venue.verifiedByAdminId && (
+                {canBook && (
                   <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
+                <ShieldCheck className="w-3.5 h-3.5" /> Host authority reviewed
               </span>
             )}
           </div>

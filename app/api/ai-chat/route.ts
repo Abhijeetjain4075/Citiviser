@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 // No more adminDb. Data via Drizzle repos.
 import { listVenues, getVenueById, getVenuesByIds } from "@/db/repo/venues";
+import { isVenuePubliclyBookable } from "@/lib/venuePublication";
 import { runAssistantTurn, venueRAGAnswer, suggestPrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
@@ -88,7 +89,7 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
       try {
         if (!args.venueId) return JSON.stringify({ error: "No venue ID." });
         const v = await getVenueById(String(args.venueId));
-        if (!v || v.deletedAt || v.status !== "published" || !v.ownerUid) return JSON.stringify({ error: "Published venue not found." });
+        if (!v || !isVenuePubliclyBookable(v)) return JSON.stringify({ error: "Published venue not found." });
         return JSON.stringify({
           name: (v as any).propertyName, category: (v as any).propertyType, city: (v as any).city,
           price: Number((v as any).price) > 0 ? Number((v as any).price) : null,
@@ -106,7 +107,7 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const date = String(args.date);
         if (indiaLocalDateTimeToEpoch(date, "00:00") === null) return JSON.stringify({ error: "Use a valid event date in YYYY-MM-DD format." });
         const venue = await getVenueById(String(args.venueId));
-        if (!venue || venue.deletedAt || venue.status !== "published" || !venue.ownerUid) {
+        if (!venue || !isVenuePubliclyBookable(venue)) {
           return JSON.stringify({ error: "Published venue not found." });
         }
         const { checkDateAvailability } = await import("@/db/repo/bookings");
@@ -206,7 +207,7 @@ export async function POST(req: NextRequest) {
 - Booking commission: currently 0% for guests and hosts in the standard booking flow. A separate optional placement or lead service, if offered, may have its own clearly disclosed price; do not claim every Citiviser service is free.
 - Advance: the current checkout calculates 20% of the host's final quote as the advance. This is paid directly to the host; it is not an escrow or a payment processed by Citiviser.
 - Payments: Direct UPI from guest to host. No middleman. No holding of funds.
-- Verification: Publication is not proof of physical inspection, host identity, availability, or authenticity. AI does not verify venue identity or payment. Do not describe listings as verified; Citiviser does not currently provide a general identity or property-verification badge.
+- Verification: Only listings with an administrator-recorded host-authority review may be published and bookable. That review is limited to host authority and is not proof of physical inspection, property condition, photo authenticity, amenities, prices, safety, current availability, or future performance. AI does not verify venue identity, ownership, property condition or payment. Never claim "AI-verified" or "secure UPI".
 - Payments: A guest may pay a quoted advance directly to the host using UPI. Citiviser does not process, hold, or escrow the money. The host manually checks the UTR against their bank statement; the booking is not confirmed until the host confirms it. Do not say payment is secure, instant, or AI-verified.
 - Booking details: The current guest request records an event date, not a time. Exact time, availability, and balance must be agreed with the host. A search/availability check is not a host confirmation.
 - Price suggestions: You may calculate an illustrative midpoint only when asked. It is not negotiation; it is not sent to the host and does not accept, reject, or submit an offer.

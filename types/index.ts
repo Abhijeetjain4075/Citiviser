@@ -100,6 +100,8 @@ export interface Venue {
 
   // 🛡️ Governance, SEO, & Analytics
   status:             VenueStatus;
+  /** Administrator-recorded host-authority review; not a property-condition certificate. */
+  verified?:          boolean;
   aiVerified?:        boolean;
   aiScore?:           number | string;
   rating?:            number; 

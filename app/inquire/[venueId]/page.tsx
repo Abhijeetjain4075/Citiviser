@@ -29,6 +29,8 @@ interface VenueContext {
   minGuestCapacity?: number | null;
   maxGuestCapacity?: number | null;
   coverImage?: string | null;
+  verified?: boolean;
+  claimable?: boolean;
 }
 
 const EVENT_TYPES = ["Wedding", "Reception", "Birthday", "Corporate Event", "Anniversary", "Engagement", "Conference", "Party", "Other"];
@@ -93,6 +95,10 @@ export default function InquiryPage() {
     e.preventDefault();
     if (!venue) {
       setErrorMsg("Venue details are still loading. Please try again.");
+      return;
+    }
+    if (venue.claimable || venue.verified !== true) {
+      setErrorMsg("This listing is not accepting inquiries until an administrator completes the host-authority review.");
       return;
     }
     if (!guestName.trim()) { setErrorMsg("Please enter your full name."); return; }

@@ -7,6 +7,7 @@ import { getDb } from "@/db/client";
 import { leads, venues } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
+import { isVenuePubliclyBookable } from "@/lib/venuePublication";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -106,6 +107,7 @@ export async function GET(req: NextRequest) {
         coverImage: venues.coverImage,
         ownerUid: venues.ownerUid,
         status: venues.status,
+        verified: venues.verified,
         deletedAt: venues.deletedAt,
       })
       .from(venues)
@@ -113,6 +115,7 @@ export async function GET(req: NextRequest) {
         eq(venues.id, lead.venueId),
         eq(venues.ownerUid, caller.uid),
         eq(venues.status, "published"),
+        eq(venues.verified, true),
         isNull(venues.deletedAt),
       ))
       .limit(1);
@@ -124,7 +127,7 @@ export async function GET(req: NextRequest) {
     // The database predicates above scope both records to the authenticated
     // host. Keep this assertion as defence in depth if query construction is
     // ever refactored; never reveal whether another host's lead ID exists.
-    if (venue.status !== "published" || venue.ownerUid !== caller.uid || lead.ownerUid !== caller.uid) {
+    if (!isVenuePubliclyBookable(venue) || venue.ownerUid !== caller.uid || lead.ownerUid !== caller.uid) {
       return NextResponse.json({ error: "Inquiry not found." }, {
         status: 404,
         headers: PRIVATE_HEADERS,

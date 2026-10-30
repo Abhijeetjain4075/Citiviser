@@ -18,6 +18,7 @@ const source: PublicVenueSource & Record<string, unknown> = {
   images: ["https://res.cloudinary.com/demo/image/upload/venue.jpg"],
   amenities: ["Parking", "WiFi"],
   status: "published",
+  verified: true,
   ownerUid: "private-owner-id",
   ownerEmail: "owner@example.test",
   ownerPhone: "+919999999999",
@@ -38,6 +39,7 @@ describe("toPublicVenueCard", () => {
       price: 15000,
       priceUnit: "event",
       status: "published",
+      verified: true,
     });
     for (const field of [
       "ownerUid", "ownerEmail", "ownerPhone", "hostUpiId", "seoKeywords",

@@ -33,6 +33,7 @@ const venueRow = {
   amenities: [],
   description: "Host-submitted copy.",
   status: "published",
+  verified: false,
   ownerUid: null,
   deletedAt: null,
 };
@@ -97,6 +98,18 @@ describe("GET /api/venues/[id]", () => {
     expect(body.venue.ownerUid).toBeUndefined();
     expect(body.venue.deletedAt).toBeUndefined();
     expect(response.headers.get("cache-control")).toContain("no-store");
+  });
+
+  it("does not expose a published but unverified owner-linked listing", async () => {
+    setup([{
+      ...venueRow,
+      ownerUid: "host-123",
+      verified: false,
+    }]);
+
+    const response = await GET(request, { params: Promise.resolve({ id: "venue_123" }) });
+
+    expect(response.status).toBe(404);
   });
 
   it("returns 404 when no public or claimable listing exists", async () => {

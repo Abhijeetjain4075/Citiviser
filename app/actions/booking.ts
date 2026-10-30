@@ -26,6 +26,7 @@ import { getUserById } from "@/db/repo/users";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import type { ActionResult } from "@/types";
 import { indiaLocalDateTimeToEpoch, guestCancellationRefundAmount } from "@/lib/bookingPolicy";
+import { isVenuePubliclyBookable } from "@/lib/venuePublication";
 
 // ── 1. SCHEMA VALIDATION ─────────────────────────────────────────────────────
 const BookingSchema = z.object({
@@ -151,8 +152,8 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       if (venueRows.length === 0) throw new Error("Venue not found.");
       const venue = venueRows[0];
       if (venue.id !== lead.venueId) throw new Error("Venue does not match this inquiry.");
-      if (venue.deletedAt || venue.status !== "published") {
-        throw new Error("This venue is not currently published and cannot accept payment. Please contact the host or choose another venue.");
+      if (!isVenuePubliclyBookable(venue)) {
+        throw new Error("This venue is not currently approved for new payments. Please contact the host or choose another venue.");
       }
       if (!venue.hostUpiId) throw new Error("This venue cannot accept payments at this time. Please contact support.");
       // A quote belongs to the host who owned the listing when the inquiry
