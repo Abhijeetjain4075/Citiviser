@@ -112,6 +112,15 @@ export default async function AddVenuePage() {
             </div>
 
             <div>
+              <label htmlFor="priceUnit" className="block text-xs font-bold text-slate-400 uppercase mb-2">Price Unit</label>
+              <select id="priceUnit" name="priceUnit" required className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors">
+                <option value="per_event">Per event</option>
+                <option value="per_day">Per day</option>
+                <option value="per_night">Per night</option>
+                <option value="per_hour">Per hour</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Owner Phone</label>
               <input required type="text" name="ownerPhone" placeholder="e.g. 9876543210" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
             </div>
