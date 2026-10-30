@@ -6,7 +6,7 @@ import { getBaseUrl } from "@/lib/site";
 import { headers } from "next/headers";
 import { listVenues } from "@/db/repo/venues";
 import { toPublicVenueCard } from "@/lib/publicVenue";
-import type { Venue } from "@/types";
+import type { PublicVenueCard } from "@/lib/publicVenue";
 import VenuesClient from "./VenuesClient";
 import SchemaBuilder from "@/components/SchemaBuilder";
 import { generateRankMetadata, compressPayload, TARGET_CITIES } from "@/lib/rankEngine";
@@ -76,7 +76,7 @@ export async function generateMetadata({
   });
 }
 // ── 3. DATA ACQUISITION PIPELINE (The Fuel Pump Catcher) ──────────────────
-async function getInitialVenues(): Promise<Venue[]> {
+async function getInitialVenues(): Promise<PublicVenueCard[]> {
   try {
     // Public directory: published host listings only. Unclaimed/scraped rows
     // are not real inventory and must not appear as bookable venues.
@@ -85,7 +85,7 @@ async function getInitialVenues(): Promise<Venue[]> {
     // payload. Full rows contain owner email/phone, UPI handle, owner UID,
     // moderation flags and SEO internals. Keep this public DTO allowlisted.
     const rawVenues = active.map(toPublicVenueCard);
-    return (compressPayload(rawVenues) as Venue[]) || [];
+    return (compressPayload(rawVenues) as PublicVenueCard[]) || [];
   } catch (error) {
     console.error("Venues page fetch error:", error);
     return [];
