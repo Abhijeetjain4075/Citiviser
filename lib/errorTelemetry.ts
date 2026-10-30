@@ -1,0 +1,42 @@
+import { createHmac } from "node:crypto";
+
+const PRIVATE_VALUE_PATTERNS: Array<[RegExp, string]> = [
+  [/\bBearer\s+[^\s,;]+/gi, "Bearer [REDACTED]"],
+  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_TOKEN]"],
+  [/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[REDACTED_EMAIL]"],
+  [/(?<!\d)(?:\+?91[\s.-]?)?[6-9]\d{9}(?!\d)/g, "[REDACTED_PHONE]"],
+  [/\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|password|secret|authorization)\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi, "$1[REDACTED]"],
+];
+
+export function sanitizeTelemetryText(value: string, maxLength: number): string {
+  let safe = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ");
+  for (const [pattern, replacement] of PRIVATE_VALUE_PATTERNS) {
+    safe = safe.replace(pattern, replacement);
+  }
+  return safe.slice(0, maxLength);
+}
+
+export function sanitizeTelemetryPath(value: string | null | undefined): string {
+  if (!value) return "/";
+  try {
+    const parsed = new URL(value, "https://citiviser.invalid");
+    return sanitizeTelemetryText(parsed.pathname || "/", 300);
+  } catch {
+    return sanitizeTelemetryText(value.split(/[?#]/, 1)[0] || "/", 300);
+  }
+}
+
+export function hashTelemetryIp(ip: string): string | null {
+  const secret =
+    process.env.ERROR_LOG_IP_HMAC_SECRET ||
+    process.env.RATE_LIMIT_HMAC_SECRET ||
+    process.env.DATABASE_URL ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!secret) return null;
+  return "hmac:" + createHmac("sha256", secret)
+    .update("citiviser:error-log-ip:")
+    .update(ip)
+    .digest("hex")
+    .slice(0, 32);
+}
