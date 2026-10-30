@@ -2,7 +2,7 @@
 // This endpoint never returns guest contact details or private host profile data.
 
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { leads, venues } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
@@ -77,7 +77,11 @@ export async function GET(req: NextRequest) {
         message: leads.message,
       })
       .from(leads)
-      .where(eq(leads.id, leadId))
+      .where(and(
+        eq(leads.id, leadId),
+        eq(leads.ownerUid, caller.uid),
+        isNull(leads.deletedAt),
+      ))
       .limit(1);
     const lead = leadRows[0];
     if (!lead || lead.deletedAt) {
@@ -97,32 +101,26 @@ export async function GET(req: NextRequest) {
         deletedAt: venues.deletedAt,
       })
       .from(venues)
-      .where(eq(venues.id, lead.venueId))
+      .where(and(
+        eq(venues.id, lead.venueId),
+        eq(venues.ownerUid, caller.uid),
+        eq(venues.status, "published"),
+        isNull(venues.deletedAt),
+      ))
       .limit(1);
     const venue = venueRows[0];
     if (!venue || venue.deletedAt) {
       return NextResponse.json({ error: "This listing is unavailable." }, { status: 404, headers: PRIVATE_HEADERS });
     }
 
-    if (!venue.ownerUid && ["published", "unclaimed"].includes(venue.status)) {
-      return NextResponse.json(
-        {
-          error: "This listing has no approved owner. Submit a separate claim request and wait for moderation before responding to inquiries.",
-          claimUrl: "/host?claimId=" + encodeURIComponent(venue.id),
-        },
-        { status: 403, headers: PRIVATE_HEADERS },
-      );
-    }
-
-    if (
-      venue.status !== "published" ||
-      venue.ownerUid !== caller.uid ||
-      lead.ownerUid !== caller.uid
-    ) {
-      return NextResponse.json(
-        { error: "This inquiry is not for an approved, published listing owned by your account." },
-        { status: 403, headers: PRIVATE_HEADERS },
-      );
+    // The database predicates above scope both records to the authenticated
+    // host. Keep this assertion as defence in depth if query construction is
+    // ever refactored; never reveal whether another host's lead ID exists.
+    if (venue.status !== "published" || venue.ownerUid !== caller.uid || lead.ownerUid !== caller.uid) {
+      return NextResponse.json({ error: "Inquiry not found." }, {
+        status: 404,
+        headers: PRIVATE_HEADERS,
+      });
     }
     if (!lead.guestUid) {
       return NextResponse.json(
