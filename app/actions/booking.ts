@@ -311,6 +311,9 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
   } catch (err: unknown) {
     return { success: false, error: err instanceof Error ? err.message : "Please sign in." };
   }
+  if (!caller.isHost && !caller.isAdmin) {
+    return { success: false, error: "Host access required." };
+  }
 
   const bookingId = formData.get("bookingId")?.toString() || "";
   const reason    = (formData.get("reason")?.toString() || "Host rejected the UTR").slice(0, 300);
@@ -508,6 +511,9 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
     caller = await requireAuth();
   } catch (err: unknown) {
     return { success: false, error: err instanceof Error ? err.message : "Please sign in." };
+  }
+  if (!caller.isHost && !caller.isAdmin) {
+    return { success: false, error: "Host access required." };
   }
 
   const bookingId = formData.get("bookingId")?.toString() || "";
