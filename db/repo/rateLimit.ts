@@ -5,6 +5,7 @@
 // upsert that atomically increments the counter — perfect for
 // rate limiting. The `reset_at` window is computed at the DB level.
 
+import { createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getSql } from "../client";
 
@@ -32,9 +33,30 @@ export interface RateLimitResult {
  * Firestore read-modify-write pattern in both latency and cost.
  */
 export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitResult> {
-  const now      = Date.now();
-  const resetAt  = now + opts.windowMs;
-  const safeKey  = opts.key.replace(/[^a-zA-Z0-9_:-]/g, "_").slice(0, 200);
+  if (typeof opts.key !== "string" || opts.key.length < 1 || opts.key.length > 1_024) {
+    throw new RangeError("Rate-limit key must contain between 1 and 1,024 characters.");
+  }
+  if (!Number.isSafeInteger(opts.max) || opts.max < 1 || opts.max > 1_000_000) {
+    throw new RangeError("Rate-limit maximum must be a positive safe integer.");
+  }
+  if (!Number.isSafeInteger(opts.windowMs) || opts.windowMs < 1_000 || opts.windowMs > 7 * 24 * 60 * 60 * 1_000) {
+    throw new RangeError("Rate-limit window must be between 1 second and 7 days.");
+  }
+
+  const now = Date.now();
+  const resetAt = now + opts.windowMs;
+  // Store a keyed digest rather than raw IPs, UIDs, email-derived scopes or
+  // lossy character substitutions. The digest also prevents punctuation and
+  // truncation collisions between distinct logical callers.
+  const rawScope = opts.key.split(":", 1)[0] || "unknown";
+  const scope = rawScope.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32) || "unknown";
+  const hmacSecret =
+    process.env.RATE_LIMIT_HMAC_SECRET ||
+    process.env.DATABASE_URL ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    "citiviser-rate-limit-development-only";
+  const digest = createHmac("sha256", hmacSecret).update(opts.key).digest("hex");
+  const safeKey = `${scope}:${digest}`;
 
   // Self-healing storage: rate_limits rows are otherwise immortal and grow
   // unboundedly on a free-tier DB. Purge expired rows on ~1% of calls
