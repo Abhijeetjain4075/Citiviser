@@ -17,7 +17,7 @@ import { eq, and, inArray, isNull, sql, lt, gt } from "drizzle-orm";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
 import { dbAtomic, getDb } from "@/db/client";
-import { venues, leads, bookings, utrLedger } from "@/db/schema";
+import { venues, leads, bookings, utrLedger, auditLog } from "@/db/schema";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { generateId } from "@/lib/id";
 import { isValidUTR, canonicalUtr } from "@/lib/utils";
@@ -25,7 +25,6 @@ import { requireAuth } from "@/lib/auth";
 import { getUserById } from "@/db/repo/users";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import type { ActionResult } from "@/types";
-import { audit } from "@/lib/audit";
 import { indiaLocalDateTimeToEpoch, guestCancellationRefundAmount } from "@/lib/bookingPolicy";
 
 // ── 1. SCHEMA VALIDATION ─────────────────────────────────────────────────────
@@ -254,6 +253,17 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
 
       // G. Lock the UTR in the ledger
       await tx.insert(utrLedger).values({ utr, bookingId, leadId, guestUid: caller.uid, submittedAt: now });
+      // Booking, UTR ledger and audit evidence share one transaction. If the
+      // audit write fails, none of the financial-state mutation is committed.
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "booking.utr_submit",
+        targetType: "booking",
+        targetId: bookingId,
+        metadata: { leadId, venueId, paymentVerified: false },
+      });
 
       return {
         expired: false as const,
@@ -291,7 +301,6 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       ]);
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.utr_submit", target: { type: "booking", id: result.bookingId } });
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
     return { success: true };
@@ -379,6 +388,16 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
         }).where(eq(leads.id, booking.leadId));
       }
 
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "booking.reject",
+        targetType: "booking",
+        targetId: bookingId,
+        metadata: { reasonProvided: Boolean(reason.trim()), utrRejected: true },
+      });
+
       return {
         ownerUid:   booking.ownerUid,
         guestUid:   booking.guestUid,
@@ -398,7 +417,6 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       });
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.reject", target: { type: "booking", id: bookingId }, metadata: { reason } });
     revalidatePath("/host/bookings");
     revalidatePath("/guest");
     return { success: true };
@@ -482,6 +500,21 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
         }).where(eq(leads.id, booking.leadId));
       }
 
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "booking.cancel",
+        targetType: "booking",
+        targetId: bookingId,
+        metadata: {
+          refundAmount,
+          paymentVerified,
+          refundSettlement: "host_off_platform",
+          reasonProvided: Boolean(reason.trim()),
+        },
+      });
+
       return { ...booking, refundAmount, paymentVerified };
     });
 
@@ -504,7 +537,6 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
       ]);
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.cancel", target: { type: "booking", id: bookingId } });
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
     return { success: true, data: { refundAmount: result.refundAmount, paymentVerified: result.paymentVerified, payee: result.hostPhone, note: "Any policy refund is settled off-platform by the host. Citiviser does not send or verify the refund." } };
@@ -574,7 +606,15 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
         }).where(eq(leads.id, booking.leadId));
       }
 
-      await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.confirm", target: { type: "booking", id: bookingId } });
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "booking.confirm",
+        targetType: "booking",
+        targetId: bookingId,
+        metadata: { fromStatus: "utr_submitted", toStatus: "confirmed", utrVerified: true },
+      });
       return booking;
     });
 
@@ -770,10 +810,13 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
         updatedAt:       now,
       }).where(eq(leads.id, data.leadId));
 
-      await audit({
-        actor: { uid: caller.uid, email: caller.email ?? undefined },
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
         action: "lead.quote",
-        target: { type: "lead", id: data.leadId },
+        targetType: "lead",
+        targetId: data.leadId,
         metadata: { amount: String(data.hostQuoteAmount), venueId: venue.id },
       });
 
