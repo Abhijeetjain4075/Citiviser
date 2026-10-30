@@ -72,9 +72,9 @@ export default function PWAInstallBanner() {
   if (!isVisible) return null;
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-[2000] animate-in slide-in-from-top duration-500">
+    <div className="relative z-10 w-full animate-in slide-in-from-top duration-500" role="region" aria-label="Install Citiviser">
       <div className="bg-[#0A4D92] text-white shadow-2xl border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           
           {/* Left Side: Branding & Info */}
           <div className="flex items-center gap-3">
@@ -95,16 +95,17 @@ export default function PWAInstallBanner() {
           <div className="flex items-center gap-2">
             <button 
               onClick={handleInstallClick}
-              className="bg-[#F26B21] hover:bg-[#d95a16] text-white text-[11px] font-black px-5 py-2 rounded-full shadow-lg transition-transform active:scale-95 flex items-center gap-2"
+              className="min-h-11 bg-[#F26B21] hover:bg-[#d95a16] text-white text-xs font-black px-5 py-2.5 rounded-full shadow-lg transition-transform active:scale-95 flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <Download className="w-3.5 h-3.5" />
-              ADD
+              Install
             </button>
             
             <button
               onClick={() => { persistDismissal(); setIsVisible(false); }}
               className="p-1.5 hover:bg-white/10 rounded-full transition-colors opacity-60"
-              aria-label="Close"
+              type="button"
+              aria-label="Dismiss install suggestion"
             >
               <X className="w-4 h-4" />
             </button>
