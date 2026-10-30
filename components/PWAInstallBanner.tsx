@@ -23,6 +23,7 @@ function persistDismissal() {
 export default function PWAInstallBanner() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isVisible, setIsVisible] = useState(false);
+  const [isInstalling, setIsInstalling] = useState(false);
 
   useEffect(() => {
     if (isDismissedRecently()) return;
@@ -51,22 +52,18 @@ export default function PWAInstallBanner() {
   }, []);
 
   const handleInstallClick = async () => {
-    if (!deferredPrompt) return;
-
-    // Show the native Android install prompt
-    deferredPrompt.prompt();
-
-    // Wait for the user to respond to the prompt
-    const { outcome } = await deferredPrompt.userChoice;
-    
-    if (outcome === 'accepted') {
-      console.log('User accepted the Citiviser install');
+    if (!deferredPrompt || isInstalling) return;
+    setIsInstalling(true);
+    try {
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+    } catch {
+      // Installation is optional; do not block navigation on unsupported browsers.
+    } finally {
+      setDeferredPrompt(null);
+      setIsInstalling(false);
       setIsVisible(false);
-    } else {
-      console.log('User dismissed the Citiviser install');
     }
-    
-    setDeferredPrompt(null);
   };
 
   if (!isVisible) return null;
@@ -93,12 +90,14 @@ export default function PWAInstallBanner() {
 
           {/* Right Side: Action Buttons */}
           <div className="flex items-center gap-2">
-            <button 
+            <button
+              type="button"
+              disabled={isInstalling || !deferredPrompt}
               onClick={handleInstallClick}
               className="min-h-11 bg-[#F26B21] hover:bg-[#d95a16] text-white text-xs font-black px-5 py-2.5 rounded-full shadow-lg transition-transform active:scale-95 flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <Download className="w-3.5 h-3.5" />
-              Install
+              {isInstalling ? "Opening..." : "Install"}
             </button>
             
             <button
