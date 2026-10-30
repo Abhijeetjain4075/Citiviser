@@ -107,10 +107,22 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
       resetAt:   rowReset,
     };
   } catch (err) {
-    // Fail-open for UX routes, fail-closed for AI-cost routes to prevent
-    // cost blowout during DB outages.
+    // Driver errors can contain SQL text, bound values and connection details.
+    // Keep telemetry to the endpoint scope, error class and a bounded SQLSTATE.
     const scope = opts.key.split(":")[0] || "unknown";
-    console.warn("[rateLimit] Postgres unavailable for scope=" + scope + ", " + (opts.failClosed ? "failing closed" : "failing open") + ":", err);
+    const candidate = err as { code?: unknown; cause?: { code?: unknown } };
+    const rawCode = candidate?.code ?? candidate?.cause?.code;
+    const code = typeof rawCode === "string" && /^[0-9A-Z_]{1,16}$/.test(rawCode)
+      ? rawCode
+      : undefined;
+    console.warn(
+      "[rateLimit] Postgres unavailable for scope=" + scope + ", " +
+      (opts.failClosed ? "failing closed" : "failing open") + ":",
+      {
+        errorName: err instanceof Error ? err.name : "UnknownError",
+        ...(code ? { code } : {}),
+      },
+    );
     if (opts.failClosed) {
       return { allowed: false, remaining: 0, resetAt: now + opts.windowMs, backendUnavailable: true };
     }
