@@ -18,6 +18,7 @@
 import Groq from "groq-sdk";
 import type { BlogAIResult, VenueAIResult } from "@/types";
 import { parseAgentPlan, parseAgentRankOutput, parseAssistantToolCall, parseBlogAIResult, parseReviewModerationResult, parseScrapedVenueAIResult, parseVendorModerationResult, parseVendorOutreachMessage, parseVenueAIResult, parseVenueRagOutput } from "@/lib/aiOutput";
+import { getExplicitBudgetUnit } from "@/lib/budgetPolicy";
 
 // ── Models ───────────────────────────────────────────────────────────────────
 // All model IDs are env-overridable so a Groq deprecation never requires a
@@ -494,7 +495,10 @@ export async function agentPlanSearch(userMessage: string): Promise<AgentPlan> {
     });
     
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return parseAgentPlan(JSON.parse(raw)) as AgentPlan;
+    const parsedPlan = parseAgentPlan(JSON.parse(raw)) as AgentPlan;
+    // Trust a billing period only when the original user text states it exactly.
+    parsedPlan.budgetUnit = getExplicitBudgetUnit(userMessage) ?? undefined;
+    return parsedPlan;
   } catch {
     return { steps: ["Fallback Search"], city: "", category: "", minCapacity: 0, maxBudget: 999999999, eventType: "unspecified" };
   }
