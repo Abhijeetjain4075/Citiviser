@@ -13,6 +13,7 @@ import { createVenue, claimVenue } from "@/app/actions/venue";
 import type { Venue } from "@/types";
 import { formatINR, VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
 import { TARGET_CITIES } from "@/lib/rankEngine";
+import { getVenuePriceUnitLabel } from "@/lib/venuePricing";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import LoginModal from "@/components/LoginModal";
 import Image from "next/image";
@@ -105,7 +106,7 @@ function HostAcquisitionPortal() {
 
   const [form, setForm] = useState({
     propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
-    location: "", city: "", state: "", pincode: "", price: "", capacity: "",
+    location: "", city: "", state: "", pincode: "", price: "", priceUnit: "per_event", capacity: "",
     amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
   });
 
@@ -271,7 +272,7 @@ function HostAcquisitionPortal() {
   const resetForm = () => {
     setForm({
       propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
-      location: "", city: "", state: "", pincode: "", price: "", capacity: "",
+      location: "", city: "", state: "", pincode: "", price: "", priceUnit: "per_event", capacity: "",
       amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
     });
     setCoverImageUrl("");
@@ -420,7 +421,7 @@ function HostAcquisitionPortal() {
                     <div className="flex items-end justify-between pt-4 border-t border-slate-100">
                       <div>
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Base Price</p>
-                        <p className="font-black text-xl text-slate-900">{formatINR(v.price)}<span className="text-sm text-slate-400 font-semibold">/{v.priceUnit || 'day'}</span></p>
+                        <p className="font-black text-xl text-slate-900">{formatINR(v.price)}<span className="text-sm text-slate-500 font-semibold">{getVenuePriceUnitLabel(v.priceUnit) || " · unit to confirm"}</span></p>
                       </div>
                       <div className="text-right">
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Capacity</p>
@@ -469,7 +470,7 @@ function HostAcquisitionPortal() {
                       </div>
                       <div>
                         <label htmlFor="listingType" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Listing Type</label>
-                        <select id="listingType" value={form.listingType} onChange={e => setForm(f=>({...f,listingType:e.target.value}))}
+                        <select id="listingType" value={form.listingType} onChange={e => setForm(f=>({...f,listingType:e.target.value,priceUnit:e.target.value === "Stay" ? "per_night" : "per_event"}))}
                           className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors appearance-none">
                           <option>Venue</option><option>Stay</option>
                         </select>
@@ -560,7 +561,7 @@ function HostAcquisitionPortal() {
 
                   <div className="space-y-6 pt-6 border-t border-slate-100">
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">4. Logistics & Pricing</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div>
                         <label htmlFor="price" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Base Price (₹) <span className="text-red-500">*</span></label>
                         <div className="relative">
@@ -569,6 +570,23 @@ function HostAcquisitionPortal() {
                             placeholder="50000"
                             className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-9 pr-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                         </div>
+                      </div>
+                      <div>
+                        <label htmlFor="priceUnit" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Price Unit <span className="text-red-500">*</span></label>
+                        <select id="priceUnit" value={form.priceUnit} onChange={e => setForm(f => ({ ...f, priceUnit: e.target.value }))} className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors">
+                          {form.listingType === "Stay" ? (
+                            <>
+                              <option value="per_night">Per night</option>
+                              <option value="per_day">Per day</option>
+                            </>
+                          ) : (
+                            <>
+                              <option value="per_event">Per event</option>
+                              <option value="per_day">Per day</option>
+                              <option value="per_hour">Per hour</option>
+                            </>
+                          )}
+                        </select>
                       </div>
                       <div>
                         <label htmlFor="capacity" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Max Capacity <span className="text-red-500">*</span></label>
