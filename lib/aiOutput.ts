@@ -167,3 +167,29 @@ export function parseVendorModerationResult(value: unknown) {
 export function parseVendorOutreachMessage(value: unknown) {
   return VendorOutreachMessageSchema.parse(value);
 }
+
+export const AutoBlogDraftSchema = z.object({
+  title: z.string().trim().min(10).max(80),
+  slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  excerpt: z.string().trim().min(30).max(160),
+  body: z.string().trim().min(4_000).max(40_000).refine(
+    (body) => body.split(/\\s+/).filter(Boolean).length >= 1_200,
+    "Auto-generated article must contain at least 1,200 words.",
+  ),
+  category: z.enum([
+    "Venue Guide",
+    "Wedding Tips",
+    "Corporate Events",
+    "Travel & Stays",
+    "Host Guide",
+    "Platform Updates",
+    "City Spotlights",
+  ]),
+  seoKeywords: z.array(z.string().trim().min(1).max(80)).min(3).max(15),
+  imagePrompt: z.string().trim().min(3).max(120),
+  imageAltText: z.string().trim().min(10).max(250),
+}).strict();
+
+export function parseAutoBlogDraft(value: unknown) {
+  return AutoBlogDraftSchema.parse(value);
+}
