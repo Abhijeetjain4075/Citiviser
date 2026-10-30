@@ -14,6 +14,7 @@ import { requireAuth, requireAdmin } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { getUserById } from "@/db/repo/users";
 import { isVenueClaimable } from "@/lib/venueClaim";
+import { isVenuePriceUnitCompatible } from "@/lib/venuePricing";
 import { getSupabaseServer } from "@/lib/supabase/server";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
 import { pingWebSubHub } from "@/lib/rankEngine";
@@ -43,9 +44,7 @@ const VenueSchema = z.object({
   ownerName:         z.string().trim().min(1,  "Owner name missing"),
   ownerPhone:        Schemas.phoneIndia,
   upiId:             Schemas.upiId,
-}).refine((value) => value.listingType === "Stay"
-  ? ["per_night", "per_day"].includes(value.priceUnit)
-  : ["per_event", "per_day"].includes(value.priceUnit), {
+}).refine((value) => isVenuePriceUnitCompatible(value.listingType, value.priceUnit), {
   message: "Choose a billing unit that matches the listing type.",
   path: ["priceUnit"],
 });
@@ -359,16 +358,14 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     state:           z.string().trim().min(2,  "State is required").max(80),
     pincode:         z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
     price:           z.coerce.number().min(500, "Price must be at least ₹500"),
-    priceUnit:       z.enum(["per_day", "per_night", "per_event", "per_hour"]).default("per_event"),
+    priceUnit:       z.enum(["per_day", "per_night", "per_event"]).default("per_event"),
     maxGuestCapacity: z.coerce.number().min(1, "Capacity is required"),
     amenities:       z.array(z.string().trim().max(60)).max(30).default([]),
     ownerPhone:      Schemas.phoneIndia,
     upiId:           Schemas.upiId,
     listingType:     z.enum(["Venue", "Stay"]),
     coverImage:      z.string().trim().url("Invalid image URL").optional().or(z.literal("")),
-  }).refine((value) => value.listingType === "Stay"
-    ? ["per_night", "per_day"].includes(value.priceUnit)
-    : ["per_event", "per_hour", "per_day"].includes(value.priceUnit), {
+  }).refine((value) => isVenuePriceUnitCompatible(value.listingType, value.priceUnit), {
     message: "Choose a billing unit that matches the listing type.",
     path: ["priceUnit"],
   });
