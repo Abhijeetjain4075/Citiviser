@@ -88,8 +88,8 @@ export async function POST(req: NextRequest) {
       venues = venues.filter(v => (Number(v.maxGuestCapacity || v.capacity || 0)) >= plan.minCapacity);
     }
     
-    // Treat the requested budget as a hard ceiling. Unknown/unlisted prices cannot
-    // be represented as free or as confirmed budget matches.
+    // A budget ceiling is comparable only when the user explicitly specified
+    // the same billing period as the listing. Otherwise do not hide results.
     const budgetFilterApplied = plan.maxBudget > 0 &&
       plan.maxBudget < 999_999_999 && !!plan.budgetUnit;
     if (budgetFilterApplied) {
@@ -122,13 +122,20 @@ export async function POST(req: NextRequest) {
     // ── Step 6: Agent ranks and recommends autonomously ───────────────────
     const result = await agentRankVenues(venueContexts, plan);
 
+    const budgetComparison = plan.maxBudget > 0 && plan.maxBudget < 999_999_999 && !plan.budgetUnit
+      ? "Budget comparison was not applied because the billing period is unspecified. Select per event, per day, or per night to compare prices fairly."
+      : budgetFilterApplied
+        ? "Budget comparison was applied only to listings with the matching billing period."
+        : null;
+
     return NextResponse.json({
       ...result,
-      budgetComparison: plan.maxBudget > 0 && plan.maxBudget < 999_999_999 && !plan.budgetUnit
-        ? "Not applied: specify per_event, per_day or per_night to compare listing prices fairly."
-        : budgetFilterApplied
-          ? "Applied only to listings with the matching billing period."
-          : null,
+      // Preserve the policy note in the field the UI presents as the main
+      // result summary, while also exposing a structured field for clients.
+      summary: budgetComparison
+        ? `${result.summary} ${budgetComparison}`.trim()
+        : result.summary,
+      budgetComparison,
     });
 
   } catch (err: unknown) {
