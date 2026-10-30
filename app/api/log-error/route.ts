@@ -24,10 +24,27 @@ export async function POST(req: NextRequest) {
   // FIX: checkRateLimit is async (Postgres-backed) — the missing await made
   // `!Promise` always false and the limit never enforced. Unauthenticated
   // error-log writes are also size-capped below.
-  const rl = await checkRateLimit({ key: `log-error:${ip}`, max: 30, windowMs: 10 * 60 * 1000 });
+  const rl = await checkRateLimit({
+    key: `log-error:${ip}`,
+    max: 30,
+    windowMs: 10 * 60 * 1000,
+    failClosed: true,
+  });
   if (!rl.allowed) {
-    // Returning 200 so an over-eager client doesn't break the user's experience.
-    return NextResponse.json({ ok: true, rateLimited: true });
+    // Telemetry is best-effort: drop it rather than writing unbounded data if
+    // either the request quota is exhausted or its backing store is unavailable.
+    return NextResponse.json({ ok: false, dropped: true }, {
+      status: 200,
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
+  }
+
+  const mediaType = req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (mediaType !== "application/json") {
+    return NextResponse.json({ ok: false }, {
+      status: 415,
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   }
 
   try {
