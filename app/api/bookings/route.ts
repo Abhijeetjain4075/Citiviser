@@ -46,10 +46,15 @@ export async function GET(req: NextRequest) {
     );
   }
   if (!rate.allowed) {
+    const unavailable = rate.backendUnavailable === true;
     return NextResponse.json(
-      { error: "Too many booking refreshes. Please retry shortly." },
       {
-        status: 429,
+        error: unavailable
+          ? "Booking feed is temporarily unavailable."
+          : "Too many booking refreshes. Please retry shortly.",
+      },
+      {
+        status: unavailable ? 503 : 429,
         headers: {
           ...PRIVATE_HEADERS,
           "Retry-After": String(Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000))),
@@ -69,6 +74,16 @@ export async function GET(req: NextRequest) {
   // The requested view is not an authorization claim: every query is still
   // constrained by the authenticated session UID in the database predicate.
   const role = requestedRole === "host" ? "host" : "guest";
+
+  // The host projection contains guest contact details and payment evidence.
+  // UID-scoped SQL is necessary but not sufficient: require an authoritative
+  // host/admin role as an independent authorization condition.
+  if (role === "host" && !caller.isHost && !caller.isAdmin) {
+    return NextResponse.json(
+      { error: "Host access required." },
+      { status: 403, headers: PRIVATE_HEADERS },
+    );
+  }
 
   try {
     const db = getDb();
