@@ -76,6 +76,9 @@ export async function GET(_req: NextRequest) {
   } catch {
     return jsonError("Unauthorized", 401);
   }
+  if (!caller.isHost && !caller.isAdmin) {
+    return jsonError("Host access required.", 403);
+  }
 
   try {
     const db = getDb();
