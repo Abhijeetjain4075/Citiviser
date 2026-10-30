@@ -10,6 +10,7 @@ import { createVenue as repoCreateVenue } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
 import { makeSlug } from "@/lib/utils";
+import { isAllowedImageUrl } from "@/lib/cover";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { getUserById } from "@/db/repo/users";
@@ -91,26 +92,9 @@ async function markHost(uid: string): Promise<boolean> {
   }
 }
 
-// Only https image URLs on allowlisted hosts (matches next.config remotePatterns).
-const IMAGE_HOSTS = [
-  "firebasestorage.googleapis.com", "storage.googleapis.com",
-  "lh3.googleusercontent.com", "lh4.googleusercontent.com",
-  "lh5.googleusercontent.com", "lh6.googleusercontent.com",
-  "res.cloudinary.com", "images.unsplash.com", "www.gstatic.com",
-  "gen.pollinations.ai",
-];
-function isAllowedImageHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  return IMAGE_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
-}
+// Shared provider allowlist is used by venue creation, claims and host gallery updates.
 function isSafeHttpsUrl(value: string | null | undefined): boolean {
-  if (!value || typeof value !== "string") return false;
-  try {
-    const u = new URL(value);
-    return u.protocol === "https:" && isAllowedImageHost(u.hostname);
-  } catch {
-    return false;
-  }
+  return isAllowedImageUrl(value);
 }
 
 export async function createVenue(
