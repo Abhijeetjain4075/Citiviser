@@ -170,7 +170,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
   const filterPanel = (
     <div className="space-y-8">
       <div>
-        <label className="text-xs font-black text-gray-400 uppercase tracking-widest block mb-3">Sort Results</label>
+        <label className="text-xs font-black text-gray-600 uppercase tracking-widest block mb-3">Sort Results</label>
         <select
           aria-label="Sort venue results"
           value={filters.sort}
@@ -185,7 +185,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       </div>
 
       <div>
-        <label className="text-xs font-black text-gray-400 uppercase tracking-widest block mb-3">Location</label>
+        <label className="text-xs font-black text-gray-600 uppercase tracking-widest block mb-3">Location</label>
         <select aria-label="Filter venues by city" value={filters.city} onChange={(e) => handleFilterChange("city", e.target.value)} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] focus:border-transparent outline-none appearance-none cursor-pointer transition-all">
           <option value="">All Cities</option>
           {INDIAN_CITIES.map(c => <option key={c} value={c}>{c}</option>)}
@@ -193,7 +193,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
       </div>
 
       <div>
-        <label className="text-xs font-black text-gray-400 uppercase tracking-widest block mb-3">Property Type</label>
+        <label className="text-xs font-black text-gray-600 uppercase tracking-widest block mb-3">Property Type</label>
         <select aria-label="Filter venues by property type" value={filters.category} onChange={(e) => handleFilterChange("category", e.target.value)} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] focus:border-transparent outline-none appearance-none cursor-pointer transition-all">
           <option value="">All Categories</option>
           {VENUE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
@@ -205,7 +205,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
       <div>
         <div className="flex justify-between items-end mb-3">
-          <label className="text-xs font-black text-gray-400 uppercase tracking-widest">Maximum Budget</label>
+          <label className="text-xs font-black text-gray-600 uppercase tracking-widest">Maximum Budget</label>
           <span className="text-sm font-black text-[#0A4D92] bg-[#0A4D92]/5 px-2.5 py-1 rounded-lg">
             {filters.maxBudget >= 500000 ? "Any Price" : `Up to ${formatINR(filters.maxBudget)}`}
           </span>
@@ -215,7 +215,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
       <div>
         <div className="flex justify-between items-end mb-3">
-          <label className="text-xs font-black text-gray-400 uppercase tracking-widest">Minimum Capacity</label>
+          <label className="text-xs font-black text-gray-600 uppercase tracking-widest">Minimum Capacity</label>
           <span className="text-sm font-black text-[#0A4D92] bg-[#0A4D92]/5 px-2.5 py-1 rounded-lg">{filters.minCap} Guests+</span>
         </div>
         <input aria-label="Minimum guest capacity" aria-valuetext={`${filters.minCap} guests or more`} type="range" min="0" max="2000" step="50" value={filters.minCap} onChange={(e) => handleFilterChange("minCap", Number(e.target.value))} className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-[#0A4D92]" />
