@@ -52,9 +52,9 @@ export const AssistantToolNameSchema = z.enum([
 ]);
 
 const AssistantSearchArgsSchema = z.object({
-  city: z.string().trim().min(1).max(100),
+  city: z.string().trim().max(100).optional(),
   category: z.string().trim().max(80).optional(),
-  maxGuests: z.number().int().min(1).max(100_000).optional(),
+  maxGuests: z.number().int().min(0).max(100_000).optional(),
   maxBudget: z.number().finite().min(0).max(9_999_999_999.99).optional(),
   budgetUnit: z.enum(["per_event", "per_day", "per_night"]).optional(),
 }).strict();
