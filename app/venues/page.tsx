@@ -76,7 +76,7 @@ export async function generateMetadata({
   });
 }
 // ── 3. DATA ACQUISITION PIPELINE (The Fuel Pump Catcher) ──────────────────
-async function getInitialVenues(): Promise<PublicVenueCard[]> {
+async function getInitialVenues(): Promise<{ venues: PublicVenueCard[]; unavailable: boolean }> {
   try {
     // Public directory: published host listings only. Unclaimed/scraped rows
     // are not real inventory and must not appear as bookable venues.
@@ -85,10 +85,11 @@ async function getInitialVenues(): Promise<PublicVenueCard[]> {
     // payload. Full rows contain owner email/phone, UPI handle, owner UID,
     // moderation flags and SEO internals. Keep this public DTO allowlisted.
     const rawVenues = active.map(toPublicVenueCard);
-    return (compressPayload(rawVenues) as PublicVenueCard[]) || [];
+    return { venues: (compressPayload(rawVenues) as PublicVenueCard[]) || [], unavailable: false };
   } catch (error) {
     console.error("Venues page fetch error:", error);
-    return [];
+    // A failed query is not a successfully empty catalogue.
+    return { venues: [], unavailable: true };
   }
 }
 // ── 4. DOM EXECUTION & UI RENDERING ───────────────────────────────────────
@@ -97,11 +98,12 @@ export default async function VenuesPage({
 }: {
   searchParams: Promise<{ category?: string; city?: string; q?: string }>;
 }) {
-  const [headersList, params, initialVenues] = await Promise.all([
+  const [headersList, params, venueResult] = await Promise.all([
     headers(),
     searchParams,
     getInitialVenues(),
   ]);
+  const { venues: initialVenues, unavailable: initialLoadError } = venueResult;
   
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
   const userCity = params.city || resolveDisplayCity(rawCity);
@@ -139,6 +141,7 @@ export default async function VenuesPage({
       {/* The Client-Side Filter Engine */}
       <VenuesClient
         initialVenues={initialVenues}
+        initialLoadError={initialLoadError}
         serverCity={userCity}
         initialParams={params}
       />
