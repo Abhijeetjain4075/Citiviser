@@ -131,7 +131,7 @@ citiviser/
 ├── db/
 │   ├── schema/              # Drizzle schema (users, venues, leads, bookings, blogs, notifications…)
 │   ├── repo/                # Data access layer
-│   ├── migrations/          # SQL migrations (0000–0003)
+│   ├── migrations/          # SQL migrations (0000–0012 in this branch; production state must be checked)
 │   ├── client.ts            # postgres-js connection (pooler-safe)
 │   └── transaction.ts       # dbAtomic() — real BEGIN/COMMIT transactions
 ├── automation/              # Venue discovery, contact extraction (SSRF-guarded), Sheets export
@@ -270,19 +270,23 @@ Copy `.env.example` to `.env.local` and fill in the values.
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `GET /api/venues` · `GET /api/venues/[id]` | public | Published venues (public column projection only) |
-| `GET /api/bookings?role=guest\|host` | session | Caller's bookings |
+| `GET /api/bookings?role=guest\|host` | session; host role required for host view | Caller's bookings (separate guest/host projections) |
 | `GET /api/notifications` | session | Caller's notifications |
 | `GET /api/booking-context?venueId&leadId` | session+owner | Checkout data (IDOR-protected) |
-| `GET /api/host/listings` | session | Host's venues (GET) + image updates (PATCH, owner-checked) |
-| `GET /api/host/quote-context?leadId` | session+owner | Quote workspace data |
+| `GET /api/host/listings` | session + host/admin role | Host-owned venue listings |
+| `PATCH /api/host/listings` | session + host/admin role + same-origin | Atomic host-owned gallery/cover updates with audit record |
+| `GET /api/host/quote-context?leadId` | session + host/admin role + owner predicate | Minimal quote workspace projection |
 | `GET /api/admin/leads` (GET/PATCH) | admin | Lead CRM |
-| `POST /api/ai-chat` | public + rate limit | Civi AI concierge (SSE streaming, tool-calling) |
-| `POST /api/agent-search` | public + rate limit | Agentic venue search |
-| `POST /api/enhance-listing` · `/api/verify-blog` · `/api/analyze-image` | session + rate limit | AI utilities (server-side Groq) |
+| `POST /api/ai-chat` | public + distributed rate limit | Civi AI concierge (tool-calling; public listing data only) |
+| `POST /api/agent-search` | public + distributed rate limit | Agentic venue search over published/claimed inventory |
+| `POST /api/enhance-listing` · `/api/verify-blog` · `/api/analyze-image` | authenticated session + fail-closed limits | AI utilities (server-side Groq; model output is schema-validated) |
 | `POST /api/contact` | public + rate limit | Contact form (Resend, HTML-escaped) |
 | `POST /api/log-error` | public + rate limit | Frontend error sink |
 | `GET /api/health` | public | Liveness + DB readiness report |
-| `GET /api/cron/auto-blog` · `/api/cron/runPipeline` · `/api/scraper/fuel-pump` · `/api/seo/index-all` | `Bearer CRON_SECRET` | Scheduled jobs (Vercel Cron) |
+| `GET /api/seo/index-all` | Vercel Cron `Authorization: Bearer CRON_SECRET` | IndexNow submission for public, claimed/published content |
+| `GET /api/cron/retention` | Vercel Cron `Authorization: Bearer CRON_SECRET` | Purges diagnostic error logs older than 30 days; preserves audit and financial evidence |
+| `GET /api/cron/auto-blog` | bearer `CRON_SECRET`; not scheduled | Creates a pending editorial draft; never auto-publishes |
+| `GET /api/cron/runPipeline` · `/api/scraper/fuel-pump` | bearer `CRON_SECRET`; paused | Returns `503`; no discovery, scraping, AI enrichment or writes while provider approval is pending |
 
 ---
 
@@ -332,14 +336,14 @@ Copy `.env.example` to `.env.local` and fill in the values.
 - **SSRF** — all outbound scrapes pass `lib/safeUrl.ts` (protocol allowlist, private-range blocking, size caps, redirect caps).
 - **Rate limiting** — distributed, Postgres-backed (`rate_limits` table) per endpoint; AI endpoints have explicit per-IP budgets.
 - **Secrets** — service-role key, JWT secret, Groq/Resend/Fast2SMS keys are server-only (`server-only` imports enforced at build time).
-- **RLS** — Supabase row-level-security policies are enabled as defense-in-depth on all sensitive tables (the app connects as the table owner; policies confine any accidental anon/authenticated access).
+- **RLS and grants** — migrations enable RLS; migration `0011` additionally revokes direct `anon`/`authenticated` PostgREST table, column, sequence and function privileges and installs restrictive deny policies. The migration is in this branch; production application must be verified from Supabase migration history and effective grants before claiming it is live.
 - **Audit** — privileged actions append to `audit_log` / `moderation_logs`.
 
 ---
 
 ## Deployment
 
-The app deploys automatically to Vercel on push to `main`. Scheduled jobs run via Vercel Cron (see `vercel.json`):
+The repository contains a Vercel deployment configuration. Verify the active production deployment and branch protection in Vercel/GitHub before relying on automatic release. The current branch `vercel.json` schedules exactly two daily jobs (UTC):
 
 | Path | Schedule | Job |
 |---|---|---|
@@ -362,7 +366,7 @@ fabricates ratings (only real guest reviews), opening hours, return policies,
 or dataset signals. When total sitemap URLs approach ~5,000, switch to the
 sharded master-index pattern documented in `app/sitemap.ts`.
 
-For environment setup see **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** and **[docs/POSTGRES.md](./docs/POSTGRES.md)**.
+For environment setup see **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** and the authoritative **[docs/DATABASE.md](./docs/DATABASE.md)**. `docs/POSTGRES.md` is retained only as an archived, superseded Firebase/Neon migration note.
 
 ---
 
