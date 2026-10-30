@@ -1,0 +1,90 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { NextRequest } from "next/server";
+
+const mocks = vi.hoisted(() => ({
+  createErrorLog: vi.fn(),
+  checkRateLimit: vi.fn(),
+  getClientIP: vi.fn(),
+}));
+
+vi.mock("@/db/repo/notifications", () => ({ createErrorLog: mocks.createErrorLog }));
+vi.mock("@/lib/rateLimit", () => ({
+  checkRateLimit: mocks.checkRateLimit,
+  getClientIP: mocks.getClientIP,
+}));
+
+import { POST } from "./route";
+
+function request(body: string, headers: Record<string, string> = {
+  "content-type": "application/json",
+  "user-agent": "CitiviserTest/1.0",
+  referer: "https://citiviser.test/page",
+}) {
+  return new Request("https://citiviser.test/api/log-error", {
+    method: "POST",
+    headers,
+    body,
+  }) as unknown as NextRequest;
+}
+
+describe("POST /api/log-error", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.createErrorLog.mockResolvedValue(undefined);
+    mocks.checkRateLimit.mockResolvedValue({ allowed: true });
+    mocks.getClientIP.mockReturnValue("203.0.113.40");
+  });
+
+  it("validates input fields and never attributes an unauthenticated report to a client-supplied UID", async () => {
+    const response = await POST(request(JSON.stringify({
+      uid: "victim-account-uid",
+      message: "A client-side rendering error",
+      stack: "Error: test",
+      category: "ui",
+      url: "https://citiviser.test/page",
+      time: new Date().toISOString(),
+      retryAttempt: 1,
+    })));
+
+    expect(response.status).toBe(200);
+    expect(mocks.createErrorLog).toHaveBeenCalledWith(expect.objectContaining({
+      message: "A client-side rendering error",
+      category: "ui",
+      userId: null,
+      ip: expect.stringMatching(/^hash:/),
+    }));
+    expect(JSON.stringify(mocks.createErrorLog.mock.calls[0][0])).not.toContain("victim-account-uid");
+  });
+
+  it("rejects malformed JSON", async () => {
+    const response = await POST(request("{malformed"));
+
+    expect(response.status).toBe(400);
+    expect(mocks.createErrorLog).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid field types", async () => {
+    const response = await POST(request(JSON.stringify({ message: { text: "bad" } })));
+
+    expect(response.status).toBe(400);
+    expect(mocks.createErrorLog).not.toHaveBeenCalled();
+  });
+
+  it("rejects unsupported categories through the schema instead of silently trusting them", async () => {
+    const response = await POST(request(JSON.stringify({
+      message: "test",
+      category: "admin-secret",
+    })));
+
+    expect(response.status).toBe(400);
+    expect(mocks.createErrorLog).not.toHaveBeenCalled();
+  });
+
+  it("keeps telemetry best-effort when the database write fails", async () => {
+    mocks.createErrorLog.mockRejectedValue(new Error("database unavailable"));
+    const response = await POST(request(JSON.stringify({ message: "test", category: "general" })));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: false });
+  });
+});
