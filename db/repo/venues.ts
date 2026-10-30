@@ -80,6 +80,7 @@ export interface CreateVenueInput {
   lat?:        number;
   lng?:        number;
   price:       number;
+  priceUnit?:  "per_day" | "per_night" | "per_event" | "per_hour";
   minGuestCapacity?: number;
   maxGuestCapacity?: number;
   description?: string;
@@ -112,6 +113,7 @@ export async function createVenue(input: CreateVenueInput) {
     lat:          input.lat ?? null,
     lng:          input.lng ?? null,
     price:        String(input.price),
+    priceUnit:    input.priceUnit ?? (input.listingType === "Stay" ? "per_night" : "per_event"),
     minGuestCapacity: input.minGuestCapacity ?? null,
     maxGuestCapacity: input.maxGuestCapacity ?? null,
     description:  input.description ?? null,
