@@ -97,7 +97,7 @@ describe("GET /api/host/quote-context", () => {
 
     const response = await GET(request());
 
-    expect(response.status).toBe(429);
+    expect(response.status).toBe(503);
     expect(mocks.getDb).not.toHaveBeenCalled();
   });
 
