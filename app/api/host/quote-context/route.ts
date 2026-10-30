@@ -39,10 +39,15 @@ export async function GET(req: NextRequest) {
     );
   }
   if (!rate.allowed) {
+    const unavailable = rate.backendUnavailable === true;
     return NextResponse.json(
-      { error: "Too many quote-context requests. Please retry shortly." },
       {
-        status: 429,
+        error: unavailable
+          ? "Quote context is temporarily unavailable."
+          : "Too many quote-context requests. Please retry shortly.",
+      },
+      {
+        status: unavailable ? 503 : 429,
         headers: {
           ...PRIVATE_HEADERS,
           "Retry-After": String(Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000))),
