@@ -2,7 +2,7 @@
 // components/HeroSection.tsx — Animated hero for the homepage
 // Pure CSS transitions triggered after hydration — no JS animation libs needed.
 
-import { useState, useEffect } from "react";
+
 import Link                    from "next/link";
 import Image                   from "next/image";
 import { useRouter }           from "next/navigation";
@@ -11,6 +11,7 @@ import { ArrowRight, ShieldCheck, Zap, IndianRupee, MapPin, Search } from "lucid
 interface Props {
   venueCount:   number;
   bookingCount: number;
+  statsAvailable?: boolean;
 }
 
 const TRUST_ITEMS = [
@@ -30,24 +31,18 @@ const SEARCH_CATEGORIES = [
   "Marriage Garden", "Homestay", "Rooftop", "Lawn", "Hotel",
 ];
 
-export default function HeroSection({ venueCount }: Props) {
-  const [ready, setReady] = useState(false);
+export default function HeroSection({ venueCount, statsAvailable = true }: Props) {
   const [city, setCity] = useState("");
   const [category, setCategory] = useState("");
   const router = useRouter();
 
-  useEffect(() => {
-    // One frame delay ensures CSS transitions play after mount
-    const id = requestAnimationFrame(() => setReady(true));
-    return () => cancelAnimationFrame(id);
-  }, []);
 
-  // Each element uses: opacity + translateY driven by `ready` state
+
+  // Core content is visible in server-rendered HTML and never depends on hydration.
+  // Keep transition timing decorative only; reduced-motion users get no transition.
   const t = (delay: number) => ({
-    style:     { transitionDelay: `${delay}ms` } as React.CSSProperties,
-    className: `transition-all duration-700 ease-out ${
-      ready ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
-    }`,
+    style: { transitionDelay: `${delay}ms` } as React.CSSProperties,
+    className: "opacity-100 translate-y-0 transition-all duration-700 ease-out motion-reduce:transition-none",
   });
 
   const runSearch = (e: React.FormEvent) => {
@@ -98,8 +93,15 @@ export default function HeroSection({ venueCount }: Props) {
           {/* Live badge */}
           <div {...t(80)} className={`${t(80).className} flex justify-center mb-6`} style={t(80).style}>
             <span className="flex items-center gap-2 bg-white/8 border border-white/12 text-white/80 text-xs font-bold px-4 py-2 rounded-full backdrop-blur-sm">
-              <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-              {venueCount > 0 ? `Early access · ${venueCount} published listing${venueCount === 1 ? "" : "s"}` : "Early access · building the live catalogue"}
+              <span
+                className={`w-2 h-2 rounded-full ${!statsAvailable ? "bg-slate-400" : venueCount > 0 ? "bg-green-400" : "bg-amber-400"}`}
+                aria-hidden="true"
+              />
+              {!statsAvailable
+                ? "Catalogue status temporarily unavailable"
+                : venueCount > 0
+                  ? `Early access · ${venueCount} live host listing${venueCount === 1 ? "" : "s"}`
+                  : "Early access · no live host listings yet"}
             </span>
           </div>
 
