@@ -2,7 +2,8 @@ export type ComparableVenuePriceUnit = "per_event" | "per_day" | "per_night";
 
 export interface VenuePriceComparable {
   price: number | string | null | undefined;
-  priceUnit: string | null | undefined;
+  /** Missing units are intentionally treated as non-comparable. */
+  priceUnit?: string | null;
 }
 
 function normalizePriceUnit(value: string | null | undefined): ComparableVenuePriceUnit | "" {
