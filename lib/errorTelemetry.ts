@@ -2,10 +2,12 @@ import { createHmac } from "node:crypto";
 
 const REDACTIONS: Array<[RegExp, string]> = [
   [/\bBearer\s+[^\s,;]+/gi, "Bearer [REDACTED]"],
+  [/\bAuthorization\s*:\s*Bearer\s+\[REDACTED\]/gi, "Authorization: Bearer [REDACTED]"],
+  [/\bAuthorization\s*:\s*(?!Bearer\b)[^\s,;]+/gi, "Authorization: [REDACTED]"],
   [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_TOKEN]"],
   [/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[REDACTED_EMAIL]"],
   [/(?<!\d)(?:\+?91[\s.-]?)?[6-9]\d{9}(?!\d)/g, "[REDACTED_PHONE]"],
-  [/\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|password|secret|authorization)\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi, "$1[REDACTED]"],
+  [/\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|password|secret)\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi, "$1[REDACTED]"],
 ];
 
 export function sanitizeTelemetryText(value: string, maxLength: number): string {
@@ -31,9 +33,7 @@ export function sanitizeTelemetryPath(value: string | null | undefined): string 
 export function hashTelemetryIp(ip: string): string | null {
   const secret =
     process.env.ERROR_LOG_IP_HMAC_SECRET ||
-    process.env.RATE_LIMIT_HMAC_SECRET ||
-    process.env.DATABASE_URL ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.RATE_LIMIT_HMAC_SECRET;
   if (!secret || !ip.trim() || ip === "unknown") return null;
 
   return "hmac:" + createHmac("sha256", secret)

@@ -113,7 +113,13 @@ describe("canonical profile synchronization", () => {
     await expect(requireAuth()).resolves.toMatchObject({
       isAdmin: true,
       isHost: true,
-      role: undefined,
+      role: "admin",
     });
+    expect(mocks.ensureUserRow).toHaveBeenCalledWith(expect.objectContaining({
+      uid: claims.sub,
+      role: "admin",
+      isAdmin: true,
+      isHost: true,
+    }));
   });
 });

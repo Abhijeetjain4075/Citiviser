@@ -52,7 +52,7 @@ describe("POST /api/log-error", () => {
       message: "A client-side rendering error",
       category: "ui",
       userId: null,
-      ip: expect.stringMatching(/^hash:/),
+      ip: expect.stringMatching(/^hmac:/),
     }));
     expect(JSON.stringify(mocks.createErrorLog.mock.calls[0][0])).not.toContain("victim-account-uid");
   });
@@ -122,6 +122,19 @@ describe("POST /api/log-error", () => {
     expect(stored.stack).toContain("Bearer [REDACTED]");
     expect(stored.url).toBe("/guest");
     expect(stored.ip).toMatch(/^hmac:[a-f0-9]{32}$/);
+  });
+
+  it("does not reuse database credentials as an IP pseudonymisation key", async () => {
+    vi.stubEnv("ERROR_LOG_IP_HMAC_SECRET", "");
+    vi.stubEnv("RATE_LIMIT_HMAC_SECRET", "");
+    vi.stubEnv("DATABASE_URL", "postgres://sensitive-connection-string");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "sensitive-service-role-key");
+
+    const response = await POST(request(JSON.stringify({ message: "safe diagnostic" })));
+
+    expect(response.status).toBe(200);
+    expect(mocks.createErrorLog.mock.calls[0][0].ip).toBeNull();
+    expect(JSON.stringify(mocks.createErrorLog.mock.calls[0][0])).not.toContain("203.0.113.40");
   });
 
   it("keeps telemetry best-effort when the database write fails", async () => {

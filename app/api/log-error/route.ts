@@ -63,16 +63,15 @@ export async function POST(req: NextRequest) {
     }
     const body = parsed.data;
     const category = body.category ?? "general";
-    // PII minimization: store a non-reversible IP hash prefix, not the raw IP.
-    const { createHash } = await import("crypto");
-    const ipHash = createHash("sha256").update(ip).digest("hex").slice(0, 16);
-
+    // PII minimization: redact diagnostic text and remove URL query strings
+    // before persistence. IP attribution is optional and uses a dedicated
+    // keyed HMAC; raw or unkeyed IPs are never stored.
     await createErrorLog({
-      message:    String(body.message ?? "Unknown frontend error").slice(0, 500),
-      stack:      String(body.stack   ?? "").slice(0, 2000) || null,
-      url:        String(body.url     ?? req.headers.get("referer") ?? "Unknown URL").slice(0, 300),
-      userAgent:  (req.headers.get("user-agent") ?? "Unknown Browser").slice(0, 200),
-      ip:         `hash:${ipHash}`,
+      message:    sanitizeTelemetryText(body.message ?? "Unknown frontend error", 500),
+      stack:      sanitizeTelemetryText(body.stack ?? "", 2000) || null,
+      url:        sanitizeTelemetryPath(body.url ?? req.headers.get("referer")),
+      userAgent:  sanitizeTelemetryText(req.headers.get("user-agent") ?? "Unknown Browser", 200),
+      ip:         hashTelemetryIp(ip),
       // Never trust client-supplied UID telemetry as an identity proof.
       // These are unauthenticated best-effort reports, so attribution is null.
       userId:     null,

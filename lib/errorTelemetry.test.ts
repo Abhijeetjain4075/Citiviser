@@ -23,6 +23,13 @@ describe("error telemetry privacy controls", () => {
     expect(result).not.toContain("secret-token");
   });
 
+  it("preserves a redacted Bearer scheme and redacts non-Bearer Authorization headers", () => {
+    expect(sanitizeTelemetryText("Authorization: Bearer secret-token", 200))
+      .toBe("Authorization: Bearer [REDACTED]");
+    expect(sanitizeTelemetryText("Authorization: Basic secret-token", 200))
+      .toBe("Authorization: [REDACTED]");
+  });
+
   it("removes query strings and fragments from telemetry URLs", () => {
     expect(
       sanitizeTelemetryPath("https://citiviser.test/guest?access_token=secret#private"),
