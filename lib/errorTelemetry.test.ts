@@ -28,6 +28,8 @@ describe("error telemetry privacy controls", () => {
       .toBe("Authorization: Bearer [REDACTED]");
     expect(sanitizeTelemetryText("Authorization: Basic secret-token", 200))
       .toBe("Authorization: [REDACTED]");
+    expect(sanitizeTelemetryText("Authorization: Token abc123; request failed", 200))
+      .toBe("Authorization: [REDACTED]; request failed");
   });
 
   it("removes query strings and fragments from telemetry URLs", () => {

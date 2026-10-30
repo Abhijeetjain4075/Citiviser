@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 const REDACTIONS: Array<[RegExp, string]> = [
   [/\bBearer\s+[^\s,;]+/gi, "Bearer [REDACTED]"],
   [/\bAuthorization\s*:\s*Bearer\s+\[REDACTED\]/gi, "Authorization: Bearer [REDACTED]"],
-  [/\bAuthorization\s*:\s*(?!Bearer\b)[^\s,;]+/gi, "Authorization: [REDACTED]"],
+  [/\bAuthorization\s*:\s*(?!Bearer\b)[A-Za-z][A-Za-z0-9_-]*\s+[^\s,;]+/gi, "Authorization: [REDACTED]"],
   [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_TOKEN]"],
   [/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[REDACTED_EMAIL]"],
   [/(?<!\d)(?:\+?91[\s.-]?)?[6-9]\d{9}(?!\d)/g, "[REDACTED_PHONE]"],
