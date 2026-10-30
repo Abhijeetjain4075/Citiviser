@@ -83,17 +83,24 @@ export async function getBlogById(id: string) {
   return rows[0] ?? null;
 }
 
-export async function getAdjacentBlogs(publishedAt: Date | string, id: string) {
+export async function getAdjacentBlogs(_publishedAt: Date | string, id: string) {
   const db = getDb();
-  const { and, lt, gt, asc, desc, ne } = await import("drizzle-orm");
-  const ts = publishedAt instanceof Date ? publishedAt : new Date(publishedAt);
+  // Compare the database's native (published_at, id) tuple. Converting a
+  // timestamptz to JavaScript Date truncates sub-millisecond precision and
+  // can make the current article appear as its own adjacent result.
+  const currentPosition = sql`(
+    SELECT ${blogs.publishedAt}, ${blogs.id}
+    FROM ${blogs}
+    WHERE ${blogs.id} = ${id}
+  )`;
+  const published = and(eq(blogs.status, "published"), isNull(blogs.deletedAt));
   const [prevRows, nextRows] = await Promise.all([
     db.select().from(blogs)
-      .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt), ne(blogs.id, id), lt(blogs.publishedAt, ts)))
+      .where(and(published, sql`(${blogs.publishedAt}, ${blogs.id}) < ${currentPosition}`))
       .orderBy(desc(blogs.publishedAt), desc(blogs.id)).limit(1),
     db.select().from(blogs)
-      .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt), ne(blogs.id, id), gt(blogs.publishedAt, ts)))
-      .orderBy(asc(blogs.publishedAt), asc(blogs.id)).limit(1),
+      .where(and(published, sql`(${blogs.publishedAt}, ${blogs.id}) > ${currentPosition}`))
+      .orderBy(blogs.publishedAt, blogs.id).limit(1),
   ]);
   return { prev: (prevRows[0] ?? null) as any, next: (nextRows[0] ?? null) as any };
 }
