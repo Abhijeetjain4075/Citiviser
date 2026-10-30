@@ -136,34 +136,36 @@ const getLiveStats = cache(async (): Promise<LiveStats> => {
 
 // ── 3. DYNAMIC VENUE GRID ─────────────────────────────────────────────────────
 async function VenueGrid() {
-  const { venues } = await fetchHomeData();
+  const { venues, venuesUnavailable } = await fetchHomeData();
+
+  if (venuesUnavailable) {
+    return (
+      <div className="col-span-full flex flex-col items-center justify-center py-16 text-center px-4 border border-amber-200 rounded-2xl bg-amber-50" role="alert">
+        <h3 className="text-xl font-bold text-slate-900 tracking-tight">Listings are temporarily unavailable</h3>
+        <p className="text-base text-slate-700 mt-2 max-w-md mx-auto">We could not load the live catalogue. No booking availability is being implied; please retry the directory shortly.</p>
+        <Link href="/venues" className="mt-6 px-8 py-3 bg-[#0A4D92] text-white text-sm font-semibold rounded-lg hover:bg-[#083d75] transition-colors">Open venue directory</Link>
+      </div>
+    );
+  }
 
   if (venues.length === 0) {
     return (
-      <div className="col-span-full flex flex-col items-center justify-center py-24 text-center px-4 border border-slate-200 rounded-2xl bg-slate-50 shadow-sm" role="status">
-        <h3 className="text-xl font-bold text-slate-900 tracking-tight">Expanding to your region</h3>
-        <p className="text-base text-slate-600 mt-2 max-w-md mx-auto">
-          We are actively onboarding premium properties in this area. If you manage a high-quality venue, you can list it on Citiviser today.
-        </p>
-        <Link
-          href="/host"
-          className="mt-6 px-8 py-3 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 transition-colors"
-          {...generateVoiceProps("Partner with", "Citiviser to list your venue")}
-        >
-          Partner with Citiviser
-        </Link>
+      <div className="col-span-full flex flex-col items-center justify-center py-20 text-center px-4 border border-slate-200 rounded-2xl bg-slate-50 shadow-sm" role="status">
+        <h3 className="text-xl font-bold text-slate-900 tracking-tight">No live host listings yet</h3>
+        <p className="text-base text-slate-600 mt-2 max-w-xl mx-auto">The public catalogue currently has no host-claimed listings available to request a quote from. Listings appear after a host submits the property and it passes review.</p>
+        <Link href="/host" className="mt-6 inline-flex items-center justify-center px-8 py-3 bg-[#0A4D92] text-white text-sm font-semibold rounded-lg hover:bg-[#083d75] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F26B21]" {...generateVoiceProps("List a", "venue or stay on Citiviser")}>List a venue or stay</Link>
       </div>
     );
   }
 
   return (
     <>
-      {venues.map((venue: any, i: any) => (
-        <VenueCard key={venue.id} venue={venue} priority={i < 4} />
+      {venues.map((venue, index) => (
+        <VenueCard key={venue.id} venue={venue} priority={index < 4} />
       ))}
     </>
   );
-    }
+}
 // ── 4. AUTHORITY JOURNAL COMPONENT ────────────────────────────────────────────
 async function BlogTeaser() {
   const { blogs } = await fetchHomeData();
@@ -263,6 +265,7 @@ export default async function HomePage() {
         <HeroSection
           venueCount={stats.venueCount}
           bookingCount={stats.bookingCount}
+          statsAvailable={stats.available}
         />
 
         <SocialProof
@@ -285,7 +288,7 @@ export default async function HomePage() {
         </section>
 
         <Suspense fallback={
-          <nav className="sticky top-[64px] md:top-[80px] z-40 h-[56px] bg-white border-b border-slate-200" aria-label="Venue Categories Placeholder" />
+          <nav className="sticky top-16 z-40 h-[56px] bg-white border-b border-slate-200" aria-label="Venue Categories Placeholder" />
         }>
           <CategoryTabs />
         </Suspense>
