@@ -362,7 +362,7 @@ const AdminVenueSchema = z.object({
   city:         z.string().trim().min(2, "City is required").max(80),
   category:     z.string().trim().min(1, "Category is required").max(40),
   price:        z.coerce.number().min(0),
-  priceUnit:    z.enum(["per_day", "per_night", "per_event", "per_hour"]).default("per_event"),
+  priceUnit:    z.enum(["per_day", "per_night", "per_event"]).default("per_event"),
   ownerEmail:   z.string().trim().email("Invalid email").or(z.literal("")).optional(),
   ownerPhone:   z.string().trim().max(15).optional(),
 });
