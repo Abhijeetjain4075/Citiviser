@@ -406,14 +406,14 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
 
   return (
     <>
-      <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-pan-y">
+      <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-4 right-4 md:bottom-8 md:right-8 z-40 touch-pan-y">
         <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant. Focused: arrow keys reposition."} onKeyDown={(e) => {
           const step = 24;
           if (e.key === "ArrowLeft") { e.preventDefault(); nudgeFab(-step, 0); }
           else if (e.key === "ArrowRight") { e.preventDefault(); nudgeFab(step, 0); }
           else if (e.key === "ArrowUp") { e.preventDefault(); nudgeFab(0, -step); }
           else if (e.key === "ArrowDown") { e.preventDefault(); nudgeFab(0, step); }
-        }} className={`w-14 h-14 rounded-full shadow-[0_10px_30px_rgba(10,77,146,0.3)] flex items-center justify-center transition-colors border-2 border-white cursor-grab active:cursor-grabbing ${open ? "bg-slate-800 rotate-180" : "bg-gradient-to-br from-[#0A4D92] to-[#F26B21] float-like-a-bird"}`}>
+        }} className={`w-12 h-12 md:w-14 md:h-14 rounded-full shadow-[0_10px_30px_rgba(10,77,146,0.3)] flex items-center justify-center transition-colors border-2 border-white cursor-grab active:cursor-grabbing ${open ? "bg-slate-800 rotate-180" : "bg-gradient-to-br from-[#0A4D92] to-[#F26B21] float-like-a-bird"}`}>
           {open ? <ChevronDown className="w-5 h-5 text-white" aria-hidden="true" /> : <Bot className="w-7 h-7 text-white" aria-hidden="true" />}
           {!open && (
             <span className="absolute -top-1 -right-1 flex h-4 w-4">
@@ -425,7 +425,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
       </div>
 
       {open && (
-        <div className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] w-[min(380px,calc(100vw-2.5rem))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in slide-in-from-bottom-5">
+        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 md:bottom-28 md:right-10 z-[70] w-[min(380px,calc(100vw-2rem))] max-h-[calc(100dvh-7rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in slide-in-from-bottom-5">
           <div className="bg-gradient-to-r from-slate-900 to-[#0A4D92] p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-full bg-gradient-to-br from-white/20 to-white/5 flex items-center justify-center backdrop-blur-md border border-white/10 shadow-inner">
@@ -445,7 +445,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50 min-h-[350px] max-h-[60vh]">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 bg-slate-50 max-h-[45dvh] md:max-h-[60vh]">
             {messages.map(msg => <Bubble key={msg.id} msg={msg} onQuickReply={handleSubmit} />)}
             <div ref={bottomRef} />
           </div>
