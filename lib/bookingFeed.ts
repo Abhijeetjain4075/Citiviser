@@ -3,7 +3,7 @@ import type { bookings } from "@/db/schema/leads";
 type StoredBooking = typeof bookings.$inferSelect;
 
 /** Minimal booking fields required by the guest dashboard. */
-export type GuestBookingFeedItem = Pick<
+type GuestBookingFeedRow = Pick<
   StoredBooking,
   | "id" | "venueName" | "venueCity" | "venueImage" | "listingType"
   | "eventDate" | "checkoutDate" | "timeSlot"
@@ -11,11 +11,20 @@ export type GuestBookingFeedItem = Pick<
   | "utr" | "utrVerified" | "status" | "createdAt"
 >;
 
+export type GuestBookingFeedItem = Omit<
+  GuestBookingFeedRow,
+  "totalAmount" | "advanceAmount" | "balanceAmount"
+> & {
+  totalAmount: number;
+  advanceAmount: number;
+  balanceAmount: number;
+};
+
 /**
  * Host dashboard fields. Guest contact details are disclosed only to the
  * authenticated owner; government-ID document URLs remain private.
  */
-export type HostBookingFeedItem = Pick<
+type HostBookingFeedRow = Pick<
   StoredBooking,
   | "id" | "venueName"
   | "guestName" | "guestEmail" | "guestPhone"
@@ -25,7 +34,16 @@ export type HostBookingFeedItem = Pick<
   | "utr" | "utrVerified" | "status" | "createdAt"
 >;
 
-export function toGuestBookingFeedItem(row: GuestBookingFeedItem): GuestBookingFeedItem {
+export type HostBookingFeedItem = Omit<
+  HostBookingFeedRow,
+  "totalAmount" | "advanceAmount" | "balanceAmount"
+> & {
+  totalAmount: number;
+  advanceAmount: number;
+  balanceAmount: number;
+};
+
+export function toGuestBookingFeedItem(row: GuestBookingFeedRow): GuestBookingFeedItem {
   return {
     id: row.id,
     venueName: row.venueName,
@@ -35,9 +53,9 @@ export function toGuestBookingFeedItem(row: GuestBookingFeedItem): GuestBookingF
     eventDate: row.eventDate,
     checkoutDate: row.checkoutDate,
     timeSlot: row.timeSlot,
-    totalAmount: row.totalAmount,
-    advanceAmount: row.advanceAmount,
-    balanceAmount: row.balanceAmount,
+    totalAmount: Number(row.totalAmount),
+    advanceAmount: Number(row.advanceAmount),
+    balanceAmount: Number(row.balanceAmount),
     utr: row.utr,
     utrVerified: row.utrVerified,
     status: row.status,
@@ -45,7 +63,7 @@ export function toGuestBookingFeedItem(row: GuestBookingFeedItem): GuestBookingF
   };
 }
 
-export function toHostBookingFeedItem(row: HostBookingFeedItem): HostBookingFeedItem {
+export function toHostBookingFeedItem(row: HostBookingFeedRow): HostBookingFeedItem {
   return {
     id: row.id,
     venueName: row.venueName,
@@ -59,9 +77,9 @@ export function toHostBookingFeedItem(row: HostBookingFeedItem): HostBookingFeed
     guestCount: row.guestCount,
     eventType: row.eventType,
     specialRequests: row.specialRequests,
-    totalAmount: row.totalAmount,
-    advanceAmount: row.advanceAmount,
-    balanceAmount: row.balanceAmount,
+    totalAmount: Number(row.totalAmount),
+    advanceAmount: Number(row.advanceAmount),
+    balanceAmount: Number(row.balanceAmount),
     utr: row.utr,
     utrVerified: row.utrVerified,
     status: row.status,

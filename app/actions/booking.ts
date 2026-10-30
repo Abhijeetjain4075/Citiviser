@@ -734,7 +734,7 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       }).where(eq(leads.id, data.leadId));
 
       await audit({
-        actor: { uid: caller.uid, email: caller.email },
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
         action: "lead.quote",
         target: { type: "lead", id: data.leadId },
         metadata: { amount: String(data.hostQuoteAmount), venueId: venue.id },

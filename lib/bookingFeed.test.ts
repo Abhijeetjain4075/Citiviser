@@ -30,7 +30,7 @@ describe("role-specific booking feed projections", () => {
       hostUpiId: "host@upi",
       guestIdDocumentUrl: "https://private.invalid/id.png",
       guestUid: "guest-user",
-    } as unknown as GuestBookingFeedItem & Record<string, unknown>;
+    } as unknown as Parameters<typeof toGuestBookingFeedItem>[0] & Record<string, unknown>;
 
     const result = toGuestBookingFeedItem(source);
     expect(Object.keys(result).sort()).toEqual([
@@ -67,7 +67,7 @@ describe("role-specific booking feed projections", () => {
       guestIdDocumentUrl: "https://private.invalid/id.png",
       hostUpiId: "host@upi",
       ownerEmail: "host@example.invalid",
-    } as unknown as HostBookingFeedItem & Record<string, unknown>;
+    } as unknown as Parameters<typeof toHostBookingFeedItem>[0] & Record<string, unknown>;
 
     const result = toHostBookingFeedItem(source);
     expect(result.guestEmail).toBe("guest@example.invalid");
