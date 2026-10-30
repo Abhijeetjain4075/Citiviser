@@ -96,7 +96,13 @@ BEGIN
 
   SELECT v.listing_type INTO listing_kind
     FROM public.venues AS v
-   WHERE v.id = NEW.venue_id;
+   WHERE v.id = NEW.venue_id
+     FOR SHARE;
+
+  IF listing_kind IS NULL OR listing_kind NOT IN ('Venue', 'Stay') THEN
+    RAISE EXCEPTION 'Lead venue has no supported listing type'
+      USING ERRCODE = '23514';
+  END IF;
 
   IF listing_kind = 'Stay' THEN
     IF NOT public.citiviser_is_valid_iso_date(NEW.checkout_date) THEN
@@ -142,7 +148,7 @@ BEGIN
     SELECT v.listing_type INTO listing_kind
       FROM public.venues AS v
      WHERE v.id = NEW.venue_id
-       FOR KEY SHARE;
+       FOR SHARE;
     IF listing_kind IS NULL THEN
       RAISE EXCEPTION 'Booking venue has no supported listing type'
         USING ERRCODE = '23514';
@@ -205,20 +211,28 @@ CREATE TRIGGER bookings_enforce_stay_overlap
   FOR EACH ROW
   EXECUTE FUNCTION public.citiviser_enforce_booking_stay_overlap();
 
-CREATE OR REPLACE FUNCTION public.citiviser_prevent_listing_type_change_with_active_bookings()
+CREATE OR REPLACE FUNCTION public.citiviser_prevent_listing_type_change_with_active_activity()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
 AS $function$
 BEGIN
   IF NEW.listing_type IS DISTINCT FROM OLD.listing_type
-     AND EXISTS (
-       SELECT 1 FROM public.bookings AS b
-        WHERE b.venue_id = OLD.id
-          AND b.status IN ('slot_locked', 'utr_submitted', 'confirmed')
-          AND b.deleted_at IS NULL
+     AND (
+       EXISTS (
+         SELECT 1 FROM public.bookings AS b
+          WHERE b.venue_id = OLD.id
+            AND b.status IN ('slot_locked', 'utr_submitted', 'confirmed')
+            AND b.deleted_at IS NULL
+       )
+       OR EXISTS (
+         SELECT 1 FROM public.leads AS l
+          WHERE l.venue_id = OLD.id
+            AND l.status IN ('new', 'pinged', 'quoted', 'pending_utr', 'accepted', 'paid')
+            AND l.deleted_at IS NULL
+       )
      ) THEN
-    RAISE EXCEPTION 'Listing type cannot change while an active booking exists'
+    RAISE EXCEPTION 'Listing type cannot change while an active inquiry or booking exists'
       USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
@@ -226,10 +240,11 @@ END;
 $function$;
 
 DROP TRIGGER IF EXISTS venues_prevent_listing_type_change_with_active_bookings ON public.venues;
-CREATE TRIGGER venues_prevent_listing_type_change_with_active_bookings
+DROP TRIGGER IF EXISTS venues_prevent_listing_type_change_with_active_activity ON public.venues;
+CREATE TRIGGER venues_prevent_listing_type_change_with_active_activity
   BEFORE UPDATE OF listing_type
   ON public.venues
   FOR EACH ROW
-  EXECUTE FUNCTION public.citiviser_prevent_listing_type_change_with_active_bookings();
+  EXECUTE FUNCTION public.citiviser_prevent_listing_type_change_with_active_activity();
 
 SELECT 'Stay range booking integrity installed' AS result;

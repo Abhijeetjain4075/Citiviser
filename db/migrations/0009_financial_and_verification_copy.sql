@@ -102,7 +102,7 @@ rendered AS (
     id,
     rewritten_body,
     CASE
-      WHEN rewritten_body ~* '<(p|div|h[1-6]|ul|ol|li|table|tr|td|th|img|br|span|section|article|figure)[[:space:]/>]' THEN
+      WHEN rewritten_body ~* '^[[:space:]]*(?:<!doctype[[:space:]]+html[[:space:]>]|<html[[:space:]>]|<(?:p|div|h[1-6]|ul|ol|li|table|tr|td|th|img|br|span|section|article|figure)[[:space:]/>])' THEN
         rtrim(rewritten_body) ||
         '<hr><h3>Payment and booking clarification</h3><p>Any UPI advance is paid directly to the venue host; Citiviser does not process or hold funds in escrow. Confirm the recipient, amount, availability and cancellation/refund terms directly with the host before paying. A UTR/reference is not proof of receipt or a confirmed booking; wait for the host to confirm receipt and booking status.</p>'
       ELSE

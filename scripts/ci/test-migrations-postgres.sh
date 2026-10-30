@@ -138,6 +138,9 @@ VALUES
    'published', 'Platform Updates', now()),
   ('ci-copy-entity', 'ci-direct-payment-entity-fixture', 'Direct Payment Entity Fixture',
    '<p>AI-verified&nbsp;fraud protection; secure&nbsp;UPI payments; secure&nbsp;payment options; verified&nbsp;venues; payment&nbsp;is secure. UPI advance payment.</p>',
+   'published', 'Platform Updates', now()),
+  ('ci-copy-markdown-inline-html', 'ci-direct-payment-markdown-inline-html-fixture', 'Markdown with Inline HTML Fixture',
+   '# Markdown article: this contains a literal <span>HTML example</span> in its explanation. AI-verified fraud protection. UPI advance payment.',
    'published', 'Platform Updates', now());
 SQL
 
@@ -197,6 +200,13 @@ BEGIN
     RAISE EXCEPTION '0009 failed to rewrite entity-separated HTML claims and append transparent direct-payment terms';
   END IF;
 
+  SELECT body INTO markdown_body FROM public.blogs WHERE slug='ci-direct-payment-markdown-inline-html-fixture';
+  IF markdown_body NOT ILIKE '%### Payment and booking clarification%'
+     OR markdown_body NOT ILIKE '%paid directly to the venue host%'
+     OR markdown_body ILIKE '%<h3>Payment and booking clarification</h3>%' THEN
+    RAISE EXCEPTION '0009 must keep Markdown disclosure syntax when HTML appears only after the first Markdown token';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1
       FROM citiviser_remediation_20261029.blogs_before_editorial_20261029
@@ -238,7 +248,9 @@ VALUES
 INSERT INTO public.venues (id, listing_type, property_name, property_type, slug, price, owner_uid, status)
 VALUES
   ('ci-stay-venue', 'Stay', 'CI Test Stay', 'Homestay', 'ci-test-stay', 1000, 'ci-stay-host', 'published'),
-  ('ci-event-venue', 'Venue', 'CI Test Event Venue', 'Banquet Hall', 'ci-test-event-venue', 1000, 'ci-stay-host', 'published');
+  ('ci-event-venue', 'Venue', 'CI Test Event Venue', 'Banquet Hall', 'ci-test-event-venue', 1000, 'ci-stay-host', 'published'),
+  ('ci-stay-race-venue', 'Stay', 'CI Test Stay Race', 'Homestay', 'ci-test-stay-race', 1000, 'ci-stay-host', 'published'),
+  ('ci-lead-guard-venue', 'Venue', 'CI Lead Guard Venue', 'Banquet Hall', 'ci-lead-guard-venue', 1000, 'ci-stay-host', 'published');
 
 INSERT INTO public.leads
   (id, venue_id, owner_uid, guest_uid, guest_name, guest_email, guest_phone,
@@ -246,7 +258,21 @@ INSERT INTO public.leads
 VALUES
   ('ci-stay-lead-1','ci-stay-venue','ci-stay-host','ci-stay-guest-1',
    'CI Stay Guest One','ci-stay-guest-1@example.test','9876543210',
-   '2027-01-10','2027-01-13',2,'Leisure','new');
+   '2027-01-10','2027-01-13',2,'Leisure','new'),
+  ('ci-lead-guard','ci-lead-guard-venue','ci-stay-host','ci-stay-guest-2',
+   'CI Stay Guest Two','ci-stay-guest-2@example.test','9876543211',
+   '2027-01-20',NULL,2,'Wedding','new');
+
+DO $active_lead_type_guard$
+BEGIN
+  BEGIN
+    UPDATE public.venues SET listing_type='Stay' WHERE id='ci-lead-guard-venue';
+    RAISE EXCEPTION 'Expected listing type change to be rejected while an active lead exists';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END
+$active_lead_type_guard$;
 
 DO $invalid_stay_lead$
 BEGIN
@@ -387,6 +413,36 @@ if [[ "$second_status" -eq 0 ]] || ! grep -Fq 'Stay dates overlap an active book
   cat "$parallel_tmp/second.log" >&2
   rm -rf "$parallel_tmp"
   printf 'Concurrent stay overlap was not rejected by the database trigger\n' >&2
+  exit 1
+fi
+rm -rf "$parallel_tmp"
+
+printf '\n==> Verify booking creation serializes against listing-type changes\n'
+parallel_tmp="$(mktemp -d)"
+race_insert="INSERT INTO public.bookings
+  (id, venue_id, venue_name, owner_uid, owner_email, host_upi_id,
+   guest_uid, guest_name, guest_email, guest_phone,
+   event_date, checkout_date, time_slot, guest_count, event_type,
+   total_amount, advance_amount, balance_amount, status)
+VALUES
+  ('ci-stay-race-booking','ci-stay-race-venue','CI Test Stay Race','ci-stay-host','ci-stay-host@example.test','ci-stay-host@upi',
+   'ci-stay-guest-2','CI Stay Guest Two','ci-stay-guest-2@example.test','9876543211',
+   '2027-03-01','2027-03-04','TBD',2,'Leisure',3000,600,2400,'slot_locked');"
+
+${PSQL[@]} --command "BEGIN; SELECT id FROM public.venues WHERE id='ci-stay-race-venue' FOR SHARE; $race_insert SELECT pg_sleep(1.5); COMMIT;" >"$parallel_tmp/first.log" 2>&1 &
+first_pid=$!
+sleep 0.25
+set +e
+${PSQL[@]} --command "UPDATE public.venues SET listing_type='Venue' WHERE id='ci-stay-race-venue';" >"$parallel_tmp/second.log" 2>&1
+second_status=$?
+wait "$first_pid"
+first_status=$?
+set -e
+if [[ "$first_status" -ne 0 || "$second_status" -eq 0 ]] || ! grep -Fq 'Listing type cannot change while an active inquiry or booking exists' "$parallel_tmp/second.log"; then
+  cat "$parallel_tmp/first.log" >&2
+  cat "$parallel_tmp/second.log" >&2
+  rm -rf "$parallel_tmp"
+  printf 'Concurrent listing-type change was not serialized against booking creation\n' >&2
   exit 1
 fi
 rm -rf "$parallel_tmp"

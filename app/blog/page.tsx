@@ -4,7 +4,7 @@
  * Programmatic Spiderweb Links, VSO/AEO Optimized, Enterprise UI.
  */
 
-import { Suspense, cache } from "react";
+import { cache } from "react";
 import type { Metadata }   from "next";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import BlogCard            from "@/components/BlogCard";
@@ -12,12 +12,12 @@ import type { Blog }       from "@/types";
 import Link                from "next/link";
 import { PenTool, ArrowRight, BookOpen, FileText } from "lucide-react";
 import Footer              from "@/components/Footer";
+import { BLOG_PAGE_SIZE, MAX_BLOG_PAGE, buildBlogPageHref, parseBlogPage } from "@/lib/blogPagination";
 
 // 🌟 FULL RANK ENGINE INTEGRATION
 import { 
   generateRankMetadata, 
   generateGodLevelSchema, 
-  compressPayload,
   getSpiderwebLinks,
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO,
@@ -53,10 +53,14 @@ const DEFAULT_IMAGES: Record<string, string> = {
 };
 
 // 2. DATA: Secure Edge-Optimized Fetching with React cache()
-const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
+const getBlogs = cache(async (category: string | undefined, page: number): Promise<{ blogs: Blog[]; hasNextPage: boolean }> => {
   try {
-    const rows = await listPublishedBlogs({ category: category && category !== "All" ? category : undefined, limit: 24 });
-    console.log(`[blog page] listPublishedBlogs returned ${rows.length} rows for category=${category ?? "ALL"}`);
+    const rows = await listPublishedBlogs({
+      category: category && category !== "All" ? category : undefined,
+      limit: BLOG_PAGE_SIZE + 1,
+      offset: (page - 1) * BLOG_PAGE_SIZE,
+    });
+    console.log("[blog page] listPublishedBlogs returned " + rows.length + " rows for category=" + (category ?? "ALL") + " page=" + page);
 
     const rawBlogs = rows.map((data: any) => {
       const rawDate = data.publishedAt || data.createdAt || new Date();
@@ -71,19 +75,23 @@ const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
       } as Blog;
     });
 
-    return rawBlogs;
+    return {
+      blogs: rawBlogs.slice(0, BLOG_PAGE_SIZE),
+      hasNextPage: rawBlogs.length > BLOG_PAGE_SIZE,
+    };
   } catch (err) {
     console.error("Blog feed fetch error:", err);
-    return [];
+    return { blogs: [], hasNextPage: false };
   }
 });
 
-interface Props { searchParams: Promise<{ category?: string }> }
-        export default async function BlogPage({ searchParams }: Props) {
+interface Props { searchParams: Promise<{ category?: string; page?: string }> }
+export default async function BlogPage({ searchParams }: Props) {
   const resolvedParams = await searchParams;
   const activeCategory = resolvedParams.category;
-  
-  const blogs = await getBlogs(activeCategory);
+  const page = parseBlogPage(resolvedParams.page);
+  const { blogs, hasNextPage } = await getBlogs(activeCategory, page);
+  const canGoNext = hasNextPage && page < MAX_BLOG_PAGE;
 
   // 3. SEO: Knowledge Graph & Breadcrumb Construction
   const breadcrumbSchema = generateGodLevelSchema({
@@ -182,6 +190,40 @@ interface Props { searchParams: Promise<{ category?: string }> }
                 Clear Filters
               </Link>
             </div>
+          )}
+
+          {(page > 1 || canGoNext) && (
+            <nav aria-label="Journal pagination" className="mt-12 flex items-center justify-center gap-5">
+              {page > 1 ? (
+                <Link
+                  href={buildBlogPageHref(activeCategory, page - 1)}
+                  rel="prev"
+                  className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 shadow-sm transition-colors hover:border-blue-300 hover:text-blue-700"
+                >
+                  Previous articles
+                </Link>
+              ) : (
+                <span aria-disabled="true" className="rounded-xl border border-slate-100 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-300">
+                  Previous articles
+                </span>
+              )}
+              <span aria-current="page" className="text-sm font-semibold text-slate-500">
+                Page {page}
+              </span>
+              {canGoNext ? (
+                <Link
+                  href={buildBlogPageHref(activeCategory, page + 1)}
+                  rel="next"
+                  className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-slate-700"
+                >
+                  More articles <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              ) : (
+                <span aria-disabled="true" className="rounded-xl border border-slate-100 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-300">
+                  More articles
+                </span>
+              )}
+            </nav>
           )}
 
           {/* ── PROGRAMMATIC SPIDERWEB SEO DIRECTORY ── */}

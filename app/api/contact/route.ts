@@ -28,7 +28,16 @@ export async function POST(req: NextRequest) {
   // ── 1. Distributed rate limiting (5 requests per 15 minutes per IP) ──
   // Distributed Postgres-backed limiter; the counter is shared across Vercel instances.
   const ip = getClientIP(req);
-  const rl = await checkRateLimit({ key: `contact:${ip}`, max: 5, windowMs: 15 * 60 * 1000 });
+  let rl: Awaited<ReturnType<typeof checkRateLimit>>;
+  try {
+    rl = await checkRateLimit({ key: `contact:${ip}`, max: 5, windowMs: 15 * 60 * 1000, failClosed: true });
+  } catch (error) {
+    console.error("[contact] rate limiter unavailable:", error);
+    return NextResponse.json(
+      { error: "Our contact service is temporarily unavailable. Please try again shortly." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many requests. Please wait 15 minutes before trying again." },
@@ -47,24 +56,26 @@ export async function POST(req: NextRequest) {
     const { name, email, subject, message } = parsedBody.value as Record<string, unknown>;
 
     // ── 2. Validation ──
-    if (!name || !email || !message) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
-    }
-
     if (typeof email !== "string" || typeof name !== "string" || (subject !== undefined && subject !== null && typeof subject !== "string") || typeof message !== "string") {
       return NextResponse.json({ error: "Invalid field types" }, { status: 400 });
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
+    const safeName = name.trim();
+    const safeEmail = email.trim();
+    const safeSubject = typeof subject === "string" ? subject.trim() : "";
+    const safeMessage = message.trim();
+
+    if (!safeName || !safeEmail || !safeMessage) {
+      return NextResponse.json({ error: "Name, email and message are required." }, { status: 400 });
+    }
+    if (safeName.length > 100 || safeEmail.length > 200 || safeSubject.length > 200 || safeMessage.length > 5000) {
+      return NextResponse.json({ error: "One or more fields exceed the allowed length." }, { status: 400 });
     }
 
-    // Sanitise lengths to prevent abuse
-    const safeName    = String(name).slice(0, 100);
-    const safeEmail   = String(email).slice(0, 200);
-    const safeSubject = String(subject || "").slice(0, 200);
-    const safeMessage = String(message).slice(0, 5000);
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(safeEmail)) {
+      return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
+    }
 
     // ── 3. Config check ──
     const RESEND_KEY  = process.env.RESEND_API_KEY;
@@ -104,7 +115,7 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         from:    process.env.EMAIL_FROM || "Citiviser <onboarding@resend.dev>",
         to:      [ADMIN_EMAIL],
-        replyTo: safeEmail,
+        reply_to: safeEmail,
         subject: `[Contact] ${eSubject || "Website Enquiry"} — ${eName}`,
         html: `
           <h2>New Contact Form Submission</h2>
@@ -114,15 +125,13 @@ export async function POST(req: NextRequest) {
           <hr />
           <p>${eMessage}</p>
           <hr />
-          <p style="color:#999;font-size:12px;">Sent from IP: ${escapeHtml(ip)}</p>
         `,
       }),
     });
 
     if (!res.ok) {
-      const err = await res.json();
-      console.error("Resend error:", err);
-      return NextResponse.json({ error: "Email failed" }, { status: 500 });
+      console.error("Resend delivery failed:", { status: res.status });
+      return NextResponse.json({ error: "Email delivery is temporarily unavailable." }, { status: 502 });
     }
 
     return NextResponse.json({ ok: true });

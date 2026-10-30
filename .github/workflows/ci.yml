@@ -55,10 +55,8 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: Audit production dependencies (moderate and above)
-        id: production-audit
-        continue-on-error: true
-        run: npm audit --omit=dev --audit-level=moderate
+      - name: Audit all dependencies (moderate and above)
+        run: npm audit --audit-level=moderate
       - name: Unit tests
         run: npm test -- --reporter=dot
       - name: Lint
@@ -67,10 +65,3 @@ jobs:
         run: npm run type-check
       - name: Production build
         run: npm run build
-      - name: Enforce production dependency audit
-        if: always()
-        run: |
-          if [ "${{ steps.production-audit.outcome }}" != "success" ]; then
-            echo "::error::Production dependency audit failed; resolve vulnerabilities before merging."
-            exit 1
-          fi
