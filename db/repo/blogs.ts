@@ -85,15 +85,15 @@ export async function getBlogById(id: string) {
 
 export async function getAdjacentBlogs(publishedAt: Date | string, id: string) {
   const db = getDb();
-  const { and, lt, gt, asc, desc } = await import("drizzle-orm");
+  const { and, lt, gt, asc, desc, ne } = await import("drizzle-orm");
   const ts = publishedAt instanceof Date ? publishedAt : new Date(publishedAt);
   const [prevRows, nextRows] = await Promise.all([
     db.select().from(blogs)
-      .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt), lt(blogs.publishedAt, ts)))
-      .orderBy(desc(blogs.publishedAt)).limit(1),
+      .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt), ne(blogs.id, id), lt(blogs.publishedAt, ts)))
+      .orderBy(desc(blogs.publishedAt), desc(blogs.id)).limit(1),
     db.select().from(blogs)
-      .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt), gt(blogs.publishedAt, ts)))
-      .orderBy(asc(blogs.publishedAt)).limit(1),
+      .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt), ne(blogs.id, id), gt(blogs.publishedAt, ts)))
+      .orderBy(asc(blogs.publishedAt), asc(blogs.id)).limit(1),
   ]);
   return { prev: (prevRows[0] ?? null) as any, next: (nextRows[0] ?? null) as any };
 }
