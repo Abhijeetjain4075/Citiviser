@@ -80,6 +80,29 @@ describe("POST /api/log-error", () => {
     expect(mocks.createErrorLog).not.toHaveBeenCalled();
   });
 
+  it("drops telemetry when the rate-limit backend is unavailable", async () => {
+    mocks.checkRateLimit.mockResolvedValue({
+      allowed: false,
+      backendUnavailable: true,
+      resetAt: Date.now() + 60_000,
+    });
+
+    const response = await POST(request(JSON.stringify({ message: "test" })));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: false, dropped: true });
+    expect(mocks.createErrorLog).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-JSON content types before writing", async () => {
+    const response = await POST(request(JSON.stringify({ message: "test" }), {
+      "content-type": "text/plain",
+    }));
+
+    expect(response.status).toBe(415);
+    expect(mocks.createErrorLog).not.toHaveBeenCalled();
+  });
+
   it("keeps telemetry best-effort when the database write fails", async () => {
     mocks.createErrorLog.mockRejectedValue(new Error("database unavailable"));
     const response = await POST(request(JSON.stringify({ message: "test", category: "general" })));
