@@ -20,8 +20,12 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
 import { createBlog, softDeleteBlog } from "@/db/repo/blogs";
-import { createVenue, updateVenue, softDeleteVenue } from "@/db/repo/venues";
-import { updateVenueStatus as persistVenueStatus } from "@/app/actions/venue";
+import { createVenue, updateVenue } from "@/db/repo/venues";
+import {
+  updateVenueStatus as persistVenueStatus,
+  updateVenuePriceAsAdmin,
+  deleteVenueAsAdmin,
+} from "@/app/actions/venue";
 
 export const dynamic = "force-dynamic";
 
@@ -135,11 +139,11 @@ async function uploadImagesToVenue(formData: FormData) {
 }
 
 async function quickEditVenuePrice(formData: FormData) {
-  "use server"; await verifySuperAdmin();
-  try {
-    const venueId = formData.get("venueId") as string;
-    await updateVenue(venueId, { price: String(Number(formData.get("price"))) });
-  } catch (err: any) { console.error("[admin:quickEditVenuePrice]", err); }
+  "use server";
+  await verifySuperAdmin();
+  const venueId = String(formData.get("venueId") ?? "");
+  const result = await updateVenuePriceAsAdmin(venueId, String(formData.get("price") ?? ""));
+  if (!result.success) throw new Error(result.error || "Venue price update failed.");
   revalidatePath("/admin");
 }
 
@@ -155,9 +159,12 @@ async function setVenueStatus(venueId: string, status: "pending" | "published" |
 }
 
 async function deleteVenue(venueId: string) {
-  "use server"; await verifySuperAdmin();
-  try { await softDeleteVenue(venueId); } catch (err: any) { console.error("[admin:deleteVenue]", err); }
-  revalidatePath("/admin"); revalidatePath("/");
+  "use server";
+  await verifySuperAdmin();
+  const result = await deleteVenueAsAdmin(venueId);
+  if (!result.success) throw new Error(result.error || "Venue deletion failed.");
+  revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 async function publishBlog(formData: FormData) {
