@@ -6,9 +6,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { createErrorLog } from "@/db/repo/notifications";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
+import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+const LogPayloadSchema = z.object({
+  message: z.string().max(500).optional(),
+  stack: z.string().max(2_000).optional(),
+  url: z.string().max(300).optional(),
+  category: z.enum(["general", "booking", "payment", "venue", "auth", "ui"]).optional(),
+}).strip();
+
 
 export async function POST(req: NextRequest) {
   const ip = getClientIP(req);
@@ -26,13 +35,12 @@ export async function POST(req: NextRequest) {
     if (!parsedBody.ok) {
       return NextResponse.json({ ok: false }, { status: parsedBody.status });
     }
-    if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
+    const parsed = LogPayloadSchema.safeParse(parsedBody.value);
+    if (!parsed.success) {
       return NextResponse.json({ ok: false }, { status: 400 });
     }
-    const body = parsedBody.value as Record<string, unknown>;
-    const allowedCategories = new Set(["general", "booking", "payment", "venue", "auth", "ui"]);
-    const rawCategory = String(body.category ?? "general").slice(0, 32);
-    const category = allowedCategories.has(rawCategory) ? rawCategory : "general";
+    const body = parsed.data;
+    const category = body.category ?? "general";
     // PII minimization: store a non-reversible IP hash prefix, not the raw IP.
     const { createHash } = await import("crypto");
     const ipHash = createHash("sha256").update(ip).digest("hex").slice(0, 16);
@@ -43,7 +51,9 @@ export async function POST(req: NextRequest) {
       url:        String(body.url     ?? req.headers.get("referer") ?? "Unknown URL").slice(0, 300),
       userAgent:  (req.headers.get("user-agent") ?? "Unknown Browser").slice(0, 200),
       ip:         `hash:${ipHash}`,
-      userId:     String(body.uid ?? "anonymous").slice(0, 50) || null,
+      // Never trust client-supplied UID telemetry as an identity proof.
+      // These are unauthenticated best-effort reports, so attribution is null.
+      userId:     null,
       category,
       extra:      null,
     });
