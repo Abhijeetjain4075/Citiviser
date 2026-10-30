@@ -1,14 +1,12 @@
-// app/api/health/route.ts — Health, readiness, and liveness checks
+// app/api/health/route.ts — Database-backed readiness check
 //
-// Vercel and Kubernetes-style orchestrators poll these endpoints to
-// decide when to send traffic to a new instance. We expose:
+// Vercel and external monitors poll this endpoint to decide whether
+// this instance is ready to serve database-backed application traffic.
 //
-//   GET /api/health          — overall liveness, 200 if the process is up
-//   GET /api/health/ready    — readiness, checks DB + external services
-//   GET /api/health/live     — identical to /api/health, for k8s conventions
+//   GET /api/health — readiness, 200 only when the PostgreSQL ping succeeds.
 //
-// The ready check is rate-limited to 60 req/min to prevent abuse (and
-// to keep the DB ping count predictable).
+// This check is rate-limited to 60 req/min to prevent abuse and keep the
+// database ping count predictable. It is not a process-only liveness probe.
 
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
@@ -30,7 +28,10 @@ async function buildReadyReport(): Promise<ReadyReport> {
   const checks: ReadyReport["checks"] = {};
   const t0 = Date.now();
   try {
-    await pingDb();
+    const pingSucceeded = await pingDb();
+    if (!pingSucceeded) {
+      throw new Error("Postgres ping returned false");
+    }
     checks.postgres = { ok: true, latencyMs: Date.now() - t0 };
   } catch (err) {
     checks.postgres = {
