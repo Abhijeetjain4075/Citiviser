@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { dbAtomic } from "@/db/client";
-import { auditLog, bookings, venues } from "@/db/schema";
+import { auditLog, bookings, users, venues } from "@/db/schema";
 import { createVenue as repoCreateVenue } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
@@ -22,7 +22,6 @@ import { pingWebSubHub } from "@/lib/rankEngine";
 import { generateId } from "@/lib/id";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
-import { users } from "@/db/schema";
 import { Schemas } from "@/lib/validation";
 
 const VenueSchema = z.object({
