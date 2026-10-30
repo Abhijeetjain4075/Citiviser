@@ -283,22 +283,95 @@ export async function createVenue(
 // ── Approve / Reject (admin) ──────────────────────────────────────────────────
 export async function updateVenueStatus(
   venueId: string,
-  status:   "published" | "pending" | "rejected" | "inactive"
+  status: "published" | "pending" | "rejected" | "inactive"
 ): Promise<ActionResult> {
+  let caller;
   try {
-    const caller = await requireAdmin();
-    const db = getDb();
-    await db
-      .update(venues)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(venues.id, venueId));
+    caller = await requireAdmin();
+  } catch {
+    return { success: false, error: "Admin access required." };
+  }
 
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "venue.status", target: { type: "venue", id: venueId }, metadata: { status } });
+  const id = venueId.trim();
+  if (!id || id.length > 120) return { success: false, error: "Invalid venue ID." };
+
+  try {
+    const result = await dbAtomic(async (tx) => {
+      const rows = await tx.select({
+        id: venues.id,
+        status: venues.status,
+        ownerUid: venues.ownerUid,
+        deletedAt: venues.deletedAt,
+        price: venues.price,
+        coverImage: venues.coverImage,
+        images: venues.images,
+      }).from(venues).where(eq(venues.id, id)).limit(1).for("update");
+
+      const venue = rows[0];
+      if (!venue || venue.deletedAt || venue.status === "deleted") return { kind: "missing" as const };
+      if (venue.status === status) return { kind: "unchanged" as const };
+
+      const transitions: Record<string, readonly string[]> = {
+        draft: ["pending"],
+        pending: ["published", "rejected"],
+        published: ["inactive", "rejected"],
+        rejected: ["pending"],
+        inactive: ["pending"],
+      };
+      if (!transitions[venue.status]?.includes(status)) {
+        return { kind: "invalid" as const, currentStatus: venue.status };
+      }
+
+      if (status === "published") {
+        const price = Number(venue.price);
+        const hasImage = Boolean(venue.coverImage) ||
+          (Array.isArray(venue.images) && venue.images.some((image) => typeof image === "string" && image.trim().length > 0));
+        if (!venue.ownerUid) return { kind: "unclaimed" as const };
+        if (!Number.isFinite(price) || price < 500) return { kind: "incomplete" as const, message: "A valid host-listed price of at least ₹500 is required." };
+        if (!hasImage) return { kind: "incomplete" as const, message: "At least one listing photo is required before publication." };
+      }
+
+      if (status !== "published") {
+        const active = await tx.select({ id: bookings.id }).from(bookings).where(and(
+          eq(bookings.venueId, id),
+          inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
+          isNull(bookings.deletedAt),
+        )).limit(1);
+        if (active.length > 0) return { kind: "active" as const };
+      }
+
+      const [updated] = await tx.update(venues)
+        .set({ status, updatedAt: new Date() })
+        .where(and(eq(venues.id, id), eq(venues.status, venue.status), isNull(venues.deletedAt)))
+        .returning({ id: venues.id });
+      if (!updated) return { kind: "concurrent" as const };
+
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "venue.moderation_status",
+        targetType: "venue",
+        targetId: id,
+        metadata: { fromStatus: venue.status, toStatus: status, ownerUidPresent: Boolean(venue.ownerUid) },
+      });
+      return { kind: "updated" as const };
+    });
+
+    if (result.kind === "missing") return { success: false, error: "Venue not found." };
+    if (result.kind === "unclaimed") return { success: false, error: "The venue must be claimed by an approved host before publication." };
+    if (result.kind === "incomplete") return { success: false, error: result.message };
+    if (result.kind === "active") return { success: false, error: "Resolve active bookings and UTR checks before hiding or rejecting this venue." };
+    if (result.kind === "invalid") return { success: false, error: `Cannot change a venue from "${result.currentStatus}" to "${status}". Return it to pending review first.` };
+    if (result.kind === "concurrent") return { success: false, error: "This venue changed during moderation. Refresh and retry." };
+
     revalidatePath("/admin");
     revalidatePath("/venues");
+    revalidatePath("/");
     return { success: true };
-  } catch (e: unknown) {
-    return { success: false, error: e instanceof Error ? e.message : "Update failed." };
+  } catch (error) {
+    console.error("[updateVenueStatus] Transaction failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "Venue moderation could not be completed. No status change was committed." };
   }
 }
 
