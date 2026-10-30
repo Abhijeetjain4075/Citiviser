@@ -362,6 +362,7 @@ const AdminVenueSchema = z.object({
   city:         z.string().trim().min(2, "City is required").max(80),
   category:     z.string().trim().min(1, "Category is required").max(40),
   price:        z.coerce.number().min(0),
+  priceUnit:    z.enum(["per_day", "per_night", "per_event", "per_hour"]).default("per_event"),
   ownerEmail:   z.string().trim().email("Invalid email").or(z.literal("")).optional(),
   ownerPhone:   z.string().trim().max(15).optional(),
 });
@@ -378,6 +379,7 @@ export async function adminCreateVenue(formData: FormData): Promise<ActionResult
     city:         formData.get("city")?.toString() || "",
     category:     formData.get("category")?.toString() || "",
     price:        formData.get("price") || 0,
+    priceUnit:    formData.get("priceUnit")?.toString() || "per_event",
     ownerEmail:   formData.get("ownerEmail")?.toString() || "",
     ownerPhone:   formData.get("ownerPhone")?.toString() || "",
   });
@@ -411,6 +413,7 @@ export async function adminCreateVenue(formData: FormData): Promise<ActionResult
         city:         data.city,
         country:      "India",
         price:        String(data.price),
+        priceUnit:    data.priceUnit,
         ownerEmail:   data.ownerEmail || null,
         ownerPhone:   data.ownerPhone || null,
         status:       "pending",
