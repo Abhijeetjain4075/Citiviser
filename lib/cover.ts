@@ -16,16 +16,28 @@ const IMAGE_HOSTS = [
 ];
 
 export function isAllowedImageUrl(value: unknown): value is string {
-  if (typeof value !== "string" || !value) return false;
+  if (typeof value !== "string" || value.length === 0 || value.length > 2048) return false;
+
   let u: URL;
   try {
     u = new URL(value);
   } catch {
     return false;
   }
-  if (u.protocol !== "https:") return false;
-  const h = u.hostname.toLowerCase();
-  if (!IMAGE_HOSTS.some((d) => h === d || h.endsWith(`.${d}`))) return false;
+
+  // poka-yoke: a user-supplied image URL must not smuggle credentials, an
+  // alternate port, or a non-HTTPS scheme into a browser image request.
+  if (
+    u.protocol !== "https:" ||
+    u.username !== "" ||
+    u.password !== "" ||
+    (u.port !== "" && u.port !== "443") ||
+    u.hash !== ""
+  ) return false;
+
+  const h = u.hostname.toLowerCase().replace(/\.$/, "");
+  if (!IMAGE_HOSTS.some((domain) => h === domain || h.endsWith(`.${domain}`))) return false;
+
   // Cloudinary demo assets (/samples/*, cld-sample*) are placeholders, never
   // real covers — kittens and bicycles shipped on venue guides (verified live
   // 2026-09-25: 15 distinct demo URLs across 24 cards). Reject everywhere.
