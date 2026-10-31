@@ -15,21 +15,46 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: Audit production dependencies (moderate and above)
+      - name: Audit production dependency graph (no moderate-or-higher advisories)
         id: production-audit
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=moderate
+      - name: Audit complete dependency graph (no high or critical advisories)
+        id: full-audit
+        continue-on-error: true
+        run: npm audit --audit-level=high
+      - name: Capture complete dependency audit report
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > dependency-audit-full.json
+          audit_status=$?
+          set -e
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('dependency-audit-full.json', 'utf8'));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          const levels = ['critical', 'high', 'moderate', 'low', 'info'];
+          const summary = Object.fromEntries(levels.map(level => [level, counts[level] ?? 0]));
+          console.log('Full dependency graph audit (including development tools):', JSON.stringify(summary));
+          fs.writeFileSync('dependency-audit-summary.json', JSON.stringify({
+            counts: summary,
+            vulnerabilities: report.vulnerabilities ?? {},
+          }, null, 2));
+          NODE
+          echo "Full npm audit exit code (moderate development advisories may remain): $audit_status"
       - name: Unit tests
         run: npm test -- --reporter=dot
       - name: Lint
@@ -38,10 +63,26 @@ jobs:
         run: npm run type-check
       - name: Production build
         run: npm run build
-      - name: Enforce production dependency audit
+      - name: Enforce dependency audit gates
         if: always()
         run: |
+          failed=0
           if [ "${{ steps.production-audit.outcome }}" != "success" ]; then
-            echo "::error::Production dependency audit failed; resolve vulnerabilities before merging."
-            exit 1
+            echo "::error::Production dependency audit failed; resolve moderate-or-higher production advisories."
+            failed=1
           fi
+          if [ "${{ steps.full-audit.outcome }}" != "success" ]; then
+            echo "::error::Full dependency audit failed; resolve high/critical advisories across all dependency groups."
+            failed=1
+          fi
+          exit "$failed"
+      - name: Upload validation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: citiviser-ci-evidence
+          path: |
+            dependency-audit-full.json
+            dependency-audit-summary.json
+          if-no-files-found: warn
+          retention-days: 14
