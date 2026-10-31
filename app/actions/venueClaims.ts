@@ -1,13 +1,13 @@
 "use server";
 
+import { headers } from "next/headers";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { dbAtomic, getDb } from "@/db/client";
-import { bookings, leads, moderationLogs, users, venues } from "@/db/schema";
+import { auditLog, bookings, leads, moderationLogs, users, venues } from "@/db/schema";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getUserById } from "@/db/repo/users";
 import { requireAdmin, requireAuth } from "@/lib/auth";
-import { audit } from "@/lib/audit";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { promoteHostRole } from "@/lib/hostRole";
 import { generateId } from "@/lib/id";
@@ -103,6 +103,15 @@ export async function submitVenueClaimRequest(
   }
 
   const requestId = generateId("claim");
+  const requestHeaders = await headers();
+  const requestIp = (
+    requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
+    requestHeaders.get("x-real-ip") ??
+    requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    null
+  )?.slice(0, 45) ?? null;
+  const requestUserAgent = requestHeaders.get("user-agent");
+
   try {
     await dbAtomic(async (tx) => {
       // The venue row serializes concurrent claim requests for the same listing.
@@ -213,18 +222,25 @@ export async function submitVenueClaimRequest(
           schemaVersion: 1,
         },
       });
-    });
 
-    await audit({
-      actor: { uid: caller.uid, email: caller.email },
-      action: "venue.claim.requested",
-      target: { type: "venue", id: data.venueId },
-      metadata: {
-        requestId,
-        authorityRelationship: data.authorityRelationship,
-        ownershipTransferred: false,
-        status: "submitted",
-      },
+      // The claim event and its audit record commit atomically. A claim must
+      // never be accepted without its immutable privileged-action trace.
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "venue.claim.requested",
+        targetType: "venue",
+        targetId: data.venueId,
+        ip: requestIp,
+        userAgent: requestUserAgent,
+        metadata: {
+          requestId,
+          authorityRelationship: data.authorityRelationship,
+          ownershipTransferred: false,
+          status: "submitted",
+        },
+      });
     });
 
     revalidatePath("/admin/venue-claims");
@@ -310,6 +326,15 @@ export async function reviewVenueClaimRequest(
       return { success: false, error: "Host access could not be prepared safely. No ownership change was made." };
     }
   }
+
+  const reviewHeaders = await headers();
+  const reviewIp = (
+    reviewHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
+    reviewHeaders.get("x-real-ip") ??
+    reviewHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    null
+  )?.slice(0, 45) ?? null;
+  const reviewUserAgent = reviewHeaders.get("user-agent");
 
   try {
     await dbAtomic(async (tx) => {
@@ -447,19 +472,26 @@ export async function reviewVenueClaimRequest(
           schemaVersion: 1,
         },
       });
-    });
 
-    await audit({
-      actor: { uid: admin.uid, email: admin.email ?? undefined },
-      action: data.decision === "approved" ? "venue.claim.approved" : "venue.claim.rejected",
-      target: { type: "venue", id: claimRequest.venueId },
-      metadata: {
-        requestId: data.requestId,
-        claimantUid: claimRequest.claimantUid,
-        evidenceReference: data.decision === "approved" ? data.evidenceReference : undefined,
-        ownershipTransferred: data.decision === "approved",
-        publicationStatus: data.decision === "approved" ? "pending" : undefined,
-      },
+      // Ownership decision, moderation event and privileged audit trail are
+      // one transaction; any failure rolls back the entire approval/rejection.
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: admin.uid,
+        actorEmail: admin.email ?? null,
+        action: data.decision === "approved" ? "venue.claim.approved" : "venue.claim.rejected",
+        targetType: "venue",
+        targetId: lockedRequest.venueId,
+        ip: reviewIp,
+        userAgent: reviewUserAgent,
+        metadata: {
+          requestId: data.requestId,
+          claimantUid: lockedRequest.claimantUid,
+          evidenceReference: data.decision === "approved" ? data.evidenceReference : null,
+          ownershipTransferred: data.decision === "approved",
+          publicationStatus: data.decision === "approved" ? "pending" : null,
+        },
+      });
     });
 
     // Notifications are post-commit best-effort. A mail/inbox outage must not
