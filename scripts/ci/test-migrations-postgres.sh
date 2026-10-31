@@ -592,7 +592,7 @@ if [[ "$first_status" -ne 0 || "$second_status" -eq 0 ]] || ! grep -Fq 'Listing 
 fi
 rm -rf "$parallel_tmp"
 
-printf '\\n==> Apply publication-authority constraint and test future-write enforcement\\n'
+printf '\n==> Apply publication-authority constraint and test future-write enforcement\n'
 apply_migration 0013
 "${PSQL[@]}" <<'SQL'
 -- Existing historical rows remain visible to remediation; new publication must
