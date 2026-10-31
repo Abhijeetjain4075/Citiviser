@@ -65,8 +65,8 @@ export async function GET(
   const denied = !userLimit.allowed ? userLimit : !ipLimit.allowed ? ipLimit : null;
   if (denied) {
     return jsonError(
-      "Too many claim-detail requests or the rate-limit service is unavailable. Please retry later.",
-      denied.remaining === 0 ? 429 : 503,
+      denied.backendUnavailable ? "Claim details are temporarily unavailable." : "Too many claim-detail requests. Please retry later.",
+      denied.backendUnavailable ? 503 : 429,
       Math.ceil((denied.resetAt - Date.now()) / 1000),
     );
   }
