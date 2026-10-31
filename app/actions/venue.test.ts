@@ -139,6 +139,7 @@ function setupAuthorityReviewTransaction(options: {
     id: "evidence-123",
     venueId: "venue_pending_123",
     ownerUid: "host-123",
+    createdBy: "uploader-123",
     method: "official_website",
     status: "pending_review",
     sha256: "a".repeat(64),
