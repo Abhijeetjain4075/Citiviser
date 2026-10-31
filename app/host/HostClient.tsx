@@ -314,8 +314,9 @@ function HostAcquisitionPortal() {
             </div>
           </div>
 
-          <button 
-            onClick={() => setShowLogin(true)} 
+          <button
+            type="button"
+            onClick={() => setShowLogin(true)}
             className="px-8 py-4 bg-gradient-to-r from-[#0A4D92] to-[#125ba8] text-white font-black text-lg rounded-2xl shadow-[0_8px_16px_-6px_rgba(10,77,146,0.4)] hover:-translate-y-1 transition-all"
             {...RankEngine.generateVoiceProps("Sign In", "Access Host Portal")}
           >
