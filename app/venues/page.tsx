@@ -114,7 +114,7 @@ export default async function VenuesPage({
   const canonicalPath = `/venues${canonicalParams.size ? `?${canonicalParams.toString()}` : ""}`;
 
   return (
-    <main className="min-h-screen bg-gray-50/50">
+    <div className="min-h-screen bg-gray-50/50">
       
       {/* 🌟 CENTRALIZED SCHEMA BUILDER (Integrated with RankEngine FAQs) */}
       <SchemaBuilder 
@@ -145,6 +145,6 @@ export default async function VenuesPage({
         serverCity={userCity}
         initialParams={params}
       />
-    </main>
+    </div>
   );
 }
