@@ -10,22 +10,22 @@ on:
       - "package-lock.json"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: citiviser-dependency-lockfile-preview
   cancel-in-progress: false
 
 jobs:
-  preview:
+  validate-and-integrate-lockfile:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Check out mavis
         uses: actions/checkout@v4
         with:
           ref: mavis
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
@@ -33,96 +33,75 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Regenerate lockfile without executing install scripts
-        id: lock
-        shell: bash
-        run: |
-          set +e
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund > dependency-install.log 2>&1
-          install_status=$?
-          set -e
-          echo "install_status=$install_status" >> "$GITHUB_OUTPUT"
-          if [[ "$install_status" -ne 0 ]]; then
-            cat dependency-install.log
-            exit "$install_status"
-          fi
+      - name: Regenerate lockfile without executing dependency scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Verify reproducible clean install
-        id: ci
+        run: npm ci --no-audit --no-fund
+
+      - name: Enforce production dependency security gate
+        run: npm audit --omit=dev --audit-level=moderate
+
+      - name: Enforce high and critical advisory gate across all dependencies
+        run: npm audit --audit-level=high
+
+      - name: Capture full dependency advisory report
+        if: always()
         shell: bash
         run: |
           set +e
-          npm ci --ignore-scripts --no-audit --no-fund > dependency-ci-install.log 2>&1
-          ci_status=$?
+          npm audit --json > dependency-audit-full.json
+          audit_status=$?
           set -e
-          echo "ci_status=$ci_status" >> "$GITHUB_OUTPUT"
-          if [[ "$ci_status" -ne 0 ]]; then
-            cat dependency-ci-install.log
-            exit "$ci_status"
-          fi
-
-      - name: Audit production and complete dependency graphs
-        id: audit
-        shell: bash
-        run: |
-          set +e
-          npm audit --omit=dev --json > production-audit.json
-          production_status=$?
-          npm audit --json > full-audit.json
-          full_status=$?
-          npm ls --all glob minimatch follow-redirects @sentry/nextjs > dependency-tree.txt 2>&1
-          tree_status=$?
-          set -e
-          echo "production_status=$production_status" >> "$GITHUB_OUTPUT"
-          echo "full_status=$full_status" >> "$GITHUB_OUTPUT"
-          echo "tree_status=$tree_status" >> "$GITHUB_OUTPUT"
-
           node <<'NODE'
           const fs = require('node:fs');
-          function parse(path) {
-            try { return JSON.parse(fs.readFileSync(path, 'utf8')); }
-            catch (error) {
-              console.error(`Could not parse ${path}: ${error.message}`);
-              process.exitCode = 2;
-              return null;
-            }
-          }
-          const production = parse('production-audit.json');
-          const full = parse('full-audit.json');
-          if (!production || !full) process.exit(2);
+          const report = JSON.parse(fs.readFileSync('dependency-audit-full.json', 'utf8'));
+          const vulnerabilities = report.metadata?.vulnerabilities ?? {};
           const levels = ['critical', 'high', 'moderate', 'low', 'info'];
-          function counts(report) {
-            const v = report.metadata?.vulnerabilities ?? {};
-            return Object.fromEntries(levels.map(level => [level, v[level] ?? 0]));
-          }
-          const productionCounts = counts(production);
-          const fullCounts = counts(full);
-          console.log('Production-only advisories:', JSON.stringify(productionCounts));
-          console.log('All dependency advisories:', JSON.stringify(fullCounts));
+          const counts = Object.fromEntries(levels.map(level => [level, vulnerabilities[level] ?? 0]));
+          console.log('Full dependency graph (including development tools):', JSON.stringify(counts));
           fs.writeFileSync('dependency-audit-summary.json', JSON.stringify({
-            production: productionCounts,
-            all: fullCounts,
-            productionVulnerabilities: production.vulnerabilities ?? {},
-            allVulnerabilities: full.vulnerabilities ?? {}
+            counts,
+            vulnerabilities: report.vulnerabilities ?? {}
           }, null, 2));
-          if (productionCounts.critical || productionCounts.high || productionCounts.moderate) {
-            console.error('Production dependency audit has moderate-or-higher advisories.');
-            process.exitCode = 1;
-          }
           NODE
+          echo "npm audit full graph exit code: $audit_status"
 
-      - name: Upload reproducible lockfile and audit evidence
+      - name: Unit tests
+        run: npm test -- --reporter=dot
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run type-check
+
+      - name: Production build
+        run: npm run build
+
+      - name: Commit only the verified lockfile
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if git diff --quiet -- package-lock.json; then
+            echo "Lockfile already matches the manifest; no commit required."
+            exit 0
+          fi
+          git diff --stat -- package-lock.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "fix(deps): lock patched production dependency versions"
+          git push origin HEAD:mavis
+
+      - name: Upload lockfile and audit evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: citiviser-dependency-lockfile-preview
+          name: citiviser-dependency-lockfile-validation
           path: |
             package-lock.json
-            dependency-install.log
-            dependency-ci-install.log
-            production-audit.json
-            full-audit.json
+            dependency-audit-full.json
             dependency-audit-summary.json
-            dependency-tree.txt
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 14
