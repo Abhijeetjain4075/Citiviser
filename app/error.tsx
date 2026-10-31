@@ -77,7 +77,7 @@ export default function GlobalError({
     : "Our servers hit a temporary snag. The system is auto-repairing.";
 
   return (
-    <main className="min-h-[85vh] flex items-center justify-center bg-gray-50/50 p-5 selection:bg-[#F26B21] selection:text-white">
+    <div className="min-h-[85vh] flex items-center justify-center bg-gray-50/50 p-5 selection:bg-[#F26B21] selection:text-white">
       <div className="max-w-md w-full bg-white rounded-[2rem] border border-gray-100 shadow-[0_20px_40px_rgba(0,0,0,0.06)] p-8 text-center animate-in fade-in zoom-in-95 duration-500">
         
         {/* ── 3. DIAGNOSTIC UI ──────────────────────────────────────────────── */}
@@ -132,6 +132,6 @@ export default function GlobalError({
         </div>
 
       </div>
-    </main>
+    </div>
   );
 }
