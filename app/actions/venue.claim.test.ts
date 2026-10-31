@@ -41,7 +41,7 @@ const fields: Record<string, string | string[]> = {
   venueId: "venue_123", propertyName: "Legacy Garden Banquet",
   description: "A verified-by-host venue description with enough detail.",
   location: "Sector 18, Noida, Uttar Pradesh", city: "Noida", state: "Uttar Pradesh",
-  pincode: "201301", price: "85000", capacity: "300", ownerPhone: "+919876543210",
+  pincode: "201301", price: "85000", capacity: "300", ownerPhone: "9876543210",
   upiId: "legacyhost@upi", listingType: "Venue",
 };
 function formData(overrides: Record<string, string> = {}) {
@@ -52,7 +52,7 @@ function formData(overrides: Record<string, string> = {}) {
 }
 function setup(options: {
   bookings?: unknown[]; leads?: unknown[]; venueRows?: unknown[];
-  profile?: unknown; profileError?: boolean; limitAllowed?: boolean; limitUnavailable?: boolean;
+  profile?: unknown; limitAllowed?: boolean; limitUnavailable?: boolean;
 } = {}) {
   mocks.requireAuth.mockResolvedValue(caller);
   mocks.getUserById.mockResolvedValue(options.profile === undefined ? profile : options.profile);
