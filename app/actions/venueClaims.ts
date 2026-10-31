@@ -257,8 +257,15 @@ export async function reviewVenueClaimRequest(
   }
 
   // Load only the claimant identity required for the approval decision.
-  let claimRequest;
-  let claimant = null;
+  type ClaimRequestProjection = {
+    id: string;
+    venueId: string;
+    claimantUid: string;
+    decision: string;
+    type: string;
+  };
+  let claimRequest: ClaimRequestProjection | undefined;
+  let claimant: Awaited<ReturnType<typeof getUserById>> = null;
   try {
     const db = getDb();
     const requestRows = await db
@@ -287,10 +294,11 @@ export async function reviewVenueClaimRequest(
     return { success: false, error: "The claim review service is temporarily unavailable. Please retry." };
   }
 
+  if (data.decision === "approved") {
     try {
       // This happens only after evidence review; a host role without a venue
       // grants no access to another user's records if the DB transaction fails.
-      await promoteHostRole(claimant.id, false);
+      await promoteHostRole(claimant!.id, false);
     } catch {
       return { success: false, error: "Host access could not be prepared safely. No ownership change was made." };
     }
