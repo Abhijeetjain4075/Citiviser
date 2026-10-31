@@ -72,8 +72,14 @@ describe("GET /api/host/claimable-venues", () => {
     expect(mocks.getDb).not.toHaveBeenCalled();
   });
 
-  it("fails closed when a rate-limit backend is unavailable", async () => {
-    mocks.checkRateLimit.mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now() + 60_000 });
+  it("returns 503 when the fail-closed rate-limit backend is unavailable", async () => {
+    mocks.checkRateLimit.mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now() + 60_000, backendUnavailable: true });
+    expect((await GET(request("garden"))).status).toBe(503);
+    expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+
+  it("returns 429 when the verified account has exceeded its search budget", async () => {
+    mocks.checkRateLimit.mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now() + 60_000, backendUnavailable: false });
     expect((await GET(request("garden"))).status).toBe(429);
     expect(mocks.getDb).not.toHaveBeenCalled();
   });
