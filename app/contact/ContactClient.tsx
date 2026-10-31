@@ -36,7 +36,7 @@ export default function ContactClient() {
 
   if (submitted) {
     return (
-      <main className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
         <div className="text-center max-w-md">
           <div className="w-16 h-16 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-4">
             <CheckCircle className="w-8 h-8 text-green-500" />
@@ -49,12 +49,12 @@ export default function ContactClient() {
             Browse venues
           </Link>
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 pt-16 pb-20">
+    <div className="min-h-screen bg-slate-50 pt-16 pb-20">
       <div className="max-w-7xl mx-auto px-4">
 
         <div className="text-center max-w-2xl mx-auto mb-12">
@@ -208,6 +208,6 @@ export default function ContactClient() {
           </div>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
