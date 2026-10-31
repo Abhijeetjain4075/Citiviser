@@ -328,7 +328,6 @@ describe("updateVenueStatus moderation state machine", () => {
     expect(tx.update).toHaveBeenCalledTimes(1);
     expect(tx.insert).toHaveBeenCalledTimes(1);
   });
-});
 
   it("refuses to publish a claimed listing until an administrator records host-authority review", async () => {
     const { tx } = setupModerationTransaction({
