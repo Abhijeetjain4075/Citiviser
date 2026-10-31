@@ -9,19 +9,16 @@ updates:
       timezone: Asia/Kolkata
     open-pull-requests-limit: 10
     groups:
-      npm-patch-minor:
+      npm-production-patch-minor:
         dependency-type: production
         update-types:
-          - "patch"
-          - "minor"
-      npm-development:
+          - patch
+          - minor
+      npm-development-patch-minor:
         dependency-type: development
         update-types:
-          - "patch"
-          - "minor"
-      npm-major:
-        update-types:
-          - "major"
+          - patch
+          - minor
 
   - package-ecosystem: github-actions
     directory: /
