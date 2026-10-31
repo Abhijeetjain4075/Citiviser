@@ -406,7 +406,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
 
   return (
     <>
-      <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-pan-y">
+      <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="civi-ai-assistant fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[40] touch-pan-y">
         <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant. Focused: arrow keys reposition."} onKeyDown={(e) => {
           const step = 24;
           if (e.key === "ArrowLeft") { e.preventDefault(); nudgeFab(-step, 0); }
@@ -425,7 +425,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
       </div>
 
       {open && (
-        <div className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] w-[min(380px,calc(100vw-2.5rem))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in slide-in-from-bottom-5">
+        <div className="civi-ai-assistant fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[40] w-[min(380px,calc(100vw-2.5rem))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in slide-in-from-bottom-5">
           <div className="bg-gradient-to-r from-slate-900 to-[#0A4D92] p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-full bg-gradient-to-br from-white/20 to-white/5 flex items-center justify-center backdrop-blur-md border border-white/10 shadow-inner">
