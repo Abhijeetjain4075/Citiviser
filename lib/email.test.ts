@@ -54,7 +54,7 @@ describe("transactional email delivery", () => {
     const noSender = await loadEmailModule("re_test_secret", "");
     await noSender.emailBookingConfirmed(bookingEmail);
 
-    const invalidSender = await loadEmailModule("re_test_secret", "Citiviser\\r\\nBcc: victim@example.test");
+    const invalidSender = await loadEmailModule("re_test_secret", "Citiviser\r\nBcc: victim@example.test");
     await invalidSender.emailBookingConfirmed(bookingEmail);
 
     expect(fetchMock).not.toHaveBeenCalled();
@@ -77,7 +77,7 @@ describe("transactional email delivery", () => {
       "re_test_secret",
       "Citiviser <notifications@example.test>",
     );
-    const venueName = "Venue\\r\\nBcc: victim@example.test";
+    const venueName = "Venue\r\nBcc: victim@example.test";
 
     await email.emailBookingConfirmed({ ...bookingEmail, venueName });
 
@@ -93,7 +93,7 @@ describe("transactional email delivery", () => {
     const payload = JSON.parse(String(init?.body));
     expect(payload.from).toBe("Citiviser <notifications@example.test>");
     expect(payload.to).toBe(bookingEmail.to);
-    expect(payload.subject).not.toMatch(/[\\r\\n]/);
+    expect(payload.subject).not.toMatch(/[\r\n]/);
     expect(payload.subject.length).toBeLessThanOrEqual(240);
     expect(payload.html).toContain("Venue");
   });
