@@ -1,11 +1,10 @@
 import "server-only";
 import { getBaseUrl } from "@/lib/site";
 // lib/email.ts — Transactional email via Resend REST API (no extra package needed)
-// Sign up at resend.com → create API key → add RESEND_API_KEY to Vercel env vars
-// Free tier: 3 000 emails/month, 100/day
-// NOTE: for production add your custom domain in Resend → Domains tab.
-//       Until then, emails are sent from onboarding@resend.dev and only
-//       deliverable to the address you verified during Resend sign-up.
+// Configure RESEND_API_KEY and EMAIL_FROM in the deployment environment.
+// EMAIL_FROM must use a sender/domain verified with Resend. There is no
+// development-sender fallback: missing configuration is logged and delivery
+// is skipped without affecting the committed booking or inquiry.
 
 const RESEND_API_KEY = (process.env.RESEND_API_KEY ?? "").trim();
 const FROM = (process.env.EMAIL_FROM ?? "").trim();
