@@ -217,9 +217,9 @@ describe("secure venue claim request workflow", () => {
       })),
     });
     const { tx, insertValues, updateSet } = setupTransaction([
-      [requestRow], // lock request
+      [venue],       // lock venue first
+      [requestRow],  // lock claim request
       [],            // no prior review
-      [venue],       // lock venue
       [profile],     // re-lock the current claimant profile
       [],            // no active bookings
       [],            // no active leads
@@ -254,9 +254,9 @@ describe("secure venue claim request workflow", () => {
       })),
     });
     const { tx, insertValues, updateSet } = setupTransaction([
-      [requestRow],
-      [],      // no prior review
-      [venue], // locked venue
+      [venue],      // lock venue first
+      [requestRow], // lock claim request
+      [],           // no prior review
     ]);
 
     const result = await reviewVenueClaimRequest(reviewForm("rejected"));
