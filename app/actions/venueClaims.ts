@@ -313,6 +313,25 @@ export async function reviewVenueClaimRequest(
 
   try {
     await dbAtomic(async (tx) => {
+      // Use the immutable request-to-venue pointer fetched above, but lock the
+      // parent venue first. Submission locks venue -> user -> claim events;
+      // approval must use venue -> request/review events -> user -> leads.
+      const venueRows = await tx
+        .select({
+          id: venues.id,
+          status: venues.status,
+          ownerUid: venues.ownerUid,
+          deletedAt: venues.deletedAt,
+        })
+        .from(venues)
+        .where(eq(venues.id, claimRequest!.venueId))
+        .limit(1)
+        .for("update");
+      const venue = venueRows[0];
+      if (!venue || !isVenueClaimable(venue)) {
+        throw new VenueClaimWorkflowError("The listing is no longer eligible for an ownership claim.");
+      }
+
       const lockedRequestRows = await tx
         .select({
           id: moderationLogs.id,
@@ -326,7 +345,13 @@ export async function reviewVenueClaimRequest(
         .limit(1)
         .for("update");
       const lockedRequest = lockedRequestRows[0];
-      if (!lockedRequest || lockedRequest.type !== "venue_claim_request" || lockedRequest.decision !== "submitted" || !lockedRequest.claimantUid) {
+      if (
+        !lockedRequest ||
+        lockedRequest.venueId !== venue.id ||
+        lockedRequest.type !== "venue_claim_request" ||
+        lockedRequest.decision !== "submitted" ||
+        !lockedRequest.claimantUid
+      ) {
         throw new VenueClaimWorkflowError("The claim request is no longer reviewable.");
       }
 
@@ -340,22 +365,6 @@ export async function reviewVenueClaimRequest(
         .limit(1)
         .for("update");
       if (priorReviews.length > 0) throw new VenueClaimWorkflowError("This claim request has already been reviewed.");
-
-      const venueRows = await tx
-        .select({
-          id: venues.id,
-          status: venues.status,
-          ownerUid: venues.ownerUid,
-          deletedAt: venues.deletedAt,
-        })
-        .from(venues)
-        .where(eq(venues.id, lockedRequest.venueId))
-        .limit(1)
-        .for("update");
-      const venue = venueRows[0];
-      if (!venue || !isVenueClaimable(venue)) {
-        throw new VenueClaimWorkflowError("The listing is no longer eligible for an ownership claim.");
-      }
 
       let lockedClaimant: { id: string; email: string | null; name: string | null; emailVerified: boolean; deletedAt: Date | null } | null = null;
       if (data.decision === "approved") {
