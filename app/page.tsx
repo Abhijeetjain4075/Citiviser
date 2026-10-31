@@ -91,21 +91,53 @@ export const metadata: Metadata = {
   },
 };
 // ── 2. REAL-TIME DATABASE FETCHING (Per-Request Memoization) ──────────────────
-const fetchHomeData = cache(async () => {
-  try {
-    const [venuesSnap, blogsSnap] = await Promise.all([
-      listVenues({ status: "published" as const, limit: 16 }),
-      listPublishedBlogs({ limit: 3 }),
-    ]);
+type HomeVenueState = "available" | "empty" | "unavailable";
 
-    const venues = (venuesSnap as any[]).map((v) => ({ ...v, id: v.id } as Venue));
-    const blogs  = (blogsSnap as any[]).map((b) => ({ ...b, id: b.id } as Blog));
+const fetchHomeData = cache(async (): Promise<{
+  venues: Venue[];
+  blogs: Blog[];
+  venueState: HomeVenueState;
+}> => {
+  // Fetch independent sources independently. A venue query outage should not
+  // hide successfully loaded editorial content, and must not be represented
+  // to guests as an empty or actively onboarding market.
+  const [venuesResult, blogsResult] = await Promise.allSettled([
+    listVenues({ status: "published" as const, limit: 16 }),
+    listPublishedBlogs({ limit: 3 }),
+  ]);
 
-    return { venues, blogs };
-  } catch (err: any) {
-    console.error("[page.tsx] Firestore fetch error:", err);
-    return { venues: [] as Venue[], blogs: [] as Blog[] };
+  const venues = venuesResult.status === "fulfilled"
+    ? (venuesResult.value as any[]).map((v) => ({ ...v, id: v.id } as Venue))
+    : [];
+  const blogs = blogsResult.status === "fulfilled"
+    ? (blogsResult.value as any[]).map((b) => ({ ...b, id: b.id } as Blog))
+    : [];
+
+  if (venuesResult.status === "rejected") {
+    const error = venuesResult.reason as { name?: unknown; code?: unknown } | null;
+    console.error("[home] Public venue query unavailable.", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      ...(typeof error?.code === "string" && /^[0-9A-Z_]{1,16}$/.test(error.code)
+        ? { code: error.code }
+        : {}),
+    });
   }
+
+  if (blogsResult.status === "rejected") {
+    const error = blogsResult.reason as { name?: unknown; code?: unknown } | null;
+    console.error("[home] Editorial content query unavailable.", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      ...(typeof error?.code === "string" && /^[0-9A-Z_]{1,16}$/.test(error.code)
+        ? { code: error.code }
+        : {}),
+    });
+  }
+
+  const venueState: HomeVenueState = venuesResult.status === "rejected"
+    ? "unavailable"
+    : venues.length > 0 ? "available" : "empty";
+
+  return { venues, blogs, venueState };
 });
 
 const getLiveStats = cache(async () => {
@@ -138,22 +170,46 @@ const getLiveStats = cache(async () => {
 
 // ── 3. DYNAMIC VENUE GRID ─────────────────────────────────────────────────────
 async function VenueGrid() {
-  const { venues } = await fetchHomeData();
+  const { venues, venueState } = await fetchHomeData();
 
-  if (venues.length === 0) {
+  if (venueState === "unavailable") {
+    return (
+      <div className="col-span-full flex flex-col items-center justify-center py-24 text-center px-4 border border-amber-200 rounded-2xl bg-amber-50 shadow-sm" role="status">
+        <h3 className="text-xl font-bold text-slate-900 tracking-tight">Listings are temporarily unavailable</h3>
+        <p className="text-base text-slate-700 mt-2 max-w-md mx-auto">
+          We could not load the public catalogue just now. This does not mean there are no listings. Please retry or contact support.
+        </p>
+        <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <a href="/" className="px-8 py-3 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 transition-colors">
+            Try again
+          </a>
+          <Link href="/contact" className="px-8 py-3 border border-slate-300 text-slate-800 text-sm font-semibold rounded-lg hover:bg-white transition-colors">
+            Contact support
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (venueState === "empty") {
     return (
       <div className="col-span-full flex flex-col items-center justify-center py-24 text-center px-4 border border-slate-200 rounded-2xl bg-slate-50 shadow-sm" role="status">
-        <h3 className="text-xl font-bold text-slate-900 tracking-tight">Expanding to your region</h3>
-        <p className="text-base text-slate-600 mt-2 max-w-md mx-auto">
-          We are actively onboarding premium properties in this area. If you manage a high-quality venue, you can list it on Citiviser today.
+        <h3 className="text-xl font-bold text-slate-900 tracking-tight">No host-claimed listings are currently published</h3>
+        <p className="text-base text-slate-600 mt-2 max-w-xl mx-auto">
+          There are no publicly bookable venue or stay listings available right now. Unclaimed records are kept out of guest search rather than presented as available.
         </p>
-        <Link
-          href="/host"
-          className="mt-6 px-8 py-3 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 transition-colors"
-          {...generateVoiceProps("Partner with", "Citiviser to list your venue")}
-        >
-          Partner with Citiviser
-        </Link>
+        <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <Link
+            href="/host"
+            className="px-8 py-3 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 transition-colors"
+            {...generateVoiceProps("Partner with", "Citiviser to list your venue")}
+          >
+            List or claim a property
+          </Link>
+          <Link href="/contact" className="px-8 py-3 border border-slate-300 text-slate-800 text-sm font-semibold rounded-lg hover:bg-white transition-colors">
+            Tell us what you need
+          </Link>
+        </div>
       </div>
     );
   }
