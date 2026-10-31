@@ -72,7 +72,7 @@ export default function PWAInstallBanner() {
   if (!isVisible) return null;
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-[2000] animate-in slide-in-from-top duration-500">
+    <div data-testid="pwa-install-banner" className="relative z-40 animate-in slide-in-from-top duration-500">
       <div className="bg-[#0A4D92] text-white shadow-2xl border-b border-white/10">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
           
