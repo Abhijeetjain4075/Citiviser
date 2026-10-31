@@ -162,10 +162,12 @@ describe("PATCH /api/host/listings", () => {
     const { select } = setupListingsRead([venue], [evidence]);
 
     const response = await GET(new Request("https://citiviser.test/api/host/listings") as unknown as NextRequest);
+    expect(response.status).toBe(200);
     const body = await response.json();
+    expect(body.venues).toHaveLength(1);
+    expect(body.venues[0].authorityEvidence).toHaveLength(1);
     const hostEvidence = body.venues[0].authorityEvidence[0];
 
-    expect(response.status).toBe(200);
     expect(hostEvidence).toMatchObject({
       method: "official_website",
       status: "pending_review",
