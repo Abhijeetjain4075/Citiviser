@@ -88,3 +88,10 @@ test("empty public inventory is not confused with a database outage", async ({ p
   const filtered = page.getByRole("heading", { name: /no matching venues/i });
   await expect(empty.or(unavailable).or(filtered)).toBeVisible();
 });
+
+test("homepage distinguishes empty supply from a catalogue service failure", async ({ page }) => {
+  await page.goto("/");
+  const unavailable = page.getByRole("heading", { name: /listings are temporarily unavailable/i });
+  const empty = page.getByRole("heading", { name: /no host-claimed listings are currently published/i });
+  await expect(unavailable.or(empty)).toBeVisible();
+});
