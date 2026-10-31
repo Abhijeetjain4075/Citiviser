@@ -97,11 +97,39 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
 
   try {
     const result = await dbAtomic(async (tx) => {
-      // A. Validate the lead with a row lock
-      const leadRows = await tx.select().from(leads).where(eq(leads.id, leadId)).limit(1).for("update");
+      // A. Read only the venue pointer first. All workflows that may transfer
+      // ownership or create bookings/claims lock the venue before dependent
+      // lead rows; keep one lock order to avoid cross-workflow deadlocks.
+      const leadPreviewRows = await tx
+        .select({ venueId: leads.venueId })
+        .from(leads)
+        .where(eq(leads.id, leadId))
+        .limit(1);
+      if (leadPreviewRows.length === 0) throw new Error("Inquiry not found. It may have expired.");
+
+      // B. Lock the parent venue before locking the lead. A concurrent claim
+      // review therefore either completes first or sees the new booking.
+      const venueRows = await tx
+        .select()
+        .from(venues)
+        .where(eq(venues.id, leadPreviewRows[0].venueId))
+        .limit(1)
+        .for("update");
+      if (venueRows.length === 0) throw new Error("Venue not found.");
+      const venue = venueRows[0];
+
+      const leadRows = await tx
+        .select()
+        .from(leads)
+        .where(eq(leads.id, leadId))
+        .limit(1)
+        .for("update");
       if (leadRows.length === 0) throw new Error("Inquiry not found. It may have expired.");
       const lead = leadRows[0];
 
+      if (lead.venueId !== venue.id || venue.id !== venueId) {
+        throw new Error("Venue does not match this inquiry.");
+      }
       if (lead.guestUid !== caller.uid) throw new Error("Unauthorised action.");
       if (!["quoted"].includes(lead.status)) {
         throw new Error("This inquiry is no longer accepting payments. Please raise a new request.");
@@ -127,11 +155,8 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         throw new Error("This inquiry's event date has already passed. Please submit a new request.");
       }
 
-      // B. Validate the venue (row lock serializes concurrent UTR submits)
-      const venueRows = await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1).for("update");
-      if (venueRows.length === 0) throw new Error("Venue not found.");
-      const venue = venueRows[0];
-      if (venue.id !== lead.venueId) throw new Error("Venue does not match this inquiry.");
+      // C. The already-locked venue is revalidated against the authoritative
+      // lead row; no second venue lookup or lock-order inversion is needed.
       if (venue.deletedAt || venue.status !== "published") {
         throw new Error("This venue is not currently published and cannot accept payment. Please contact the host or choose another venue.");
       }
@@ -140,7 +165,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       // advance — fail with an honest message instead of a cryptic FK error.
       if (!venue.ownerUid) throw new Error("This venue is not accepting payments yet. Please contact support.");
 
-      // C. Conflict check
+      // D. Conflict check
       const conflict = await tx
         .select({ id: bookings.id })
         .from(bookings)
@@ -155,13 +180,13 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         throw new Error("This slot was just booked by another guest. Please contact the venue for an alternate date.");
       }
 
-      // D. UTR replay protection — ledger row is locked FOR UPDATE so two
+      // E. UTR replay protection — ledger row is locked FOR UPDATE so two
       //    concurrent submits with the same UTR serialize; the second sees
       //    the committed row and is rejected. (Also backed by the PK.)
       const utrRows = await tx.select().from(utrLedger).where(eq(utrLedger.utr, utr)).limit(1).for("update");
       if (utrRows.length > 0) throw new Error("This UTR has already been used. Please verify your transaction history.");
 
-      // E. Create the booking
+      // F. Create the booking
       const advancePct     = 20;
       const totalAmount    = Number(lead.hostQuoteAmount);
       const advanceAmount  = Math.round(totalAmount * advancePct / 100);
@@ -204,10 +229,10 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         updatedAt:         now,
       });
 
-      // F. Update lead to pending_utr
+      // G. Update lead to pending_utr
       await tx.update(leads).set({ status: "pending_utr", updatedAt: now }).where(eq(leads.id, leadId));
 
-      // G. Lock the UTR in the ledger
+      // H. Lock the UTR in the ledger
       await tx.insert(utrLedger).values({ utr, bookingId, leadId, guestUid: caller.uid, submittedAt: now });
 
       return {
