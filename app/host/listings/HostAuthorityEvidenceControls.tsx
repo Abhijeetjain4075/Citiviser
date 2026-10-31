@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { AlertCircle, CheckCircle, FileCheck2, Loader2, ShieldCheck, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle, Loader2, ShieldCheck, Upload } from "lucide-react";
 import {
   completeVenueAuthorityUpload,
   createVenueAuthorityUpload,
@@ -92,7 +92,6 @@ export default function HostAuthorityEvidenceControls({
     }
 
     setBusy(true);
-    let uploadId: string | null = null;
     try {
       const request = new FormData();
       request.set("venueId", venueId);
@@ -104,7 +103,6 @@ export default function HostAuthorityEvidenceControls({
       if (!issued.success || !issued.data) {
         throw new Error(issued.error || "Could not start a private evidence upload.");
       }
-      uploadId = issued.data.uploadId;
 
       const supabase = getSupabaseBrowser();
       if (!supabase) {
@@ -236,7 +234,6 @@ export default function HostAuthorityEvidenceControls({
       <div className="sr-only" aria-live="polite">
         {busy ? "Evidence submission in progress" : ""}
       </div>
-      <FileCheck2 className="sr-only" aria-hidden="true" />
     </section>
   );
 }
