@@ -123,7 +123,7 @@ export default async function BlogPage({ searchParams }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }} />
 
-      <main className="min-h-screen bg-slate-50 pb-20 selection:bg-blue-600 selection:text-white" id="main-content">
+      <div className="min-h-screen bg-slate-50 pb-20 selection:bg-blue-600 selection:text-white" id="main-content">
 
         {/* ── PROFESSIONAL HERO SECTION ── */}
         <section className="bg-slate-900 pt-32 pb-24 relative overflow-hidden" aria-labelledby="journal-title">
@@ -260,7 +260,7 @@ export default async function BlogPage({ searchParams }: Props) {
           </nav>
 
         </section>
-      </main>
+      </div>
       <Footer />
     </>
   );
