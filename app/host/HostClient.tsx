@@ -450,7 +450,15 @@ function HostAcquisitionPortal() {
                 id="claimable-venue-search"
                 type="search"
                 value={claimSearchQuery}
-                onChange={(event) => setClaimSearchQuery(event.target.value)}
+                onChange={(event) => {
+                  claimSearchController.current?.abort();
+                  claimSearchController.current = null;
+                  setClaimSearchLoading(false);
+                  setClaimSearchQuery(event.target.value);
+                  setClaimSearchResults([]);
+                  setClaimSearchSubmitted(false);
+                  setClaimSearchError("");
+                }}
                 minLength={3}
                 maxLength={80}
                 placeholder="Enter venue name or city (at least 3 characters)"
@@ -520,8 +528,8 @@ function HostAcquisitionPortal() {
           )}
 
           <div className="flex items-center justify-between mb-6">
-            <h2 className="font-black text-xl text-slate-900 tracking-tight">Recent Additions</h2>
-            <span className="text-sm font-bold text-slate-400 bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm">{venues.length} Active</span>
+            <h2 className="font-black text-xl text-slate-900 tracking-tight">My Listings</h2>
+            <span className="text-sm font-bold text-slate-400 bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm">{venues.length} Total</span>
           </div>
 
           {loading ? (
