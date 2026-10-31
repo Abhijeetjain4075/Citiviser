@@ -31,8 +31,15 @@ const ClaimReviewSchema = z.object({
   evidenceReference: z.string().trim().min(6).max(160).optional().or(z.literal("")),
 });
 
+class VenueClaimWorkflowError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "VenueClaimWorkflowError";
+  }
+}
+
 function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
+  return error instanceof VenueClaimWorkflowError ? error.message : fallback;
 }
 
 /**
@@ -46,8 +53,8 @@ export async function submitVenueClaimRequest(
   let caller;
   try {
     caller = await requireAuth();
-  } catch (error) {
-    return { success: false, error: errorMessage(error, "Please sign in to request a listing claim.") };
+  } catch {
+    return { success: false, error: "Please sign in again to request a listing claim." };
   }
 
   if (!caller.email || !caller.emailVerified) {
@@ -112,7 +119,7 @@ export async function submitVenueClaimRequest(
         .for("update");
       const venue = venueRows[0];
       if (!venue || !isVenueClaimable(venue)) {
-        throw new Error("This listing is no longer available for a claim request.");
+        throw new VenueClaimWorkflowError("This listing is no longer available for a claim request.");
       }
 
       // Re-check the claimant's canonical account inside the same transaction.
@@ -136,7 +143,7 @@ export async function submitVenueClaimRequest(
         !lockedClaimant.email ||
         lockedClaimant.email.trim().toLowerCase() !== caller.email!.trim().toLowerCase()
       ) {
-        throw new Error("Your account changed during the claim request. Please sign in again and retry.");
+        throw new VenueClaimWorkflowError("Your account changed during the claim request. Please sign in again and retry.");
       }
 
       const activeBookings = await tx
@@ -150,7 +157,7 @@ export async function submitVenueClaimRequest(
         .limit(1)
         .for("update");
       if (activeBookings.length > 0) {
-        throw new Error("This listing has an active reservation and requires manual support review.");
+        throw new VenueClaimWorkflowError("This listing has an active reservation and requires manual support review.");
       }
 
       const activeLeads = await tx
@@ -164,7 +171,7 @@ export async function submitVenueClaimRequest(
         .limit(1)
         .for("update");
       if (activeLeads.length > 0) {
-        throw new Error("This listing has an existing guest inquiry or quote and requires manual support review.");
+        throw new VenueClaimWorkflowError("This listing has an existing guest inquiry or quote and requires manual support review.");
       }
 
       // Claim requests and their decisions are append-only moderation events.
@@ -190,7 +197,7 @@ export async function submitVenueClaimRequest(
           .for("update");
         const reviewedIds = new Set(priorReviews.map((review) => review.docId));
         if (priorRequests.some((request) => !reviewedIds.has(request.id))) {
-          throw new Error("A claim request for this listing is already under review.");
+          throw new VenueClaimWorkflowError("A claim request for this listing is already under review.");
         }
       }
 
@@ -320,7 +327,7 @@ export async function reviewVenueClaimRequest(
         .for("update");
       const lockedRequest = lockedRequestRows[0];
       if (!lockedRequest || lockedRequest.type !== "venue_claim_request" || lockedRequest.decision !== "submitted" || !lockedRequest.claimantUid) {
-        throw new Error("The claim request is no longer reviewable.");
+        throw new VenueClaimWorkflowError("The claim request is no longer reviewable.");
       }
 
       const priorReviews = await tx
@@ -332,7 +339,7 @@ export async function reviewVenueClaimRequest(
         ))
         .limit(1)
         .for("update");
-      if (priorReviews.length > 0) throw new Error("This claim request has already been reviewed.");
+      if (priorReviews.length > 0) throw new VenueClaimWorkflowError("This claim request has already been reviewed.");
 
       const venueRows = await tx
         .select({
@@ -347,7 +354,7 @@ export async function reviewVenueClaimRequest(
         .for("update");
       const venue = venueRows[0];
       if (!venue || !isVenueClaimable(venue)) {
-        throw new Error("The listing is no longer eligible for an ownership claim.");
+        throw new VenueClaimWorkflowError("The listing is no longer eligible for an ownership claim.");
       }
 
       let lockedClaimant: { id: string; email: string | null; name: string | null; emailVerified: boolean; deletedAt: Date | null } | null = null;
@@ -371,7 +378,7 @@ export async function reviewVenueClaimRequest(
           !lockedClaimant.emailVerified ||
           !lockedClaimant.email
         ) {
-          throw new Error("The claimant's verified account changed during review. Re-check the claimant before approval.");
+          throw new VenueClaimWorkflowError("The claimant's verified account changed during review. Re-check the claimant before approval.");
         }
       }
 
@@ -387,7 +394,7 @@ export async function reviewVenueClaimRequest(
           .limit(1)
           .for("update");
         if (activeBookings.length > 0) {
-          throw new Error("The listing has an active reservation. Resolve it before approving ownership.");
+          throw new VenueClaimWorkflowError("The listing has an active reservation. Resolve it before approving ownership.");
         }
 
         const activeLeads = await tx
@@ -401,7 +408,7 @@ export async function reviewVenueClaimRequest(
           .limit(1)
           .for("update");
         if (activeLeads.length > 0) {
-          throw new Error("The listing has an existing guest inquiry or quote. Reconcile it before approving ownership.");
+          throw new VenueClaimWorkflowError("The listing has an existing guest inquiry or quote. Reconcile it before approving ownership.");
         }
 
         await tx.update(venues).set({
