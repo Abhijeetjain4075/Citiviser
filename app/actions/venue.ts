@@ -880,7 +880,10 @@ export async function reviewVenueAuthorityEvidenceAsAdmin(
             isNull(venues.deletedAt),
           ))
           .returning({ id: venues.id });
-        if (!verified) return { kind: "concurrent" as const };
+        // Throw rather than return: returning would commit the evidence's
+        // approved state even though the venue verification update failed.
+        // The exception forces dbAtomic to roll back both mutations.
+        if (!verified) throw new Error("Venue changed during authority approval; roll back the evidence decision.");
       }
 
       await tx.insert(auditLog).values({
