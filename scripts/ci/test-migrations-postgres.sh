@@ -777,8 +777,21 @@ END
 $pending_evidence_cannot_verify$;
 
 -- Review is a separate, explicit transition performed by an administrator.
+DO $evidence_separation_of_duties$
+BEGIN
+  BEGIN
+    UPDATE citiviser_private.venue_authority_evidence
+       SET status='approved', reviewed_by='ci-stay-host', reviewed_at=now()
+     WHERE id='ci-authority-evidence' AND status='pending_review';
+    RAISE EXCEPTION '0014 allowed an uploader to approve their own evidence';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END
+$evidence_separation_of_duties$;
+
 UPDATE citiviser_private.venue_authority_evidence
-SET status='approved', reviewed_by='ci-stay-host', reviewed_at=now()
+SET status='approved', reviewed_by='ci-stay-guest-1', reviewed_at=now()
 WHERE id='ci-authority-evidence' AND status='pending_review';
 
 UPDATE public.venues SET verified=true WHERE id='ci-authority-venue';
