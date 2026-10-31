@@ -284,7 +284,7 @@ function HostAcquisitionPortal() {
     <>
       {/* Organization schema comes from the root layout — no duplicate here */}
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} forceType="host" />
-      <main className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4 pt-12">
+      <div className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4 pt-12">
         <div className="text-center max-w-2xl mx-auto">
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0A4D92]/10 text-[#0A4D92] font-black text-xs uppercase tracking-widest mb-6">
             <Zap className="w-4 h-4" /> B2B SaaS Platform
@@ -323,7 +323,7 @@ function HostAcquisitionPortal() {
             Access Host Portal
           </button>
         </div>
-      </main>
+      </div>
     </>
   );
 
