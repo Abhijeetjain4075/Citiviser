@@ -99,6 +99,13 @@
       "when": 1793374200000,
       "tag": "0013_require_verified_venues_for_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793439200000,
+      "tag": "0014_private_host_authority_evidence",
+      "breakpoints": true
     }
   ]
 }
