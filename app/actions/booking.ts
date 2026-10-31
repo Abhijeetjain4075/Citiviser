@@ -27,6 +27,11 @@ import { checkRateLimit } from "@/db/repo/rateLimit";
 import type { ActionResult } from "@/types";
 import { indiaLocalDateTimeToEpoch, guestCancellationRefundAmount } from "@/lib/bookingPolicy";
 import { isVenuePubliclyBookable } from "@/lib/venuePublication";
+import {
+  emailBookingCancelled,
+  emailBookingConfirmed,
+  emailUtrReceived,
+} from "@/lib/email";
 
 // ── 1. SCHEMA VALIDATION ─────────────────────────────────────────────────────
 const BookingSchema = z.object({
@@ -270,10 +275,13 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         expired: false as const,
         bookingId,
         ownerUid:  venue.ownerUid ?? "",
+        ownerEmail: venue.ownerEmail ?? "",
+        ownerName: venue.ownerName ?? "Host",
         guestUid:  caller.uid,
         venueName: venue.propertyName,
         guestName: lead.guestName,
         eventDate: lead.eventDate,
+        totalAmount,
         utr,
       };
     });
@@ -301,6 +309,23 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         }),
       ]);
     } catch (err: unknown) { console.error("Notification failed:", err); }
+
+    // Transactional email is post-commit and non-blocking. Missing Resend
+    // configuration/provider failure is logged by lib/email and never alters
+    // the booking/UTR state.
+    try {
+      await emailUtrReceived({
+        to: result.ownerEmail,
+        ownerName: result.ownerName,
+        guestName: result.guestName,
+        venueName: result.venueName,
+        eventDate: result.eventDate,
+        utr: result.utr,
+        totalAmount: result.totalAmount,
+      });
+    } catch (err) {
+      console.error("[email] UTR receipt notification failed:", err instanceof Error ? err.name : "UnknownError");
+    }
 
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
