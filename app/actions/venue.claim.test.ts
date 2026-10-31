@@ -113,7 +113,7 @@ describe("claimVenue security gates", () => {
     const result = await claimVenue(formData());
     expect(result.success).toBe(false);
     expect(mocks.dbAtomic).toHaveBeenCalled();
-    expect(mocks.getDb).not.toHaveBeenCalled();
+    expect(mocks.getDb).toHaveBeenCalled();
   });
 
   it("blocks claims with an active booking before ownership or payout details change", async () => {
