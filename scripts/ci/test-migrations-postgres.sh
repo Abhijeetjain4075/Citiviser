@@ -746,20 +746,40 @@ VALUES
    'authority/ci-authority-venue/ci-authority-upload.pdf','application/pdf',5,
    'ci-stay-host','pending',now()+interval '1 hour');
 
--- The evidence row is only inserted after the server downloads and validates
--- the private Storage object. This SQL fixture represents that completed
--- server-side validation; it does not simulate or upload object bytes.
-INSERT INTO citiviser_private.venue_authority_evidence
-  (id, upload_id, venue_id, owner_uid, method, object_path, content_type,
-   file_size, sha256, reviewed_by)
-VALUES
-  ('ci-authority-evidence','ci-authority-upload','ci-authority-venue','ci-stay-host',
-   'official_website','authority/ci-authority-venue/ci-authority-upload.pdf',
-   'application/pdf',5,repeat('a',64),'ci-stay-host');
-
+-- This SQL fixture represents a server-side Storage object whose bytes
+-- were downloaded, magic-byte checked and SHA-256 hashed by the application.
+-- The disposable Postgres suite validates the metadata/state contract; it
+-- does not pretend to emulate Supabase's Storage data plane.
 UPDATE citiviser_private.venue_authority_uploads
 SET status='completed', completed_at=now()
 WHERE id='ci-authority-upload' AND status='pending';
+
+INSERT INTO citiviser_private.venue_authority_evidence
+  (id, upload_id, venue_id, owner_uid, method, object_path, content_type,
+   file_size, sha256, created_by, status)
+VALUES
+  ('ci-authority-evidence','ci-authority-upload','ci-authority-venue','ci-stay-host',
+   'official_website','authority/ci-authority-venue/ci-authority-upload.pdf',
+   'application/pdf',5,repeat('a',64),'ci-stay-host','pending_review');
+
+DO $pending_evidence_cannot_verify$
+BEGIN
+  BEGIN
+    UPDATE public.venues SET verified=true WHERE id='ci-authority-venue';
+    RAISE EXCEPTION '0014 allowed pending evidence to verify a venue';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+  IF (SELECT verified FROM public.venues WHERE id='ci-authority-venue') IS TRUE THEN
+    RAISE EXCEPTION 'Pending evidence left the venue verified';
+  END IF;
+END
+$pending_evidence_cannot_verify$;
+
+-- Review is a separate, explicit transition performed by an administrator.
+UPDATE citiviser_private.venue_authority_evidence
+SET status='approved', reviewed_by='ci-stay-host', reviewed_at=now()
+WHERE id='ci-authority-evidence' AND status='pending_review';
 
 UPDATE public.venues SET verified=true WHERE id='ci-authority-venue';
 UPDATE public.venues SET status='published' WHERE id='ci-authority-venue';
@@ -782,6 +802,15 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
+
+  BEGIN
+    UPDATE citiviser_private.venue_authority_evidence
+       SET status='rejected'
+     WHERE id='ci-authority-evidence';
+    RAISE EXCEPTION '0014 allowed an approved evidence review to be overwritten';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
 END
 $authority_evidence_integrity$;
 
@@ -792,8 +821,9 @@ UPDATE public.venues
    SET verified=false, status='inactive'
  WHERE id='ci-authority-venue';
 UPDATE citiviser_private.venue_authority_evidence
-   SET revoked_at=now(), revoked_by='ci-stay-host', revocation_reason='manual_recheck'
- WHERE id='ci-authority-evidence';
+   SET status='revoked', revoked_at=now(), revoked_by='ci-stay-host',
+       revocation_reason='manual_recheck'
+ WHERE id='ci-authority-evidence' AND status='approved';
 COMMIT;
 
 DO $revoked_evidence_fails_closed$
