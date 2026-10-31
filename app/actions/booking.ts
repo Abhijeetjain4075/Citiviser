@@ -563,6 +563,19 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
       ]);
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
+    try {
+      await emailBookingCancelled({
+        to: result.ownerEmail,
+        ownerName: result.hostName ?? "Host",
+        guestName: result.guestName,
+        venueName: result.venueName,
+        eventDate: result.eventDate,
+        reason,
+      });
+    } catch (err) {
+      console.error("[email] booking cancellation notification failed:", err instanceof Error ? err.name : "UnknownError");
+    }
+
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
     return { success: true, data: { refundAmount: result.refundAmount, paymentVerified: result.paymentVerified, payee: result.hostPhone, note: "Any policy refund is settled off-platform by the host. Citiviser does not send or verify the refund." } };
