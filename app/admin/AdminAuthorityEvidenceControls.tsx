@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   completeVenueAuthorityUpload,
@@ -20,10 +20,12 @@ type EvidenceItem = {
   fileSize: number;
   createdAt: string | Date;
   reviewedAt: string | Date | null;
+  createdBy: string;
 };
 
 type Props = {
   venueId: string;
+  currentAdminUid: string;
   ownerUid: string | null;
   venueStatus: string;
   verified: boolean;
@@ -50,6 +52,7 @@ function formatBytes(bytes: number): string {
 
 export default function AdminAuthorityEvidenceControls({
   venueId,
+  currentAdminUid,
   ownerUid,
   venueStatus,
   verified,
@@ -57,6 +60,7 @@ export default function AdminAuthorityEvidenceControls({
 }: Props) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [method, setMethod] = useState<string>("government_registry");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -127,6 +131,7 @@ export default function AdminAuthorityEvidenceControls({
       }
 
       setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setMessage("Evidence uploaded and queued for administrator review. It has not verified the venue.");
       router.refresh();
     } catch (err) {
@@ -139,15 +144,24 @@ export default function AdminAuthorityEvidenceControls({
   async function openEvidence(evidenceId: string) {
     setError(null);
     setMessage(null);
+    // Open synchronously during the user gesture; otherwise mobile browsers
+    // may block a popup after the signed-URL action resolves asynchronously.
+    const reviewWindow = window.open("about:blank", "_blank");
+    if (!reviewWindow) {
+      setError("The browser blocked the evidence tab. Allow popups for Citiviser and retry.");
+      return;
+    }
+    reviewWindow.opener = null;
     setBusy(true);
     try {
       const result = await getVenueAuthorityEvidenceDownloadUrl(evidenceId);
       if (!result.success || !result.data?.url) {
         throw new Error(result.error || "Could not create a private review link.");
       }
-      window.open(result.data.url, "_blank", "noopener,noreferrer");
+      reviewWindow.location.replace(result.data.url);
       setMessage("The private evidence link expires in two minutes.");
     } catch (err) {
+      reviewWindow.close();
       setError(err instanceof Error ? err.message : "Could not open evidence.");
     } finally {
       setBusy(false);
@@ -227,7 +241,7 @@ export default function AdminAuthorityEvidenceControls({
                 >
                   Download evidence
                 </button>
-                {item.status === "pending_review" && (
+                {item.status === "pending_review" && item.createdBy !== currentAdminUid && (
                   <>
                     <button
                       type="button"
@@ -246,6 +260,11 @@ export default function AdminAuthorityEvidenceControls({
                       Reject evidence
                     </button>
                   </>
+                )}
+                {item.status === "pending_review" && item.createdBy === currentAdminUid && (
+                  <p className="mt-2 text-[11px] font-semibold text-amber-700">
+                    Independent review required: the administrator who uploaded this evidence cannot approve or reject their own submission.
+                  </p>
                 )}
               </div>
             </li>
@@ -274,6 +293,7 @@ export default function AdminAuthorityEvidenceControls({
           </label>
           <input
             id={`authority-file-${venueId}`}
+            ref={fileInputRef}
             type="file"
             accept="application/pdf,image/png,image/jpeg"
             disabled={busy}
