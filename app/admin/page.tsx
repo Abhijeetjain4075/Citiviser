@@ -199,7 +199,7 @@ export default async function AdminDashboard() {
 function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: any) {
   // Original JSX ported from the previous Firestore-backed page.
   return (
-    <main className="min-h-screen bg-slate-50 p-6 md:p-12">
+    <div className="min-h-screen bg-slate-50 p-6 md:p-12">
       <header className="max-w-7xl mx-auto mb-12 flex items-center justify-between">
         <div>
           <h1 className="text-3xl md:text-5xl font-black text-slate-900 flex items-center gap-3">
@@ -293,7 +293,7 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
       </Section>
 
 
-    </main>
+    </div>
   );
 }
 
