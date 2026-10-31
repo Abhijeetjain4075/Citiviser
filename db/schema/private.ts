@@ -52,8 +52,10 @@ export const venueAuthorityEvidence = citiviserPrivate.table(
     contentType: text("content_type").notNull(),
     fileSize: bigint("file_size", { mode: "number" }).notNull(),
     sha256: text("sha256").notNull(),
-    reviewedBy: text("reviewed_by").notNull().references(() => users.id, { onDelete: "restrict" }),
-    reviewedAt: timestamp("reviewed_at", { withTimezone: true }).notNull().defaultNow(),
+    createdBy: text("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+    status: text("status").notNull().default("pending_review"),
+    reviewedBy: text("reviewed_by").references(() => users.id, { onDelete: "restrict" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     revokedBy: text("revoked_by").references(() => users.id, { onDelete: "restrict" }),
     revocationReason: text("revocation_reason"),
@@ -63,9 +65,11 @@ export const venueAuthorityEvidence = citiviserPrivate.table(
     objectPathUnique: uniqueIndex("venue_authority_evidence_object_path_idx").on(t.objectPath),
     oneActivePerVenue: uniqueIndex("venue_authority_evidence_one_active_idx")
       .on(t.venueId)
-      .where(sql`${t.revokedAt} IS NULL`),
-    ownerIdx: index("venue_authority_evidence_owner_idx").on(t.ownerUid, t.reviewedAt.desc()),
-    reviewerIdx: index("venue_authority_evidence_reviewed_by_idx").on(t.reviewedBy, t.reviewedAt.desc()),
+      .where(sql`${t.status} IN ('pending_review', 'approved')`),
+    ownerIdx: index("venue_authority_evidence_owner_idx").on(t.ownerUid, t.createdBy, t.status),
+    reviewerIdx: index("venue_authority_evidence_reviewed_by_idx")
+      .on(t.reviewedBy, t.reviewedAt.desc())
+      .where(sql`${t.reviewedBy} IS NOT NULL`),
   }),
 );
 
