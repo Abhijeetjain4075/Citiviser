@@ -65,8 +65,8 @@ export async function GET(req: NextRequest) {
   const denied = !userLimit.allowed ? userLimit : !ipLimit.allowed ? ipLimit : null;
   if (denied) {
     return jsonError(
-      "Too many searches or the rate-limit service is unavailable. Please wait and retry.",
-      denied.remaining === 0 ? 429 : 503,
+      denied.backendUnavailable ? "Search is temporarily unavailable. Please retry shortly." : "Too many searches. Please wait before retrying.",
+      denied.backendUnavailable ? 503 : 429,
       Math.ceil((denied.resetAt - Date.now()) / 1000),
     );
   }
