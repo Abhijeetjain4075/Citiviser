@@ -6,7 +6,14 @@ import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { dbAtomic } from "@/db/client";
-import { auditLog, bookings, users, venues } from "@/db/schema";
+import {
+  auditLog,
+  bookings,
+  users,
+  venues,
+  venueAuthorityUploads,
+  venueAuthorityEvidence,
+} from "@/db/schema";
 import { createVenue as repoCreateVenue } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
@@ -25,6 +32,11 @@ import { generateId } from "@/lib/id";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
+import {
+  AUTHORITY_EVIDENCE_CONTENT_TYPES,
+  MAX_AUTHORITY_EVIDENCE_BYTES,
+  inspectAuthorityEvidence,
+} from "@/lib/venueAuthorityEvidence";
 
 const VenueSchema = z.object({
   propertyName:      z.string().trim().min(5,  "Property name must be at least 5 characters"),
@@ -394,11 +406,12 @@ export async function updateVenueStatus(
 }
 
 
-// ── Host-authority verification (admin) ───────────────────────────────────────
-// The evidence record itself must live in a separate restricted store. This
-// action accepts only its opaque internal reference, never a document URL,
-// phone number, email, identity number or free-form personal data.
-const VenueVerificationSchema = z.object({
+// ── Private host-authority evidence workflow ────────────────────────────────
+const AUTHORITY_EVIDENCE_BUCKET = "venue-authority-evidence";
+const AUTHORITY_UPLOAD_TTL_MS = 2 * 60 * 60 * 1000;
+const AUTHORITY_REVIEW_URL_TTL_SECONDS = 120;
+
+const AuthorityUploadRequestSchema = z.object({
   venueId: z.string().trim().min(1).max(120),
   method: z.enum([
     "government_registry",
@@ -407,11 +420,23 @@ const VenueVerificationSchema = z.object({
     "live_video",
     "phone_confirmed",
   ]),
-  evidenceReference: z.string().trim().min(12).max(128)
-    .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]+$/, "Use the opaque ID of a restricted evidence record."),
+  contentType: z.enum(AUTHORITY_EVIDENCE_CONTENT_TYPES),
+  expectedSize: z.coerce.number().int().min(1).max(MAX_AUTHORITY_EVIDENCE_BYTES),
 });
 
-const VerificationRevocationSchema = z.object({
+const AuthorityUploadIdSchema = z.object({
+  uploadId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/),
+});
+
+const AuthorityEvidenceIdSchema = z.object({
+  evidenceId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/),
+});
+
+const AuthorityEvidenceReviewSchema = AuthorityEvidenceIdSchema.extend({
+  decision: z.enum(["approve", "reject"]),
+});
+
+const AuthorityEvidenceRevocationSchema = z.object({
   venueId: z.string().trim().min(1).max(120),
   reason: z.enum([
     "ownership_changed",
@@ -422,7 +447,35 @@ const VerificationRevocationSchema = z.object({
   ]),
 });
 
-export async function verifyVenueAsAdmin(formData: FormData): Promise<ActionResult> {
+function authorityEvidenceExtension(contentType: string): "pdf" | "png" | "jpg" {
+  if (contentType === "application/pdf") return "pdf";
+  if (contentType === "image/png") return "png";
+  return "jpg";
+}
+
+async function consumeAuthorityEvidenceRateLimit(uid: string, operation: "issue" | "complete" | "review") {
+  const limits = operation === "issue"
+    ? { max: 8, windowMs: 60 * 60 * 1000 }
+    : operation === "complete"
+      ? { max: 12, windowMs: 60 * 60 * 1000 }
+      : { max: 20, windowMs: 60 * 60 * 1000 };
+  const result = await checkRateLimit({
+    key: `authority-evidence:${operation}:${uid}`,
+    ...limits,
+    failClosed: true,
+  });
+  return result;
+}
+
+/**
+ * Create a short-lived, single-use upload capability for an administrator.
+ * The token is returned only after a claimed venue has been locked and the
+ * private upload intent has been persisted. No owner/client-supplied UID is
+ * accepted as authority.
+ */
+export async function createVenueAuthorityUpload(
+  formData: FormData
+): Promise<ActionResult<{ uploadId: string; objectPath: string; token: string; expiresAt: string }>> {
   let caller;
   try {
     caller = await requireAdmin();
@@ -430,22 +483,41 @@ export async function verifyVenueAsAdmin(formData: FormData): Promise<ActionResu
     return { success: false, error: "Admin access required." };
   }
 
-  const parsed = VenueVerificationSchema.safeParse({
+  const parsed = AuthorityUploadRequestSchema.safeParse({
     venueId: formData.get("venueId")?.toString() ?? "",
     method: formData.get("method")?.toString() ?? "",
-    evidenceReference: formData.get("evidenceReference")?.toString() ?? "",
+    contentType: formData.get("contentType")?.toString() ?? "",
+    expectedSize: formData.get("expectedSize"),
   });
-  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid verification request." };
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid authority evidence upload request." };
+  }
 
-  const { venueId, method, evidenceReference } = parsed.data;
-  const evidenceReferenceHash = createHash("sha256").update(evidenceReference).digest("hex");
+  try {
+    const limit = await consumeAuthorityEvidenceRateLimit(caller.uid, "issue");
+    if (!limit.allowed) {
+      return {
+        success: false,
+        error: limit.backendUnavailable
+          ? "Evidence upload is temporarily unavailable. Please retry shortly."
+          : "The authority evidence upload limit has been reached. Try again later.",
+      };
+    }
+  } catch {
+    return { success: false, error: "Could not verify the evidence upload limit. Please retry shortly." };
+  }
+
+  const { venueId, method, contentType, expectedSize } = parsed.data;
+  const uploadId = generateId("authority_upload");
+  const objectPath = `authority/${uploadId}.${authorityEvidenceExtension(contentType)}`;
+  const expiresAt = new Date(Date.now() + AUTHORITY_UPLOAD_TTL_MS);
 
   try {
     const result = await dbAtomic(async (tx) => {
       const rows = await tx.select({
         id: venues.id,
-        status: venues.status,
         ownerUid: venues.ownerUid,
+        status: venues.status,
         verified: venues.verified,
         deletedAt: venues.deletedAt,
       }).from(venues).where(eq(venues.id, venueId)).limit(1).for("update");
@@ -456,48 +528,392 @@ export async function verifyVenueAsAdmin(formData: FormData): Promise<ActionResu
       if (venue.status !== "pending" && venue.status !== "inactive") {
         return { kind: "status" as const, status: venue.status };
       }
-      if (venue.verified) return { kind: "unchanged" as const };
+      if (venue.verified) return { kind: "already_verified" as const };
 
-      const [updated] = await tx.update(venues)
-        .set({ verified: true, updatedAt: new Date() })
+      const existing = await tx.select({ id: venueAuthorityEvidence.id })
+        .from(venueAuthorityEvidence)
         .where(and(
-          eq(venues.id, venueId),
-          eq(venues.status, venue.status),
-          eq(venues.verified, false),
-          isNull(venues.deletedAt),
+          eq(venueAuthorityEvidence.venueId, venueId),
+          inArray(venueAuthorityEvidence.status, ["pending_review", "approved"]),
         ))
-        .returning({ id: venues.id });
-      if (!updated) return { kind: "concurrent" as const };
+        .limit(1);
+      if (existing.length > 0) return { kind: "evidence_exists" as const };
+
+      await tx.insert(venueAuthorityUploads).values({
+        id: uploadId,
+        venueId,
+        ownerUid: venue.ownerUid,
+        method,
+        objectPath,
+        contentType,
+        expectedSize,
+        createdBy: caller.uid,
+        status: "pending",
+        expiresAt,
+      });
+      return { kind: "created" as const };
+    });
+
+    if (result.kind === "missing") return { success: false, error: "Venue not found." };
+    if (result.kind === "unclaimed") return { success: false, error: "The venue must be claimed by an authenticated host before authority evidence can be collected." };
+    if (result.kind === "status") return { success: false, error: `The venue must be pending or inactive for authority review (current: ${result.status}).` };
+    if (result.kind === "already_verified") return { success: false, error: "Revoke the existing authority review before uploading replacement evidence." };
+    if (result.kind === "evidence_exists") return { success: false, error: "This venue already has evidence awaiting review or an approved active review." };
+
+    const supabase = getSupabaseServer();
+    const signed = await supabase.storage
+      .from(AUTHORITY_EVIDENCE_BUCKET)
+      .createSignedUploadUrl(objectPath, { upsert: false });
+
+    if (signed.error || !signed.data?.token) {
+      await getDb().update(venueAuthorityUploads)
+        .set({ status: "failed" })
+        .where(and(
+          eq(venueAuthorityUploads.id, uploadId),
+          eq(venueAuthorityUploads.status, "pending"),
+        ));
+      throw new Error("Storage could not issue a signed upload capability.");
+    }
+
+    return {
+      success: true,
+      data: {
+        uploadId,
+        objectPath,
+        token: signed.data.token,
+        expiresAt: expiresAt.toISOString(),
+      },
+    };
+  } catch (error) {
+    console.error("[createVenueAuthorityUpload] Failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "A private evidence upload could not be created. No venue verification state was changed." };
+  }
+}
+
+/**
+ * Finalize the signed upload only after the server downloads it from the
+ * private bucket and verifies byte count, magic bytes and SHA-256. Browser MIME
+ * headers and filenames are never treated as file-content proof.
+ */
+export async function completeVenueAuthorityUpload(
+  formData: FormData
+): Promise<ActionResult<{ evidenceId: string }>> {
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch {
+    return { success: false, error: "Admin access required." };
+  }
+
+  const parsed = AuthorityUploadIdSchema.safeParse({
+    uploadId: formData.get("uploadId")?.toString() ?? "",
+  });
+  if (!parsed.success) return { success: false, error: "Invalid evidence upload ID." };
+
+  const uploadId = parsed.data.uploadId;
+  let upload: typeof venueAuthorityUploads.$inferSelect | undefined;
+  let supabase: ReturnType<typeof getSupabaseServer> | null = null;
+
+  try {
+    const limit = await consumeAuthorityEvidenceRateLimit(caller.uid, "complete");
+    if (!limit.allowed) {
+      return { success: false, error: limit.backendUnavailable
+        ? "Evidence finalization is temporarily unavailable."
+        : "The evidence finalization limit has been reached." };
+    }
+
+    const rows = await getDb().select().from(venueAuthorityUploads)
+      .where(eq(venueAuthorityUploads.id, uploadId)).limit(1);
+    upload = rows[0];
+    if (!upload || upload.createdBy !== caller.uid) {
+      return { success: false, error: "Evidence upload not found or not owned by this administrator." };
+    }
+    if (upload.status !== "pending") {
+      return { success: false, error: "This upload has already been finalized or expired." };
+    }
+    if (upload.expiresAt.getTime() <= Date.now()) {
+      await getDb().update(venueAuthorityUploads)
+        .set({ status: "expired" })
+        .where(and(
+          eq(venueAuthorityUploads.id, uploadId),
+          eq(venueAuthorityUploads.status, "pending"),
+        ));
+      return { success: false, error: "The upload token expired. Create a new evidence upload." };
+    }
+
+    supabase = getSupabaseServer();
+    const downloaded = await supabase.storage
+      .from(AUTHORITY_EVIDENCE_BUCKET)
+      .download(upload.objectPath);
+    if (downloaded.error || !downloaded.data) {
+      throw new Error("The uploaded private object could not be retrieved.");
+    }
+
+    const bytes = new Uint8Array(await downloaded.data.arrayBuffer());
+    const inspected = inspectAuthorityEvidence(bytes, upload.contentType, upload.expectedSize);
+    const evidenceId = generateId("authority_evidence");
+
+    const result = await dbAtomic(async (tx) => {
+      const currentUploads = await tx.select().from(venueAuthorityUploads)
+        .where(eq(venueAuthorityUploads.id, uploadId)).limit(1).for("update");
+      const currentUpload = currentUploads[0];
+      if (!currentUpload || currentUpload.createdBy !== caller.uid) return { kind: "missing" as const };
+      if (currentUpload.status !== "pending") return { kind: "used" as const };
+      if (currentUpload.expiresAt.getTime() <= Date.now()) return { kind: "expired" as const };
+
+      const currentVenues = await tx.select({
+        id: venues.id,
+        ownerUid: venues.ownerUid,
+        status: venues.status,
+        verified: venues.verified,
+        deletedAt: venues.deletedAt,
+      }).from(venues).where(eq(venues.id, currentUpload.venueId)).limit(1).for("update");
+      const venue = currentVenues[0];
+      if (!venue || venue.deletedAt || venue.ownerUid !== currentUpload.ownerUid) {
+        return { kind: "owner_changed" as const };
+      }
+      if ((venue.status !== "pending" && venue.status !== "inactive") || venue.verified) {
+        return { kind: "status" as const };
+      }
+
+      const [completed] = await tx.update(venueAuthorityUploads)
+        .set({ status: "completed", completedAt: new Date() })
+        .where(and(
+          eq(venueAuthorityUploads.id, uploadId),
+          eq(venueAuthorityUploads.status, "pending"),
+        ))
+        .returning({ id: venueAuthorityUploads.id });
+      if (!completed) return { kind: "used" as const };
+
+      await tx.insert(venueAuthorityEvidence).values({
+        id: evidenceId,
+        uploadId,
+        venueId: currentUpload.venueId,
+        ownerUid: currentUpload.ownerUid,
+        method: currentUpload.method,
+        objectPath: currentUpload.objectPath,
+        contentType: inspected.contentType,
+        fileSize: inspected.size,
+        sha256: inspected.sha256,
+        createdBy: caller.uid,
+        status: "pending_review",
+      });
 
       await tx.insert(auditLog).values({
         id: generateId("audit"),
         actorUid: caller.uid,
         actorEmail: caller.email,
-        action: "venue.host_authority_reviewed",
+        action: "venue.host_authority_evidence_uploaded",
         targetType: "venue",
-        targetId: venueId,
+        targetId: currentUpload.venueId,
         metadata: {
-          method,
-          evidenceReferenceHash,
-          policyVersion: "host-authority-review-v1",
-          outcome: "approved",
+          evidenceId,
+          method: currentUpload.method,
+          contentType: inspected.contentType,
+          fileSize: inspected.size,
+          sha256: inspected.sha256,
+          reviewStatus: "pending_review",
         },
       });
-      return { kind: "updated" as const };
+      return { kind: "created" as const };
     });
 
-    if (result.kind === "missing") return { success: false, error: "Venue not found." };
-    if (result.kind === "unclaimed") return { success: false, error: "A listing must first be claimed by an authenticated host before authority review." };
-    if (result.kind === "status") return { success: false, error: `Move this listing to pending or inactive review before verifying it (current: ${result.status}).` };
-    if (result.kind === "concurrent") return { success: false, error: "The listing changed during review. Refresh and retry." };
+    if (result.kind !== "created") {
+      throw new Error(
+        result.kind === "missing" ? "The upload is no longer available."
+          : result.kind === "used" ? "The upload was already finalized."
+            : result.kind === "expired" ? "The upload expired before finalization."
+              : result.kind === "owner_changed" ? "The venue owner changed during upload."
+                : "The venue is no longer eligible for authority review."
+      );
+    }
+
+    revalidatePath("/admin");
+    return { success: true, data: { evidenceId } };
+  } catch (error) {
+    if (supabase && upload) {
+      try {
+        await supabase.storage.from(AUTHORITY_EVIDENCE_BUCKET).remove([upload.objectPath]);
+      } catch {
+        // Best-effort removal; failed upload rows are not trusted as evidence.
+      }
+    }
+    if (upload) {
+      try {
+        await getDb().update(venueAuthorityUploads)
+          .set({ status: "failed" })
+          .where(and(
+            eq(venueAuthorityUploads.id, uploadId),
+            eq(venueAuthorityUploads.status, "pending"),
+          ));
+      } catch {
+        // Preserve the original failure. A retention sweep will find stale pending rows.
+      }
+    }
+    console.error("[completeVenueAuthorityUpload] Failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "The evidence file could not be validated and queued for review. No verification state was changed." };
+  }
+}
+
+/** Return a 2-minute, download-only URL to an authenticated administrator. */
+export async function getVenueAuthorityEvidenceDownloadUrl(
+  evidenceIdValue: string
+): Promise<ActionResult<{ url: string; expiresIn: number }>> {
+  try {
+    await requireAdmin();
+  } catch {
+    return { success: false, error: "Admin access required." };
+  }
+
+  const parsed = AuthorityEvidenceIdSchema.safeParse({ evidenceId: evidenceIdValue });
+  if (!parsed.success) return { success: false, error: "Invalid authority evidence ID." };
+
+  try {
+    const rows = await getDb().select({
+      objectPath: venueAuthorityEvidence.objectPath,
+      status: venueAuthorityEvidence.status,
+    }).from(venueAuthorityEvidence)
+      .where(eq(venueAuthorityEvidence.id, parsed.data.evidenceId))
+      .limit(1);
+    const evidence = rows[0];
+    if (!evidence || evidence.status === "revoked") {
+      return { success: false, error: "Authority evidence was not found or is no longer available." };
+    }
+
+    const signed = await getSupabaseServer().storage
+      .from(AUTHORITY_EVIDENCE_BUCKET)
+      .createSignedUrl(evidence.objectPath, AUTHORITY_REVIEW_URL_TTL_SECONDS, { download: true });
+    if (signed.error || !signed.data?.signedUrl) {
+      return { success: false, error: "A temporary private review link could not be issued." };
+    }
+    return { success: true, data: { url: signed.data.signedUrl, expiresIn: AUTHORITY_REVIEW_URL_TTL_SECONDS } };
+  } catch (error) {
+    console.error("[getVenueAuthorityEvidenceDownloadUrl] Failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "Authority evidence could not be opened." };
+  }
+}
+
+/**
+ * Human review is a distinct, explicit operation. Uploading a document creates
+ * pending_review evidence only; this action alone can approve it and set the
+ * venue verified flag, in the same transaction.
+ */
+export async function reviewVenueAuthorityEvidenceAsAdmin(
+  formData: FormData
+): Promise<ActionResult> {
+  let caller;
+  try {
+    caller = await requireAdmin();
+  } catch {
+    return { success: false, error: "Admin access required." };
+  }
+
+  const parsed = AuthorityEvidenceReviewSchema.safeParse({
+    evidenceId: formData.get("evidenceId")?.toString() ?? "",
+    decision: formData.get("decision")?.toString() ?? "",
+  });
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid evidence review decision." };
+  }
+
+  try {
+    const limit = await consumeAuthorityEvidenceRateLimit(caller.uid, "review");
+    if (!limit.allowed) {
+      return { success: false, error: limit.backendUnavailable
+        ? "Evidence review is temporarily unavailable."
+        : "The evidence review limit has been reached." };
+    }
+
+    const result = await dbAtomic(async (tx) => {
+      const evidenceRows = await tx.select({
+        id: venueAuthorityEvidence.id,
+        venueId: venueAuthorityEvidence.venueId,
+        ownerUid: venueAuthorityEvidence.ownerUid,
+        method: venueAuthorityEvidence.method,
+        status: venueAuthorityEvidence.status,
+        sha256: venueAuthorityEvidence.sha256,
+        fileSize: venueAuthorityEvidence.fileSize,
+      }).from(venueAuthorityEvidence)
+        .where(eq(venueAuthorityEvidence.id, parsed.data.evidenceId))
+        .limit(1).for("update");
+      const evidence = evidenceRows[0];
+      if (!evidence) return { kind: "missing" as const };
+      if (evidence.status !== "pending_review") return { kind: "reviewed" as const };
+
+      const venueRows = await tx.select({
+        id: venues.id,
+        ownerUid: venues.ownerUid,
+        status: venues.status,
+        verified: venues.verified,
+        deletedAt: venues.deletedAt,
+      }).from(venues).where(eq(venues.id, evidence.venueId)).limit(1).for("update");
+      const venue = venueRows[0];
+      if (!venue || venue.deletedAt || venue.ownerUid !== evidence.ownerUid) {
+        return { kind: "owner_changed" as const };
+      }
+      if ((venue.status !== "pending" && venue.status !== "inactive") || venue.verified) {
+        return { kind: "status" as const };
+      }
+
+      const nextStatus = parsed.data.decision === "approve" ? "approved" : "rejected";
+      const reviewedAt = new Date();
+      const [reviewed] = await tx.update(venueAuthorityEvidence)
+        .set({ status: nextStatus, reviewedBy: caller.uid, reviewedAt })
+        .where(and(
+          eq(venueAuthorityEvidence.id, evidence.id),
+          eq(venueAuthorityEvidence.status, "pending_review"),
+        ))
+        .returning({ id: venueAuthorityEvidence.id });
+      if (!reviewed) return { kind: "concurrent" as const };
+
+      if (nextStatus === "approved") {
+        const [verified] = await tx.update(venues)
+          .set({ verified: true, updatedAt: reviewedAt })
+          .where(and(
+            eq(venues.id, venue.id),
+            eq(venues.ownerUid, evidence.ownerUid),
+            eq(venues.status, venue.status),
+            eq(venues.verified, false),
+            isNull(venues.deletedAt),
+          ))
+          .returning({ id: venues.id });
+        if (!verified) return { kind: "concurrent" as const };
+      }
+
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: nextStatus === "approved"
+          ? "venue.host_authority_evidence_approved"
+          : "venue.host_authority_evidence_rejected",
+        targetType: "venue",
+        targetId: venue.id,
+        metadata: {
+          evidenceId: evidence.id,
+          method: evidence.method,
+          sha256: evidence.sha256,
+          fileSize: evidence.fileSize,
+          decision: nextStatus,
+          policyVersion: "host-authority-review-v2",
+        },
+      });
+      return { kind: "reviewed" as const, decision: nextStatus };
+    });
+
+    if (result.kind === "missing") return { success: false, error: "Authority evidence not found." };
+    if (result.kind === "reviewed" && !("decision" in result)) return { success: false, error: "This evidence has already been reviewed." };
+    if (result.kind === "owner_changed") return { success: false, error: "The host identity changed; do not approve this evidence. Reconcile the claim first." };
+    if (result.kind === "status") return { success: false, error: "The venue must remain pending or inactive and unverified during evidence review." };
+    if (result.kind === "concurrent") return { success: false, error: "The evidence or venue changed during review. Refresh and retry." };
 
     revalidatePath("/admin");
     revalidatePath("/venues");
     revalidatePath("/");
     return { success: true };
   } catch (error) {
-    console.error("[verifyVenueAsAdmin] Transaction failed:", error instanceof Error ? error.name : "unknown");
-    return { success: false, error: "The host-authority review could not be recorded. No verification change was committed." };
+    console.error("[reviewVenueAuthorityEvidenceAsAdmin] Failed:", error instanceof Error ? error.name : "unknown");
+    return { success: false, error: "The evidence review could not be committed. No verification change was applied." };
   }
 }
 
@@ -509,7 +925,7 @@ export async function revokeVenueVerificationAsAdmin(formData: FormData): Promis
     return { success: false, error: "Admin access required." };
   }
 
-  const parsed = VerificationRevocationSchema.safeParse({
+  const parsed = AuthorityEvidenceRevocationSchema.safeParse({
     venueId: formData.get("venueId")?.toString() ?? "",
     reason: formData.get("reason")?.toString() ?? "",
   });
@@ -520,17 +936,32 @@ export async function revokeVenueVerificationAsAdmin(formData: FormData): Promis
     const result = await dbAtomic(async (tx) => {
       const rows = await tx.select({
         id: venues.id,
+        ownerUid: venues.ownerUid,
         status: venues.status,
         verified: venues.verified,
         deletedAt: venues.deletedAt,
       }).from(venues).where(eq(venues.id, venueId)).limit(1).for("update");
-
       const venue = rows[0];
       if (!venue || venue.deletedAt || venue.status === "deleted") return { kind: "missing" as const };
-      const mustDelist = venue.status === "published";
-      if (!venue.verified && !mustDelist) return { kind: "unchanged" as const };
 
-      const nextStatus = mustDelist ? "inactive" as const : venue.status;
+      const evidenceRows = venue.ownerUid
+        ? await tx.select({
+            id: venueAuthorityEvidence.id,
+            status: venueAuthorityEvidence.status,
+          }).from(venueAuthorityEvidence)
+            .where(and(
+              eq(venueAuthorityEvidence.venueId, venueId),
+              eq(venueAuthorityEvidence.ownerUid, venue.ownerUid),
+              eq(venueAuthorityEvidence.status, "approved"),
+            ))
+            .limit(1).for("update")
+        : [];
+      const evidence = evidenceRows[0];
+      if (!venue.verified && venue.status !== "published" && !evidence) {
+        return { kind: "unchanged" as const };
+      }
+
+      const nextStatus = venue.status === "published" ? "inactive" as const : venue.status;
       const [updated] = await tx.update(venues)
         .set({ verified: false, status: nextStatus, updatedAt: new Date() })
         .where(and(
@@ -542,6 +973,22 @@ export async function revokeVenueVerificationAsAdmin(formData: FormData): Promis
         .returning({ id: venues.id });
       if (!updated) return { kind: "concurrent" as const };
 
+      if (evidence) {
+        const [revoked] = await tx.update(venueAuthorityEvidence)
+          .set({
+            status: "revoked",
+            revokedAt: new Date(),
+            revokedBy: caller.uid,
+            revocationReason: reason,
+          })
+          .where(and(
+            eq(venueAuthorityEvidence.id, evidence.id),
+            eq(venueAuthorityEvidence.status, "approved"),
+          ))
+          .returning({ id: venueAuthorityEvidence.id });
+        if (!revoked) return { kind: "concurrent" as const };
+      }
+
       await tx.insert(auditLog).values({
         id: generateId("audit"),
         actorUid: caller.uid,
@@ -551,13 +998,14 @@ export async function revokeVenueVerificationAsAdmin(formData: FormData): Promis
         targetId: venueId,
         metadata: {
           reason,
-          policyVersion: "host-authority-review-v1",
+          evidenceId: evidence?.id ?? null,
+          policyVersion: "host-authority-review-v2",
           previousStatus: venue.status,
           nextStatus,
           previousVerified: venue.verified,
         },
       });
-      return { kind: "updated" as const, delisted: mustDelist };
+      return { kind: "updated" as const };
     });
 
     if (result.kind === "missing") return { success: false, error: "Venue not found." };
@@ -568,7 +1016,7 @@ export async function revokeVenueVerificationAsAdmin(formData: FormData): Promis
     revalidatePath("/");
     return { success: true };
   } catch (error) {
-    console.error("[revokeVenueVerificationAsAdmin] Transaction failed:", error instanceof Error ? error.name : "unknown");
+    console.error("[revokeVenueVerificationAsAdmin] Failed:", error instanceof Error ? error.name : "unknown");
     return { success: false, error: "The verification revocation could not be recorded. No change was committed." };
   }
 }
