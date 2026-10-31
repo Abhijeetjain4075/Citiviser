@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   requireAdmin: vi.fn(),
+  headers: vi.fn(),
   getUserById: vi.fn(),
   checkRateLimit: vi.fn(),
   dbAtomic: vi.fn(),
   getDb: vi.fn(),
-  audit: vi.fn(),
   promoteHostRole: vi.fn(),
   dispatchNotification: vi.fn(),
   generateId: vi.fn(),
@@ -18,11 +18,11 @@ vi.mock("@/db/client", () => ({ dbAtomic: mocks.dbAtomic, getDb: mocks.getDb }))
 vi.mock("@/lib/auth", () => ({ requireAuth: mocks.requireAuth, requireAdmin: mocks.requireAdmin }));
 vi.mock("@/db/repo/users", () => ({ getUserById: mocks.getUserById }));
 vi.mock("@/lib/rateLimit", () => ({ checkRateLimit: mocks.checkRateLimit }));
-vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/hostRole", () => ({ promoteHostRole: mocks.promoteHostRole }));
 vi.mock("@/db/repo/notifications", () => ({ dispatchNotification: mocks.dispatchNotification }));
 vi.mock("@/lib/id", () => ({ generateId: mocks.generateId }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("next/headers", () => ({ headers: mocks.headers }));
 
 import { reviewVenueClaimRequest, submitVenueClaimRequest } from "./venueClaims";
 
@@ -95,9 +95,12 @@ describe("secure venue claim request workflow", () => {
     vi.clearAllMocks();
     mocks.requireAuth.mockResolvedValue(caller);
     mocks.requireAdmin.mockResolvedValue({ ...caller, isAdmin: true });
+    mocks.headers.mockResolvedValue(new Headers({
+      "x-vercel-forwarded-for": "203.0.113.10",
+      "user-agent": "Citiviser test",
+    }));
     mocks.getUserById.mockResolvedValue(profile);
     mocks.checkRateLimit.mockResolvedValue({ allowed: true, remaining: 2, resetAt: Date.now() + 60_000, backendUnavailable: false });
-    mocks.audit.mockResolvedValue(undefined);
     mocks.promoteHostRole.mockResolvedValue(undefined);
     mocks.dispatchNotification.mockResolvedValue(undefined);
     mocks.generateId.mockReturnValue("claim_request_12345678");
@@ -129,9 +132,16 @@ describe("secure venue claim request workflow", () => {
     expect(tx.update).not.toHaveBeenCalled();
     expect(updateSet).not.toHaveBeenCalled();
     expect(mocks.promoteHostRole).not.toHaveBeenCalled();
-    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
       action: "venue.claim.requested",
-      metadata: expect.objectContaining({ ownershipTransferred: false }),
+      targetType: "venue",
+      targetId: "venue_legacy_123",
+      ip: "203.0.113.10",
+      userAgent: "Citiviser test",
+      metadata: expect.objectContaining({
+        requestId: "claim_request_12345678",
+        ownershipTransferred: false,
+      }),
     }));
   });
 
@@ -242,6 +252,16 @@ describe("secure venue claim request workflow", () => {
       docId: requestRow.id,
       authorUid: "host-123",
       decision: "approved",
+    }));
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      action: "venue.claim.approved",
+      targetType: "venue",
+      targetId: "venue_legacy_123",
+      metadata: expect.objectContaining({
+        requestId: requestRow.id,
+        ownershipTransferred: true,
+        publicationStatus: "pending",
+      }),
     }));
   });
 
