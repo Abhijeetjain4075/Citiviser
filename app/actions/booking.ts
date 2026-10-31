@@ -16,7 +16,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
-import { dbAtomic, getDb } from "@/db/client";
+import { dbAtomic } from "@/db/client";
 import { venues, leads, bookings, utrLedger } from "@/db/schema";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { generateId } from "@/lib/id";
