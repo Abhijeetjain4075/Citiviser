@@ -48,7 +48,9 @@ CREATE TABLE citiviser_private.venue_authority_uploads (
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'expired', 'failed')),
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
-  completed_at timestamptz
+  completed_at timestamptz,
+  CHECK ((status = 'completed' AND completed_at IS NOT NULL)
+      OR (status <> 'completed' AND completed_at IS NULL))
 );
 CREATE INDEX venue_authority_uploads_expiry_idx
   ON citiviser_private.venue_authority_uploads (status, expires_at);
