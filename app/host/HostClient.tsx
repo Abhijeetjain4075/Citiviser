@@ -835,12 +835,15 @@ function HostAcquisitionPortal() {
                     <button type="button" onClick={closeForm} className="px-8 py-4 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-600 transition-colors">Cancel</button>
                     <button type="submit" disabled={submitting || uploadingImage}
                       className="flex-1 py-4 bg-[#0A4D92] hover:bg-[#083d75] text-white font-black text-lg rounded-xl shadow-[0_8px_16px_-6px_rgba(10,77,146,0.4)] hover:-translate-y-1 transition-all disabled:opacity-50 disabled:hover:translate-y-0 flex items-center justify-center gap-2"
-                      {...RankEngine.generateVoiceProps("Submit", "Submit property to network")}
+                      {...RankEngine.generateVoiceProps(
+                        isClaimMode ? "Submit claim request" : "Submit property",
+                        isClaimMode ? "Request administrator review; ownership is not transferred" : "Submit property to network",
+                      )}
                     >
                       {submitting ? (
                         <><Loader2 className="w-5 h-5 animate-spin" /> Processing Matrix...</>
                       ) : (
-                        <>{isClaimMode ? "Verify & Claim Profile →" : "Submit to Network →"}</>
+                        <>{isClaimMode ? "Submit claim request →" : "Submit to Network →"}</>
                       )}
                     </button>
                   </div>
