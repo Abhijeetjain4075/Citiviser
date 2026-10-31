@@ -59,6 +59,7 @@ test("PWA install banner flows below the navigation on phone-390", async ({ brow
     try { localStorage.removeItem("cv_pwa_banner_dismissed_at"); } catch { /* private mode */ }
   });
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30000 });
+  await expect(page.getByTestId("pwa-install-listener-ready")).toBeAttached();
   const header = page.getByRole("banner").first();
   await expect(header).toBeVisible();
 
