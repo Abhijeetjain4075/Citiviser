@@ -167,5 +167,8 @@ jobs:
             package-lock.json
             dependency-audit-full.json
             dependency-audit-summary.json
+            test-results/**
+            playwright-report/**
+            ${{ runner.temp }}/citiviser-next-start.log
           if-no-files-found: warn
           retention-days: 14
