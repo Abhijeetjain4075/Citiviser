@@ -20,6 +20,13 @@ test("venues directory exposes a visible page heading", async ({ page }) => {
   })).toBeVisible();
 });
 
+test("public routes expose exactly one main landmark", async ({ page }) => {
+  for (const path of ["/", "/venues", "/host", "/contact", "/privacy", "/terms"]) {
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("main"), path).toHaveCount(1);
+  }
+});
+
 test("host portal entry control is an explicit non-submit button", async ({ page }) => {
   await page.goto("/host");
   const portal = page.getByRole("button", { name: /access host portal/i });
