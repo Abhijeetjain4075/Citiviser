@@ -68,6 +68,7 @@ async function getGodModeData() {
         method: venueAuthorityEvidence.method,
         status: venueAuthorityEvidence.status,
         fileSize: venueAuthorityEvidence.fileSize,
+        createdBy: venueAuthorityEvidence.createdBy,
         createdAt: venueAuthorityEvidence.createdAt,
         reviewedAt: venueAuthorityEvidence.reviewedAt,
       }).from(venueAuthorityEvidence)
@@ -85,8 +86,11 @@ async function getGodModeData() {
       // NOTE: former AI-settings/guidelines controls removed 2026-09-26 —
       // they only console.logged (no backing store, no consumers).
     };
-  } catch (error: any) {
-    return { venues: [], bookings: [], blogs: [], authorityEvidence: [] };
+  } catch (error: unknown) {
+    console.error("[admin] dashboard data load failed:", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    throw new Error("The admin dashboard is temporarily unavailable. Refresh the page shortly.");
   }
 }
 
@@ -199,9 +203,10 @@ async function deleteBlog(blogId: string) {
 }
 
 export default async function AdminDashboard() {
+  const admin = await verifySuperAdmin();
   const data = await getGodModeData();
   // rest of the JSX below renders the dashboard
-  return <AdminDashboardUI data={data} {...{
+  return <AdminDashboardUI data={data} currentAdminUid={admin.uid} {...{
     quickAddVenue, uploadImagesToVenue,
     quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog
   }} />;
@@ -209,7 +214,7 @@ export default async function AdminDashboard() {
 
 // The JSX lives in a separate component so the file remains readable.
 // It's a faithful port of the original layout.
-function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: any) {
+function AdminDashboardUI({ data, currentAdminUid, quickAddVenue, uploadImagesToVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: any) {
   // Keep the private evidence rows server-side until passing the minimal admin-only metadata to the controls.
   const authorityEvidenceByVenue = new Map<string, any[]>();
   for (const evidence of data.authorityEvidence ?? []) {
@@ -284,6 +289,7 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
                     <button onClick={() => deleteVenue(v.id)} className="text-xs text-slate-500"><Trash2 className="w-4 h-4 inline" /></button>
                     <AdminAuthorityEvidenceControls
                       venueId={v.id}
+                      currentAdminUid={currentAdminUid}
                       ownerUid={v.ownerUid ?? null}
                       venueStatus={v.status}
                       verified={Boolean(v.verified)}
