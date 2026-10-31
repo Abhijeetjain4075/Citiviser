@@ -320,10 +320,18 @@ export async function PATCH(req: NextRequest) {
       });
     }
 
+    if (result.kind === "already_applied") {
+      return NextResponse.json({
+        ok: true,
+        status: "pinged",
+        idempotent: true,
+      }, { headers: PRIVATE_HEADERS });
+    }
+
     return NextResponse.json({
       ok: true,
       status: result.status,
-      idempotent: result.kind === "already_applied",
+      idempotent: false,
     }, { headers: PRIVATE_HEADERS });
   } catch {
     return jsonError("Unable to update this lead right now.", 503);
