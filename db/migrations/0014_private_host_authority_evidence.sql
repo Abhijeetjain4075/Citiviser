@@ -303,7 +303,8 @@ BEGIN
      AND NEW.revoked_at IS NULL
      AND NEW.revoked_by IS NULL
      AND NEW.revocation_reason IS NULL
-     AND NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by THEN
+     AND NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
+     AND NEW.reviewed_by IS DISTINCT FROM OLD.created_by THEN
     RETURN NEW;
   END IF;
 
