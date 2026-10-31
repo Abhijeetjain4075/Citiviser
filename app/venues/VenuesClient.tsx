@@ -5,6 +5,7 @@
 
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import VenueCard from "@/components/VenueCard"; // Ensure this path points to your components folder
 import type { Venue } from "@/types";
@@ -27,11 +28,12 @@ const DEFAULT_FILTERS: Filters = {
 
 interface VenuesClientProps {
   initialVenues: Venue[];
+  inventoryState: "available" | "empty" | "unavailable";
   serverCity:    string;
   initialParams: { category?: string; city?: string; q?: string };
 }
 
-export default function VenuesClient({ initialVenues, serverCity, initialParams }: VenuesClientProps) {
+export default function VenuesClient({ initialVenues, inventoryState, serverCity, initialParams }: VenuesClientProps) {
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
   useEscapeKey(drawerOpen, () => setDrawerOpen(false));
@@ -238,11 +240,40 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
                 <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Search className="w-8 h-8 text-gray-400" />
                 </div>
-                <h3 className="text-xl font-black text-gray-900 mb-2">No matching venues</h3>
-                <p className="text-gray-500 font-medium max-w-sm mx-auto">Adjust your filters to find spaces in this list.</p>
-                <button onClick={() => { setFilters(initialFilters.current); setPage(1); }} className="mt-6 px-6 py-3 bg-gray-900 text-white font-black text-sm rounded-xl hover:-translate-y-0.5 transition-all shadow-md">
-                  Reset All Filters
-                </button>
+                {inventoryState === "empty" ? (
+                  <>
+                    <h3 className="text-xl font-black text-gray-900 mb-2">No host-claimed listings are currently published</h3>
+                    <p className="text-gray-500 font-medium max-w-xl mx-auto">
+                      There are no publicly bookable venue or stay listings available right now. We keep unclaimed records out of guest search rather than presenting them as available. Listing publication is not a physical inspection or identity verification.
+                    </p>
+                    <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+                      <Link href="/contact" className="px-6 py-3 bg-[#0A4D92] text-white font-bold text-sm rounded-xl hover:bg-[#083d75] transition-colors">
+                        Tell us what you need
+                      </Link>
+                      <Link href="/host" className="px-6 py-3 border border-gray-300 text-gray-800 font-bold text-sm rounded-xl hover:bg-gray-50 transition-colors">
+                        List or claim a property
+                      </Link>
+                    </div>
+                  </>
+                ) : inventoryState === "unavailable" ? (
+                  <>
+                    <h3 className="text-xl font-black text-gray-900 mb-2">Venue listings are temporarily unavailable</h3>
+                    <p className="text-gray-500 font-medium max-w-xl mx-auto">
+                      We could not load the public catalogue just now. This does not mean there are no listings. Please retry in a moment or contact support.
+                    </p>
+                    <button onClick={() => router.refresh()} className="mt-6 px-6 py-3 bg-gray-900 text-white font-black text-sm rounded-xl hover:bg-gray-800 transition-colors">
+                      Retry catalogue
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="text-xl font-black text-gray-900 mb-2">No matching venues</h3>
+                    <p className="text-gray-500 font-medium max-w-sm mx-auto">Adjust your filters to find spaces in this list.</p>
+                    <button onClick={() => { setFilters(initialFilters.current); setPage(1); }} className="mt-6 px-6 py-3 bg-gray-900 text-white font-black text-sm rounded-xl hover:-translate-y-0.5 transition-all shadow-md">
+                      Reset All Filters
+                    </button>
+                  </>
+                )}
               </div>
             )}
             
@@ -259,7 +290,7 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
 
       {/* Mobile Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-[100] lg:hidden" aria-modal="true" role="dialog" aria-label="Filter options">
+        <div className="fixed inset-0 z-[10000] lg:hidden" aria-modal="true" role="dialog" aria-label="Filter options">
           <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm transition-opacity" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
           <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2rem] p-6 max-h-[85vh] overflow-y-auto shadow-2xl transition-transform">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
