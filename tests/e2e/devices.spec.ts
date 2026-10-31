@@ -42,7 +42,7 @@ test("primary CTAs reachable by touch on phone-360", async ({ browser }) => {
     const box = await el.boundingBox();
     expect(box, String(label)).not.toBeNull();
     // WCAG 2.5.8 minimum touch target (accounting for label padding).
-    expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(24);
+    expect(Math.min(box!.width, box!.height), `${String(label)} target dimensions: ${box!.width}×${box!.height}px`).toBeGreaterThanOrEqual(24);
   }
   await ctx.close();
 });
