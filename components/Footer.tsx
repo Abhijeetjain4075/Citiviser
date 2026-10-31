@@ -58,7 +58,7 @@ export default function Footer() {
               <ul className="space-y-3">
                 {exploreLinks.map((link) => (
                   <li key={link.href}>
-                    <Link href={link.href} className="text-sm text-slate-400 hover:text-[#0A4D92] transition-colors">
+                    <Link href={link.href} className="inline-flex min-h-11 items-center text-sm text-slate-400 hover:text-[#0A4D92] transition-colors">
                       {link.label}
                     </Link>
                   </li>
@@ -78,7 +78,7 @@ export default function Footer() {
                   ["Track Bookings",    "/host/bookings"],
                 ].map(([label, href]) => (
                   <li key={href}>
-                    <Link href={href} className="text-sm text-slate-400 hover:text-[#0A4D92] transition-colors">
+                    <Link href={href} className="inline-flex min-h-11 items-center text-sm text-slate-400 hover:text-[#0A4D92] transition-colors">
                       {label}
                     </Link>
                   </li>
@@ -98,7 +98,7 @@ export default function Footer() {
                 ["Terms",        "/terms"],
               ].map(([label, href]) => (
                 <li key={href}>
-                  <Link href={href} className="text-sm text-slate-400 hover:text-[#0A4D92] transition-colors">
+                  <Link href={href} className="inline-flex min-h-11 items-center text-sm text-slate-400 hover:text-[#0A4D92] transition-colors">
                     {label}
                   </Link>
                 </li>
