@@ -78,7 +78,7 @@ export default function Footer() {
                   ["Track Bookings",    "/host/bookings"],
                 ].map(([label, href]) => (
                   <li key={href}>
-                    <Link href={href} className="text-sm text-slate-400 hover:text-[#0A4D92] transition-colors">
+                    <Link href={href} className="inline-flex min-h-6 items-center text-sm text-slate-400 hover:text-[#0A4D92] transition-colors">
                       {label}
                     </Link>
                   </li>
