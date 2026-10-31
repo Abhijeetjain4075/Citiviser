@@ -61,6 +61,26 @@ export const venueAuthorityEvidence = citiviserPrivate.table(
     revocationReason: text("revocation_reason"),
   },
   (t) => ({
+    statusCheck: check(
+      "venue_authority_evidence_status_check",
+      sql`${t.status} IN ('pending_review', 'approved', 'rejected', 'revoked')`,
+    ),
+    reviewStateCheck: check(
+      "venue_authority_evidence_review_state_check",
+      sql`(
+        ${t.status} = 'pending_review'
+        AND ${t.reviewedBy} IS NULL AND ${t.reviewedAt} IS NULL
+        AND ${t.revokedAt} IS NULL AND ${t.revokedBy} IS NULL AND ${t.revocationReason} IS NULL
+      ) OR (
+        ${t.status} IN ('approved', 'rejected')
+        AND ${t.reviewedBy} IS NOT NULL AND ${t.reviewedAt} IS NOT NULL
+        AND ${t.revokedAt} IS NULL AND ${t.revokedBy} IS NULL AND ${t.revocationReason} IS NULL
+      ) OR (
+        ${t.status} = 'revoked'
+        AND ${t.reviewedBy} IS NOT NULL AND ${t.reviewedAt} IS NOT NULL
+        AND ${t.revokedAt} IS NOT NULL AND ${t.revokedBy} IS NOT NULL AND ${t.revocationReason} IS NOT NULL
+      )`,
+    ),
     uploadUnique: uniqueIndex("venue_authority_evidence_upload_idx").on(t.uploadId),
     objectPathUnique: uniqueIndex("venue_authority_evidence_object_path_idx").on(t.objectPath),
     oneActivePerVenue: uniqueIndex("venue_authority_evidence_one_active_idx")
