@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sql } from "drizzle-orm";
 
 const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
@@ -6,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   getClientIP: vi.fn(),
   getDb: vi.fn(),
   notExists: vi.fn(),
-  select: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({ requireAuth: mocks.requireAuth }));
@@ -79,7 +79,7 @@ describe("GET /api/host/claimable-venues", () => {
       resetAt: Date.now() + 60_000,
     });
     mocks.getClientIP.mockReturnValue("203.0.113.14");
-    mocks.notExists.mockReturnValue({ kind: "no-active-booking" });
+    mocks.notExists.mockReturnValue(sql`true`);
     setup();
   });
 
