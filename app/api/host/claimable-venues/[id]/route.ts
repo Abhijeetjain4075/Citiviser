@@ -79,7 +79,6 @@ export async function GET(
         propertyName: venues.propertyName,
         propertyType: venues.propertyType,
         listingType: venues.listingType,
-        address: venues.address,
         city: venues.city,
         state: venues.state,
         status: venues.status,
@@ -118,15 +117,15 @@ export async function GET(
       return jsonError("This listing requires manual support review before it can be claimed.", 409);
     }
 
-    // Deliberately omit price, description, images, owner/contact details,
-    // payout information, status, verification and internal audit metadata.
+    // Deliberately omit the street address, price, description, images,
+    // owner/contact details, payout information, status, verification and
+    // internal audit metadata.
     return NextResponse.json({
       venue: {
         id: venue.id,
         propertyName: venue.propertyName,
         category: venue.propertyType,
         listingType: venue.listingType,
-        address: venue.address,
         city: venue.city,
         state: venue.state,
       },
