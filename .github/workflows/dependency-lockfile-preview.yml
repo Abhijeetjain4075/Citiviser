@@ -134,9 +134,24 @@ jobs:
           const lock = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/package-lock.generated.json', 'utf8'));
           const root = lock.packages?.[''];
           if (!root) throw new Error('Generated lockfile is missing its root package entry.');
-          for (const key of ['dependencies', 'devDependencies', 'optionalDependencies', 'overrides']) {
+          for (const key of ['dependencies', 'devDependencies', 'optionalDependencies']) {
             if (JSON.stringify(root[key] ?? {}) !== JSON.stringify(manifest[key] ?? {})) {
               throw new Error(`Generated lockfile root mismatch for package.json field: ${key}`);
+            }
+          }
+          // npm package-lock v2 records resolved package versions, but it does
+          // not persist package.json's overrides object in packages[""].
+          // Verify the concrete override resolutions instead of comparing an
+          // override field that the lockfile format intentionally omits.
+          const expected = {
+            'node_modules/follow-redirects': '1.16.2',
+            'node_modules/glob': '14.0.3',
+            'node_modules/glob/node_modules/minimatch': '11.0.3',
+          };
+          for (const [path, version] of Object.entries(expected)) {
+            const actual = lock.packages?.[path]?.version;
+            if (actual !== version) {
+              throw new Error(`Patched dependency resolution mismatch for ${path}: expected ${version}, got ${actual ?? 'missing'}`);
             }
           }
           NODE
