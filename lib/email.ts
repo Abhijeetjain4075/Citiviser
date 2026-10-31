@@ -7,9 +7,18 @@ import { getBaseUrl } from "@/lib/site";
 //       Until then, emails are sent from onboarding@resend.dev and only
 //       deliverable to the address you verified during Resend sign-up.
 
-const RESEND_API_KEY = process.env.RESEND_API_KEY ?? "";
-const FROM           = process.env.EMAIL_FROM ?? "Citiviser <onboarding@resend.dev>";
+const RESEND_API_KEY = (process.env.RESEND_API_KEY ?? "").trim();
+const FROM = (process.env.EMAIL_FROM ?? "").trim();
 const BASE_URL = getBaseUrl();
+const EMAIL_TIMEOUT_MS = 12_000;
+
+function emailConfigurationError(): "missing_api_key" | "missing_sender" | "invalid_sender" | null {
+  if (!RESEND_API_KEY) return "missing_api_key";
+  if (!FROM) return "missing_sender";
+  // Header newlines must never be accepted from an environment variable.
+  if (/[\\r\\n]/.test(FROM)) return "invalid_sender";
+  return null;
+}
 
 // ── Shared email shell ────────────────────────────────────────────────────────
 function shell(title: string, bodyHtml: string): string {
@@ -65,17 +74,53 @@ function shell(title: string, bodyHtml: string): string {
 
 // ── Generic send helper ───────────────────────────────────────────────────────
 async function sendEmail(to: string, subject: string, html: string): Promise<void> {
-  if (!RESEND_API_KEY) return; // gracefully skip when env var not set
+  const configurationError = emailConfigurationError();
+  if (configurationError) {
+    // Deliberately do not fall back to onboarding@resend.dev: that sender is
+    // restricted to verified test recipients and would silently fail for users.
+    // Keep the main booking/lead transaction independent of optional email
+    // delivery, but make missing production configuration observable.
+    console.warn("[email] transactional delivery skipped", {
+      reason: configurationError,
+    });
+    return;
+  }
 
-  await fetch("https://api.resend.com/emails", {
-    method:  "POST",
-    headers: {
-      "Authorization": `Bearer ${RESEND_API_KEY}`,
-      "Content-Type":  "application/json",
-    },
-    body: JSON.stringify({ from: FROM, to, subject, html }),
-  });
-  // Non-critical: we don't throw on send failure so a bad email never blocks the main action
+  if (!to || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)) {
+    console.warn("[email] transactional delivery skipped", {
+      reason: "invalid_recipient",
+    });
+    return;
+  }
+
+  // Subjects are mail headers, not HTML. Remove CR/LF to prevent header
+  // injection and cap length before sending to the provider.
+  const safeSubject = subject.replace(/[\\r\\n]+/g, " ").slice(0, 240);
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from: FROM, to, subject: safeSubject, html }),
+      signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      // Provider response bodies can contain recipient details. Record only
+      // the HTTP status; never log the API key, recipient or rendered email.
+      console.error("[email] transactional provider rejected delivery", {
+        status: response.status,
+      });
+    }
+  } catch (error) {
+    console.error("[email] transactional provider request failed", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      timedOut: error instanceof Error && error.name === "TimeoutError",
+    });
+  }
 }
 
 // ── Styled helpers ────────────────────────────────────────────────────────────
