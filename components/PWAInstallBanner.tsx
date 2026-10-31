@@ -23,9 +23,13 @@ function persistDismissal() {
 export default function PWAInstallBanner() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isVisible, setIsVisible] = useState(false);
+  const [listenerReady, setListenerReady] = useState(false);
 
   useEffect(() => {
-    if (isDismissedRecently()) return;
+    if (isDismissedRecently()) {
+      setListenerReady(true);
+      return;
+    }
 
     // 1. beforeinstallprompt wired below with cleanup (StrictMode-safe).
     const onBeforeInstall = (e: Event) => {
@@ -44,6 +48,7 @@ export default function PWAInstallBanner() {
     // 2. Hide banner if the app is already installed
     window.addEventListener('appinstalled', onInstalled);
     window.addEventListener('beforeinstallprompt', onBeforeInstall as EventListener);
+    setListenerReady(true);
     return () => {
       window.removeEventListener('appinstalled', onInstalled);
       window.removeEventListener('beforeinstallprompt', onBeforeInstall as EventListener);
@@ -69,7 +74,9 @@ export default function PWAInstallBanner() {
     setDeferredPrompt(null);
   };
 
-  if (!isVisible) return null;
+  if (!isVisible) {
+    return listenerReady ? <span hidden data-testid="pwa-install-listener-ready" /> : null;
+  }
 
   return (
     <div data-testid="pwa-install-banner" className="relative z-40 w-full animate-in slide-in-from-top duration-500">
