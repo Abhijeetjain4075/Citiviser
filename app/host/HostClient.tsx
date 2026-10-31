@@ -5,7 +5,7 @@
  * ARCHITECTURE: Omni-Matrix Routing, Zero-Bypass Financial Capture, 100/100 CWV
  */
 
-import React, { useState, useEffect, useCallback, Suspense } from "react";
+import React, { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
@@ -17,11 +17,21 @@ import { useEscapeKey } from "@/hooks/useEscapeKey";
 import LoginModal from "@/components/LoginModal";
 import Image from "next/image";
 import { 
-  CheckCircle, Building2, Plus, Zap, 
-  ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard 
+  CheckCircle, Building2, Plus, Zap, Search,
+  ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard
 } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
 import { generateGodLevelSchema } from "@/lib/rankEngine";
+
+interface ClaimableVenueSearchResult {
+  id: string;
+  slug: string | null;
+  propertyName: string;
+  category: string | null;
+  listingType: string;
+  city: string | null;
+  state: string | null;
+}
 
 const AMENITIES_LIST = ["Parking","AC","Catering","DJ Setup","Pool","WiFi","Power Backup","Security","Decor","Projector","Lawn","Stage","Valet","Bar","CCTV","Changing Room","Bridal Suite"];
 
@@ -90,6 +100,15 @@ function HostAcquisitionPortal() {
   // 🌟 THE STATE MACHINE TOGGLE
   const [isClaimMode, setIsClaimMode] = useState(false);
 
+  // Ownerless legacy inventory is searchable only through the authenticated,
+  // verified-email host API. Results never contain contacts or payout details.
+  const [claimSearchQuery, setClaimSearchQuery] = useState("");
+  const [claimSearchResults, setClaimSearchResults] = useState<ClaimableVenueSearchResult[]>([]);
+  const [claimSearchLoading, setClaimSearchLoading] = useState(false);
+  const [claimSearchError, setClaimSearchError] = useState("");
+  const [claimSearchSubmitted, setClaimSearchSubmitted] = useState(false);
+  const claimSearchController = useRef<AbortController | null>(null);
+
   // CLOUDINARY UPLOAD STATE
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -121,32 +140,90 @@ function HostAcquisitionPortal() {
     loadVenues();
   }, [user, authLoading, loadVenues]);
 
-  // 🌟 PEAK LOGIC: The Claim Interceptor (Postgres-backed)
+  // Resolve a direct claim link through a host-only minimal projection.
+  // The public guest venue endpoint remains restricted to bookable inventory.
   useEffect(() => {
+    if (!claimId || authLoading || !user) return;
+    let cancelled = false;
+
     async function checkClaimId() {
-      if (!claimId) return;
       try {
-        const res = await fetch(`/api/venues/${encodeURIComponent(claimId)}`, { credentials: "include" });
-        if (!res.ok) return;
-        const data = await res.json();
-        const venue = data.venue;
-        if (venue && venue.status === "unclaimed") {
+        const res = await fetch(
+          `/api/host/claimable-venues/${encodeURIComponent(claimId!)}`,
+          { credentials: "include", cache: "no-store" },
+        );
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (!cancelled && typeof body.error === "string") setError(body.error);
+          return;
+        }
+        const venue = body.venue;
+        if (!cancelled && venue?.claimable === true) {
           setIsClaimMode(true);
           setFormOpen(true);
-          setForm(f => ({
-            ...f,
+          setForm((current) => ({
+            ...current,
             propertyName: venue.propertyName || "",
             category: venue.propertyType || "Banquet Hall",
-            city: venue.city === "New Delhi" ? "Delhi" : venue.city || "", 
-            location: venue.address || "",
+            listingType: venue.listingType || "Venue",
+            city: venue.city === "New Delhi" ? "Delhi" : venue.city || "",
+            state: venue.state || "",
+            location: "",
           }));
         }
-      } catch (e: any) {
-        console.error("Error fetching claim data:", e);
+      } catch {
+        if (!cancelled) setError("Unable to load this listing for claim review. Please retry.");
       }
     }
-    checkClaimId();
-  }, [claimId]);
+
+    void checkClaimId();
+    return () => { cancelled = true; };
+  }, [claimId, user?.uid, authLoading]);
+
+  useEffect(() => () => {
+    claimSearchController.current?.abort();
+  }, []);
+
+  const handleClaimSearch = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const query = claimSearchQuery.trim().replace(/\\s+/g, " ");
+    setClaimSearchError("");
+    setClaimSearchSubmitted(true);
+    setClaimSearchResults([]);
+
+    if (query.length < 3 || query.length > 80) {
+      setClaimSearchError("Enter at least 3 characters (maximum 80).");
+      return;
+    }
+
+    claimSearchController.current?.abort();
+    const controller = new AbortController();
+    claimSearchController.current = controller;
+    setClaimSearchLoading(true);
+    try {
+      const response = await fetch(
+        `/api/host/claimable-venues?q=${encodeURIComponent(query)}`,
+        { credentials: "include", cache: "no-store", signal: controller.signal },
+      );
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof body.error === "string"
+          ? body.error
+          : "Existing listing search is temporarily unavailable.");
+      }
+      setClaimSearchResults(Array.isArray(body.venues) ? body.venues : []);
+    } catch (searchError) {
+      if (searchError instanceof Error && searchError.name === "AbortError") return;
+      setClaimSearchError(searchError instanceof Error
+        ? searchError.message
+        : "Existing listing search failed. Please retry.");
+    } finally {
+      if (claimSearchController.current === controller) {
+        claimSearchController.current = null;
+        setClaimSearchLoading(false);
+      }
+    }
+  };
 
   const toggleAmenity = (a: string) => {
     setForm(f => ({
@@ -340,6 +417,94 @@ function HostAcquisitionPortal() {
         </header>
 
         <section className="container px-5 mx-auto max-w-7xl py-10">
+          <section className="mb-10 rounded-3xl border border-blue-100 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="claim-existing-heading">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="max-w-2xl">
+                <p className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#0A4D92]/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-[#0A4D92]">
+                  <Search className="h-3.5 w-3.5" /> Existing inventory
+                </p>
+                <h2 id="claim-existing-heading" className="text-xl font-black tracking-tight text-slate-900">
+                  Is your venue already listed on Citiviser?
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  Search by the beginning of its name or city. Legacy listings are not bookable until the host claim and publication review are complete.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleClaimSearch} className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <label htmlFor="claimable-venue-search" className="sr-only">Search existing venue name or city</label>
+              <input
+                id="claimable-venue-search"
+                type="search"
+                value={claimSearchQuery}
+                onChange={(event) => {
+                  claimSearchController.current?.abort();
+                  claimSearchController.current = null;
+                  setClaimSearchLoading(false);
+                  setClaimSearchQuery(event.target.value);
+                  setClaimSearchResults([]);
+                  setClaimSearchSubmitted(false);
+                  setClaimSearchError("");
+                }}
+                minLength={3}
+                maxLength={80}
+                placeholder="Enter venue name or city (at least 3 characters)"
+                className="min-h-12 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-900 outline-none transition-colors placeholder:font-normal placeholder:text-slate-400 focus:border-[#0A4D92] focus:bg-white focus:ring-2 focus:ring-[#0A4D92]/10"
+              />
+              <button
+                type="submit"
+                disabled={claimSearchLoading || claimSearchQuery.trim().length < 3}
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#0A4D92] px-6 text-sm font-black text-white transition-colors hover:bg-[#083d75] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {claimSearchLoading
+                  ? <><Loader2 className="h-4 w-4 animate-spin" /> Searching</>
+                  : <><Search className="h-4 w-4" /> Find my listing</>}
+              </button>
+            </form>
+
+            {claimSearchError && (
+              <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                {claimSearchError}
+              </p>
+            )}
+
+            {claimSearchSubmitted && !claimSearchLoading && !claimSearchError && claimSearchResults.length === 0 && (
+              <p role="status" className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                No matching claimable listings were found. Try another name or city, or use “List New” to submit a property for review.
+              </p>
+            )}
+
+            {claimSearchResults.length > 0 && (
+              <div className="mt-4 space-y-2" aria-live="polite">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {claimSearchResults.length} matching listing{claimSearchResults.length === 1 ? "" : "s"}
+                </p>
+                <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+                  {claimSearchResults.map((listing) => (
+                    <li key={listing.id}>
+                      <Link
+                        href={`/host?claimId=${encodeURIComponent(listing.id)}`}
+                        className="flex min-h-16 items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 transition-colors hover:border-[#0A4D92]/40 hover:bg-blue-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A4D92]"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-black text-slate-900">{listing.propertyName}</span>
+                          <span className="mt-1 block truncate text-xs font-medium text-slate-500">
+                            {[listing.city, listing.state, listing.category].filter(Boolean).join(" · ")}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-xs font-black text-[#0A4D92]">Claim →</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  Search results show only listing names and locations. A claim submission is reviewed and does not publish a listing automatically.
+                </p>
+              </div>
+            )}
+          </section>
+
           {result && (
             <div className="mb-8 p-5 bg-green-50/50 border border-green-200/60 rounded-2xl flex items-start gap-4 animate-fade-in" role="alert">
               <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0 mt-0.5" />
