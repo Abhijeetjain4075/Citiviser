@@ -257,29 +257,35 @@ export async function reviewVenueClaimRequest(
   }
 
   // Load only the claimant identity required for the approval decision.
-  const db = getDb();
-  const requestRows = await db
-    .select({
-      id: moderationLogs.id,
-      venueId: moderationLogs.docId,
-      claimantUid: moderationLogs.authorUid,
-      decision: moderationLogs.decision,
-      type: moderationLogs.type,
-    })
-    .from(moderationLogs)
-    .where(eq(moderationLogs.id, data.requestId))
-    .limit(1);
-  const claimRequest = requestRows[0];
-  if (!claimRequest || claimRequest.type !== "venue_claim_request" || claimRequest.decision !== "submitted" || !claimRequest.claimantUid) {
-    return { success: false, error: "The claim request was not found or is not reviewable." };
-  }
-
+  let claimRequest;
   let claimant = null;
-  if (data.decision === "approved") {
-    claimant = await getUserById(claimRequest.claimantUid);
-    if (!claimant || claimant.deletedAt || !claimant.emailVerified || !claimant.email) {
-      return { success: false, error: "The claimant's verified account is no longer eligible for ownership transfer." };
+  try {
+    const db = getDb();
+    const requestRows = await db
+      .select({
+        id: moderationLogs.id,
+        venueId: moderationLogs.docId,
+        claimantUid: moderationLogs.authorUid,
+        decision: moderationLogs.decision,
+        type: moderationLogs.type,
+      })
+      .from(moderationLogs)
+      .where(eq(moderationLogs.id, data.requestId))
+      .limit(1);
+    claimRequest = requestRows[0];
+    if (!claimRequest || claimRequest.type !== "venue_claim_request" || claimRequest.decision !== "submitted" || !claimRequest.claimantUid) {
+      return { success: false, error: "The claim request was not found or is not reviewable." };
     }
+
+    if (data.decision === "approved") {
+      claimant = await getUserById(claimRequest.claimantUid);
+      if (!claimant || claimant.deletedAt || !claimant.emailVerified || !claimant.email) {
+        return { success: false, error: "The claimant's verified account is no longer eligible for ownership transfer." };
+      }
+    }
+  } catch {
+    return { success: false, error: "The claim review service is temporarily unavailable. Please retry." };
+  }
 
     try {
       // This happens only after evidence review; a host role without a venue
