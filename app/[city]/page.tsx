@@ -158,7 +158,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
     faqs: faqs
   });
   return (
-    <main className="min-h-screen bg-slate-50/50 pb-20" aria-label={`Event Venues in ${cityName}`}>
+    <div className="min-h-screen bg-slate-50/50 pb-20">
 
       {/* 🌟 INVISIBLE KNOWLEDGE GRAPH INJECTIONS */}
       {venues.length > 0 && (
@@ -322,7 +322,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
         </nav>
 
       </section>
-    </main>
+    </div>
   );
       }
 
