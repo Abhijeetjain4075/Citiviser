@@ -7,12 +7,12 @@ import { test, expect } from "@playwright/test";
 test("homepage renders marketplace hero", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle(/Citiviser/i);
-  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.locator("#main-content")).toBeVisible();
 });
 
 test("venues directory loads", async ({ page }) => {
   await page.goto("/venues");
-  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.locator("#main")).toBeVisible();
 });
 
 test("health endpoint reports status", async ({ request }) => {
