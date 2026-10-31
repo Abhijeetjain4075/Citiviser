@@ -1,0 +1,265 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  requireAuth: vi.fn(),
+  requireAdmin: vi.fn(),
+  getUserById: vi.fn(),
+  checkRateLimit: vi.fn(),
+  dbAtomic: vi.fn(),
+  getDb: vi.fn(),
+  audit: vi.fn(),
+  promoteHostRole: vi.fn(),
+  dispatchNotification: vi.fn(),
+  generateId: vi.fn(),
+  revalidatePath: vi.fn(),
+}));
+
+vi.mock("@/db/client", () => ({ dbAtomic: mocks.dbAtomic, getDb: mocks.getDb }));
+vi.mock("@/lib/auth", () => ({ requireAuth: mocks.requireAuth, requireAdmin: mocks.requireAdmin }));
+vi.mock("@/db/repo/users", () => ({ getUserById: mocks.getUserById }));
+vi.mock("@/lib/rateLimit", () => ({ checkRateLimit: mocks.checkRateLimit }));
+vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
+vi.mock("@/lib/hostRole", () => ({ promoteHostRole: mocks.promoteHostRole }));
+vi.mock("@/db/repo/notifications", () => ({ dispatchNotification: mocks.dispatchNotification }));
+vi.mock("@/lib/id", () => ({ generateId: mocks.generateId }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+
+import { reviewVenueClaimRequest, submitVenueClaimRequest } from "./venueClaims";
+
+const caller = {
+  uid: "host-123", email: "host@example.test", emailVerified: true,
+  isAdmin: false, isHost: false, name: "Host",
+};
+const profile = {
+  id: "host-123", email: "host@example.test", emailVerified: true,
+  name: "Host", deletedAt: null,
+};
+const venue = {
+  id: "venue_legacy_123", status: "published", ownerUid: null, deletedAt: null,
+};
+const requestRow = {
+  id: "claim_request_12345678", docId: "venue_legacy_123",
+  authorUid: "host-123", type: "venue_claim_request", decision: "submitted",
+};
+
+function queryFor(rows: unknown[]) {
+  const query = {
+    from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    for: vi.fn().mockResolvedValue(rows),
+  };
+  return query;
+}
+
+function setupTransaction(rows: unknown[]) {
+  const queue = [...rows];
+  const insertValues = vi.fn().mockResolvedValue(undefined);
+  const updateWhere = vi.fn().mockResolvedValue([]);
+  const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
+  const tx = {
+    select: vi.fn(() => queryFor(queue.shift() ?? [])),
+    insert: vi.fn(() => ({ values: insertValues })),
+    update: vi.fn(() => ({ set: updateSet })),
+  };
+  mocks.dbAtomic.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx));
+  return { tx, insertValues, updateSet, updateWhere };
+}
+
+function requestForm(overrides: Record<string, string> = {}) {
+  const form = new FormData();
+  form.set("venueId", "venue_legacy_123");
+  form.set("authorityRelationship", "owner");
+  form.set("note", "I am the property owner and can provide ownership records.");
+  for (const [key, value] of Object.entries(overrides)) form.set(key, value);
+  return form;
+}
+
+function reviewForm(decision: "approved" | "rejected", overrides: Record<string, string> = {}) {
+  const form = new FormData();
+  form.set("requestId", requestRow.id);
+  form.set("decision", decision);
+  form.set("reason", "Reviewed the submitted property authority records and verified the claimant.");
+  if (decision === "approved") form.set("evidenceReference", "CASE-VERIFY-2026-001");
+  for (const [key, value] of Object.entries(overrides)) form.set(key, value);
+  return form;
+}
+
+describe("secure venue claim request workflow", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.requireAuth.mockResolvedValue(caller);
+    mocks.requireAdmin.mockResolvedValue({ ...caller, isAdmin: true });
+    mocks.getUserById.mockResolvedValue(profile);
+    mocks.checkRateLimit.mockResolvedValue({ allowed: true, remaining: 2, resetAt: Date.now() + 60_000, backendUnavailable: false });
+    mocks.audit.mockResolvedValue(undefined);
+    mocks.promoteHostRole.mockResolvedValue(undefined);
+    mocks.dispatchNotification.mockResolvedValue(undefined);
+    mocks.generateId.mockReturnValue("claim_request_12345678");
+    mocks.revalidatePath.mockReturnValue(undefined);
+  });
+
+  it("stores a claim request event without changing venue ownership or payout fields", async () => {
+    const { tx, insertValues, updateSet } = setupTransaction([
+      [venue], // locked venue
+      [],      // active bookings
+      [],      // active leads
+      [],      // prior claim requests
+    ]);
+
+    const result = await submitVenueClaimRequest(requestForm());
+
+    expect(result).toEqual({
+      success: true,
+      data: { venueId: "venue_legacy_123", requestId: "claim_request_12345678" },
+    });
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      id: "claim_request_12345678",
+      type: "venue_claim_request",
+      docId: "venue_legacy_123",
+      authorUid: "host-123",
+      decision: "submitted",
+    }));
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(updateSet).not.toHaveBeenCalled();
+    expect(mocks.promoteHostRole).not.toHaveBeenCalled();
+    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({
+      action: "venue.claim.requested",
+      metadata: expect.objectContaining({ ownershipTransferred: false }),
+    }));
+  });
+
+  it("requires a verified Auth email and matching canonical profile before request creation", async () => {
+    mocks.getUserById.mockResolvedValue({ ...profile, email: "legacy-collision@example.test" });
+
+    const result = await submitVenueClaimRequest(requestForm());
+
+    expect(result.success).toBe(false);
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("requires the authenticated email to be verified", async () => {
+    mocks.requireAuth.mockResolvedValue({ ...caller, emailVerified: false });
+
+    const result = await submitVenueClaimRequest(requestForm());
+
+    expect(result.success).toBe(false);
+    expect(mocks.getUserById).not.toHaveBeenCalled();
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("blocks claim requests when an active reservation exists", async () => {
+    const { tx, insertValues } = setupTransaction([
+      [venue],
+      [{ id: "booking_active_1" }],
+    ]);
+
+    const result = await submitVenueClaimRequest(requestForm());
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/active reservation/i);
+    expect(tx.insert).not.toHaveBeenCalled();
+    expect(insertValues).not.toHaveBeenCalled();
+  });
+
+  it("blocks duplicate requests while a prior request has no review event", async () => {
+    const { tx, insertValues } = setupTransaction([
+      [venue],
+      [],
+      [],
+      [{ id: "claim_previous_12345678" }],
+      [], // no review event for the prior request
+    ]);
+
+    const result = await submitVenueClaimRequest(requestForm());
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/already under review/i);
+    expect(tx.insert).not.toHaveBeenCalled();
+    expect(insertValues).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the distributed request limiter is unavailable", async () => {
+    mocks.checkRateLimit.mockResolvedValue({
+      allowed: false, remaining: 0, resetAt: Date.now() + 60_000, backendUnavailable: true,
+    });
+
+    const result = await submitVenueClaimRequest(requestForm());
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/temporarily unavailable/i);
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("requires an evidence reference before an administrator can approve", async () => {
+    const result = await reviewVenueClaimRequest(reviewForm("approved", { evidenceReference: "" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/evidence/i);
+    expect(mocks.getDb).not.toHaveBeenCalled();
+    expect(mocks.promoteHostRole).not.toHaveBeenCalled();
+  });
+
+  it("transfers ownership only after admin approval and keeps publication pending", async () => {
+    mocks.getDb.mockReturnValue({
+      select: vi.fn(() => ({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue([requestRow]),
+      })),
+    });
+    const { tx, insertValues, updateSet } = setupTransaction([
+      [requestRow], // lock request
+      [],            // no prior review
+      [venue],       // lock venue
+      [],            // no active bookings
+      [],            // no active leads
+    ]);
+
+    const result = await reviewVenueClaimRequest(reviewForm("approved"));
+
+    expect(result).toEqual({ success: true, data: { venueId: "venue_legacy_123" } });
+    expect(mocks.promoteHostRole).toHaveBeenCalledWith("host-123", false);
+    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({
+      ownerUid: "host-123",
+      ownerEmail: "host@example.test",
+      ownerPhone: null,
+      hostUpiId: null,
+      status: "pending",
+      verified: false,
+    }));
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      type: "venue_claim_review",
+      docId: requestRow.id,
+      authorUid: "host-123",
+      decision: "approved",
+    }));
+  });
+
+  it("records a rejection without granting host role or changing the venue", async () => {
+    mocks.getDb.mockReturnValue({
+      select: vi.fn(() => ({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue([requestRow]),
+      })),
+    });
+    const { tx, insertValues, updateSet } = setupTransaction([
+      [requestRow],
+      [],      // no prior review
+      [venue], // locked venue
+    ]);
+
+    const result = await reviewVenueClaimRequest(reviewForm("rejected"));
+
+    expect(result.success).toBe(true);
+    expect(mocks.promoteHostRole).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(updateSet).not.toHaveBeenCalled();
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      type: "venue_claim_review",
+      decision: "rejected",
+    }));
+  });
+});
