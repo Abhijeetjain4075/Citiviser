@@ -31,6 +31,20 @@ BEGIN
 END
 $roles$;
 
+-- CI contract stub for the Supabase Storage bucket metadata API. Production
+-- migrations create buckets through storage.buckets; object bytes remain in
+-- the Storage service and are never simulated in this SQL harness.
+CREATE SCHEMA IF NOT EXISTS storage;
+CREATE TABLE IF NOT EXISTS storage.buckets (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  public boolean NOT NULL DEFAULT false,
+  file_size_limit bigint,
+  allowed_mime_types text[],
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid
