@@ -24,6 +24,7 @@ import { getUserById } from "@/db/repo/users";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import type { ActionResult } from "@/types";
+import { emailNewBooking } from "@/lib/email";
 
 const LEAD_SCHEMA = z.object({
   venueId:         z.string().trim().min(1, "Venue is required"),
@@ -219,6 +220,21 @@ export async function submitLead(
       });
     } catch (err) {
       console.error("[leads] host notification failed:", err);
+    }
+
+    // External email is optional and runs only after the inquiry is committed.
+    // It must never roll back the lead or affect the guest's successful submit.
+    try {
+      await emailNewBooking({
+        to: venueOwner.email ?? venue.ownerEmail ?? "",
+        ownerName: venue.ownerName ?? "Host",
+        guestName: data.guestName,
+        venueName: venue.propertyName,
+        eventDate: data.eventDate,
+        guestPhone: data.guestPhone,
+      });
+    } catch (err) {
+      console.error("[email] new inquiry notification failed:", err instanceof Error ? err.name : "UnknownError");
     }
 
     return { success: true, data: { leadId, venueName: venue.propertyName } };
