@@ -37,9 +37,13 @@ const profile = {
 const venue = {
   id: "venue_legacy_123", status: "published", ownerUid: null, deletedAt: null,
 };
+// Shape returned by the Drizzle projection in reviewVenueClaimRequest.
 const requestRow = {
-  id: "claim_request_12345678", docId: "venue_legacy_123",
-  authorUid: "host-123", type: "venue_claim_request", decision: "submitted",
+  id: "claim_request_12345678",
+  venueId: "venue_legacy_123",
+  claimantUid: "host-123",
+  type: "venue_claim_request",
+  decision: "submitted",
 };
 
 function queryFor(rows: unknown[]) {
