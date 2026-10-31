@@ -106,10 +106,11 @@ describe("secure venue claim request workflow", () => {
 
   it("stores a claim request event without changing venue ownership or payout fields", async () => {
     const { tx, insertValues, updateSet } = setupTransaction([
-      [venue], // locked venue
-      [],      // active bookings
-      [],      // active leads
-      [],      // prior claim requests
+      [venue],   // locked venue
+      [profile], // locked, canonical claimant profile
+      [],        // active bookings
+      [],        // active leads
+      [],        // prior claim requests
     ]);
 
     const result = await submitVenueClaimRequest(requestForm());
@@ -156,6 +157,7 @@ describe("secure venue claim request workflow", () => {
   it("blocks claim requests when an active reservation exists", async () => {
     const { tx, insertValues } = setupTransaction([
       [venue],
+      [profile],
       [{ id: "booking_active_1" }],
     ]);
 
@@ -170,6 +172,7 @@ describe("secure venue claim request workflow", () => {
   it("blocks duplicate requests while a prior request has no review event", async () => {
     const { tx, insertValues } = setupTransaction([
       [venue],
+      [profile],
       [],
       [],
       [{ id: "claim_previous_12345678" }],
@@ -217,6 +220,7 @@ describe("secure venue claim request workflow", () => {
       [requestRow], // lock request
       [],            // no prior review
       [venue],       // lock venue
+      [profile],     // re-lock the current claimant profile
       [],            // no active bookings
       [],            // no active leads
     ]);
