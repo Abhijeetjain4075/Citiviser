@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import { sql } from "drizzle-orm";
 
 const mocks = vi.hoisted(() => ({
