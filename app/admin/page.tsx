@@ -215,7 +215,12 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
           </h1>
           <p className="text-slate-500 mt-2 text-sm">Postgres-backed. Realtime. Indexed.</p>
         </div>
-        <Link href="/" className="text-sm font-bold text-slate-500 hover:text-slate-900">← Back to site</Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href="/admin/venue-claims" className="inline-flex min-h-11 items-center rounded-xl bg-[#0A4D92] px-4 text-sm font-bold text-white hover:bg-[#083d75]">
+            Venue claim reviews
+          </Link>
+          <Link href="/" className="text-sm font-bold text-slate-500 hover:text-slate-900">← Back to site</Link>
+        </div>
       </header>
 
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
