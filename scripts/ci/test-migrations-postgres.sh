@@ -592,4 +592,72 @@ if [[ "$first_status" -ne 0 || "$second_status" -eq 0 ]] || ! grep -Fq 'Listing 
 fi
 rm -rf "$parallel_tmp"
 
+printf '\\n==> Apply publication-authority constraint and test future-write enforcement\\n'
+apply_migration 0013
+"${PSQL[@]}" <<'SQL'
+-- Existing historical rows remain visible to remediation; new publication must
+-- carry both verified host authority and a non-null host identity.
+INSERT INTO public.venues
+  (id, listing_type, property_name, property_type, slug, price, owner_uid, status, verified)
+VALUES
+  ('ci-publication-valid', 'Venue', 'CI Verified Venue', 'Banquet Hall',
+   'ci-publication-valid', '1000', 'ci-stay-host', 'published', true),
+  ('ci-publication-pending', 'Venue', 'CI Pending Venue', 'Banquet Hall',
+   'ci-publication-pending', '1000', NULL, 'pending', false);
+
+DO $publication_authority_contract$
+BEGIN
+  BEGIN
+    INSERT INTO public.venues
+      (id, listing_type, property_name, property_type, slug, price, owner_uid, status, verified)
+    VALUES
+      ('ci-publication-unverified', 'Venue', 'CI Unverified Venue', 'Banquet Hall',
+       'ci-publication-unverified', '1000', 'ci-stay-host', 'published', false);
+    RAISE EXCEPTION '0013 allowed a published venue without verified host authority';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.venues
+      (id, listing_type, property_name, property_type, slug, price, owner_uid, status, verified)
+    VALUES
+      ('ci-publication-ownerless', 'Venue', 'CI Ownerless Venue', 'Banquet Hall',
+       'ci-publication-ownerless', '1000', NULL, 'published', true);
+    RAISE EXCEPTION '0013 allowed a published venue without a host owner';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.venues
+    WHERE id='ci-publication-valid'
+      AND status='published' AND verified IS TRUE AND owner_uid='ci-stay-host'
+  ) THEN
+    RAISE EXCEPTION '0013 rejected a valid verified, host-owned published venue';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.venues
+    WHERE id='ci-publication-pending'
+      AND status='pending' AND verified IS FALSE AND owner_uid IS NULL
+  ) THEN
+    RAISE EXCEPTION '0013 must permit unclaimed or unverified records to remain pending';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname='venues_published_requires_verified_owner'
+      AND conrelid='public.venues'::regclass
+      AND (contype <> 'c' OR convalidated)
+  ) THEN
+    RAISE EXCEPTION '0013 must preserve the deliberate NOT VALID legacy-data posture';
+  END IF;
+END
+$publication_authority_contract$;
+
+DELETE FROM public.venues
+WHERE id IN ('ci-publication-valid', 'ci-publication-pending');
+SQL
+
 ${PSQL[@]} --command "SELECT 'Migration contract tests passed' AS result;"
