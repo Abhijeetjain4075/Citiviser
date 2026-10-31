@@ -80,6 +80,38 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Install Playwright Chromium for public smoke tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Run read-only Playwright smoke suite
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm run start -- --hostname 127.0.0.1 > "$RUNNER_TEMP/citiviser-next-start.log" 2>&1 &
+          server_pid=$!
+          cleanup() {
+            kill "$server_pid" 2>/dev/null || true
+            wait "$server_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for _ in $(seq 1 45); do
+            if curl --silent --fail http://127.0.0.1:3000/ -o /dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" -ne 1 ]]; then
+            cat "$RUNNER_TEMP/citiviser-next-start.log"
+            echo "Next.js server did not become ready."
+            exit 1
+          fi
+          npm run test:e2e -- --reporter=line
+
       - name: Commit only the verified lockfile to the current mavis head
         shell: bash
         run: |
