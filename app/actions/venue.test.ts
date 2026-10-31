@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   requireAdmin: vi.fn(),
+  requireHostOrAdmin: vi.fn(),
   getUserById: vi.fn(),
   getUserByEmail: vi.fn(),
   checkRateLimit: vi.fn(),
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({
   requireAuth: mocks.requireAuth,
   requireAdmin: mocks.requireAdmin,
+  requireHostOrAdmin: mocks.requireHostOrAdmin,
 }));
 vi.mock("@/db/repo/users", () => ({
   getUserById: mocks.getUserById,
@@ -43,6 +45,7 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 import {
   claimVenue,
   createVenue,
+  createVenueAuthorityUpload,
   deleteVenueAsAdmin,
   reviewVenueAuthorityEvidenceAsAdmin,
   revokeVenueVerificationAsAdmin,
@@ -224,6 +227,71 @@ function setupModerationTransaction(options: {
   return { tx, select, updateSet, updateReturning, insertValues };
 }
 
+describe("private host authority evidence upload authorization", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.requireHostOrAdmin.mockResolvedValue({
+      uid: "host-123",
+      email: "host@example.test",
+      isAdmin: false,
+      isHost: true,
+    });
+    mocks.checkRateLimit.mockResolvedValue({ allowed: true, backendUnavailable: false });
+  });
+
+  it("rejects a host attempting to upload evidence for another host's venue", async () => {
+    const venueRows = [{
+      id: "venue-owned-by-another-host",
+      ownerUid: "different-host",
+      status: "pending",
+      verified: false,
+      deletedAt: null,
+    }];
+    const limit = vi.fn().mockReturnValue({
+      for: vi.fn().mockResolvedValue(venueRows),
+    });
+    const selectChain = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit,
+    };
+    const tx = {
+      select: vi.fn(() => selectChain),
+      insert: vi.fn(),
+    };
+    mocks.dbAtomic.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx));
+
+    const form = new FormData();
+    form.set("venueId", "venue-owned-by-another-host");
+    form.set("method", "official_website");
+    form.set("contentType", "application/pdf");
+    form.set("expectedSize", "1024");
+
+    const result = await createVenueAuthorityUpload(form);
+
+    expect(result).toMatchObject({ success: false });
+    expect((result as { error: string }).error).toContain("claimed venue owner");
+    expect(tx.insert).not.toHaveBeenCalled();
+    expect(mocks.getSupabaseServer).not.toHaveBeenCalled();
+  });
+
+  it("requires host or administrator authentication before issuing an upload token", async () => {
+    mocks.requireHostOrAdmin.mockRejectedValue(new Error("forbidden"));
+
+    const form = new FormData();
+    form.set("venueId", "venue-owned-by-another-host");
+    form.set("method", "official_website");
+    form.set("contentType", "application/pdf");
+    form.set("expectedSize", "1024");
+
+    const result = await createVenueAuthorityUpload(form);
+
+    expect(result).toMatchObject({ success: false, error: "Host or administrator access required." });
+    expect(mocks.checkRateLimit).not.toHaveBeenCalled();
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+});
+
 describe("updateVenueStatus moderation state machine", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -234,6 +302,13 @@ describe("updateVenueStatus moderation state machine", () => {
       isAdmin: true,
       isHost: true,
     });
+    mocks.requireHostOrAdmin.mockResolvedValue({
+      uid: "host-123",
+      email: "host@example.test",
+      isAdmin: false,
+      isHost: true,
+    });
+    mocks.checkRateLimit.mockResolvedValue({ allowed: true, backendUnavailable: false });
   });
 
   it("publishes only a claimed, complete pending listing and writes audit in the transaction", async () => {
