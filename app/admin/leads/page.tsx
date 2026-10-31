@@ -106,6 +106,42 @@ ${magicLink}
     }
   };
 
+  const archiveLegacyLeadForClaim = async (lead: any) => {
+    if (lead.status !== "new" || lead.venueClaimable !== true) return;
+
+    const confirmed = window.confirm(
+      "Confirm that this guest inquiry has been reviewed and no response, reservation, or follow-up remains due. This archives the inquiry so the ownerless legacy listing can enter a host-claim review. It does not contact the guest or transfer guest details. Continue?",
+    );
+    if (!confirmed) return;
+
+    setProcessingId(lead.id);
+    try {
+      const response = await fetch("/api/admin/leads", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: lead.id,
+          status: "archived",
+          reason: "legacy_ownerless_claim_reconciliation",
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof body.error === "string" ? body.error : "The legacy inquiry could not be resolved.");
+      }
+
+      setLeads(prev => prev.map(item =>
+        item.id === lead.id ? { ...item, status: "archived", venueClaimable: false } : item,
+      ));
+      toast.success("Legacy inquiry archived with an audit record. The venue may now be eligible for a host claim.");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Could not archive the legacy inquiry.");
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "new": return <span className="px-3 py-1 bg-red-100 text-red-700 text-[10px] font-black uppercase tracking-widest rounded-full animate-pulse">Action Required</span>;
@@ -188,7 +224,23 @@ ${magicLink}
                   </div>
                 </div>
 
-                {lead.status === "new" && (
+                {lead.status === "new" && lead.venueClaimable === true && (
+                  <div className="pt-4 border-t border-slate-700">
+                    <p className="text-xs leading-relaxed text-amber-200">
+                      This inquiry belongs to an ownerless legacy listing. Do not route guest details to a claimant. Archive only after confirming the inquiry has been fully resolved.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void archiveLegacyLeadForClaim(lead)}
+                      disabled={processingId === lead.id}
+                      className="mt-3 min-h-10 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 text-xs font-black text-amber-100 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
+                    >
+                      {processingId === lead.id ? "Resolving…" : "Archive after manual review"}
+                    </button>
+                  </div>
+                )}
+
+                {lead.status === "new" && lead.venueClaimable !== true && (
                   <div className="pt-4 border-t border-slate-700">
                     <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest block mb-2">
                       Vendor WhatsApp Target
@@ -204,6 +256,7 @@ ${magicLink}
                         className="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-4 text-sm font-bold text-white placeholder-slate-500 outline-none focus:border-blue-500 transition-all"
                       />
                       <button
+                        type="button"
                         onClick={() => triggerWhatsAppPitch(lead)}
                         disabled={processingId === lead.id}
                         className="bg-green-600 hover:bg-green-500 text-white px-5 rounded-xl font-black shadow-lg shadow-green-900/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center"
