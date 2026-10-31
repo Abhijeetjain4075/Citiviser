@@ -1,22 +1,10 @@
-"use server";
-// app/actions/leads.ts — Guest inquiry (lead) creation, Postgres-native.
-//
-// HISTORY: the inquiry flow previously wrote to Firestore after a silent
-// Firebase anonymous sign-in. Anonymous auth is disabled in the Firebase
-// project (identitytoolkit returns 400 ADMIN_ONLY_OPERATION), so every
-// production inquiry died with "Failed to securely route request".
-//
-// NOW: a single server action that validates, rate-limits per IP, writes
-// the lead to Postgres via db/repo/bookings.createLead, and notifies the
-// host. No client-side auth is required — guestUid is nullable by design
-// for anonymous inquiries. If a Supabase session cookie IS present we
-// attach it via getOptionalCaller(), but its absence never blocks a lead.
-
 import { headers } from "next/headers";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
-import { createLead } from "@/db/repo/bookings";
-import { getVenueById } from "@/db/repo/venues";
+import { dbAtomic } from "@/db/client";
+import { bookings, leads, venues } from "@/db/schema";
+import { generateId } from "@/lib/id";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getOptionalCaller } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
@@ -55,95 +43,132 @@ function getClientIp(h: Headers): string {
 export async function submitLead(
   payload: SubmitLeadPayload
 ): Promise<ActionResult<{ leadId: string; venueName: string }>> {
-  // ── 1. Distributed rate limits: 8/venue/hour (NAT-safe) + 20/IP/hour (spam cap) ──
-  const h = await headers();
-  const rlVenue = await checkRateLimit({ key: `lead:v:${payload.venueId}:${getClientIp(h)}`, max: 8, windowMs: 60 * 60 * 1000 });
-  if (!rlVenue.allowed) {
-    return { success: false, error: "This venue has received several inquiries from you recently. Please wait a bit before sending another." };
-  }
-  const rlIp = await checkRateLimit({ key: `lead:${getClientIp(h)}`, max: 20, windowMs: 60 * 60 * 1000 });
-  if (!rlIp.allowed) {
-    return { success: false, error: "Too many requests from this network. Please try again later." };
-  }
-
-  // ── 2. Validate ──
+  // Validate before touching limiter keys or the database.
   const parsed = LEAD_SCHEMA.safeParse(payload);
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0].message };
   }
   const data = parsed.data;
+  const h = await headers();
+  const clientIp = getClientIp(h);
+
+  // These limits are fail-closed: the inquiry endpoint already depends on
+  // Postgres, so a DB outage cannot be used to bypass spam controls.
+  const [rlVenue, rlIp] = await Promise.all([
+    checkRateLimit({
+      key: `lead:v:${data.venueId}:${clientIp}`,
+      max: 8,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    }),
+    checkRateLimit({
+      key: `lead:${clientIp}`,
+      max: 20,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    }),
+  ]);
+
+  if (rlVenue.backendUnavailable || rlIp.backendUnavailable) {
+    return { success: false, error: "Inquiry service is temporarily unavailable. Please retry shortly." };
+  }
+  if (!rlVenue.allowed) {
+    return { success: false, error: "This venue has received several inquiries from you recently. Please wait a bit before sending another." };
+  }
+  if (!rlIp.allowed) {
+    return { success: false, error: "Too many requests from this network. Please try again later." };
+  }
+
+  const eventDateMs = indiaLocalDateTimeToEpoch(data.eventDate, "00:00");
+  if (eventDateMs === null || eventDateMs < Date.now()) {
+    return { success: false, error: "Please choose a future event date." };
+  }
+
+  // Optional identity is attached only when there is a usable verified session.
+  let guestUid: string | null = null;
+  let guestEmail = "";
+  try {
+    const caller = await getOptionalCaller();
+    if (caller) {
+      guestUid = caller.uid;
+      guestEmail = caller.email ?? "";
+    }
+  } catch {
+    // Anonymous inquiry is supported by design; no client-supplied UID is used.
+  }
+  if (!guestEmail) guestEmail = `${data.guestPhone}@leads.citiviser.in`;
 
   try {
-    // ── 3. Venue must exist and be bookable ──
-    const venue = await getVenueById(data.venueId);
-    if (!venue || venue.deletedAt) {
-      return { success: false, error: "This venue is no longer listed." };
-    }
-    // Only claimed, published inventory can receive guest inquiries.
-    // Keep this server-side gate independent of the UI so forged server-action
-    // requests cannot create leads against scraped/unclaimed inventory.
-    if (venue.status !== "published" || !venue.ownerUid) {
-      return { success: false, error: "This venue is not accepting inquiries right now." };
-    }
+    // Serialize inquiry creation with venue claim/review and payment submission.
+    // Claim actions use the same venue row lock before inspecting active leads.
+    const result = await dbAtomic(async (tx) => {
+      const venueRows = await tx
+        .select()
+        .from(venues)
+        .where(eq(venues.id, data.venueId))
+        .limit(1)
+        .for("update");
+      const venue = venueRows[0];
 
-    // ── 3b. Capacity sanity (host quotes blind without this) ──
-    const minCap = (venue as any).minGuestCapacity ?? 0;
-    const maxCap = (venue as any).maxGuestCapacity ?? null;
-    if (typeof minCap === "number" && minCap > 0 && data.guestCount < minCap) {
-      return { success: false, error: `This venue needs at least ${minCap} guests. Please adjust your count.` };
-    }
-    if (typeof maxCap === "number" && maxCap > 0 && data.guestCount > maxCap) {
-      return { success: false, error: `This venue fits up to ${maxCap} guests. Please adjust your count.` };
-    }
+      if (!venue || venue.deletedAt) {
+        throw new Error("This venue is no longer listed.");
+      }
+      if (venue.status !== "published" || !venue.ownerUid) {
+        throw new Error("This venue is not accepting inquiries right now.");
+      }
 
-    // ── 4. Event date must be in the future ──
-    const eventDateMs = indiaLocalDateTimeToEpoch(data.eventDate, "00:00");
-    if (eventDateMs === null || eventDateMs < Date.now()) {
-      return { success: false, error: "Please choose a future event date." };
-    }
+      // Capacity is re-read from the same locked row used for the transaction.
+      const minCap = venue.minGuestCapacity ?? 0;
+      const maxCap = venue.maxGuestCapacity;
+      if (minCap > 0 && data.guestCount < minCap) {
+        throw new Error(`This venue needs at least ${minCap} guests. Please adjust your count.`);
+      }
+      if (maxCap !== null && maxCap > 0 && data.guestCount > maxCap) {
+        throw new Error(`This venue fits up to ${maxCap} guests. Please adjust your count.`);
+      }
 
-    // ── 5. Attach caller if logged in (optional) ──
-    let guestUid: string | null = null;
-    let guestEmail = "";
-    try {
-      const caller = await getOptionalCaller();
-      if (caller) { guestUid = caller.uid; guestEmail = caller.email ?? ""; }
-    } catch { /* anonymous is fine */ }
+      const leadId = generateId("lead");
+      await tx.insert(leads).values({
+        id: leadId,
+        venueId: data.venueId,
+        ownerUid: venue.ownerUid,
+        guestUid,
+        guestName: data.guestName,
+        guestEmail,
+        guestPhone: data.guestPhone,
+        eventDate: data.eventDate,
+        guestCount: data.guestCount,
+        eventType: data.eventType || "Wedding",
+        message: data.message ?? null,
+        timeSlot: null,
+        status: "new",
+      });
 
-    if (!guestEmail) guestEmail = `${data.guestPhone}@leads.citiviser.in`;
-
-    // ── 6. Persist to Postgres ──
-    const leadId = await createLead({
-      venueId:    data.venueId,
-      ownerUid:   venue.ownerUid ?? undefined,
-      guestUid:   guestUid ?? undefined,
-      guestName:  data.guestName,
-      guestEmail,
-      guestPhone: data.guestPhone,
-      eventDate:  data.eventDate,
-      guestCount: data.guestCount,
-      eventType:  data.eventType || "Wedding",
-      message:    data.message,
+      return {
+        leadId,
+        ownerUid: venue.ownerUid,
+        venueName: venue.propertyName,
+        eventDate: data.eventDate,
+        guestName: data.guestName,
+      };
     });
 
-    // ── 7. Notify host (best-effort, non-blocking failure) ──
-    if (venue.ownerUid) {
-      try {
-        await dispatchNotification({
-          uid:     venue.ownerUid,
-          type:    "booking_created",
-          title:   "New inquiry received! 🔔",
-          message: `${data.guestName} wants to book ${venue.propertyName} on ${data.eventDate}. Submit your quote now before it expires.`,
-          link:    `/host/quote/${leadId}`,
-        });
-      } catch (err) {
-        console.error("[leads] host notification failed:", err);
-      }
+    // Best-effort notification happens only after the transaction commits.
+    try {
+      await dispatchNotification({
+        uid: result.ownerUid,
+        type: "booking_created",
+        title: "New inquiry received! 🔔",
+        message: `${result.guestName} wants to book ${result.venueName} on ${result.eventDate}. Submit your quote now before it expires.`,
+        link: `/host/quote/${result.leadId}`,
+      });
+    } catch (notificationError) {
+      console.error("[leads] host notification failed:", notificationError instanceof Error ? notificationError.name : "UnknownError");
     }
 
-    return { success: true, data: { leadId, venueName: venue.propertyName } };
-  } catch (err) {
-    console.error("[leads] submitLead failed:", err);
-    return { success: false, error: "Could not submit your request. Please try again." };
+    return { success: true, data: { leadId: result.leadId, venueName: result.venueName } };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not submit your request. Please try again.";
+    return { success: false, error: message };
   }
 }
