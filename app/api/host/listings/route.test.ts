@@ -87,6 +87,9 @@ function setupListingsRead(rows: unknown[] = [], evidenceRows: unknown[] = []) {
     where: vi.fn().mockReturnThis(),
     orderBy: vi.fn().mockReturnThis(),
     limit: vi.fn().mockResolvedValue(evidenceRows),
+    // Drizzle select builders are thenable even when no LIMIT clause is used.
+    then: (resolve: (value: unknown[]) => unknown, reject?: (reason: unknown) => unknown) =>
+      Promise.resolve(evidenceRows).then(resolve, reject),
   };
   const select = vi.fn(() => {
     selectCount += 1;
