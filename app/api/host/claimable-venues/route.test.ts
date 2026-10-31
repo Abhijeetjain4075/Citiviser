@@ -69,10 +69,10 @@ function setup(rows: unknown[] = resultRows) {
   return { select, bookingSubquery, leadSubquery, listingQuery };
 }
 
-function request(q: string) {
-  return new Request(
+function request(q: string): NextRequest {
+  return new NextRequest(
     `https://citiviser.test/api/host/claimable-venues?q=${encodeURIComponent(q)}`,
-  ) as never;
+  );
 }
 
 describe("GET /api/host/claimable-venues", () => {
