@@ -208,7 +208,7 @@ export default function HostQuoteGateway() {
 
   // ── Render: Main quote form (auth verified) ───────────────────────────────
   return (
-    <main className="min-h-screen bg-slate-900 py-10 px-4 sm:px-6 font-sans text-slate-100">
+    <div className="min-h-screen bg-slate-900 py-10 px-4 sm:px-6 font-sans text-slate-100">
       <div className="max-w-2xl mx-auto space-y-8">
         <div className="text-center mb-10">
           <ShieldAlert className="w-10 h-10 text-blue-500 mx-auto mb-4" />
@@ -282,6 +282,6 @@ export default function HostQuoteGateway() {
           </form>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
