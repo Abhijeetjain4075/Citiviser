@@ -92,7 +92,7 @@ export default function AdminTeamPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 py-10 px-4">
+    <div className="min-h-screen bg-slate-50 py-10 px-4">
       <div className="max-w-lg mx-auto">
         <button onClick={() => router.push("/admin")} className="flex items-center gap-2 text-sm text-slate-500 mb-6 hover:text-slate-900">
           <ArrowLeft className="w-4 h-4" /> Back to Admin
@@ -159,6 +159,6 @@ export default function AdminTeamPage() {
           </div>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
