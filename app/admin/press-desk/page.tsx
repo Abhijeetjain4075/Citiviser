@@ -154,7 +154,7 @@ export default function PressDesk() {
 
   // ── 7. MAIN PRESS DESK UI ──────────────────────────────────────────────────
   return (
-    <main className="min-h-screen bg-[#f8fafc] py-16 px-6">
+    <div className="min-h-screen bg-[#f8fafc] py-16 px-6">
       <div className="max-w-4xl mx-auto">
         <div className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
@@ -210,7 +210,7 @@ export default function PressDesk() {
           </div>
         </form>
       </div>
-    </main>
+    </div>
   );
       }
 
