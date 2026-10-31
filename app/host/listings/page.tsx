@@ -163,7 +163,7 @@ export default function HostListingsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 py-8 px-4">
+    <div className="min-h-screen bg-slate-50 py-8 px-4">
       <div className="max-w-5xl mx-auto">
         <header className="mb-8 flex items-center justify-between">
           <div>
@@ -219,6 +219,6 @@ export default function HostListingsPage() {
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }
