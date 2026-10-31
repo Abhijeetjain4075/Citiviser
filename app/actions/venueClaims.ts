@@ -3,7 +3,7 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { dbAtomic, getDb } from "@/db/client";
-import { bookings, leads, moderationLogs, venues } from "@/db/schema";
+import { bookings, leads, moderationLogs, users, venues } from "@/db/schema";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getUserById } from "@/db/repo/users";
 import { requireAdmin, requireAuth } from "@/lib/auth";
@@ -113,6 +113,30 @@ export async function submitVenueClaimRequest(
       const venue = venueRows[0];
       if (!venue || !isVenueClaimable(venue)) {
         throw new Error("This listing is no longer available for a claim request.");
+      }
+
+      // Re-check the claimant's canonical account inside the same transaction.
+      // Lock order is venue -> user, matching administrator approval.
+      const claimantRows = await tx
+        .select({
+          id: users.id,
+          email: users.email,
+          emailVerified: users.emailVerified,
+          deletedAt: users.deletedAt,
+        })
+        .from(users)
+        .where(eq(users.id, caller.uid))
+        .limit(1)
+        .for("update");
+      const lockedClaimant = claimantRows[0];
+      if (
+        !lockedClaimant ||
+        lockedClaimant.deletedAt ||
+        !lockedClaimant.emailVerified ||
+        !lockedClaimant.email ||
+        lockedClaimant.email.trim().toLowerCase() !== caller.email!.trim().toLowerCase()
+      ) {
+        throw new Error("Your account changed during the claim request. Please sign in again and retry.");
       }
 
       const activeBookings = await tx
@@ -312,6 +336,31 @@ export async function reviewVenueClaimRequest(
         throw new Error("The listing is no longer eligible for an ownership claim.");
       }
 
+      let lockedClaimant: { id: string; email: string | null; name: string | null; emailVerified: boolean; deletedAt: Date | null } | null = null;
+      if (data.decision === "approved") {
+        const claimantRows = await tx
+          .select({
+            id: users.id,
+            email: users.email,
+            name: users.name,
+            emailVerified: users.emailVerified,
+            deletedAt: users.deletedAt,
+          })
+          .from(users)
+          .where(eq(users.id, lockedRequest.claimantUid))
+          .limit(1)
+          .for("update");
+        lockedClaimant = claimantRows[0] ?? null;
+        if (
+          !lockedClaimant ||
+          lockedClaimant.deletedAt ||
+          !lockedClaimant.emailVerified ||
+          !lockedClaimant.email
+        ) {
+          throw new Error("The claimant's verified account changed during review. Re-check the claimant before approval.");
+        }
+      }
+
       if (data.decision === "approved") {
         const activeBookings = await tx
           .select({ id: bookings.id })
@@ -343,8 +392,8 @@ export async function reviewVenueClaimRequest(
 
         await tx.update(venues).set({
           ownerUid: lockedRequest.claimantUid,
-          ownerEmail: claimant!.email,
-          ownerName: claimant!.name ?? claimant!.email!.split("@")[0],
+          ownerEmail: lockedClaimant!.email!,
+          ownerName: lockedClaimant!.name ?? lockedClaimant!.email!.split("@")[0],
           // Do not transfer legacy contact or payout details to a new owner.
           ownerPhone: null,
           hostUpiId: null,
@@ -383,29 +432,40 @@ export async function reviewVenueClaimRequest(
       },
     });
 
+    // Notifications are post-commit best-effort. A mail/inbox outage must not
+    // make a completed approval look failed to the administrator.
+    try {
+      if (data.decision === "approved") {
+        await dispatchNotification({
+          uid: claimRequest.claimantUid,
+          type: "general",
+          title: "Venue claim approved",
+          message: "Your claim was approved after evidence review. The listing remains unpublished until its separate publication review is complete.",
+          link: "/host",
+          venueId: claimRequest.venueId,
+        });
+      } else {
+        await dispatchNotification({
+          uid: claimRequest.claimantUid,
+          type: "general",
+          title: "Venue claim request declined",
+          message: "Your claim request was not approved. Contact Citiviser support for the decision details.",
+          link: "/contact",
+          venueId: claimRequest.venueId,
+        });
+      }
+    } catch (notificationError) {
+      console.error(
+        "[venueClaims] post-commit notification failed:",
+        notificationError instanceof Error ? notificationError.name : "UnknownError",
+      );
+    }
+
     if (data.decision === "approved") {
-      await dispatchNotification({
-        uid: claimRequest.claimantUid,
-        type: "general",
-        title: "Venue claim approved",
-        message: "Your claim was approved after evidence review. The listing remains unpublished until its separate publication review is complete.",
-        link: "/host",
-        venueId: claimRequest.venueId,
-      });
       revalidatePath("/");
       revalidatePath("/venues");
       revalidatePath("/host");
-    } else {
-      await dispatchNotification({
-        uid: claimRequest.claimantUid,
-        type: "general",
-        title: "Venue claim request declined",
-        message: "Your claim request was not approved. Contact Citiviser support for the decision details.",
-        link: "/contact",
-        venueId: claimRequest.venueId,
-      });
     }
-
     revalidatePath("/admin/venue-claims");
     revalidatePath("/admin");
     return { success: true, data: { venueId: claimRequest.venueId } };
