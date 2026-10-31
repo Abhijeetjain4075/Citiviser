@@ -52,6 +52,7 @@ export const venueAuthorityEvidence = citiviserPrivate.table(
     contentType: text("content_type").notNull(),
     fileSize: bigint("file_size", { mode: "number" }).notNull(),
     sha256: text("sha256").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     createdBy: text("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
     status: text("status").notNull().default("pending_review"),
     reviewedBy: text("reviewed_by").references(() => users.id, { onDelete: "restrict" }),
