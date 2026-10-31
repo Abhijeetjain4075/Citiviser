@@ -68,24 +68,36 @@ CREATE TABLE citiviser_private.venue_authority_evidence (
   content_type text NOT NULL CHECK (content_type IN ('application/pdf', 'image/png', 'image/jpeg')),
   file_size bigint NOT NULL CHECK (file_size BETWEEN 1 AND 10485760),
   sha256 text NOT NULL CHECK (sha256 ~ '^[a-f0-9]{64}$'),
-  reviewed_by text NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
-  reviewed_at timestamptz NOT NULL DEFAULT now(),
+  created_by text NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'pending_review'
+    CHECK (status IN ('pending_review', 'approved', 'rejected', 'revoked')),
+  reviewed_by text REFERENCES public.users(id) ON DELETE RESTRICT,
+  reviewed_at timestamptz,
   revoked_at timestamptz,
   revoked_by text REFERENCES public.users(id) ON DELETE RESTRICT,
   revocation_reason text CHECK (revocation_reason IS NULL OR revocation_reason IN (
     'ownership_changed', 'business_mismatch', 'evidence_expired',
     'risk_flag', 'manual_recheck'
   )),
-  CHECK ((revoked_at IS NULL AND revoked_by IS NULL AND revocation_reason IS NULL)
-      OR (revoked_at IS NOT NULL AND revoked_by IS NOT NULL AND revocation_reason IS NOT NULL))
+  CHECK (
+    (status = 'pending_review' AND reviewed_by IS NULL AND reviewed_at IS NULL
+      AND revoked_at IS NULL AND revoked_by IS NULL AND revocation_reason IS NULL)
+    OR
+    (status IN ('approved', 'rejected') AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL
+      AND revoked_at IS NULL AND revoked_by IS NULL AND revocation_reason IS NULL)
+    OR
+    (status = 'revoked' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL
+      AND revoked_at IS NOT NULL AND revoked_by IS NOT NULL AND revocation_reason IS NOT NULL)
+  )
 );
 CREATE UNIQUE INDEX venue_authority_evidence_one_active_idx
   ON citiviser_private.venue_authority_evidence (venue_id)
-  WHERE revoked_at IS NULL;
+  WHERE status IN ('pending_review', 'approved');
 CREATE INDEX venue_authority_evidence_owner_idx
-  ON citiviser_private.venue_authority_evidence (owner_uid, reviewed_at DESC);
+  ON citiviser_private.venue_authority_evidence (owner_uid, created_by, status);
 CREATE INDEX venue_authority_evidence_reviewed_by_idx
-  ON citiviser_private.venue_authority_evidence (reviewed_by, reviewed_at DESC);
+  ON citiviser_private.venue_authority_evidence (reviewed_by, reviewed_at DESC)
+  WHERE reviewed_by IS NOT NULL;
 
 ALTER TABLE citiviser_private.venue_authority_uploads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE citiviser_private.venue_authority_uploads FORCE ROW LEVEL SECURITY;
@@ -120,7 +132,7 @@ BEGIN
       SELECT 1 FROM citiviser_private.venue_authority_evidence evidence
       WHERE evidence.venue_id = NEW.id
         AND evidence.owner_uid = NEW.owner_uid
-        AND evidence.revoked_at IS NULL
+        AND evidence.status = 'approved'
     ) THEN
       RAISE EXCEPTION 'A current private host-authority evidence record is required before verification or publication'
         USING ERRCODE = '23514';
@@ -137,6 +149,47 @@ CREATE TRIGGER venues_require_private_authority_evidence
   WHEN (NEW.verified IS TRUE OR NEW.status = 'published')
   EXECUTE FUNCTION citiviser_private.enforce_venue_authority_evidence();
 
+-- An upload row must already be marked completed, and every field copied into
+-- an evidence row must match the server-validated upload metadata.
+CREATE OR REPLACE FUNCTION citiviser_private.validate_venue_authority_evidence_upload()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, citiviser_private
+AS $function$
+DECLARE
+  upload citiviser_private.venue_authority_uploads%ROWTYPE;
+BEGIN
+  SELECT * INTO upload
+  FROM citiviser_private.venue_authority_uploads
+  WHERE id = NEW.upload_id
+  FOR KEY SHARE;
+
+  IF NOT FOUND
+     OR upload.status <> 'completed'
+     OR upload.venue_id <> NEW.venue_id
+     OR upload.owner_uid <> NEW.owner_uid
+     OR upload.method <> NEW.method
+     OR upload.object_path <> NEW.object_path
+     OR upload.content_type <> NEW.content_type
+     OR upload.expected_size <> NEW.file_size
+     OR upload.created_by <> NEW.created_by THEN
+    RAISE EXCEPTION 'Authority evidence must match a completed, server-validated upload'
+      USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status <> 'pending_review'
+     OR NEW.reviewed_by IS NOT NULL
+     OR NEW.reviewed_at IS NOT NULL
+     OR NEW.revoked_at IS NOT NULL THEN
+    RAISE EXCEPTION 'New authority evidence must enter the pending_review state'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$function$;
+REVOKE ALL ON FUNCTION citiviser_private.validate_venue_authority_evidence_upload() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER venue_authority_evidence_upload_matches
+  BEFORE INSERT ON citiviser_private.venue_authority_evidence
+  FOR EACH ROW EXECUTE FUNCTION citiviser_private.validate_venue_authority_evidence_upload();
+
 CREATE OR REPLACE FUNCTION citiviser_private.protect_venue_authority_evidence()
 RETURNS trigger LANGUAGE plpgsql
 SET search_path = pg_catalog, citiviser_private
@@ -151,27 +204,40 @@ BEGIN
      OR NEW.content_type IS DISTINCT FROM OLD.content_type
      OR NEW.file_size IS DISTINCT FROM OLD.file_size
      OR NEW.sha256 IS DISTINCT FROM OLD.sha256
-     OR NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
-     OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at THEN
-    RAISE EXCEPTION 'Venue authority evidence is immutable; create a new review record instead'
+     OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
+    RAISE EXCEPTION 'Venue authority evidence content is immutable; create a new record instead'
       USING ERRCODE = '23514';
   END IF;
-  IF OLD.revoked_at IS NOT NULL
-     OR NEW.revoked_at IS NULL
-     OR NEW.revoked_by IS NULL
-     OR NEW.revocation_reason IS NULL THEN
-    RAISE EXCEPTION 'Evidence may only be revoked once with an administrator and reason'
-      USING ERRCODE = '23514';
+
+  IF OLD.status = 'pending_review'
+     AND NEW.status IN ('approved', 'rejected')
+     AND NEW.reviewed_by IS NOT NULL
+     AND NEW.reviewed_at IS NOT NULL
+     AND NEW.revoked_at IS NULL
+     AND NEW.revoked_by IS NULL
+     AND NEW.revocation_reason IS NULL
+     AND NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by THEN
+    RETURN NEW;
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM public.venues venue
-    WHERE venue.id = OLD.venue_id
-      AND (venue.status = 'published' OR venue.verified IS TRUE)
-  ) THEN
-    RAISE EXCEPTION 'Unpublish and unverify the venue before revoking its evidence'
-      USING ERRCODE = '23514';
+
+  IF OLD.status = 'approved'
+     AND NEW.status = 'revoked'
+     AND NEW.reviewed_by IS NOT DISTINCT FROM OLD.reviewed_by
+     AND NEW.reviewed_at IS NOT DISTINCT FROM OLD.reviewed_at
+     AND NEW.revoked_at IS NOT NULL
+     AND NEW.revoked_by IS NOT NULL
+     AND NEW.revocation_reason IS NOT NULL
+     AND EXISTS (
+       SELECT 1 FROM public.venues venue
+       WHERE venue.id = OLD.venue_id
+         AND venue.status <> 'published'
+         AND venue.verified IS FALSE
+     ) THEN
+    RETURN NEW;
   END IF;
-  RETURN NEW;
+
+  RAISE EXCEPTION 'Evidence state changes must follow pending_review -> approved/rejected -> revoked'
+    USING ERRCODE = '23514';
 END
 $function$;
 REVOKE ALL ON FUNCTION citiviser_private.protect_venue_authority_evidence() FROM PUBLIC, anon, authenticated;
@@ -216,7 +282,7 @@ BEGIN
     SELECT 1 FROM citiviser_private.venue_authority_evidence evidence
     WHERE evidence.venue_id = OLD.id
       AND evidence.owner_uid = OLD.owner_uid
-      AND evidence.revoked_at IS NULL
+      AND evidence.status IN ('pending_review', 'approved')
   ) THEN
     RAISE EXCEPTION 'Revoke the previous host-authority evidence before transferring venue ownership'
       USING ERRCODE = '23514';
