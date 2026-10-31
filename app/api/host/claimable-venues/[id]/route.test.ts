@@ -16,7 +16,7 @@ import { GET } from "./route";
 const host = { uid: "host-123", email: "host@example.test", emailVerified: true };
 const venue = {
   id: "venue_legacy_123", propertyName: "Garden Banquet", propertyType: "Banquet Hall",
-  listingType: "Venue", address: "Sector 62", city: "Noida", state: "Uttar Pradesh",
+  listingType: "Venue", city: "Noida", state: "Uttar Pradesh",
   status: "published", ownerUid: null, deletedAt: null,
 };
 
@@ -70,7 +70,7 @@ describe("GET /api/host/claimable-venues/[id]", () => {
     expect(response.status).toBe(200);
     expect(body.venue).toEqual({
       id: venue.id, propertyName: venue.propertyName, category: venue.propertyType,
-      listingType: venue.listingType, address: venue.address, city: venue.city, state: venue.state,
+      listingType: venue.listingType, city: venue.city, state: venue.state,
     });
     expect(response.headers.get("cache-control")).toContain("no-store");
   });
