@@ -184,7 +184,7 @@ function HostAcquisitionPortal() {
 
   const handleClaimSearch = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const query = claimSearchQuery.trim().replace(/\\s+/g, " ");
+    const query = claimSearchQuery.trim().replace(/\s+/g, " ");
     setClaimSearchError("");
     setClaimSearchSubmitted(true);
     setClaimSearchResults([]);
