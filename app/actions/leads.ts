@@ -31,6 +31,13 @@ export interface SubmitLeadPayload {
   message?:   string;
 }
 
+class LeadRequestError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LeadRequestError";
+  }
+}
+
 function getClientIp(h: Headers): string {
   return (
     h.get("x-vercel-forwarded-for")?.split(",")[0].trim() ||
@@ -111,20 +118,20 @@ export async function submitLead(
       const venue = venueRows[0];
 
       if (!venue || venue.deletedAt) {
-        throw new Error("This venue is no longer listed.");
+        throw new LeadRequestError("This venue is no longer listed.");
       }
       if (venue.status !== "published" || !venue.ownerUid) {
-        throw new Error("This venue is not accepting inquiries right now.");
+        throw new LeadRequestError("This venue is not accepting inquiries right now.");
       }
 
       // Capacity is re-read from the same locked row used for the transaction.
       const minCap = venue.minGuestCapacity ?? 0;
       const maxCap = venue.maxGuestCapacity;
       if (minCap > 0 && data.guestCount < minCap) {
-        throw new Error(`This venue needs at least ${minCap} guests. Please adjust your count.`);
+        throw new LeadRequestError(`This venue needs at least ${minCap} guests. Please adjust your count.`);
       }
       if (maxCap !== null && maxCap > 0 && data.guestCount > maxCap) {
-        throw new Error(`This venue fits up to ${maxCap} guests. Please adjust your count.`);
+        throw new LeadRequestError(`This venue fits up to ${maxCap} guests. Please adjust your count.`);
       }
 
       const leadId = generateId("lead");
@@ -168,7 +175,10 @@ export async function submitLead(
 
     return { success: true, data: { leadId: result.leadId, venueName: result.venueName } };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not submit your request. Please try again.";
-    return { success: false, error: message };
+    if (error instanceof LeadRequestError) {
+      return { success: false, error: error.message };
+    }
+    console.error("[leads] inquiry transaction failed:", error instanceof Error ? error.name : "UnknownError");
+    return { success: false, error: "Could not submit your request. Please try again." };
   }
 }
