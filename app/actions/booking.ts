@@ -667,6 +667,20 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
       });
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
+    try {
+      await emailBookingConfirmed({
+        to: result.guestEmail,
+        guestName: result.guestName,
+        venueName: result.venueName,
+        eventDate: result.eventDate,
+        timeSlot: result.timeSlot,
+        totalAmount: Number(result.totalAmount),
+        bookingId: result.id,
+      });
+    } catch (err) {
+      console.error("[email] booking confirmation notification failed:", err instanceof Error ? err.name : "UnknownError");
+    }
+
     revalidatePath("/host/bookings");
     revalidatePath("/guest");
     return { success: true };
