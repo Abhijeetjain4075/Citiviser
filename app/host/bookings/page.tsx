@@ -146,7 +146,7 @@ export default function HostBookingsPage() {
     </>
   );
     return (
-    <main className="min-h-screen bg-slate-50/50 pb-20">
+    <div className="min-h-screen bg-slate-50/50 pb-20">
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
 
       {/* ── 1. BOOKING DETAIL MODAL (The Ledger Inspector) ── */}
@@ -454,7 +454,7 @@ export default function HostBookingsPage() {
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
         }
 
