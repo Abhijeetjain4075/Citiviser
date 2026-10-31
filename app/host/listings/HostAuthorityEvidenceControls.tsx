@@ -170,7 +170,7 @@ export default function HostAuthorityEvidenceControls({
       {!activeEvidence && latestEvidence?.status === "rejected" && (
         <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-rose-700">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          The previous submission was not approved. Review the administrator's feedback or contact support before submitting new evidence.
+          The previous submission was not approved. Contact Citiviser support for clarification, or submit updated supporting evidence.
         </p>
       )}
       {!latestEvidence && (
