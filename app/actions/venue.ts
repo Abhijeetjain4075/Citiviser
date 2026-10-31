@@ -8,6 +8,7 @@ import { dbAtomic } from "@/db/client";
 import {
   auditLog,
   bookings,
+  leads,
   users,
   venues,
   venueAuthorityUploads,
@@ -1342,6 +1343,23 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
         .for("update");
       if (activeBookings.length > 0) {
         throw new Error("This listing has an active reservation. Resolve it before transferring claim ownership.");
+      }
+
+      // A legacy listing can also have guest inquiries/quotes that predate its
+      // host claim. Do not silently route those private guest details to a new
+      // claimant; an administrator must reconcile the existing inquiry first.
+      const activeLeads = await tx
+        .select({ id: leads.id, status: leads.status })
+        .from(leads)
+        .where(and(
+          eq(leads.venueId, venueId),
+          inArray(leads.status, ["new", "pinged", "quoted", "pending_utr", "accepted", "paid"]),
+          isNull(leads.deletedAt),
+        ))
+        .limit(1)
+        .for("update");
+      if (activeLeads.length > 0) {
+        throw new Error("This listing has an existing guest inquiry or quote. Citiviser support must reconcile it before the host claim can proceed.");
       }
 
       // Revalidate every legacy image at the trust boundary. Scraped/imported
