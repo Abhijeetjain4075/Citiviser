@@ -20,6 +20,8 @@ export interface RateLimitResult {
   allowed:   boolean;
   remaining: number;
   resetAt:   number;
+  /** True when the rate-limit store failed and the result is a fail-closed or fail-open fallback. */
+  backendUnavailable?: boolean;
 }
 
 /**
