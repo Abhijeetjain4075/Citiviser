@@ -133,8 +133,8 @@ export default async function VenuesPage({
         }))}
       />
 
-      {/* Semantic H1 for screen readers and strict HTML structure */}
-      <h1 className="sr-only">
+      {/* The page title must be visible as well as exposed to assistive technology. */}
+      <h1 className="container max-w-[1400px] mx-auto px-4 sm:px-6 pt-7 pb-1 text-3xl sm:text-4xl font-black tracking-tight text-slate-900">
         Event venues and stays in {userCity}
       </h1>
 
