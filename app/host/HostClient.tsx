@@ -593,7 +593,7 @@ function HostAcquisitionPortal() {
                   <button onClick={closeForm} aria-label="Close modal" className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-400 hover:text-slate-900 hover:border-slate-300 hover:shadow-sm transition-all">✕</button>
                 </div>
 
-                <form className="p-8 space-y-8" onSubmit={(e) =>
+                <form className="p-8 space-y-8" onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
                   {isClaimMode ? (
                     <div className="space-y-7">
                       <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-5">
@@ -652,8 +652,6 @@ function HostAcquisitionPortal() {
                     </div>
                   ) : (
                     <>
- { e.preventDefault(); handleSubmit(); }}>
-                  
                   <div className="space-y-6">
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">1. Core Details</h3>
                     <div>
