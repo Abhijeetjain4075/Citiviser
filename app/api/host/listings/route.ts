@@ -4,11 +4,11 @@
 // Image URLs are provider-allowlisted, and gallery/cover changes are atomic.
 
 import { NextRequest, NextResponse } from "next/server";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { dbAtomic } from "@/db/transaction";
 import { getDb } from "@/db/client";
-import { auditLog, venues } from "@/db/schema";
+import { auditLog, venues, venueAuthorityEvidence } from "@/db/schema";
 import { generateId } from "@/lib/id";
 import { isAllowedImageUrl } from "@/lib/cover";
 import { requireAuth } from "@/lib/auth";
@@ -125,7 +125,36 @@ export async function GET(_req: NextRequest) {
       .orderBy(desc(venues.createdAt))
       .limit(200);
 
-    return NextResponse.json({ venues: rows }, { headers: PRIVATE_HEADERS });
+    // Expose only the host-safe evidence lifecycle summary. Object paths,
+    // signed URLs, hashes, review identities and document metadata stay private.
+    const evidenceRows = rows.length
+      ? await db
+          .select({
+            venueId: venueAuthorityEvidence.venueId,
+            method: venueAuthorityEvidence.method,
+            status: venueAuthorityEvidence.status,
+            fileSize: venueAuthorityEvidence.fileSize,
+            createdAt: venueAuthorityEvidence.createdAt,
+            reviewedAt: venueAuthorityEvidence.reviewedAt,
+          })
+          .from(venueAuthorityEvidence)
+          .where(inArray(venueAuthorityEvidence.venueId, rows.map(row => row.id)))
+          .orderBy(desc(venueAuthorityEvidence.createdAt))
+      : [];
+
+    const evidenceByVenue = new Map<string, typeof evidenceRows>();
+    for (const evidence of evidenceRows) {
+      const items = evidenceByVenue.get(evidence.venueId) ?? [];
+      items.push(evidence);
+      evidenceByVenue.set(evidence.venueId, items);
+    }
+
+    const responseVenues = rows.map(venue => ({
+      ...venue,
+      authorityEvidence: evidenceByVenue.get(venue.id) ?? [],
+    }));
+
+    return NextResponse.json({ venues: responseVenues }, { headers: PRIVATE_HEADERS });
   } catch {
     return jsonError("Unable to load your listings right now.", 503);
   }
