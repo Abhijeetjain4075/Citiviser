@@ -231,7 +231,7 @@ export async function emailNewBooking(opts: {
       ["Phone",      opts.guestPhone],
       ["Venue",      opts.venueName],
       ["Event Date", opts.eventDate],
-      ["Amount",     `₹${opts.totalAmount.toLocaleString("en-IN")}`],
+      ["Quote Status", "Awaiting host response"],
     ])}
     ${para("Review the inquiry and send a quote if you wish. If the guest later pays the quoted advance directly to you and submits a UTR, check your own bank statement before confirming.")}
     ${btn("Track Bookings", `${BASE_URL}/host/bookings`)}
