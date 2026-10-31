@@ -29,8 +29,20 @@ test("robots + sitemap resolve", async ({ request }) => {
 
 test("mobile install prompt stays below the site header", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // Observe the actual client-side event subscription so the synthetic
+  // install event is dispatched only after PWAInstallBanner has hydrated.
+  await page.addInitScript(() => {
+    const original = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (type, listener, options) {
+      if (this === window && type === "beforeinstallprompt") {
+        document.documentElement.dataset.pwaInstallListener = "ready";
+      }
+      return original.call(this, type, listener, options);
+    };
+  });
   await page.goto("/");
   await expect(page.getByRole("banner")).toBeVisible();
+  await page.waitForFunction(() => document.documentElement.dataset.pwaInstallListener === "ready");
 
   await page.evaluate(() => {
     window.dispatchEvent(new Event("beforeinstallprompt", { cancelable: true }));
