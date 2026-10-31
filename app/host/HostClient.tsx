@@ -167,7 +167,6 @@ function HostAcquisitionPortal() {
             listingType: venue.listingType || "Venue",
             city: venue.city === "New Delhi" ? "Delhi" : venue.city || "",
             state: venue.state || "",
-            location: venue.address || "",
           }));
           setFormOpen(true);
         }
