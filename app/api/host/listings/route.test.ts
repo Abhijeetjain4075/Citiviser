@@ -74,16 +74,26 @@ function setupTransaction(
   return { tx, selectChain, updateChain, insertChain };
 }
 
-function setupListingsRead(rows: unknown[] = []) {
-  const chain = {
+function setupListingsRead(rows: unknown[] = [], evidenceRows: unknown[] = []) {
+  let selectCount = 0;
+  const venueChain = {
     from: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
     orderBy: vi.fn().mockReturnThis(),
     limit: vi.fn().mockResolvedValue(rows),
   };
-  const select = vi.fn(() => chain);
+  const evidenceChain = {
+    from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockResolvedValue(evidenceRows),
+  };
+  const select = vi.fn(() => {
+    selectCount += 1;
+    return selectCount === 1 ? venueChain : evidenceChain;
+  });
   mocks.getDb.mockReturnValue({ select });
-  return { chain, select };
+  return { chain: venueChain, evidenceChain, select };
 }
 
 describe("PATCH /api/host/listings", () => {
@@ -138,6 +148,34 @@ describe("PATCH /api/host/listings", () => {
     expect(chain.limit).toHaveBeenCalledWith(200);
     expect(mocks.checkRateLimit).toHaveBeenCalledTimes(2);
     expect(response.headers.get("cache-control")).toContain("no-store");
+  });
+
+  it("returns only a safe evidence status summary to the owning host", async () => {
+    const evidence = {
+      venueId: venue.id,
+      method: "official_website",
+      status: "pending_review",
+      fileSize: 512,
+      createdAt: new Date("2026-10-31T10:00:00.000Z"),
+      reviewedAt: null,
+    };
+    const { select } = setupListingsRead([venue], [evidence]);
+
+    const response = await GET(new Request("https://citiviser.test/api/host/listings") as unknown as NextRequest);
+    const body = await response.json();
+    const hostEvidence = body.venues[0].authorityEvidence[0];
+
+    expect(response.status).toBe(200);
+    expect(hostEvidence).toMatchObject({
+      method: "official_website",
+      status: "pending_review",
+      fileSize: 512,
+      reviewedAt: null,
+    });
+    expect(hostEvidence).not.toHaveProperty("objectPath");
+    expect(hostEvidence).not.toHaveProperty("sha256");
+    expect(hostEvidence).not.toHaveProperty("createdBy");
+    expect(select).toHaveBeenCalledTimes(2);
   });
 
   it("fails closed when the host listing read limiter is unavailable", async () => {
