@@ -1,10 +1,6 @@
 {
   "crons": [
     {
-      "path": "/api/cron/runPipeline",
-      "schedule": "0 4 * * *"
-    },
-    {
       "path": "/api/seo/index-all",
       "schedule": "0 14 * * *"
     }
