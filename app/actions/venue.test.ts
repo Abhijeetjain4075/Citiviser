@@ -770,6 +770,43 @@ describe("venue onboarding role synchronization", () => {
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
+  it("blocks a legacy venue claim while unresolved guest inquiries exist", async () => {
+    setupHostRoleSync();
+    const venueRows = [{
+      id: "venue_unclaimed_123",
+      status: "published",
+      ownerUid: null,
+      deletedAt: null,
+      price: "80000.00",
+      coverImage: "https://res.cloudinary.com/demo/image/upload/v1/garden.jpg",
+      images: ["https://res.cloudinary.com/demo/image/upload/v1/garden.jpg"],
+    }];
+    const activeBookingRows: Array<{ id: string }> = [];
+    const activeLeadRows = [{ id: "lead_new_123", status: "new" }];
+    const rowSets = [venueRows, activeBookingRows, activeLeadRows];
+    let queryIndex = 0;
+    const tx = {
+      select: vi.fn(() => {
+        const rows = rowSets[queryIndex++] ?? [];
+        const forUpdate = vi.fn().mockResolvedValue(rows);
+        return {
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockReturnValue({ for: forUpdate }),
+        };
+      }),
+      update: vi.fn(),
+    };
+    mocks.dbAtomic.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx));
+
+    const result = await claimVenue(claimForm());
+
+    expect(result).toMatchObject({ success: false });
+    expect((result as { error: string }).error).toContain("existing guest inquiry or quote");
+    expect(tx.select).toHaveBeenCalledTimes(3);
+    expect(tx.update).not.toHaveBeenCalled();
+  });
+
   it("synchronizes host access before starting the claim transaction", async () => {
     const sync = setupHostRoleSync();
     mocks.dbAtomic.mockRejectedValue(new Error("claim transaction unavailable"));
