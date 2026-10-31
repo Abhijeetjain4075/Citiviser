@@ -40,6 +40,8 @@ const baseContext = {
     hostUpiId: "host@upi",
     ownerUid: "host-456",
     status: "published",
+    verified: true,
+    deletedAt: null,
     listingType: "Venue",
     ownerName: "Host Name",
     coverImage: "https://res.cloudinary.com/demo/image/upload/v1/venue.jpg",
