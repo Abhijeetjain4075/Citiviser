@@ -2,7 +2,6 @@
 // app/actions/venue.ts — Enterprise Venue Engine (Postgres-backed)
 
 import { revalidatePath } from "next/cache";
-import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { dbAtomic } from "@/db/client";
@@ -613,6 +612,7 @@ export async function completeVenueAuthorityUpload(
   const uploadId = parsed.data.uploadId;
   let upload: typeof venueAuthorityUploads.$inferSelect | undefined;
   let supabase: ReturnType<typeof getSupabaseServer> | null = null;
+  let finalized = false;
 
   try {
     const limit = await consumeAuthorityEvidenceRateLimit(caller.uid, "complete");
@@ -718,20 +718,23 @@ export async function completeVenueAuthorityUpload(
       return { kind: "created" as const };
     });
 
+    if (result.kind === "used") {
+      return { success: false, error: "This upload has already been finalized. Refresh the admin page to view its evidence record." };
+    }
     if (result.kind !== "created") {
       throw new Error(
         result.kind === "missing" ? "The upload is no longer available."
-          : result.kind === "used" ? "The upload was already finalized."
-            : result.kind === "expired" ? "The upload expired before finalization."
-              : result.kind === "owner_changed" ? "The venue owner changed during upload."
-                : "The venue is no longer eligible for authority review."
+          : result.kind === "expired" ? "The upload expired before finalization."
+            : result.kind === "owner_changed" ? "The venue owner changed during upload."
+              : "The venue is no longer eligible for authority review."
       );
     }
+    finalized = true;
 
     revalidatePath("/admin");
     return { success: true, data: { evidenceId } };
   } catch (error) {
-    if (supabase && upload) {
+    if (!finalized && supabase && upload) {
       try {
         await supabase.storage.from(AUTHORITY_EVIDENCE_BUCKET).remove([upload.objectPath]);
       } catch {
@@ -1098,7 +1101,9 @@ export async function deleteVenueAsAdmin(venueId: string): Promise<ActionResult>
     const result = await dbAtomic(async (tx) => {
       const rows = await tx.select({
         id: venues.id,
+        ownerUid: venues.ownerUid,
         status: venues.status,
+        verified: venues.verified,
         deletedAt: venues.deletedAt,
       }).from(venues).where(eq(venues.id, id)).limit(1).for("update");
       const venue = rows[0];
@@ -1111,11 +1116,49 @@ export async function deleteVenueAsAdmin(venueId: string): Promise<ActionResult>
       )).limit(1);
       if (active.length > 0) return { kind: "active" as const };
 
+      const authorityRows = venue.ownerUid
+        ? await tx.select({
+            id: venueAuthorityEvidence.id,
+            status: venueAuthorityEvidence.status,
+          }).from(venueAuthorityEvidence).where(and(
+            eq(venueAuthorityEvidence.venueId, id),
+            eq(venueAuthorityEvidence.ownerUid, venue.ownerUid),
+            inArray(venueAuthorityEvidence.status, ["pending_review", "approved"]),
+          )).limit(5).for("update")
+        : [];
+
       const [deleted] = await tx.update(venues)
-        .set({ deletedAt: new Date(), status: "deleted", updatedAt: new Date() })
+        .set({ deletedAt: new Date(), status: "deleted", verified: false, updatedAt: new Date() })
         .where(and(eq(venues.id, id), eq(venues.status, venue.status), isNull(venues.deletedAt)))
         .returning({ id: venues.id });
       if (!deleted) return { kind: "concurrent" as const };
+
+      for (const evidence of authorityRows) {
+        if (evidence.status === "approved") {
+          await tx.update(venueAuthorityEvidence)
+            .set({
+              status: "revoked",
+              revokedAt: new Date(),
+              revokedBy: caller.uid,
+              revocationReason: "manual_recheck",
+            })
+            .where(and(
+              eq(venueAuthorityEvidence.id, evidence.id),
+              eq(venueAuthorityEvidence.status, "approved"),
+            ));
+        } else {
+          await tx.update(venueAuthorityEvidence)
+            .set({
+              status: "rejected",
+              reviewedBy: caller.uid,
+              reviewedAt: new Date(),
+            })
+            .where(and(
+              eq(venueAuthorityEvidence.id, evidence.id),
+              eq(venueAuthorityEvidence.status, "pending_review"),
+            ));
+        }
+      }
 
       await tx.insert(auditLog).values({
         id: generateId("audit"),
