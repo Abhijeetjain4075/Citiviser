@@ -6,6 +6,7 @@ import {
   bigint,
   index,
   uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { users } from "./users";
@@ -32,6 +33,10 @@ export const venueAuthorityUploads = citiviserPrivate.table(
   (t) => ({
     objectPathUnique: uniqueIndex("venue_authority_uploads_object_path_idx").on(t.objectPath),
     expiryIdx: index("venue_authority_uploads_expiry_idx").on(t.status, t.expiresAt),
+    completedTimestamp: check(
+      "venue_authority_uploads_completed_timestamp_check",
+      sql`(${t.status} = 'completed' AND ${t.completedAt} IS NOT NULL) OR (${t.status} <> 'completed' AND ${t.completedAt} IS NULL)`,
+    ),
   }),
 );
 
