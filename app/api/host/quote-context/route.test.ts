@@ -39,6 +39,7 @@ const venue = {
   coverImage: "https://res.cloudinary.com/demo/image/upload/v1/venue.jpg",
   ownerUid: actor.uid,
   status: "published",
+  verified: true,
   deletedAt: null,
 };
 
