@@ -18,7 +18,7 @@ import {
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { venues, bookings, blogs } from "@/db/schema";
+import { venues, bookings, blogs, venueAuthorityEvidence } from "@/db/schema";
 import { publishBlogAsAdmin, deleteBlogAsAdmin } from "@/app/actions/blog";
 import { createVenue, updateVenue } from "@/db/repo/venues";
 import {
@@ -26,6 +26,7 @@ import {
   updateVenuePriceAsAdmin,
   deleteVenueAsAdmin,
 } from "@/app/actions/venue";
+import AdminAuthorityEvidenceControls from "./AdminAuthorityEvidenceControls";
 
 export const dynamic = "force-dynamic";
 
@@ -57,10 +58,21 @@ async function getGodModeData() {
     // Pull last 500 venues, 500 bookings, 200 blogs directly from Postgres.
     // (Order by createdAt desc; a full table scan with LIMIT is fine for the
     // admin dashboard at this size; for >100k rows we'd add a cursor.)
-    const [vRows, bRows, blRows] = await Promise.all([
+    const [vRows, bRows, blRows, evidenceRows] = await Promise.all([
       db.select().from(venues).orderBy(sql`${venues.createdAt} desc`).limit(500),
       db.select().from(bookings).orderBy(sql`${bookings.createdAt} desc`).limit(500),
       db.select().from(blogs).orderBy(sql`${blogs.createdAt} desc`).limit(200),
+      db.select({
+        id: venueAuthorityEvidence.id,
+        venueId: venueAuthorityEvidence.venueId,
+        method: venueAuthorityEvidence.method,
+        status: venueAuthorityEvidence.status,
+        fileSize: venueAuthorityEvidence.fileSize,
+        createdAt: venueAuthorityEvidence.createdAt,
+        reviewedAt: venueAuthorityEvidence.reviewedAt,
+      }).from(venueAuthorityEvidence)
+        .orderBy(sql`${venueAuthorityEvidence.createdAt} desc`)
+        .limit(1000),
     ]);
 
     // system_settings was a Firestore convenience — for now, return
@@ -69,11 +81,12 @@ async function getGodModeData() {
       venues:    vRows  as any[],
       bookings:  bRows  as any[],
       blogs:     blRows as any[],
+      authorityEvidence: evidenceRows,
       // NOTE: former AI-settings/guidelines controls removed 2026-09-26 —
       // they only console.logged (no backing store, no consumers).
     };
   } catch (error: any) {
-    return { venues: [], bookings: [], blogs: [] };
+    return { venues: [], bookings: [], blogs: [], authorityEvidence: [] };
   }
 }
 
@@ -197,7 +210,13 @@ export default async function AdminDashboard() {
 // The JSX lives in a separate component so the file remains readable.
 // It's a faithful port of the original layout.
 function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: any) {
-  // Original JSX ported from the previous Firestore-backed page.
+  // Keep the private evidence rows server-side until passing the minimal admin-only metadata to the controls.
+  const authorityEvidenceByVenue = new Map<string, any[]>();
+  for (const evidence of data.authorityEvidence ?? []) {
+    const items = authorityEvidenceByVenue.get(evidence.venueId) ?? [];
+    items.push(evidence);
+    authorityEvidenceByVenue.set(evidence.venueId, items);
+  }
   return (
     <div className="min-h-screen bg-slate-50 p-6 md:p-12">
       <header className="max-w-7xl mx-auto mb-12 flex items-center justify-between">
@@ -263,6 +282,13 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
                     <button onClick={() => setVenueStatus(v.id, "published")} className="text-xs text-emerald-600"><CheckCircle className="w-4 h-4 inline" /> Approve</button>
                     <button onClick={() => setVenueStatus(v.id, "rejected")} className="text-xs text-rose-600"><XCircle className="w-4 h-4 inline" /> Reject</button>
                     <button onClick={() => deleteVenue(v.id)} className="text-xs text-slate-500"><Trash2 className="w-4 h-4 inline" /></button>
+                    <AdminAuthorityEvidenceControls
+                      venueId={v.id}
+                      ownerUid={v.ownerUid ?? null}
+                      venueStatus={v.status}
+                      verified={Boolean(v.verified)}
+                      evidence={authorityEvidenceByVenue.get(v.id) ?? []}
+                    />
                   </td>
                 </tr>
               ))}
