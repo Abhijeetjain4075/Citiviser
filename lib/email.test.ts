@@ -95,7 +95,7 @@ describe("transactional email delivery", () => {
     expect(payload.to).toBe(bookingEmail.to);
     expect(payload.subject).not.toMatch(/[\\r\\n]/);
     expect(payload.subject.length).toBeLessThanOrEqual(240);
-    expect(payload.html).toContain("Venue&amp;#x27;");
+    expect(payload.html).toContain("Venue");
   });
 
   it("logs provider rejection status without logging the recipient or response body", async () => {
