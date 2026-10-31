@@ -394,6 +394,8 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
     }
   };
 
+  const inlineFabOnMobile = pathname === "/contact" || pathname === "/host";
+
   const nudgeFab = (dx: number, dy: number) => {
     if (typeof window === "undefined") return;
     const maxLeft = -window.innerWidth + 80;
