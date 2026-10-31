@@ -187,7 +187,7 @@ function HostAcquisitionPortal() {
 
   const handleClaimSearch = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const query = claimSearchQuery.trim().replace(/\\s+/g, " ");
+    const query = claimSearchQuery.trim().replace(/\s+/g, " ");
     setClaimSearchError("");
     setClaimSearchSubmitted(true);
     setClaimSearchResults([]);
@@ -410,12 +410,107 @@ function HostAcquisitionPortal() {
         </header>
 
         <section className="container px-5 mx-auto max-w-7xl py-10">
+          <section className="mb-10 rounded-3xl border border-blue-100 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="claim-existing-heading">
+            <div className="max-w-2xl">
+              <p className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#0A4D92]/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-[#0A4D92]">
+                <Search className="h-3.5 w-3.5" /> Existing inventory
+              </p>
+              <h2 id="claim-existing-heading" className="text-xl font-black tracking-tight text-slate-900">
+                Is your property already listed on Citiviser?
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                Search by the beginning of its name or city. Submitting a claim request does not transfer ownership, grant host access or publish the listing. An administrator must review evidence first.
+              </p>
+            </div>
+
+            <form onSubmit={handleClaimSearch} className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <label htmlFor="claimable-venue-search" className="sr-only">Search existing listing name or city</label>
+              <input
+                id="claimable-venue-search"
+                type="search"
+                value={claimSearchQuery}
+                onChange={(event) => {
+                  claimSearchController.current?.abort();
+                  claimSearchController.current = null;
+                  setClaimSearchLoading(false);
+                  setClaimSearchQuery(event.target.value);
+                  setClaimSearchResults([]);
+                  setClaimSearchSubmitted(false);
+                  setClaimSearchError("");
+                }}
+                minLength={3}
+                maxLength={80}
+                placeholder="Enter property name or city (at least 3 characters)"
+                className="min-h-12 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-900 outline-none transition-colors placeholder:font-normal placeholder:text-slate-400 focus:border-[#0A4D92] focus:bg-white focus:ring-2 focus:ring-[#0A4D92]/10"
+              />
+              <button
+                type="submit"
+                disabled={claimSearchLoading || claimSearchQuery.trim().length < 3}
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#0A4D92] px-6 text-sm font-black text-white transition-colors hover:bg-[#083d75] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {claimSearchLoading
+                  ? <><Loader2 className="h-4 w-4 animate-spin" /> Searching</>
+                  : <><Search className="h-4 w-4" /> Find my listing</>}
+              </button>
+            </form>
+
+            {claimSearchError && (
+              <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                {claimSearchError}
+              </p>
+            )}
+
+            {claimSearchSubmitted && !claimSearchLoading && !claimSearchError && claimSearchResults.length === 0 && (
+              <p role="status" className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                No eligible matching listings were found. Try a shorter name or another city, or use “List New” to submit a new property.
+              </p>
+            )}
+
+            {claimSearchResults.length > 0 && (
+              <div className="mt-4 space-y-2" aria-live="polite">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {claimSearchResults.length} matching listing{claimSearchResults.length === 1 ? "" : "s"}
+                </p>
+                <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+                  {claimSearchResults.map((listing) => (
+                    <li key={listing.id}>
+                      <Link
+                        href={`/host?claimId=${encodeURIComponent(listing.id)}`}
+                        className="flex min-h-16 items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 transition-colors hover:border-[#0A4D92]/40 hover:bg-blue-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A4D92]"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-black text-slate-900">{listing.propertyName}</span>
+                          <span className="mt-1 block truncate text-xs font-medium text-slate-500">
+                            {[listing.city, listing.state, listing.category].filter(Boolean).join(" · ")}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-xs font-black text-[#0A4D92]">Request review →</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  Search returns listing name and location only. A request is private and does not change listing ownership or availability.
+                </p>
+              </div>
+            )}
+          </section>
+
           {result && (
             <div className="mb-8 p-5 bg-green-50/50 border border-green-200/60 rounded-2xl flex items-start gap-4 animate-fade-in" role="alert">
               <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold text-green-800 text-sm mb-1">Property submitted to AI Engine!</p>
-                <p className="text-sm text-green-600/80">Our systems are analyzing your listing. It goes live after review, usually within a day.</p>
+                {result.kind === "claim" ? (
+                  <>
+                    <p className="font-bold text-green-800 text-sm mb-1">Claim request submitted for review</p>
+                    <p className="text-sm text-green-700/80">No ownership or host access has been transferred. Citiviser must review the authority evidence first; any approved listing still undergoes separate publication review.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-bold text-green-800 text-sm mb-1">Property submitted for review</p>
+                    <p className="text-sm text-green-700/80">Your new listing remains unpublished until the required moderation checks are complete.</p>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -490,16 +585,75 @@ function HostAcquisitionPortal() {
                 <div className="p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                   <div>
                     <h2 className="font-display font-black text-2xl text-slate-900 tracking-tight">
-                      {isClaimMode ? "Claim & Verify Ownership" : "List Property"}
+                      {isClaimMode ? "Request a Listing Claim" : "List Property"}
                     </h2>
                     <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">
-                      {isClaimMode ? "Unlock 0% commission bookings" : "Network Entry Form"}
+                      {isClaimMode ? "Administrator review required" : "Network Entry Form"}
                     </p>
                   </div>
-                  <button onClick={() => setFormOpen(false)} aria-label="Close modal" className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-400 hover:text-slate-900 hover:border-slate-300 hover:shadow-sm transition-all">✕</button>
+                  <button onClick={closeForm} aria-label="Close modal" className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-400 hover:text-slate-900 hover:border-slate-300 hover:shadow-sm transition-all">✕</button>
                 </div>
 
-                <form className="p-8 space-y-8" onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
+                <form className="p-8 space-y-8" onSubmit={(e) =>
+                  {isClaimMode ? (
+                    <div className="space-y-7">
+                      <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-5">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-[#0A4D92]">Selected legacy listing</p>
+                        <h3 className="mt-2 text-lg font-black text-slate-900">{form.propertyName}</h3>
+                        <p className="mt-1 text-sm text-slate-600">{[form.city, form.state, form.category].filter(Boolean).join(" · ")}</p>
+                        <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                          This request does not assign ownership, provide access to guest inquiries or payout data, or make the property bookable.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label htmlFor="claim-authority-relationship" className="mb-2 block text-xs font-black uppercase tracking-widest text-slate-500">
+                          Your relationship to this property
+                        </label>
+                        <select
+                          id="claim-authority-relationship"
+                          value={claimAuthorityRelationship}
+                          onChange={(event) => setClaimAuthorityRelationship(event.target.value)}
+                          className="min-h-12 w-full rounded-xl border-2 border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-900 outline-none focus:border-[#0A4D92]"
+                        >
+                          <option value="owner">I am the property owner</option>
+                          <option value="authorized_representative">I am an authorized representative</option>
+                          <option value="property_manager">I manage this property</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="claim-request-note" className="mb-2 block text-xs font-black uppercase tracking-widest text-slate-500">
+                          Additional context (optional)
+                        </label>
+                        <textarea
+                          id="claim-request-note"
+                          value={claimRequestNote}
+                          maxLength={1000}
+                          rows={4}
+                          onChange={(event) => setClaimRequestNote(event.target.value)}
+                          placeholder="Tell the review team how you are authorized to represent this property. Do not enter bank details, passwords or identity-document numbers here."
+                          className="w-full resize-y rounded-xl border-2 border-slate-200 bg-slate-50 px-5 py-4 text-sm font-semibold leading-relaxed text-slate-900 outline-none focus:border-[#0A4D92] focus:bg-white"
+                        />
+                        <p className="mt-1 text-right text-[11px] text-slate-400">{claimRequestNote.length}/1000</p>
+                      </div>
+
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900">
+                        An administrator must independently review suitable evidence of authority before ownership can transfer. Do not upload or paste sensitive documents into this note. Approval does not verify the property physically and does not publish the listing.
+                      </div>
+
+                      {error && <div className="rounded-lg border-l-4 border-red-500 bg-red-50 p-4 text-sm font-semibold text-red-700" role="alert">{error}</div>}
+
+                      <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-6 sm:flex-row">
+                        <button type="button" onClick={closeForm} className="min-h-12 rounded-xl bg-slate-100 px-8 font-bold text-slate-600 transition-colors hover:bg-slate-200">Cancel</button>
+                        <button type="submit" disabled={submitting} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0A4D92] px-8 text-base font-black text-white shadow-md transition-all hover:bg-[#083d75] disabled:opacity-50">
+                          {submitting ? <><Loader2 className="h-5 w-5 animate-spin" /> Submitting request</> : "Submit claim request →"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+ { e.preventDefault(); handleSubmit(); }}>
                   
                   <div className="space-y-6">
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">1. Core Details</h3>
@@ -681,7 +835,7 @@ function HostAcquisitionPortal() {
                   {error && <div className="p-4 bg-red-50 border-l-4 border-red-500 text-sm font-semibold text-red-700" role="alert">Error: {error}</div>}
 
                   <div className="flex flex-col-reverse sm:flex-row gap-4 pt-8 mt-8 border-t border-slate-100">
-                    <button type="button" onClick={() => setFormOpen(false)} className="px-8 py-4 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-600 transition-colors">Cancel</button>
+                    <button type="button" onClick={closeForm} className="px-8 py-4 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-600 transition-colors">Cancel</button>
                     <button type="submit" disabled={submitting || uploadingImage}
                       className="flex-1 py-4 bg-[#0A4D92] hover:bg-[#083d75] text-white font-black text-lg rounded-xl shadow-[0_8px_16px_-6px_rgba(10,77,146,0.4)] hover:-translate-y-1 transition-all disabled:opacity-50 disabled:hover:translate-y-0 flex items-center justify-center gap-2"
                       {...RankEngine.generateVoiceProps("Submit", "Submit property to network")}
@@ -693,7 +847,10 @@ function HostAcquisitionPortal() {
                       )}
                     </button>
                   </div>
-                </form>
+                
+                    </>
+                  )}
+</form>
               </div>
             </div>
           )}
