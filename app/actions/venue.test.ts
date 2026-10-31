@@ -42,9 +42,7 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
 import {
   claimVenue,
-  completeVenueAuthorityUpload,
   createVenue,
-  createVenueAuthorityUpload,
   deleteVenueAsAdmin,
   reviewVenueAuthorityEvidenceAsAdmin,
   revokeVenueVerificationAsAdmin,
