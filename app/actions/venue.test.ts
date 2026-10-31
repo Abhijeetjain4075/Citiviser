@@ -450,6 +450,32 @@ describe("updateVenueStatus moderation state machine", () => {
     }));
   });
 
+  it("rejects an administrator attempting to review their own uploaded evidence", async () => {
+    const { tx, updateSet } = setupAuthorityReviewTransaction({
+      evidence: {
+        id: "evidence-123",
+        venueId: "venue_pending_123",
+        ownerUid: "host-123",
+        createdBy: "admin-123",
+        method: "official_website",
+        status: "pending_review",
+        sha256: "a".repeat(64),
+        fileSize: 128,
+      },
+    });
+    const form = new FormData();
+    form.set("evidenceId", "evidence-123");
+    form.set("decision", "approve");
+
+    const result = await reviewVenueAuthorityEvidenceAsAdmin(form);
+
+    expect(result).toMatchObject({ success: false });
+    expect((result as { error: string }).error).toContain("different administrator");
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+    expect(updateSet).not.toHaveBeenCalled();
+  });
+
   it("does not approve evidence if the claimed owner changed", async () => {
     const { tx, updateSet } = setupAuthorityReviewTransaction({
       venue: {
