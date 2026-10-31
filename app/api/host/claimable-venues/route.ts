@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, ilike, inArray, isNull, notExists, or } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { bookings, venues } from "@/db/schema";
+import { bookings, leads, venues } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 
@@ -86,6 +86,14 @@ export async function GET(req: NextRequest) {
         inArray(bookings.status, [...ACTIVE_BOOKING_STATUSES]),
         isNull(bookings.deletedAt),
       ));
+    const activeLead = db
+      .select({ id: leads.id })
+      .from(leads)
+      .where(and(
+        eq(leads.venueId, venues.id),
+        inArray(leads.status, ["new", "pinged", "quoted", "pending_utr", "accepted", "paid"]),
+        isNull(leads.deletedAt),
+      ));
 
     const rows = await db
       .select({
@@ -103,6 +111,7 @@ export async function GET(req: NextRequest) {
         isNull(venues.deletedAt),
         inArray(venues.status, [...CLAIMABLE_STATUSES]),
         notExists(activeBooking),
+        notExists(activeLead),
         or(
           ilike(venues.propertyName, prefix),
           ilike(venues.city, prefix),
