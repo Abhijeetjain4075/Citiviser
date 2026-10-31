@@ -194,19 +194,17 @@ function setupModerationTransaction(options: {
   let selectCount = 0;
   const select = vi.fn(() => {
     const rows = selectCount++ === 0 ? venueRows : (options.activeBookings ?? []);
-    if (selectCount === 1) {
-      const forUpdate = vi.fn().mockResolvedValue(rows);
-      const limit = vi.fn().mockReturnValue({ for: forUpdate });
-      return {
-        from: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        limit,
-      };
-    }
+    const limit = vi.fn().mockImplementation(() => ({
+      // The first query uses FOR UPDATE; ordinary active-booking queries are
+      // awaited directly. The thenable keeps both Drizzle call shapes faithful.
+      then: (resolve: (value: unknown[]) => unknown, reject?: (reason: unknown) => unknown) =>
+        Promise.resolve(rows).then(resolve, reject),
+      for: vi.fn().mockResolvedValue(rows),
+    }));
     return {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue(rows),
+      limit,
     };
   });
   const updateReturning = vi.fn().mockResolvedValue(options.updateRows ?? [{ id: "venue_pending_123" }]);
