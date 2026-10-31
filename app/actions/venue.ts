@@ -911,6 +911,7 @@ export async function reviewVenueAuthorityEvidenceAsAdmin(
 
     if (result.kind === "missing") return { success: false, error: "Authority evidence not found." };
     if (result.kind === "reviewed" && !("decision" in result)) return { success: false, error: "This evidence has already been reviewed." };
+    if (result.kind === "self_review") return { success: false, error: "A different administrator must review this evidence. The uploader cannot approve or reject their own submission." };
     if (result.kind === "owner_changed") return { success: false, error: "The host identity changed; do not approve this evidence. Reconcile the claim first." };
     if (result.kind === "status") return { success: false, error: "The venue must remain pending or inactive and unverified during evidence review." };
     if (result.kind === "concurrent") return { success: false, error: "The evidence or venue changed during review. Refresh and retry." };
