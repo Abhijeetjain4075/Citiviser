@@ -213,3 +213,47 @@ See [PRD.md §12](./PRD.md#12-glossary) for product-facing terms. Technical-only
 |---|---|
 | **Admin SDK** | Firebase's server-side SDK, used in Server Actions — bypasses client security rules; authorization must be checked explicitly in code. |
 | **`cache()`-wrapped** | A data-fetching function wrapped in React's `cache()`, deduplicating identical calls within a single request (used to avoid double Firestore reads between `generateMetadata` and the page component). |
+
+
+## 16. Legacy Venue Claims, Evidence Review & Serialization (2026-11)
+
+**Implementation status:** proposed in draft PR #53; not merged or deployed as of 1 November 2026. This section records the intended as-built contract for that change and must not be read as a Production capability until the PR passes CI, is merged, and a matching deployment is verified.
+
+### 16.1 Discovery boundary
+
+- Guest-facing venue list/detail endpoints continue to exclude ownerless inventory.
+- Authenticated host discovery uses `GET /api/host/claimable-venues?q=...`; require a valid session and verified email before searching.
+- Search is prefix-based, bounded to 3–80 characters and 20 results, and rate-limited per account and IP. Responses contain only venue name/type/city/state and stable ID.
+- The separate `GET /api/host/claimable-venues/[id]` endpoint returns the minimum context required to identify a candidate; it does not return street address, prices, images, owner contacts, payout details, status, verification metadata or internal audit fields.
+- Both endpoints exclude soft-deleted, owned and non-claimable records, plus records with active bookings or active guest inquiries/quotes. Responses are private/no-store. Rate-limit storage failure returns service unavailable rather than bypassing controls.
+
+### 16.2 Request and approval state machine
+
+1. A signed-in, verified-email claimant submits a request with a declared authority relationship and optional non-sensitive note.
+2. The server revalidates the canonical Supabase UID profile and locks the venue row.
+3. The request is appended to `moderation_logs` as `venue_claim_request`; no `owner_uid`, owner contact, UPI, role, listing status or booking permissions change.
+4. A privileged administrator reviews an independently retained evidence/case reference and records an append-only `venue_claim_review` event with an explicit decision and reason.
+5. Approval re-locks and re-checks the request, venue and claimant; blocks active bookings/inquiries; assigns the verified claimant UID; clears legacy owner phone and UPI; sets listing status to `pending` and `verified=false`.
+6. The host role is synchronized through the trusted Supabase Auth Admin API. Publication is a separate moderation decision and cannot be inferred from claim approval.
+7. Rejection leaves venue ownership and publication state unchanged.
+
+### 16.3 Transaction lock order
+
+To prevent a new guest inquiry/payment from racing an ownership transfer, workflows touching a venue and its dependent leads/bookings use a consistent parent-first lock order:
+
+- New inquiry: lock venue row, revalidate publication/owner/capacity, then insert the lead in the same transaction.
+- UTR submission: read the lead's venue pointer without locking; lock venue; lock lead; revalidate both; then insert booking and ledger events.
+- Claim request/approval: lock venue before checking dependent active bookings/leads and before ownership changes.
+
+Any new workflow that creates or transitions a lead/booking must preserve this order. Row locks must not be treated as substitutes for database constraints; the active-booking uniqueness invariant remains independently enforced at the database layer.
+
+### 16.4 Evidence and trust limitations
+
+- The claim request note is not an evidence upload. Users are explicitly told not to submit identity-document numbers, bank details, passwords or sensitive document contents in free text.
+- The current proposal stores an internal evidence/case reference, not the evidence object itself. Private evidence storage, malware scanning, reviewer access controls, retention/deletion, appeal and revocation workflows remain separate work.
+- A claim approval is an ownership decision based on reviewed evidence; it is not an identity badge, physical inspection, legal title guarantee, safety certificate, government accreditation or publication approval.
+- A listing remains unpublished until the independent publication review is complete.
+
+### 16.5 Release verification
+
+The branch must pass unit tests, lint, type-check, production build, dependency audit gates and browser smoke/responsive tests. Production deployment and Supabase state must be verified independently after merge; GitHub CI success alone does not prove the workflow is live.
