@@ -262,7 +262,7 @@ export default async function HomePage() {
         <AuthExpiredHandler />
       </Suspense>
 
-      <main id="main-content">
+      <div id="main-content">
         {/* Single H1 policy: HeroSection owns the page's only H1. The previous
             sr-only H1 here created a duplicate-heading violation. */}
 
@@ -358,7 +358,7 @@ export default async function HomePage() {
         <Suspense fallback={null}>
           <BlogTeaser />
         </Suspense>
-      </main>
+      </div>
 
       <Footer />
     </>
