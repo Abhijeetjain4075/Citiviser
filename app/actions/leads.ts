@@ -1,9 +1,9 @@
 import { headers } from "next/headers";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
 import { dbAtomic } from "@/db/client";
-import { bookings, leads, venues } from "@/db/schema";
+import { leads, venues } from "@/db/schema";
 import { generateId } from "@/lib/id";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getOptionalCaller } from "@/lib/auth";
