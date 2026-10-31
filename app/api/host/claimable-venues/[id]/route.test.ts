@@ -18,7 +18,14 @@ function setup(rows: unknown[] = [venue]) {
   const booking = { from: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis() };
   const lead = { from: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis() };
   const listing = { from: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue(rows) };
-  const select = vi.fn(() => (++count === 1 ? booking : count === 2 ? lead : listing));
+  const select = vi.fn((projection?: Record<string, unknown>) => (++count === 1 ? booking : count === 2 ? lead : listing));
+  listing.limit.mockImplementation(async () => rows.map((row) => {
+    const safeRow: Record<string, unknown> = {};
+    for (const key of Object.keys(select.mock.calls[2]?.[0] ?? {})) {
+      safeRow[key] = (row as Record<string, unknown>)[key];
+    }
+    return safeRow;
+  }));
   mocks.getDb.mockReturnValue({ select });
   return { select, listing };
 }
@@ -66,6 +73,13 @@ describe("GET /api/host/claimable-venues/[id]", () => {
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.venue).toEqual({ ...venue, claimable: true });
+    const selectedColumns = Object.keys(query.select.mock.calls[2]?.[0] ?? {});
+    expect(selectedColumns).not.toContain("ownerUid");
+    expect(selectedColumns).not.toContain("ownerEmail");
+    expect(selectedColumns).not.toContain("ownerPhone");
+    expect(selectedColumns).not.toContain("hostUpiId");
+    expect(selectedColumns).not.toContain("images");
+    expect(selectedColumns).not.toContain("status");
     expect(body.venue).not.toHaveProperty("ownerEmail");
     expect(body.venue).not.toHaveProperty("ownerPhone");
     expect(body.venue).not.toHaveProperty("hostUpiId");
