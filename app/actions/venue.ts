@@ -843,6 +843,7 @@ export async function reviewVenueAuthorityEvidenceAsAdmin(
       const evidence = evidenceRows[0];
       if (!evidence) return { kind: "missing" as const };
       if (evidence.status !== "pending_review") return { kind: "reviewed" as const };
+      if (evidence.createdBy === caller.uid) return { kind: "self_review" as const };
 
       const venueRows = await tx.select({
         id: venues.id,
