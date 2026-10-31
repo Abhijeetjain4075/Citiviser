@@ -136,7 +136,7 @@ ${magicLink}
   }
 
   return (
-    <main className="min-h-screen bg-slate-900 py-8 px-4 font-sans text-slate-100">
+    <div className="min-h-screen bg-slate-900 py-8 px-4 font-sans text-slate-100">
       <div className="max-w-3xl mx-auto">
         <div className="flex items-center justify-between mb-8">
           <div>
@@ -218,6 +218,6 @@ ${magicLink}
           )}
         </div>
       </div>
-    </main>
+    </div>
   );
 }
