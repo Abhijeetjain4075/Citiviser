@@ -51,7 +51,7 @@ export default async function GuestTrackingPortal({
   const quoteAmount = Number((lead as any).hostQuoteAmount ?? 0);
 
   return (
-    <main className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 font-sans">
+    <div className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 font-sans">
       <div className="max-w-2xl mx-auto space-y-6">
 
         <div className="text-center mb-8">
@@ -201,6 +201,6 @@ export default async function GuestTrackingPortal({
           )}
         </section>
       </div>
-    </main>
+    </div>
   );
 }
