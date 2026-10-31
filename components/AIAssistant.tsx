@@ -408,7 +408,12 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
 
   return (
     <>
-      <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-4 right-4 md:bottom-8 md:right-8 z-40 touch-pan-y">
+      <div
+        style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }}
+        className={inlineFabOnMobile
+          ? "relative mx-auto mt-6 mb-8 w-fit z-40 md:fixed md:bottom-8 md:right-8 md:mt-0 md:mb-0 md:mx-0"
+          : "fixed bottom-4 right-4 md:bottom-8 md:right-8 z-40 touch-pan-y"}
+      >
         <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant. Focused: arrow keys reposition."} onKeyDown={(e) => {
           const step = 24;
           if (e.key === "ArrowLeft") { e.preventDefault(); nudgeFab(-step, 0); }
