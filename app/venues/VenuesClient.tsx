@@ -6,6 +6,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { useRouter, usePathname } from "next/navigation";
+import Link from "next/link";
 import VenueCard from "@/components/VenueCard"; // Ensure this path points to your components folder
 import type { Venue } from "@/types";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
@@ -46,14 +47,6 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
   }, [drawerOpen]);
   
   const [filters, setFilters] = useState<Filters>({
-    ...DEFAULT_FILTERS,
-    q: initialParams.q ?? "",
-    city: initialParams.city ?? (serverCity === "India" ? "" : serverCity),
-    category: initialParams.category ?? "",
-  });
-  // Reset target: the context the user arrived with — never blank defaults
-  // that discard their city/category (previous reset stranded users).
-  const initialFilters = useRef<Filters>({
     ...DEFAULT_FILTERS,
     q: initialParams.q ?? "",
     city: initialParams.city ?? (serverCity === "India" ? "" : serverCity),
@@ -234,15 +227,32 @@ export default function VenuesClient({ initialVenues, serverCity, initialParams 
             {displayedVenues.length > 0 ? (
               displayedVenues.map((venue: any) => <VenueCard key={venue.id} venue={venue} />)
             ) : (
-              <div className="col-span-full py-20 text-center bg-white rounded-[2rem] border border-gray-100 shadow-sm">
+              <div className="col-span-full py-16 sm:py-20 px-5 text-center bg-white rounded-[2rem] border border-gray-100 shadow-sm" role="status">
                 <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Search className="w-8 h-8 text-gray-400" />
+                  <Search className="w-8 h-8 text-gray-400" aria-hidden="true" />
                 </div>
-                <h3 className="text-xl font-black text-gray-900 mb-2">No matching venues</h3>
-                <p className="text-gray-500 font-medium max-w-sm mx-auto">Adjust your filters to find spaces in this list.</p>
-                <button onClick={() => { setFilters(initialFilters.current); setPage(1); }} className="mt-6 px-6 py-3 bg-gray-900 text-white font-black text-sm rounded-xl hover:-translate-y-0.5 transition-all shadow-md">
-                  Reset All Filters
-                </button>
+                {initialVenues.length === 0 ? (
+                  <>
+                    <h3 className="text-xl font-black text-gray-900 mb-2">No published listings in this area yet</h3>
+                    <p className="text-gray-600 font-medium max-w-xl mx-auto leading-relaxed">
+                      We do not currently have a host-owned, review-approved listing matching {filters.city || serverCity || "your area"}. Only listings connected to a host account and approved for publication appear here; unclaimed records are not bookable inventory.
+                    </p>
+                    <p className="text-sm text-gray-500 max-w-lg mx-auto mt-3">
+                      Manage an event venue or stay? Submit your listing for review and help open up this area on Citiviser.
+                    </p>
+                    <Link href="/host" className="inline-flex items-center justify-center mt-6 px-6 py-3 bg-[#0A4D92] text-white font-black text-sm rounded-xl shadow-md hover:bg-[#083c72] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A4D92]">
+                      List your venue or stay
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="text-xl font-black text-gray-900 mb-2">No listings match these filters</h3>
+                    <p className="text-gray-600 font-medium max-w-sm mx-auto">Try a different city, category, search term or budget.</p>
+                    <button onClick={() => { setFilters({ ...DEFAULT_FILTERS }); setPage(1); }} className="mt-6 px-6 py-3 bg-gray-900 text-white font-black text-sm rounded-xl hover:-translate-y-0.5 transition-all shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900">
+                      Clear all filters
+                    </button>
+                  </>
+                )}
               </div>
             )}
             
