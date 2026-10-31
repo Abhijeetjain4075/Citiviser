@@ -223,3 +223,13 @@
     opacity: 1 !important;
   }
 }
+
+
+/* A modal filter drawer owns the mobile interaction layer. Keep the floating
+   assistant out of both visual and keyboard navigation until that dialog
+   closes. z-index remains below the dialog as a fallback where :has is absent. */
+@supports selector(body:has([aria-modal="true"])) {
+  body:has([role="dialog"][aria-label="Filter options"][aria-modal="true"]) .civi-ai-assistant {
+    display: none !important;
+  }
+}
