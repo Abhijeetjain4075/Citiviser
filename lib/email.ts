@@ -221,10 +221,9 @@ export async function emailNewBooking(opts: {
   venueName:   string;
   eventDate:   string;
   guestPhone:  string;
-  totalAmount: number;
 }) {
   const body = `
-    <div style="margin-bottom:4px;">${pill("📅 New Booking", "#f26b21")}</div>
+    <div style="margin-bottom:4px;">${pill("📅 New Inquiry", "#f26b21")}</div>
     ${h1("You have a new booking inquiry")}
     ${para(`Hi ${escapeHtml(opts.ownerName)}, someone has submitted an event inquiry for your venue on Citiviser. This is not a confirmed booking.`)}
     ${table([
