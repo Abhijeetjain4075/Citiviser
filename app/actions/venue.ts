@@ -2,10 +2,10 @@
 // app/actions/venue.ts — Enterprise Venue Engine (Postgres-backed)
 
 import { revalidatePath } from "next/cache";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { dbAtomic } from "@/db/client";
-import { venues } from "@/db/schema";
+import { bookings, leads, venues } from "@/db/schema";
 import { createVenue as repoCreateVenue } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
@@ -17,6 +17,8 @@ import { audit } from "@/lib/audit";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
 import { promoteHostRole } from "@/lib/hostRole";
+import { getUserById } from "@/db/repo/users";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { Schemas } from "@/lib/validation";
 
 const VenueSchema = z.object({
@@ -237,8 +239,39 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     return { success: false, error: err instanceof Error ? err.message : "Please sign in to claim a venue." };
   }
 
+  if (!caller.email || !caller.emailVerified) {
+    return { success: false, error: "A verified email address is required to claim a venue." };
+  }
+
+  // Reconcile the canonical mirror by exact Supabase UID only. Email equality
+  // is a consistency check, never a mechanism for linking separate accounts.
+  let profile;
+  try {
+    profile = await getUserById(caller.uid);
+  } catch {
+    return { success: false, error: "Your account profile is temporarily unavailable. Please retry." };
+  }
+  if (!profile || profile.deletedAt || (profile.email && profile.email.toLowerCase() !== caller.email.toLowerCase())) {
+    return { success: false, error: "Your account profile needs secure verification before it can claim a listing." };
+  }
+
   const venueId = formData.get("venueId")?.toString() || "";
-  if (!venueId) return { success: false, error: "Missing venueId." };
+  if (!venueId || venueId.length > 120) return { success: false, error: "Invalid venue ID." };
+
+  const claimLimit = await checkRateLimit({
+    key: `venue:claim:${caller.uid}`,
+    max: 3,
+    windowMs: 60 * 60 * 1000,
+    failClosed: true,
+  });
+  if (!claimLimit.allowed) {
+    return {
+      success: false,
+      error: claimLimit.backendUnavailable
+        ? "Venue claiming is temporarily unavailable. Please retry shortly."
+        : "You have reached the venue claim limit. Please try again later.",
+    };
+  }
 
   const raw = {
     propertyName:    (formData.get("propertyName")?.toString() || "").trim(),
@@ -263,8 +296,8 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
     city:            z.string().trim().min(2,  "City is required").max(80),
     state:           z.string().trim().min(2,  "State is required").max(80),
     pincode:         z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
-    price:           z.coerce.number().min(500, "Price must be at least ₹500"),
-    maxGuestCapacity: z.coerce.number().min(1, "Capacity is required"),
+    price:           z.coerce.number().finite().min(500, "Price must be at least ₹500").max(9_999_999_999.99),
+    maxGuestCapacity: z.coerce.number().int().min(1, "Capacity is required").max(100_000),
     amenities:       z.array(z.string().trim().max(60)).max(30).default([]),
     ownerPhone:      Schemas.phoneIndia,
     upiId:           Schemas.upiId,
@@ -289,13 +322,46 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
       const rows = await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1).for("update");
       if (rows.length === 0) throw new Error("Venue not found.");
       const venue = rows[0];
-      if (venue.status !== "unclaimed") throw new Error("This venue has already been claimed.");
-      // Sufficiency gate (mirrors createVenue): claims without any photo —
-      // neither an upload nor the scraped row's images — stay unclaimed.
-      if (!data.coverImage && (!venue.images || venue.images.length === 0)) {
-        throw new Error("A cover photo is required to claim — upload one first.");
+      if (
+        venue.ownerUid !== null ||
+        venue.deletedAt !== null ||
+        !["unclaimed", "published"].includes(venue.status)
+      ) {
+        throw new Error("This venue cannot be claimed. It may already have an owner or require admin review.");
       }
-      if (venue.ownerUid) throw new Error("This venue already has an owner.");
+
+      // Claims must not transfer routing/ownership while an existing guest
+      // booking or quote is active. The venue row lock serializes new flows;
+      // these row locks protect already-created financial/inquiry records.
+      const activeBookings = await tx.select({ id: bookings.id }).from(bookings).where(and(
+        eq(bookings.venueId, venueId),
+        inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
+        isNull(bookings.deletedAt),
+      )).limit(1).for("update");
+      if (activeBookings.length > 0) {
+        throw new Error("This listing has an active reservation. Resolve it before transferring claim ownership.");
+      }
+
+      const activeLeads = await tx.select({ id: leads.id }).from(leads).where(and(
+        eq(leads.venueId, venueId),
+        inArray(leads.status, ["new", "pinged", "quoted", "pending_utr", "accepted", "paid"]),
+        isNull(leads.deletedAt),
+      )).limit(1).for("update");
+      if (activeLeads.length > 0) {
+        throw new Error("This listing has an existing guest inquiry or quote. Citiviser support must reconcile it before the claim can proceed.");
+      }
+
+      // Revalidate every legacy gallery image at the trust boundary. Imported
+      // URLs are not trusted merely because they are already stored in Postgres.
+      const existingImages = Array.isArray(venue.images)
+        ? venue.images.filter((image): image is string => isSafeHttpsUrl(image))
+        : [];
+      const existingCover = isSafeHttpsUrl(venue.coverImage) ? venue.coverImage : null;
+      const selectedCover = data.coverImage || existingCover || existingImages[0] || null;
+      if (!selectedCover) {
+        throw new Error("A valid HTTPS cover photo from a supported image provider is required to claim this venue.");
+      }
+      const safeImages = Array.from(new Set([selectedCover, ...existingImages])).slice(0, 10);
 
       await tx.update(venues).set({
         // Ownership — ALWAYS the verified caller
@@ -315,8 +381,9 @@ export async function claimVenue(formData: FormData): Promise<ActionResult<{ ven
         maxGuestCapacity: data.maxGuestCapacity,
         amenities:       data.amenities,
         listingType:     data.listingType,
-        coverImage:      data.coverImage || venue.coverImage,
-        images:          data.coverImage ? [data.coverImage, ...(venue.images ?? [])].slice(0, 10) : venue.images,
+        coverImage:      selectedCover,
+        images:          safeImages,
+        verified:        false,
         // Moderation: claims go to the admin review queue, never auto-publish
         status:          "pending",
         updatedAt:       new Date(),
