@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { dbAtomic, getDb } from "@/db/client";
 import { bookings, leads, moderationLogs, venues } from "@/db/schema";
+import { dispatchNotification } from "@/db/repo/notifications";
 import { getUserById } from "@/db/repo/users";
 import { requireAdmin, requireAuth } from "@/lib/auth";
 import { audit } from "@/lib/audit";
