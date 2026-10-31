@@ -15,6 +15,7 @@ import { Upload, CheckCircle, X, AlertCircle, Sparkles, Trash2, Loader2, Buildin
 import * as RankEngine from "@/lib/rankEngine";
 
 import { parseCloudinarySecureUrl } from "@/lib/cloudinary";
+import HostAuthorityEvidenceControls from "./HostAuthorityEvidenceControls";
 
 const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
 const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
@@ -214,6 +215,14 @@ export default function HostListingsPage() {
                     onChange={(e) => e.target.files && handleUpload(v.id, e.target.files)}
                     disabled={uploading === v.id} />
                 </label>
+
+                <HostAuthorityEvidenceControls
+                  venueId={v.id}
+                  venueStatus={v.status}
+                  verified={Boolean(v.verified)}
+                  evidence={v.authorityEvidence ?? []}
+                  onComplete={loadListings}
+                />
               </div>
             ))}
           </div>
