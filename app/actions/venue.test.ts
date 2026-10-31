@@ -40,7 +40,17 @@ vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServer: mocks.getSupabaseServer }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
-import { claimVenue, createVenue, deleteVenueAsAdmin, revokeVenueVerificationAsAdmin, updateVenuePriceAsAdmin, updateVenueStatus, verifyVenueAsAdmin } from "./venue";
+import {
+  claimVenue,
+  completeVenueAuthorityUpload,
+  createVenue,
+  createVenueAuthorityUpload,
+  deleteVenueAsAdmin,
+  reviewVenueAuthorityEvidenceAsAdmin,
+  revokeVenueVerificationAsAdmin,
+  updateVenuePriceAsAdmin,
+  updateVenueStatus,
+} from "./venue";
 
 const actor = {
   uid: "host-123",
@@ -123,6 +133,50 @@ function setupHostRoleSync(options: { userMissing?: boolean; updateError?: boole
   return { authGetUserById, updateUserById, updateSet, updateReturning };
 }
 
+function setupAuthorityReviewTransaction(options: {
+  evidence?: Record<string, unknown> | null;
+  venue?: Record<string, unknown> | null;
+} = {}) {
+  const evidenceRows = options.evidence === null ? [] : [options.evidence ?? {
+    id: "evidence-123",
+    venueId: "venue_pending_123",
+    ownerUid: "host-123",
+    method: "official_website",
+    status: "pending_review",
+    sha256: "a".repeat(64),
+    fileSize: 128,
+  }];
+  const venueRows = options.venue === null ? [] : [options.venue ?? {
+    id: "venue_pending_123",
+    ownerUid: "host-123",
+    status: "pending",
+    verified: false,
+    deletedAt: null,
+  }];
+  let selectIndex = 0;
+  const select = vi.fn(() => {
+    const rows = selectIndex++ === 0 ? evidenceRows : venueRows;
+    const forUpdate = vi.fn().mockResolvedValue(rows);
+    const limit = vi.fn().mockReturnValue({ for: forUpdate });
+    return {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit,
+    };
+  });
+  const updateReturning = vi.fn().mockResolvedValue([{ id: "evidence-123" }]);
+  const updateWhere = vi.fn().mockReturnValue({ returning: updateReturning });
+  const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
+  const insertValues = vi.fn().mockResolvedValue([]);
+  const tx = {
+    select,
+    update: vi.fn(() => ({ set: updateSet })),
+    insert: vi.fn(() => ({ values: insertValues })),
+  };
+  mocks.dbAtomic.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx));
+  return { tx, select, updateSet, updateReturning, insertValues };
+}
+
 function setupModerationTransaction(options: {
   venue?: Record<string, unknown> | null;
   activeBookings?: Array<{ id: string }>;
@@ -176,6 +230,7 @@ function setupModerationTransaction(options: {
 describe("updateVenueStatus moderation state machine", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.checkRateLimit.mockResolvedValue({ allowed: true, backendUnavailable: false });
     mocks.requireAdmin.mockResolvedValue({
       uid: "admin-123",
       email: "admin@example.test",
@@ -351,59 +406,74 @@ describe("updateVenueStatus moderation state machine", () => {
     expect(tx.insert).not.toHaveBeenCalled();
   });
 
-  it("records a structured authority review and hashes the restricted evidence reference", async () => {
-    const { updateSet, insertValues } = setupModerationTransaction({
-      venue: {
-        id: "venue_pending_123",
-        status: "pending",
-        ownerUid: "host-123",
-        verified: false,
-        deletedAt: null,
-      },
-    });
+  it("requires an explicit administrator decision before a venue becomes verified", async () => {
+    const { updateSet, insertValues } = setupAuthorityReviewTransaction();
     const form = new FormData();
-    form.set("venueId", "venue_pending_123");
-    form.set("method", "official_website");
-    form.set("evidenceReference", "restricted-record-2026-001");
+    form.set("evidenceId", "evidence-123");
+    form.set("decision", "approve");
 
-    const result = await verifyVenueAsAdmin(form);
+    const result = await reviewVenueAuthorityEvidenceAsAdmin(form);
 
     expect(result).toEqual({ success: true });
-    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ verified: true }));
+    expect(updateSet).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      status: "approved",
+      reviewedBy: "admin-123",
+      reviewedAt: expect.any(Date),
+    }));
+    expect(updateSet).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      verified: true,
+    }));
     expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
       actorUid: "admin-123",
-      action: "venue.host_authority_reviewed",
+      action: "venue.host_authority_evidence_approved",
       metadata: expect.objectContaining({
-        method: "official_website",
-        evidenceReferenceHash: expect.stringMatching(/^[a-f0-9]{64}$/),
-        policyVersion: "host-authority-review-v1",
-        outcome: "approved",
+        evidenceId: "evidence-123",
+        decision: "approved",
+        policyVersion: "host-authority-review-v2",
       }),
     }));
-    expect(JSON.stringify(insertValues.mock.calls)).not.toContain("restricted-record-2026-001");
   });
 
-  it("does not verify an ownerless legacy listing", async () => {
-    const { tx } = setupModerationTransaction({
+  it("rejects authority evidence without marking the venue verified", async () => {
+    const { updateSet, insertValues } = setupAuthorityReviewTransaction();
+    const form = new FormData();
+    form.set("evidenceId", "evidence-123");
+    form.set("decision", "reject");
+
+    const result = await reviewVenueAuthorityEvidenceAsAdmin(form);
+
+    expect(result).toEqual({ success: true });
+    expect(updateSet).toHaveBeenCalledTimes(1);
+    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({
+      status: "rejected",
+      reviewedBy: "admin-123",
+    }));
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      action: "venue.host_authority_evidence_rejected",
+    }));
+  });
+
+  it("does not approve evidence if the claimed owner changed", async () => {
+    const { tx, updateSet } = setupAuthorityReviewTransaction({
       venue: {
         id: "venue_pending_123",
+        ownerUid: "different-host",
         status: "pending",
-        ownerUid: null,
         verified: false,
         deletedAt: null,
       },
     });
     const form = new FormData();
-    form.set("venueId", "venue_pending_123");
-    form.set("method", "government_registry");
-    form.set("evidenceReference", "restricted-record-2026-002");
+    form.set("evidenceId", "evidence-123");
+    form.set("decision", "approve");
 
-    const result = await verifyVenueAsAdmin(form);
+    const result = await reviewVenueAuthorityEvidenceAsAdmin(form);
 
     expect(result).toMatchObject({ success: false });
-    expect((result as { error: string }).error).toContain("must first be claimed");
+    expect((result as { error: string }).error).toContain("identity changed");
     expect(tx.update).not.toHaveBeenCalled();
     expect(tx.insert).not.toHaveBeenCalled();
+    expect(updateSet).not.toHaveBeenCalled();
   });
 
   it("revokes authority review and delists a currently published venue atomically", async () => {
