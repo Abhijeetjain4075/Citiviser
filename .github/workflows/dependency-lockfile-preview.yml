@@ -25,6 +25,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: mavis
+          fetch-depth: 0
           persist-credentials: true
 
       - name: Set up Node.js 24
@@ -79,10 +80,41 @@ jobs:
       - name: Production build
         run: npm run build
 
-      - name: Commit only the verified lockfile
+      - name: Commit only the verified lockfile to the current mavis head
         shell: bash
         run: |
           set -Eeuo pipefail
+
+          # Preserve the generated lockfile while moving to the latest branch
+          # state. Never let this workflow overwrite newer app/test changes.
+          cp package-lock.json "$RUNNER_TEMP/package-lock.generated.json"
+          git fetch --no-tags origin refs/heads/mavis:refs/remotes/origin/mavis
+          latest_sha="$(git rev-parse refs/remotes/origin/mavis)"
+          if [[ "$latest_sha" != "$GITHUB_SHA" ]]; then
+            echo "mavis moved during validation (validated=$GITHUB_SHA latest=$latest_sha); refusing a stale write."
+            exit 1
+          fi
+
+          git checkout --detach "$latest_sha"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/package-lock.generated.json', 'utf8'));
+          const root = lock.packages?.[''];
+          if (!root) throw new Error('Generated lockfile is missing its root package entry.');
+          for (const key of ['dependencies', 'devDependencies', 'optionalDependencies', 'overrides']) {
+            if (JSON.stringify(root[key] ?? {}) !== JSON.stringify(manifest[key] ?? {})) {
+              throw new Error(`Generated lockfile root mismatch for package.json field: ${key}`);
+            }
+          }
+          NODE
+          cp "$RUNNER_TEMP/package-lock.generated.json" package-lock.json
+
+          # Revalidate the exact branch+lockfile pair that will be committed.
+          npm ci --no-audit --no-fund
+          npm audit --omit=dev --audit-level=moderate
+          npm audit --audit-level=high
+
           if git diff --quiet -- package-lock.json; then
             echo "Lockfile already matches the manifest; no commit required."
             exit 0
