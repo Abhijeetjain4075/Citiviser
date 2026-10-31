@@ -738,14 +738,40 @@ export async function completeVenueAuthorityUpload(
     revalidatePath("/host/listings");
     return { success: true, data: { evidenceId } };
   } catch (error) {
-    if (!finalized && supabase && upload) {
+    // A transport error can arrive after Postgres has committed. Before deleting
+    // the Storage object, reconcile by the unique upload_id. If the evidence
+    // row exists, return the committed result; if the reconciliation read is
+    // unavailable, preserve the object and let the expiry/retention sweep decide.
+    let reconciliationCompleted = false;
+    let committedEvidenceId: string | null = null;
+    if (upload) {
+      try {
+        const committed = await getDb().select({
+          id: venueAuthorityEvidence.id,
+        }).from(venueAuthorityEvidence)
+          .where(eq(venueAuthorityEvidence.uploadId, uploadId))
+          .limit(1);
+        reconciliationCompleted = true;
+        committedEvidenceId = committed[0]?.id ?? null;
+      } catch {
+        // Unknown commit outcome: do not remove a file that may back a committed record.
+      }
+    }
+
+    if (committedEvidenceId) {
+      revalidatePath("/admin");
+      revalidatePath("/host/listings");
+      return { success: true, data: { evidenceId: committedEvidenceId } };
+    }
+
+    if (reconciliationCompleted && !finalized && supabase && upload) {
       try {
         await supabase.storage.from(AUTHORITY_EVIDENCE_BUCKET).remove([upload.objectPath]);
       } catch {
-        // Best-effort removal; failed upload rows are not trusted as evidence.
+        // Best-effort cleanup only after Postgres confirmed no evidence row exists.
       }
     }
-    if (upload) {
+    if (reconciliationCompleted && upload) {
       try {
         await getDb().update(venueAuthorityUploads)
           .set({ status: "failed" })
@@ -754,7 +780,7 @@ export async function completeVenueAuthorityUpload(
             eq(venueAuthorityUploads.status, "pending"),
           ));
       } catch {
-        // Preserve the original failure. A retention sweep will find stale pending rows.
+        // Preserve the original failure. A retention sweep handles stale rows.
       }
     }
     console.error("[completeVenueAuthorityUpload] Failed:", error instanceof Error ? error.name : "unknown");
