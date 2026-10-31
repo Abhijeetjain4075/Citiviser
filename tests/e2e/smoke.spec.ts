@@ -82,7 +82,7 @@ test("mobile filters layer above the floating AI assistant", async ({ page }) =>
 
 test("empty public inventory is not confused with a database outage", async ({ page }) => {
   await page.goto("/venues");
-  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.locator("#main")).toBeVisible();
   const empty = page.getByRole("heading", { name: /no host-claimed listings are currently published/i });
   const unavailable = page.getByRole("heading", { name: /venue listings are temporarily unavailable/i });
   const filtered = page.getByRole("heading", { name: /no matching venues/i });
