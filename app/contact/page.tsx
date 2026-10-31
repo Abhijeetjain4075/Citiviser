@@ -1,13 +1,13 @@
 import React from "react";
-import { Metadata } from "next";
 import ContactClient from "./ContactClient";
-import { getBaseUrl } from "@/lib/site";
+import { generateRankMetadata } from "@/lib/rankEngine";
 
-export const metadata: Metadata = {
+export const metadata = generateRankMetadata({
   title: "Contact Citiviser Support | Venue Assistance",
-  description: "Contact Citiviser about venue listings, host quotes, direct UPI booking, or account support.",
-  alternates: { canonical: `${getBaseUrl()}/contact` },
-};
+  description: "Contact Citiviser about venue listings, host quotes, direct UPI coordination, privacy requests or account support.",
+  urlPath: "/contact",
+  keywords: ["contact Citiviser", "booking support", "host assistance", "privacy requests"],
+});
 
 export default function ContactPage() {
   return <ContactClient />;

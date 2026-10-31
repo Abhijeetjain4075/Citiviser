@@ -100,6 +100,8 @@ export interface Venue {
 
   // 🛡️ Governance, SEO, & Analytics
   status:             VenueStatus;
+  /** Administrator-recorded host-authority review; not a property-condition certificate. */
+  verified?:          boolean;
   aiVerified?:        boolean;
   aiScore?:           number | string;
   rating?:            number; 
@@ -137,6 +139,7 @@ export interface Lead {
   guestEmail:         string;
   
   eventDate:          string;
+  checkoutDate?:      string | null;
   timeSlot?:          string | null;
   guestCount:         number;
   eventType:          string;
@@ -215,6 +218,7 @@ export interface Booking {
   venueName:          string;
   venueCity?:         string;
   venueImage?:        string;
+  listingType?:       "Venue" | "Stay";
   
   // 🌟 ADDED: The Missing Ledger Link
   leadId?:            string; // Ties the final checkout permanently back to the negotiation Lead
@@ -383,6 +387,7 @@ export interface RecentVenue {
   category:     string;
   city:         string;
   price:        number;
+  priceUnit?:    string;
   viewedAt?:    number; 
 }
 

@@ -61,7 +61,7 @@ function NavbarContent() {
               <>
                 <Link href="/venues" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname.includes("/venues") ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>Explore Venues</Link>
                 <Link href="/host/listings" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname.includes("/listings") ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>Properties</Link>
-                <Link href="/host/bookings" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname.includes("/bookings") ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>Financial Ledger</Link>
+                <Link href="/host/bookings" className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${pathname.includes("/bookings") ? "bg-[#0A4D92]/10 text-[#0A4D92]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}>Bookings & payments</Link>
               </>
             ) : (
               // GUEST SILO LINKS
@@ -78,7 +78,7 @@ function NavbarContent() {
             ) : !user ? (
               <>
                 <Link href="/host" className="hidden md:flex text-sm font-bold text-[#0A4D92] hover:text-[#06305e] transition-colors">List your Venue</Link>
-                <button type="button" onClick={() => setShowLogin(true)} className="px-5 py-2.5 rounded-xl bg-[#0A4D92] text-white font-bold text-sm shadow-md hover:-translate-y-0.5 transition-all">Sign In</button>
+                <button type="button" onClick={() => setShowLogin(true)} className="min-h-11 px-5 py-2.5 rounded-xl bg-[#0A4D92] text-white font-bold text-sm shadow-md hover:-translate-y-0.5 transition-all">Sign In</button>
               </>
             ) : (
               <>
@@ -90,7 +90,7 @@ function NavbarContent() {
                 <NotificationBell />
 
                 <div className="relative" data-usermenu>
-                  <button type="button" onClick={() => setUserMenu(v => !v)} className="flex items-center gap-2 rounded-full border-2 border-slate-200 hover:border-[#0A4D92] transition-colors p-0.5">
+                  <button type="button" onClick={() => setUserMenu(v => !v)} aria-label="Open account menu" aria-haspopup="menu" aria-expanded={userMenu} className="min-w-11 min-h-11 flex items-center justify-center gap-2 rounded-full border-2 border-slate-200 hover:border-[#0A4D92] transition-colors p-0.5">
                     {user.photoURL && !photoBroken ? (
                       <img src={user.photoURL} alt="Profile" width={32} height={32} onError={() => setPhotoBroken(true)} className="w-8 h-8 rounded-full object-cover" referrerPolicy="no-referrer" />
                     ) : (
@@ -121,7 +121,7 @@ function NavbarContent() {
             )}
 
             {/* Mobile Hamburger */}
-            <button type="button" onClick={() => setOpen(v => !v)} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} className="md:hidden w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center border border-slate-200">
+            <button type="button" onClick={() => setOpen(v => !v)} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="mobile-navigation" className="md:hidden w-11 h-11 rounded-xl bg-slate-50 flex items-center justify-center border border-slate-200">
               {open ? <X className="w-5 h-5 text-slate-600" aria-hidden="true" /> : <Menu className="w-5 h-5 text-slate-600" aria-hidden="true" />}
             </button>
           </div>
@@ -129,12 +129,12 @@ function NavbarContent() {
 
         {/* DYNAMIC MOBILE MENU */}
         {open && (
-          <div className="md:hidden border-t border-slate-200 bg-white p-4 flex flex-col gap-2 shadow-lg animate-fade-in">
+          <nav id="mobile-navigation" aria-label="Mobile navigation" className="md:hidden border-t border-slate-200 bg-white p-4 flex flex-col gap-2 shadow-lg animate-fade-in">
             {isHostSilo && user ? (
               <>
                 <Link href="/venues" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Explore Venues</Link>
                 <Link href="/host/listings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Properties</Link>
-                <Link href="/host/bookings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Financial Ledger</Link>
+                <Link href="/host/bookings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Bookings & payments</Link>
               </>
             ) : (
               <>
@@ -149,7 +149,7 @@ function NavbarContent() {
                 <button type="button" onClick={() => { setShowLogin(true); setOpen(false); }} className="w-full mt-2 px-4 py-3.5 rounded-xl text-sm font-black bg-[#0A4D92] text-white shadow-md text-left">Sign In</button>
               </>
             )}
-          </div>
+          </nav>
         )}
       </header>
 

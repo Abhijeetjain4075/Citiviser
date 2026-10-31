@@ -2,42 +2,57 @@
 
 // app/inquire/[venueId]/page.tsx — Guest inquiry (lead) form.
 //
-// REWIRE: previously this page silently signed into Firebase anonymously
-// (disabled server-side → 400 ADMIN_ONLY_OPERATION) and wrote to Firestore
-// (deprecated). It now calls the `submitLead` server action which persists
-// to Postgres — no client auth required. Venue context is fetched from the
-// public /api/venues/[id] endpoint (safe projected fields only).
+// This page creates a quote inquiry through the Postgres-backed server action.
+// The action requires a verified Supabase guest account and a published,
+// claimed venue. Public venue context uses a safe column projection.
 
 import { useState, useEffect } from "react";
+import { useAuth } from "@/components/AuthProvider";
+import LoginModal from "@/components/LoginModal";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Calendar, Users, ArrowRight, ShieldCheck, Loader2, MapPin, User, PartyPopper, Music, Wine, UtensilsCrossed, BadgeCheck } from "lucide-react";
 import { submitLead } from "@/app/actions/leads";
-import { formatINR, todayIST } from "@/lib/utils";
+import { formatINR } from "@/lib/utils";
+import { getVenuePrice, getVenuePriceUnitLabel } from "@/lib/venuePricing";
+import { earliestBookableDateIST } from "@/lib/bookingPolicy";
 
 interface VenueContext {
   id: string;
   slug?: string;
   propertyName: string;
   propertyType?: string;
+  listingType?: "Venue" | "Stay" | null;
   city?: string;
-  price?: number | null;
+  price?: number | string | null;
+  priceUnit?: string | null;
   minGuestCapacity?: number | null;
   maxGuestCapacity?: number | null;
   coverImage?: string | null;
+  verified?: boolean;
+  claimable?: boolean;
 }
 
 const EVENT_TYPES = ["Wedding", "Reception", "Birthday", "Corporate Event", "Anniversary", "Engagement", "Conference", "Party", "Other"];
+
+function nextIsoDate(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return earliestBookableDateIST();
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
 
 export default function InquiryPage() {
   const params = useParams<{ venueId: string }>();
   const router = useRouter();
   const venueId = params?.venueId ?? "";
+  const { user, loading: authLoading } = useAuth();
+  const minimumBookingDate = earliestBookableDateIST();
 
   // ── 1. FORM STATE ────────────────────────────────────────────────────────
   const [guestName, setGuestName]   = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [eventDate, setEventDate]   = useState("");
+  const [checkoutDate, setCheckoutDate] = useState("");
   const [guestCount, setGuestCount] = useState<number | "">("");
   const [eventType, setEventType]   = useState("Wedding");
   const [message, setMessage]       = useState("");
@@ -48,7 +63,16 @@ export default function InquiryPage() {
   // ── 2. UI & VENUE STATE ──────────────────────────────────────────────────
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [venue, setVenue] = useState<VenueContext | null>(null);
+  const isStay = venue?.listingType === "Stay";
   const [errorMsg, setErrorMsg] = useState("");
+  const [showLogin, setShowLogin] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setShowLogin(false);
+      setErrorMsg("");
+    }
+  }, [user]);
 
   // ── 3. VENUE CONTEXT (public API, safe fields only) ──────────────────────
   useEffect(() => {
@@ -69,6 +93,14 @@ export default function InquiryPage() {
   // ── 4. SUBMIT (server action → Postgres) ─────────────────────────────────
   const handleFinalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!venue) {
+      setErrorMsg("Venue details are still loading. Please try again.");
+      return;
+    }
+    if (venue.claimable || venue.verified !== true) {
+      setErrorMsg("This listing is not accepting inquiries until an administrator completes the host-authority review.");
+      return;
+    }
     if (!guestName.trim()) { setErrorMsg("Please enter your full name."); return; }
     if (!guestPhone.trim()) { setErrorMsg("Please enter your 10-digit WhatsApp number."); return; }
     if (!eventDate) { setErrorMsg("Please choose your event date."); return; }
@@ -76,6 +108,20 @@ export default function InquiryPage() {
 
     if (guestPhone.length !== 10) {
       setErrorMsg("Please enter a valid 10-digit WhatsApp number.");
+      return;
+    }
+    if (authLoading) return;
+    if (!user) {
+      setShowLogin(true);
+      setErrorMsg("Sign in with a verified email before sending an inquiry.");
+      return;
+    }
+    if (!user.emailVerified) {
+      setErrorMsg("Verify your email address before sending an inquiry.");
+      return;
+    }
+    if (isStay && (!checkoutDate || checkoutDate <= eventDate)) {
+      setErrorMsg("Choose a check-out date after your check-in date.");
       return;
     }
 
@@ -88,32 +134,41 @@ export default function InquiryPage() {
       outsideCatering && "Outside catering planned",
     ].filter(Boolean).join("; ");
 
-    const result = await submitLead({
-      venueId,
-      guestName,
-      guestPhone,
-      eventDate,
-      guestCount: Number(guestCount),
-      eventType,
-      message: [extras, message].filter(Boolean).join(" — ") || undefined,
-    });
+    try {
+      const result = await submitLead({
+        venueId,
+        guestName,
+        guestPhone,
+        eventDate,
+        checkoutDate: isStay ? checkoutDate : undefined,
+        guestCount: Number(guestCount),
+        eventType: isStay ? "Stay" : eventType,
+        message: [extras, message].filter(Boolean).join(" — ") || undefined,
+      });
 
-    if (result.success) {
-      router.push(`/track/${result.data!.leadId}`);
-      return;
+      if (result.success && result.data?.leadId) {
+        router.push(`/track/${result.data.leadId}`);
+        return;
+      }
+      setErrorMsg(result.error || "Could not submit your request. Please try again.");
+    } catch {
+      setErrorMsg("The inquiry service is temporarily unavailable. Please try again shortly.");
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setErrorMsg(result.error || "Could not submit your request. Please try again.");
-    setIsSubmitting(false);
   };
 
   // ── 5. PRICE HINT (never shows a fake ₹0) ────────────────────────────────
-  const showPrice = !!venue?.price && venue.price > 0;
+  const listedPrice = getVenuePrice(venue?.price);
+  const priceUnitLabel = getVenuePriceUnitLabel(venue?.priceUnit);
+  const showPrice = listedPrice !== null;
   const capHint = venue?.maxGuestCapacity ? `Up to ${venue.maxGuestCapacity.toLocaleString("en-IN")} guests` : null;
 
   // ── 6. RENDER ────────────────────────────────────────────────────────────
   return (
-    <main className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 font-sans">
+    <>
+    <LoginModal open={showLogin} onClose={() => setShowLogin(false)} forceType="guest" />
+    <div className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 font-sans">
       <div className="max-w-2xl mx-auto">
 
         <div className="text-center mb-8">
@@ -131,7 +186,7 @@ export default function InquiryPage() {
           </div>
           {(showPrice || capHint) && (
             <div className="flex items-center justify-center gap-3 mt-3 text-sm font-bold text-gray-500">
-              {showPrice && <span className="text-gray-900">{formatINR(venue!.price!)}<span className="text-gray-400 font-semibold"> / day</span></span>}
+              {showPrice && <span className="text-gray-900">{formatINR(listedPrice!)}{priceUnitLabel ? <span className="text-gray-500 font-semibold"> {priceUnitLabel}</span> : <span className="text-gray-500 font-semibold"> · unit to confirm</span>}</span>}
               {capHint && <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{capHint}</span>}
             </div>
           )}
@@ -180,14 +235,25 @@ export default function InquiryPage() {
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <label htmlFor="inq-date" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">Event Date</label>
+                  <label htmlFor="inq-date" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">{isStay ? "Check-in Date" : "Event Date"}</label>
                   <input
                     id="inq-date" type="date" required
-                    min={todayIST()}
+                    min={minimumBookingDate}
                     value={eventDate} onChange={(e) => setEventDate(e.target.value)}
                     className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
                   />
                 </div>
+                {isStay && (
+                  <div className="space-y-2">
+                    <label htmlFor="inq-checkout" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">Check-out Date</label>
+                    <input
+                      id="inq-checkout" type="date" required
+                      min={eventDate ? nextIsoDate(eventDate) : minimumBookingDate}
+                      value={checkoutDate} onChange={(e) => setCheckoutDate(e.target.value)}
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
+                    />
+                  </div>
+                )}
                 <div className="space-y-2">
                   <label htmlFor="inq-count" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">Total Guests</label>
                   <input
@@ -197,7 +263,7 @@ export default function InquiryPage() {
                     className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 font-bold text-gray-900 placeholder:text-gray-300 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
                   />
                 </div>
-                <div className="space-y-2 md:col-span-2">
+                {!isStay && <div className="space-y-2 md:col-span-2">
                   <label htmlFor="inq-type" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">Occasion</label>
                   <select
                     id="inq-type" value={eventType} onChange={(e) => setEventType(e.target.value)}
@@ -205,7 +271,7 @@ export default function InquiryPage() {
                   >
                     {EVENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
-                </div>
+                </div>}
               </div>
             </section>
 
@@ -248,7 +314,7 @@ export default function InquiryPage() {
               />
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || authLoading}
                 className="w-full bg-gradient-to-r from-[#0A4D92] to-[#083d75] hover:from-[#083d75] hover:to-[#062f5c] text-white font-black text-lg py-4 rounded-2xl shadow-lg shadow-[#0A4D92]/25 transition-all transform hover:-translate-y-0.5 active:scale-[0.99] flex items-center justify-center gap-3 disabled:opacity-70 disabled:hover:translate-y-0"
               >
                 {isSubmitting ? (
@@ -264,6 +330,7 @@ export default function InquiryPage() {
           </form>
         </div>
       </div>
-    </main>
+    </div>
+    </>
   );
 }

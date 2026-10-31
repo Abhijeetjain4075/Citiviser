@@ -39,7 +39,8 @@ export const leads = pgTable(
     guestPhone: text("guest_phone").notNull(),
 
     // Event details
-    eventDate:    text("event_date").notNull(),         // YYYY-MM-DD
+    eventDate:    text("event_date").notNull(),         // YYYY-MM-DD (check-in for Stay)
+    checkoutDate: text("checkout_date"),                // YYYY-MM-DD (required for Stay)
     guestCount:   integer("guest_count").notNull(),
     eventType:    text("event_type").notNull(),
     message:      text("message"),
@@ -84,6 +85,7 @@ export const bookings = pgTable(
     venueName:  text("venue_name").notNull(),     // denormalized for guest UI
     venueCity:  text("venue_city"),
     venueImage: text("venue_image"),
+    listingType: text("listing_type").notNull().default("Venue"),
     leadId:     text("lead_id").references(() => leads.id, { onDelete: "set null" }),
 
     // Host

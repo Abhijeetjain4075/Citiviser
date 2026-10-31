@@ -83,17 +83,24 @@ export async function getBlogById(id: string) {
   return rows[0] ?? null;
 }
 
-export async function getAdjacentBlogs(publishedAt: Date | string, id: string) {
+export async function getAdjacentBlogs(_publishedAt: Date | string, id: string) {
   const db = getDb();
-  const { and, lt, gt, asc, desc } = await import("drizzle-orm");
-  const ts = publishedAt instanceof Date ? publishedAt : new Date(publishedAt);
+  // Compare the database's native (published_at, id) tuple. Converting a
+  // timestamptz to JavaScript Date truncates sub-millisecond precision and
+  // can make the current article appear as its own adjacent result.
+  const currentPosition = sql`(
+    SELECT ${blogs.publishedAt}, ${blogs.id}
+    FROM ${blogs}
+    WHERE ${blogs.id} = ${id}
+  )`;
+  const published = and(eq(blogs.status, "published"), isNull(blogs.deletedAt));
   const [prevRows, nextRows] = await Promise.all([
     db.select().from(blogs)
-      .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt), lt(blogs.publishedAt, ts)))
-      .orderBy(desc(blogs.publishedAt)).limit(1),
+      .where(and(published, sql`(${blogs.publishedAt}, ${blogs.id}) < ${currentPosition}`))
+      .orderBy(desc(blogs.publishedAt), desc(blogs.id)).limit(1),
     db.select().from(blogs)
-      .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt), gt(blogs.publishedAt, ts)))
-      .orderBy(asc(blogs.publishedAt)).limit(1),
+      .where(and(published, sql`(${blogs.publishedAt}, ${blogs.id}) > ${currentPosition}`))
+      .orderBy(blogs.publishedAt, blogs.id).limit(1),
   ]);
   return { prev: (prevRows[0] ?? null) as any, next: (nextRows[0] ?? null) as any };
 }
@@ -103,9 +110,17 @@ export async function getBlogBySlug(slug: string) {
   const rows = await db
     .select()
     .from(blogs)
-    .where(and(eq(blogs.slug, slug), isNull(blogs.deletedAt)))
+    .where(and(
+      eq(blogs.slug, slug),
+      eq(blogs.status, "published"),
+      isNull(blogs.deletedAt),
+    ))
     .limit(1);
-  return rows[0] ?? null;
+  const blog = rows[0] ?? null;
+  // Second guard in application code: unpublish/draft transitions must never
+  // expose content just because a query predicate is later changed or removed.
+  if (!blog || blog.status !== "published" || blog.deletedAt !== null) return null;
+  return blog;
 }
 
 export async function listPublishedBlogs(filter: { category?: string; limit?: number; offset?: number } = {}) {

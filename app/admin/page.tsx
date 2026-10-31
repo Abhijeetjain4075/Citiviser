@@ -18,9 +18,15 @@ import {
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { venues, bookings, blogs } from "@/db/schema";
-import { createBlog, softDeleteBlog } from "@/db/repo/blogs";
-import { createVenue, updateVenue, softDeleteVenue } from "@/db/repo/venues";
+import { venues, bookings, blogs, venueAuthorityEvidence } from "@/db/schema";
+import { publishBlogAsAdmin, deleteBlogAsAdmin } from "@/app/actions/blog";
+import { createVenue, updateVenue } from "@/db/repo/venues";
+import {
+  updateVenueStatus as persistVenueStatus,
+  updateVenuePriceAsAdmin,
+  deleteVenueAsAdmin,
+} from "@/app/actions/venue";
+import AdminAuthorityEvidenceControls from "./AdminAuthorityEvidenceControls";
 
 export const dynamic = "force-dynamic";
 
@@ -52,10 +58,22 @@ async function getGodModeData() {
     // Pull last 500 venues, 500 bookings, 200 blogs directly from Postgres.
     // (Order by createdAt desc; a full table scan with LIMIT is fine for the
     // admin dashboard at this size; for >100k rows we'd add a cursor.)
-    const [vRows, bRows, blRows] = await Promise.all([
+    const [vRows, bRows, blRows, evidenceRows] = await Promise.all([
       db.select().from(venues).orderBy(sql`${venues.createdAt} desc`).limit(500),
       db.select().from(bookings).orderBy(sql`${bookings.createdAt} desc`).limit(500),
       db.select().from(blogs).orderBy(sql`${blogs.createdAt} desc`).limit(200),
+      db.select({
+        id: venueAuthorityEvidence.id,
+        venueId: venueAuthorityEvidence.venueId,
+        method: venueAuthorityEvidence.method,
+        status: venueAuthorityEvidence.status,
+        fileSize: venueAuthorityEvidence.fileSize,
+        createdBy: venueAuthorityEvidence.createdBy,
+        createdAt: venueAuthorityEvidence.createdAt,
+        reviewedAt: venueAuthorityEvidence.reviewedAt,
+      }).from(venueAuthorityEvidence)
+        .orderBy(sql`${venueAuthorityEvidence.createdAt} desc`)
+        .limit(1000),
     ]);
 
     // system_settings was a Firestore convenience — for now, return
@@ -64,11 +82,15 @@ async function getGodModeData() {
       venues:    vRows  as any[],
       bookings:  bRows  as any[],
       blogs:     blRows as any[],
+      authorityEvidence: evidenceRows,
       // NOTE: former AI-settings/guidelines controls removed 2026-09-26 —
       // they only console.logged (no backing store, no consumers).
     };
-  } catch (error: any) {
-    return { venues: [], bookings: [], blogs: [] };
+  } catch (error: unknown) {
+    console.error("[admin] dashboard data load failed:", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    throw new Error("The admin dashboard is temporarily unavailable. Refresh the page shortly.");
   }
 }
 
@@ -134,69 +156,57 @@ async function uploadImagesToVenue(formData: FormData) {
 }
 
 async function quickEditVenuePrice(formData: FormData) {
-  "use server"; await verifySuperAdmin();
-  try {
-    const venueId = formData.get("venueId") as string;
-    await updateVenue(venueId, { price: String(Number(formData.get("price"))) });
-  } catch (err: any) { console.error("[admin:quickEditVenuePrice]", err); }
+  "use server";
+  await verifySuperAdmin();
+  const venueId = String(formData.get("venueId") ?? "");
+  const result = await updateVenuePriceAsAdmin(venueId, String(formData.get("price") ?? ""));
+  if (!result.success) throw new Error(result.error || "Venue price update failed.");
   revalidatePath("/admin");
 }
 
 async function setVenueStatus(venueId: string, status: "pending" | "published" | "rejected" | "inactive") {
-  "use server"; await verifySuperAdmin();
-  try { await updateVenue(venueId, { status }); } catch (err: any) { console.error("[admin:setVenueStatus]", err); }
-  revalidatePath("/admin"); revalidatePath("/");
+  "use server";
+  await verifySuperAdmin();
+  const result = await persistVenueStatus(venueId, status);
+  if (!result.success) {
+    throw new Error(result.error || "Venue moderation failed.");
+  }
+  revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 async function deleteVenue(venueId: string) {
-  "use server"; await verifySuperAdmin();
-  try { await softDeleteVenue(venueId); } catch (err: any) { console.error("[admin:deleteVenue]", err); }
-  revalidatePath("/admin"); revalidatePath("/");
+  "use server";
+  await verifySuperAdmin();
+  const result = await deleteVenueAsAdmin(venueId);
+  if (!result.success) throw new Error(result.error || "Venue deletion failed.");
+  revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 async function publishBlog(formData: FormData) {
-  "use server"; await verifySuperAdmin();
-  try {
-    const _t = (formData.get("title") as string) || "";
-    const _b = (formData.get("content") as string) || "";
-    if ((_b || "").trim().length < 1000) throw new Error("Article too short for direct publish (min 1000 chars) — use /blog/write for drafts.");
-    const _hay = `${_t} ${_b}`.toLowerCase();
-    if (!["venue", "banquet", "farmhouse", "wedding", "event", "resort", "marriage", "rooftop", "conference", "homestay", "lawn", "hotel"].some((w) => _hay.includes(w))) {
-      throw new Error("Off-vertical for the journal — venue/event topics only.");
-    }
-    const title       = formData.get("title") as string;
-    const categoryRaw = formData.get("category") as string;
-    const validCategories = ["Venue Guide","Wedding Tips","Corporate Events","Travel & Stays","Host Guide","Platform Updates","City Spotlights"] as const;
-    const category    = (validCategories as readonly string[]).includes(categoryRaw) ? categoryRaw as any : "Platform Updates";
-    const coverFile   = formData.get("coverImage") as File;
-    const coverImage  = coverFile && coverFile.size > 0
-      ? (await processAndUploadFile(coverFile, "blogs")) ?? undefined
-      : undefined;
-
-    await createBlog({
-      title,
-      excerpt: (formData.get("excerpt") as string) ?? undefined,
-      body:    (formData.get("content") as string) ?? "",
-      coverImage: coverImage || undefined,
-      category,
-      authorName: (formData.get("authorName") as string) ?? "Citiviser Editorial",
-      authorUid:  "admin",
-      status:     "published",
-    });
-  } catch (err: any) { console.error("[admin:publishBlog]", err); }
-  revalidatePath("/admin"); revalidatePath("/blog");
+  "use server";
+  await verifySuperAdmin();
+  const result = await publishBlogAsAdmin(formData);
+  if (!result.success) throw new Error(result.error || "Blog publication failed.");
+  revalidatePath("/admin");
+  revalidatePath("/blog");
 }
 
 async function deleteBlog(blogId: string) {
-  "use server"; await verifySuperAdmin();
-  try { await softDeleteBlog(blogId); } catch (err: any) { console.error("[admin:deleteBlog]", err); }
-  revalidatePath("/admin"); revalidatePath("/blog");
+  "use server";
+  await verifySuperAdmin();
+  const result = await deleteBlogAsAdmin(blogId);
+  if (!result.success) throw new Error(result.error || "Blog deletion failed.");
+  revalidatePath("/admin");
+  revalidatePath("/blog");
 }
 
 export default async function AdminDashboard() {
+  const admin = await verifySuperAdmin();
   const data = await getGodModeData();
   // rest of the JSX below renders the dashboard
-  return <AdminDashboardUI data={data} {...{
+  return <AdminDashboardUI data={data} currentAdminUid={admin.uid} {...{
     quickAddVenue, uploadImagesToVenue,
     quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog
   }} />;
@@ -204,10 +214,16 @@ export default async function AdminDashboard() {
 
 // The JSX lives in a separate component so the file remains readable.
 // It's a faithful port of the original layout.
-function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: any) {
-  // Original JSX ported from the previous Firestore-backed page.
+function AdminDashboardUI({ data, currentAdminUid, quickAddVenue, uploadImagesToVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: any) {
+  // Keep the private evidence rows server-side until passing the minimal admin-only metadata to the controls.
+  const authorityEvidenceByVenue = new Map<string, any[]>();
+  for (const evidence of data.authorityEvidence ?? []) {
+    const items = authorityEvidenceByVenue.get(evidence.venueId) ?? [];
+    items.push(evidence);
+    authorityEvidenceByVenue.set(evidence.venueId, items);
+  }
   return (
-    <main className="min-h-screen bg-slate-50 p-6 md:p-12">
+    <div className="min-h-screen bg-slate-50 p-6 md:p-12">
       <header className="max-w-7xl mx-auto mb-12 flex items-center justify-between">
         <div>
           <h1 className="text-3xl md:text-5xl font-black text-slate-900 flex items-center gap-3">
@@ -242,8 +258,8 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
           <Input name="authorName" placeholder="Author" className="md:col-span-2" defaultValue="Citiviser Editorial" />
           <Input name="category" placeholder="Category" defaultValue="Platform Updates" />
           <Input name="excerpt" placeholder="Excerpt (optional)" className="md:col-span-6" />
-          <textarea name="content" placeholder="Body (Markdown)" className="md:col-span-6 border rounded p-2 min-h-[120px]" />
-          <input name="coverImage" type="file" accept="image/*" className="md:col-span-6 text-sm" />
+          <textarea name="content" placeholder="Body (Markdown; minimum 1,000 characters; event venues and stays topics only)" minLength={1000} maxLength={60000} required className="md:col-span-6 border rounded p-2 min-h-[120px]" />
+          <input name="coverImage" type="url" placeholder="Optional approved HTTPS image URL (Cloudinary or Unsplash)" className="md:col-span-6 text-sm border rounded p-2" />
           <button type="submit" className="md:col-span-6 px-4 py-2 bg-amber-600 text-white rounded font-bold">Publish</button>
         </form>
       </Section>
@@ -271,6 +287,14 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
                     <button onClick={() => setVenueStatus(v.id, "published")} className="text-xs text-emerald-600"><CheckCircle className="w-4 h-4 inline" /> Approve</button>
                     <button onClick={() => setVenueStatus(v.id, "rejected")} className="text-xs text-rose-600"><XCircle className="w-4 h-4 inline" /> Reject</button>
                     <button onClick={() => deleteVenue(v.id)} className="text-xs text-slate-500"><Trash2 className="w-4 h-4 inline" /></button>
+                    <AdminAuthorityEvidenceControls
+                      venueId={v.id}
+                      currentAdminUid={currentAdminUid}
+                      ownerUid={v.ownerUid ?? null}
+                      venueStatus={v.status}
+                      verified={Boolean(v.verified)}
+                      evidence={authorityEvidenceByVenue.get(v.id) ?? []}
+                    />
                   </td>
                 </tr>
               ))}
@@ -301,7 +325,7 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
       </Section>
 
 
-    </main>
+    </div>
   );
 }
 

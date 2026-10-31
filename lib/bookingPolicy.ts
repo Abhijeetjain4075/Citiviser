@@ -1,5 +1,32 @@
 const INDIA_OFFSET_MINUTES = 5 * 60 + 30;
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Earliest date-only booking whose India-local midnight is at least 24 hours
+ * after now. This matches submitUTR's payment eligibility rule and prevents
+ * creating inquiries that can never reach payment.
+ */
+// poka-yoke: prevents inquiries that the 24-hour UTR eligibility gate would later reject.
+export function earliestBookableDateIST(nowMs = Date.now()): string {
+  if (!Number.isFinite(nowMs)) throw new TypeError("nowMs must be a finite timestamp");
+  const thresholdIst = new Date(nowMs + DAY_MS + INDIA_OFFSET_MINUTES * 60_000);
+  // Adding the +05:30 offset lets UTC getters read the India-local calendar
+  // date and clock without depending on the runtime's local timezone.
+  const isIndiaMidnight =
+    thresholdIst.getUTCHours() === 0 &&
+    thresholdIst.getUTCMinutes() === 0 &&
+    thresholdIst.getUTCSeconds() === 0 &&
+    thresholdIst.getUTCMilliseconds() === 0;
+  const dateAtUtcMidnight = Date.UTC(
+    thresholdIst.getUTCFullYear(),
+    thresholdIst.getUTCMonth(),
+    thresholdIst.getUTCDate(),
+  );
+  return new Date(dateAtUtcMidnight + (isIndiaMidnight ? 0 : DAY_MS))
+    .toISOString()
+    .slice(0, 10);
+}
 
 /** Convert a strict local India date/time to a UTC epoch without server-TZ assumptions. */
 export function indiaLocalDateTimeToEpoch(date: string, time = "00:00"): number | null {

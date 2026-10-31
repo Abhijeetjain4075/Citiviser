@@ -9,9 +9,13 @@ import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { formatINR } from "@/lib/utils";
+import { getVenuePriceUnitLabel } from "@/lib/venuePricing";
 import Image from "next/image";
 import { Upload, CheckCircle, X, AlertCircle, Sparkles, Trash2, Loader2, Building2, ChevronRight, MapPin, ShieldCheck, Wallet, Lock } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
+
+import { parseCloudinarySecureUrl } from "@/lib/cloudinary";
+import HostAuthorityEvidenceControls from "./HostAuthorityEvidenceControls";
 
 const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
 const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
@@ -54,18 +58,20 @@ async function uploadToCloudinary(rawFile: File, folder: string): Promise<{ secu
     fd.append("upload_preset", UPLOAD_PRESET);
     fd.append("folder", folder);
     const xhr = new XMLHttpRequest();
+    xhr.timeout = 120_000;
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status >= 300) {
         reject(new Error(`Upload failed (HTTP ${xhr.status})`));
         return;
       }
       try {
-        resolve({ secureUrl: JSON.parse(xhr.responseText).secure_url });
+        resolve({ secureUrl: parseCloudinarySecureUrl(xhr.responseText, CLOUD_NAME) });
       } catch {
-        reject(new Error("Upload failed (bad response)."));
+        reject(new Error("Upload failed: storage service returned an invalid image URL."));
       }
     };
     xhr.onerror = () => reject(new Error("Network failure during upload."));
+    xhr.ontimeout = () => reject(new Error("Upload timed out. Please retry."));
     xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, true);
     xhr.send(fd);
   });
@@ -158,7 +164,7 @@ export default function HostListingsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 py-8 px-4">
+    <div className="min-h-screen bg-slate-50 py-8 px-4">
       <div className="max-w-5xl mx-auto">
         <header className="mb-8 flex items-center justify-between">
           <div>
@@ -188,7 +194,7 @@ export default function HostListingsPage() {
                     <p className="text-sm text-slate-500 flex items-center gap-1"><MapPin className="w-3 h-3" /> {v.city} · {v.propertyType}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-lg font-black">{formatINR(Number(v.price))}</p>
+                    <p className="text-lg font-black">{formatINR(Number(v.price))}<span className="text-xs text-slate-500 font-semibold"> {getVenuePriceUnitLabel(v.priceUnit) || "· unit to confirm"}</span></p>
                     <p className="text-xs text-slate-500">{v.status}</p>
                   </div>
                 </div>
@@ -209,11 +215,19 @@ export default function HostListingsPage() {
                     onChange={(e) => e.target.files && handleUpload(v.id, e.target.files)}
                     disabled={uploading === v.id} />
                 </label>
+
+                <HostAuthorityEvidenceControls
+                  venueId={v.id}
+                  venueStatus={v.status}
+                  verified={Boolean(v.verified)}
+                  evidence={v.authorityEvidence ?? []}
+                  onComplete={loadListings}
+                />
               </div>
             ))}
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }

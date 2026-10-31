@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
-import { getBaseUrl } from "@/lib/site";
+import { generateRankMetadata } from "@/lib/rankEngine";
 
-export const metadata: Metadata = {
+export const metadata = generateRankMetadata({
   title: "Privacy Policy — Citiviser",
-  description: "Citiviser privacy policy — how we collect, use and protect your data.",
-  alternates: { canonical: `${getBaseUrl()}/privacy` },
-};
+  description: "Read how Citiviser collects, uses, stores and protects account, host, inquiry and booking information, and how to submit privacy requests.",
+  urlPath: "/privacy",
+  keywords: ["Citiviser privacy policy", "personal data", "booking privacy", "data deletion requests"],
+});
 
 export default function PrivacyPage() {
   return (

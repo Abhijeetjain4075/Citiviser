@@ -1,22 +1,42 @@
-// lib/retention.ts — log retention purges (PII minimization).
-// error_logs: 30 days. audit_log: 365 days (SOC2 accounting) — adjust per counsel.
+// Retention purges for short-lived diagnostic telemetry only.
+//
+// error_logs: 30 days. Audit, moderation, booking, UTR and financial records
+// are deliberately preserved until the applicable legal, contractual and
+// operational retention policy is formally approved and documented.
 import { getSql } from "@/db/client";
 
-export async function purgeExpiredLogs(): Promise<{ errors: number; audits: number }> {
+export interface RetentionPurgeResult {
+  errorsRemoved: number;
+  /** Always zero: audit evidence is preserved pending an approved policy. */
+  auditsRemoved: 0;
+  failures: Array<{ table: "error_logs"; message: string }>;
+}
+
+export async function purgeExpiredLogs(): Promise<RetentionPurgeResult> {
   const sql = getSql();
-  let errors = 0;
-  let audits = 0;
+  const result: RetentionPurgeResult = {
+    errorsRemoved: 0,
+    auditsRemoved: 0,
+    failures: [],
+  };
+
   try {
-    const e = await sql`DELETE FROM error_logs WHERE created_at < now() - interval '30 days'`;
-    errors = (e as any)?.count ?? 0;
-  } catch (err) {
-    console.warn("[retention] error_logs purge failed:", err);
+    const rows = await sql`
+      DELETE FROM error_logs
+      WHERE created_at < now() - interval '30 days'
+      RETURNING id
+    `;
+    result.errorsRemoved = rows.length;
+  } catch (error) {
+    console.error("[retention] error_logs purge failed:", error);
+    result.failures.push({
+      table: "error_logs",
+      message: error instanceof Error ? error.message : "Unknown database error",
+    });
   }
-  try {
-    const a = await sql`DELETE FROM audit_log WHERE created_at < now() - interval '365 days'`;
-    audits = (a as any)?.count ?? 0;
-  } catch (err) {
-    console.warn("[retention] audit_log purge failed:", err);
-  }
-  return { errors, audits };
+
+  // Intentionally do not delete audit_log. Retention of access/security/
+  // administrative evidence requires an approved policy. The same safeguard
+  // applies to moderation_logs, bookings, leads, UTR ledger and payout evidence.
+  return result;
 }

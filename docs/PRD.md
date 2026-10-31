@@ -16,15 +16,15 @@
 | **Last Updated** | July 2026 |
 | **Scope** | Full platform — booking marketplace, host onboarding, AI assistant, SEO/growth engine |
 
-> This PRD is grounded in the actual, as-built Citiviser codebase (Next.js 16, Firebase, Vercel) as of this document's date, not an aspirational roadmap. Where a capability is planned but not built, it is explicitly marked **[PLANNED]**. Everything else is live.
+> This PRD records historical requirements and design rationale. It is not evidence that any capability is currently available in production. Treat feature/status labels and metrics as historical unless revalidated against executable code and the live deployment.
 
 ---
 
 ## 1. Executive Summary
 
-Citiviser is an AI-verified marketplace for booking event venues and stays in India — banquet halls, farmhouses, resorts, homestays, conference rooms, and party spaces — built on a **zero-commission, direct-to-host UPI payment model**. Guests pay hosts directly; Citiviser never touches or holds funds and takes no cut from either side.
+Citiviser is a platform for discovering event venues and stays and requesting quotes from published hosts in India — including banquet halls, farmhouses, resorts, homestays and conference rooms — built on a **zero-commission, direct-to-host UPI payment model**. Listings and availability are host-supplied. AI may assist discovery and listing copy, but it does not independently verify property ownership, host identity, physical condition, payment receipt, or fraud risk. Citiviser does not process or hold funds.
 
-The core bet: India's venue-booking market is dominated by broker-driven, commission-heavy, trust-poor discovery (WhatsApp groups, unverified listings, opaque pricing) — especially outside the top 5–6 metros. Citiviser's differentiation is not "another listings site" but **trust infrastructure**: AI-assisted verification, transparent direct pricing, and a lead-to-quote-to-payment funnel designed so neither side needs to trust a middleman.
+The core bet is to make event-venue and stay discovery more transparent through published listings, direct host communication, structured quotes, and clearly disclosed booking/payment states. AI-assisted copy or discovery is not a substitute for verifying a property, a host's identity, current availability, or a bank transfer.
 
 ## 2. Problem Statement
 
@@ -32,7 +32,7 @@ The core bet: India's venue-booking market is dominated by broker-driven, commis
 
 **For hosts (venue owners):** Independent venue owners — the majority of India's actual event-space supply — have no direct digital storefront. They rely on brokers who take 10–20% commissions, or informal WhatsApp/Instagram presence with no booking infrastructure, payment collection, or lead management.
 
-**The gap Citiviser targets:** a genuinely zero-commission, direct-owner channel with enough structure (verification, structured quotes, UPI-native payment) to be trustworthy without introducing a new middleman.
+**The gap Citiviser targets:** a zero-commission, direct-to-host channel with structured quotes and clear payment/booking states—without implying independent property verification, payment security, or escrow.
 
 ## 3. Target Users & Personas
 
@@ -59,22 +59,22 @@ The core bet: India's venue-booking market is dominated by broker-driven, commis
 |---|---|
 | **Zero commission** | `platformFee` is a literal `0` in the data model on every booking — not a marketing claim, a type-level guarantee. |
 | **Direct UPI, no escrow** | Guests pay each host's own UPI VPA directly. Citiviser never intermediates funds. |
-| **AI-assisted verification** | Listings and blog content pass through AI verification (Groq-backed) before publishing. |
+| **AI-assisted discovery and content enrichment** | AI may assist search interpretation and listing/article copy. It does not independently verify a property, host identity, physical condition, availability, or payment. |
 | **AI concierge ("Civi")** | A chat assistant with live tool-calling against real venue/booking data — not a static FAQ bot. |
 | **Tier-2/3 city focus** | 31 target cities beyond the usual metro-only coverage, with dedicated city landing pages. |
 | **WhatsApp-native instinct** | Host-facing flows are designed assuming a phone number and OTP verification, not a required desktop account. |
 
 ## 5. Success Metrics
 
-Honest baseline: **as of this document, live inventory is effectively a single active venue.** Every metric below should be read against that starting point — the platform's core technical funnel is built and hardened; the growth curve has not started yet. This is the single most important context for interpreting every other section of this document.
+**Live inventory snapshot — 2026-10-29:** the production `/api/venues` endpoint returned an empty list. The database contained 89 non-deleted rows marked published with `owner_uid IS NULL`; these ownerless legacy rows do not qualify as public/bookable inventory and must not be represented as currently available listings. Re-check this snapshot after the claim → moderation → publication flow is validated.
 
 | Metric | Why it matters | Current State |
 |---|---|---|
-| Active venues (status = `active`) | The actual product — no inventory, no marketplace | ~1 |
-| Cities with ≥1 real listing | Determines which of the 31 target-city pages are "real" vs. pre-seeded | 1 of 31 |
+| Public, bookable venues (published, claimed, non-deleted) | The actual product — no public inventory, no booking funnel | 0 in the 2026-10-29 production snapshot |
+| Cities with ≥1 public, bookable listing | Determines which city routes have actual inventory behind them | 0 of 31 in the 2026-10-29 snapshot |
 | Lead → Quote conversion rate | Measures host responsiveness — the funnel's first real trust test | Not yet measurable at current volume |
 | Quote → UTR submission rate | Measures guest confidence in the quoted price / venue | Not yet measurable |
-| UTR → Host-confirmed rate | Measures host trust in the payment verification step | Not yet measurable |
+| UTR → Host-confirmed rate | Measures how often a submitted payment reference is independently matched to a host bank receipt | Not yet measurable |
 | Time-to-first-response (host) | A slow host response kills conversion; this is the funnel's weakest link today (no SLA, no escalation) | Not tracked — **gap** |
 
 **Recommendation:** until inventory exists in double digits per city, defer conversion-rate optimization work entirely and treat **host acquisition** as the only metric that matters.

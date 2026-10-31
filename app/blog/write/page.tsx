@@ -191,7 +191,7 @@ export default function MediumStyleWritingStudio() {
     return (
       <>
         <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
-        <main className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-5">
+        <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-5">
         <div className="bg-white p-10 md:p-14 rounded-[3rem] shadow-2xl border border-slate-100 max-w-xl w-full text-center animate-in zoom-in-95 duration-700">
           <div className="w-24 h-24 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-8 shadow-inner">
             <CheckCircle2 className="w-12 h-12 text-green-600" />
@@ -202,12 +202,12 @@ export default function MediumStyleWritingStudio() {
           </p>
           <button onClick={() => router.push("/blog")} className="px-6 py-3 bg-[#0A4D92] text-white font-bold rounded-xl">Return to the journal</button>
         </div>
-        </main>
+        </div>
         </>
     );
   }
     return (
-    <main className="min-h-screen bg-white pb-32">
+    <div className="min-h-screen bg-white pb-32">
       <h1 className="sr-only">Write a journal article</h1>
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
       
@@ -403,6 +403,6 @@ export default function MediumStyleWritingStudio() {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
       }

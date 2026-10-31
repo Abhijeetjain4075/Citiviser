@@ -36,7 +36,7 @@ export default function ContactClient() {
 
   if (submitted) {
     return (
-      <main className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
         <div className="text-center max-w-md">
           <div className="w-16 h-16 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-4">
             <CheckCircle className="w-8 h-8 text-green-500" />
@@ -49,12 +49,12 @@ export default function ContactClient() {
             Browse venues
           </Link>
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 pt-16 pb-20">
+    <div className="min-h-screen bg-slate-50 pt-16 pb-20">
       <div className="max-w-7xl mx-auto px-4">
 
         <div className="text-center max-w-2xl mx-auto mb-12">
@@ -119,6 +119,8 @@ export default function ContactClient() {
                   </label>
                   <input
                     id="contact-name"
+                    name="name"
+                    autoComplete="name"
                     type="text"
                     required
                     value={form.name}
@@ -134,6 +136,8 @@ export default function ContactClient() {
                   </label>
                   <input
                     id="contact-email"
+                    name="email"
+                    autoComplete="email"
                     type="email"
                     required
                     maxLength={254}
@@ -151,6 +155,7 @@ export default function ContactClient() {
                 </label>
                 <select
                   id="contact-subject"
+                  name="subject"
                   value={form.subject}
                   onChange={e => setForm(f => ({ ...f, subject: e.target.value }))}
                   className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue/40 transition-all text-sm appearance-none"
@@ -171,6 +176,7 @@ export default function ContactClient() {
                 </label>
                 <textarea
                   id="contact-message"
+                  name="message"
                   required
                   rows={5}
                   value={form.message}
@@ -202,6 +208,6 @@ export default function ContactClient() {
           </div>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

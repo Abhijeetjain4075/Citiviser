@@ -16,6 +16,7 @@ type PublicRecentVenue = {
   category: string;
   city: string;
   price: number;
+  priceUnit?: string;
 };
 
 export default function RecentlyViewedTracker({ venue }: { venue: PublicRecentVenue }) {
@@ -34,6 +35,7 @@ export default function RecentlyViewedTracker({ venue }: { venue: PublicRecentVe
         category: venue.category,
         city: venue.city,
         price: venue.price,
+        priceUnit: venue.priceUnit,
       });
       hasLogged.current = true;
     }

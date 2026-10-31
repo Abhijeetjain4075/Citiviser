@@ -29,9 +29,13 @@ export async function POST(req: NextRequest) {
   // FIX P1-1 + MED-5: Distributed rate limiting — 30 searches per hour per IP.
   const rl = await checkRateLimit({ key: `agent-search:${getClientIP(req)}`, max: 30, failClosed: true, windowMs: 60 * 60 * 1000 });
   if (!rl.allowed) {
+    const unavailable = rl.backendUnavailable === true;
     return NextResponse.json(
-      { error: "Rate limit reached. Please wait before searching again." },
-      { status: 429, headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) } }
+      { error: unavailable ? "Search is temporarily unavailable." : "Rate limit reached. Please wait before searching again." },
+      {
+        status: unavailable ? 503 : 429,
+        headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) },
+      }
     );
   }
   try {
@@ -84,12 +88,15 @@ export async function POST(req: NextRequest) {
       venues = venues.filter(v => (Number(v.maxGuestCapacity || v.capacity || 0)) >= plan.minCapacity);
     }
     
-    // Treat the requested budget as a hard ceiling. Unknown/unlisted prices cannot
-    // be represented as free or as confirmed budget matches.
-    if (plan.maxBudget > 0 && plan.maxBudget < 999_999_999) {
+    // A budget ceiling is comparable only when the user explicitly specified
+    // the same billing period as the listing. Otherwise do not hide results.
+    const budgetFilterApplied = plan.maxBudget > 0 &&
+      plan.maxBudget < 999_999_999 && !!plan.budgetUnit;
+    if (budgetFilterApplied) {
       venues = venues.filter(v => {
         const price = Number(v.price);
-        return Number.isFinite(price) && price > 0 && price <= plan.maxBudget;
+        return v.priceUnit === plan.budgetUnit &&
+          Number.isFinite(price) && price > 0 && price <= plan.maxBudget;
       });
     }
         // ── Step 5: Strict Mapping to VenueContext (100% Crash-Proof) ─────────
@@ -100,6 +107,7 @@ export async function POST(req: NextRequest) {
       category:         String(v.category || "Venue Space"),
       city:             String(v.city || "Location not provided"),
       price:            Number(v.price || 0),
+      priceUnit:        v.priceUnit === "per_event" || v.priceUnit === "per_day" || v.priceUnit === "per_night" ? v.priceUnit : null,
       
       minGuestCapacity: Number(v.minGuestCapacity || v.capacity || 0),
       maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity || 0),
@@ -114,7 +122,21 @@ export async function POST(req: NextRequest) {
     // ── Step 6: Agent ranks and recommends autonomously ───────────────────
     const result = await agentRankVenues(venueContexts, plan);
 
-    return NextResponse.json(result);
+    const budgetComparison = plan.maxBudget > 0 && plan.maxBudget < 999_999_999 && !plan.budgetUnit
+      ? "Budget comparison was not applied because the billing period is unspecified. Select per event, per day, or per night to compare prices fairly."
+      : budgetFilterApplied
+        ? "Budget comparison was applied only to listings with the matching billing period."
+        : null;
+
+    return NextResponse.json({
+      ...result,
+      // Preserve the policy note in the field the UI presents as the main
+      // result summary, while also exposing a structured field for clients.
+      summary: budgetComparison
+        ? `${result.summary} ${budgetComparison}`.trim()
+        : result.summary,
+      budgetComparison,
+    });
 
   } catch (err: unknown) {
     console.error("[Agent Search Error]:", err);

@@ -109,7 +109,7 @@ export default async function AnnouncementsPage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionSchema) }} />
       
       {/* ── 5. UI/UX: CITIVISER CORPORATE THEME + EDITORIAL GRID ── */}
-      <main className="min-h-screen bg-[#f8fafc] pb-32" itemScope itemType="https://schema.org/CollectionPage">
+      <div className="min-h-screen bg-[#f8fafc] pb-32" itemScope itemType="https://schema.org/CollectionPage">
         
         {/* CORPORATE HERO SECTION */}
         <header className="bg-slate-900 border-b border-slate-800 pt-24 pb-20 px-6 md:px-12 relative overflow-hidden">
@@ -279,7 +279,7 @@ export default async function AnnouncementsPage() {
           )}
 
         </div>
-      </main>
+      </div>
     </>
   );
 }

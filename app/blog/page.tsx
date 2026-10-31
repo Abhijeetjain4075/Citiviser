@@ -4,7 +4,7 @@
  * Programmatic Spiderweb Links, VSO/AEO Optimized, Enterprise UI.
  */
 
-import { Suspense, cache } from "react";
+import { cache } from "react";
 import type { Metadata }   from "next";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import BlogCard            from "@/components/BlogCard";
@@ -12,12 +12,13 @@ import type { Blog }       from "@/types";
 import Link                from "next/link";
 import { PenTool, ArrowRight, BookOpen, FileText } from "lucide-react";
 import Footer              from "@/components/Footer";
+import { BLOG_PAGE_SIZE, MAX_BLOG_PAGE, buildBlogPageHref, parseBlogPage } from "@/lib/blogPagination";
+import { getCollectionLoadState } from "@/lib/collectionLoadState";
 
 // 🌟 FULL RANK ENGINE INTEGRATION
 import { 
   generateRankMetadata, 
   generateGodLevelSchema, 
-  compressPayload,
   getSpiderwebLinks,
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO,
@@ -53,10 +54,14 @@ const DEFAULT_IMAGES: Record<string, string> = {
 };
 
 // 2. DATA: Secure Edge-Optimized Fetching with React cache()
-const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
+const getBlogs = cache(async (category: string | undefined, page: number): Promise<{ blogs: Blog[]; hasNextPage: boolean; unavailable: boolean }> => {
   try {
-    const rows = await listPublishedBlogs({ category: category && category !== "All" ? category : undefined, limit: 24 });
-    console.log(`[blog page] listPublishedBlogs returned ${rows.length} rows for category=${category ?? "ALL"}`);
+    const rows = await listPublishedBlogs({
+      category: category && category !== "All" ? category : undefined,
+      limit: BLOG_PAGE_SIZE + 1,
+      offset: (page - 1) * BLOG_PAGE_SIZE,
+    });
+    console.log("[blog page] listPublishedBlogs returned " + rows.length + " rows for category=" + (category ?? "ALL") + " page=" + page);
 
     const rawBlogs = rows.map((data: any) => {
       const rawDate = data.publishedAt || data.createdAt || new Date();
@@ -71,19 +76,26 @@ const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
       } as Blog;
     });
 
-    return rawBlogs;
+    return {
+      blogs: rawBlogs.slice(0, BLOG_PAGE_SIZE),
+      hasNextPage: rawBlogs.length > BLOG_PAGE_SIZE,
+      unavailable: false,
+    };
   } catch (err) {
     console.error("Blog feed fetch error:", err);
-    return [];
+    // A failed query is not a successfully empty journal.
+    return { blogs: [], hasNextPage: false, unavailable: true };
   }
 });
 
-interface Props { searchParams: Promise<{ category?: string }> }
-        export default async function BlogPage({ searchParams }: Props) {
+interface Props { searchParams: Promise<{ category?: string; page?: string }> }
+export default async function BlogPage({ searchParams }: Props) {
   const resolvedParams = await searchParams;
   const activeCategory = resolvedParams.category;
-  
-  const blogs = await getBlogs(activeCategory);
+  const page = parseBlogPage(resolvedParams.page);
+  const { blogs, hasNextPage, unavailable } = await getBlogs(activeCategory, page);
+  const collectionState = getCollectionLoadState(unavailable, blogs.length);
+  const canGoNext = hasNextPage && page < MAX_BLOG_PAGE;
 
   // 3. SEO: Knowledge Graph & Breadcrumb Construction
   const breadcrumbSchema = generateGodLevelSchema({
@@ -111,7 +123,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }} />
 
-      <main className="min-h-screen bg-slate-50 pb-20 selection:bg-blue-600 selection:text-white" id="main-content">
+      <div className="min-h-screen bg-slate-50 pb-20 selection:bg-blue-600 selection:text-white" id="main-content">
 
         {/* ── PROFESSIONAL HERO SECTION ── */}
         <section className="bg-slate-900 pt-32 pb-24 relative overflow-hidden" aria-labelledby="journal-title">
@@ -162,26 +174,65 @@ interface Props { searchParams: Promise<{ category?: string }> }
           </nav>
 
           {/* ── DYNAMIC BLOG GRID ── */}
-          {blogs.length > 0 ? (
+          {collectionState === "ready" ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {blogs.map((b: Blog) => (
                 <BlogCard key={b.id} blog={b} />
               ))}
             </div>
           ) : (
-            <div className="text-center py-32 bg-white rounded-3xl border border-slate-200 shadow-sm">
+            <div className="text-center py-32 bg-white rounded-3xl border border-slate-200 shadow-sm" role={collectionState === "unavailable" ? "alert" : undefined}>
               <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-6">
                 <FileText className="w-8 h-8 text-slate-400" aria-hidden="true" />
               </div>
-              <h3 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">No published insights yet</h3>
-              <p className="text-slate-500 text-base mb-8 font-medium">Nothing published yet that we would send a guest.</p>
-              <Link
-                href="/blog"
-                className="inline-flex items-center px-8 py-4 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 hover:-translate-y-1 shadow-md transition-all"
-              >
-                Clear Filters
-              </Link>
+              {collectionState === "unavailable" ? (
+                <>
+                  <h3 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">Journal temporarily unavailable</h3>
+                  <p className="text-slate-500 text-base mb-8 font-medium">We could not load published articles. Please try again shortly.</p>
+                  <Link href="/blog" className="inline-flex items-center px-8 py-4 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 hover:-translate-y-1 shadow-md transition-all">Try again</Link>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">No published insights yet</h3>
+                  <p className="text-slate-500 text-base mb-8 font-medium">Nothing published yet that we would send a guest.</p>
+                  <Link href="/blog" className="inline-flex items-center px-8 py-4 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 hover:-translate-y-1 shadow-md transition-all">Clear Filters</Link>
+                </>
+              )}
             </div>
+          )}
+
+          {(page > 1 || canGoNext) && (
+            <nav aria-label="Journal pagination" className="mt-12 flex items-center justify-center gap-5">
+              {page > 1 ? (
+                <Link
+                  href={buildBlogPageHref(activeCategory, page - 1)}
+                  rel="prev"
+                  className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 shadow-sm transition-colors hover:border-blue-300 hover:text-blue-700"
+                >
+                  Previous articles
+                </Link>
+              ) : (
+                <span aria-disabled="true" className="rounded-xl border border-slate-100 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-300">
+                  Previous articles
+                </span>
+              )}
+              <span aria-current="page" className="text-sm font-semibold text-slate-500">
+                Page {page}
+              </span>
+              {canGoNext ? (
+                <Link
+                  href={buildBlogPageHref(activeCategory, page + 1)}
+                  rel="next"
+                  className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-slate-700"
+                >
+                  More articles <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              ) : (
+                <span aria-disabled="true" className="rounded-xl border border-slate-100 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-300">
+                  More articles
+                </span>
+              )}
+            </nav>
           )}
 
           {/* ── PROGRAMMATIC SPIDERWEB SEO DIRECTORY ── */}
@@ -209,7 +260,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
           </nav>
 
         </section>
-      </main>
+      </div>
       <Footer />
     </>
   );

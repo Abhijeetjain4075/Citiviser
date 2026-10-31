@@ -82,7 +82,7 @@ export default async function AddVenuePage() {
       </header>
 
       {/* FORM */}
-      <main className="max-w-3xl mx-auto px-6 py-12">
+      <div className="max-w-3xl mx-auto px-6 py-12">
         <form action={forcePublishVenue} className="bg-slate-900 border border-white/10 rounded-2xl p-8 shadow-2xl space-y-8">
           
           <div className="grid grid-cols-2 gap-6">
@@ -112,6 +112,13 @@ export default async function AddVenuePage() {
             </div>
 
             <div>
+              <label htmlFor="priceUnit" className="block text-xs font-bold text-slate-400 uppercase mb-2">Price Unit</label>
+              <select id="priceUnit" name="priceUnit" required className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors">
+                <option value="per_event">Per event</option>
+                <option value="per_day">Per day</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Owner Phone</label>
               <input required type="text" name="ownerPhone" placeholder="e.g. 9876543210" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
             </div>
@@ -130,7 +137,7 @@ export default async function AddVenuePage() {
           </div>
 
         </form>
-      </main>
+      </div>
     </div>
   );
 }

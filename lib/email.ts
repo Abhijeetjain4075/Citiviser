@@ -1,15 +1,23 @@
 import "server-only";
 import { getBaseUrl } from "@/lib/site";
 // lib/email.ts — Transactional email via Resend REST API (no extra package needed)
-// Sign up at resend.com → create API key → add RESEND_API_KEY to Vercel env vars
-// Free tier: 3 000 emails/month, 100/day
-// NOTE: for production add your custom domain in Resend → Domains tab.
-//       Until then, emails are sent from onboarding@resend.dev and only
-//       deliverable to the address you verified during Resend sign-up.
+// Configure RESEND_API_KEY and EMAIL_FROM in the deployment environment.
+// EMAIL_FROM must use a sender/domain verified with Resend. There is no
+// development-sender fallback: missing configuration is logged and delivery
+// is skipped without affecting the committed booking or inquiry.
 
-const RESEND_API_KEY = process.env.RESEND_API_KEY ?? "";
-const FROM           = process.env.EMAIL_FROM ?? "Citiviser <onboarding@resend.dev>";
+const RESEND_API_KEY = (process.env.RESEND_API_KEY ?? "").trim();
+const FROM = (process.env.EMAIL_FROM ?? "").trim();
 const BASE_URL = getBaseUrl();
+const EMAIL_TIMEOUT_MS = 12_000;
+
+function emailConfigurationError(): "missing_api_key" | "missing_sender" | "invalid_sender" | null {
+  if (!RESEND_API_KEY) return "missing_api_key";
+  if (!FROM) return "missing_sender";
+  // Header newlines must never be accepted from an environment variable.
+  if (/[\r\n]/.test(FROM)) return "invalid_sender";
+  return null;
+}
 
 // ── Shared email shell ────────────────────────────────────────────────────────
 function shell(title: string, bodyHtml: string): string {
@@ -65,17 +73,53 @@ function shell(title: string, bodyHtml: string): string {
 
 // ── Generic send helper ───────────────────────────────────────────────────────
 async function sendEmail(to: string, subject: string, html: string): Promise<void> {
-  if (!RESEND_API_KEY) return; // gracefully skip when env var not set
+  const configurationError = emailConfigurationError();
+  if (configurationError) {
+    // Deliberately do not fall back to onboarding@resend.dev: that sender is
+    // restricted to verified test recipients and would silently fail for users.
+    // Keep the main booking/lead transaction independent of optional email
+    // delivery, but make missing production configuration observable.
+    console.warn("[email] transactional delivery skipped", {
+      reason: configurationError,
+    });
+    return;
+  }
 
-  await fetch("https://api.resend.com/emails", {
-    method:  "POST",
-    headers: {
-      "Authorization": `Bearer ${RESEND_API_KEY}`,
-      "Content-Type":  "application/json",
-    },
-    body: JSON.stringify({ from: FROM, to, subject, html }),
-  });
-  // Non-critical: we don't throw on send failure so a bad email never blocks the main action
+  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    console.warn("[email] transactional delivery skipped", {
+      reason: "invalid_recipient",
+    });
+    return;
+  }
+
+  // Subjects are mail headers, not HTML. Remove CR/LF to prevent header
+  // injection and cap length before sending to the provider.
+  const safeSubject = subject.replace(/[\r\n]+/g, " ").slice(0, 240);
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from: FROM, to, subject: safeSubject, html }),
+      signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      // Provider response bodies can contain recipient details. Record only
+      // the HTTP status; never log the API key, recipient or rendered email.
+      console.error("[email] transactional provider rejected delivery", {
+        status: response.status,
+      });
+    }
+  } catch (error) {
+    console.error("[email] transactional provider request failed", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      timedOut: error instanceof Error && error.name === "TimeoutError",
+    });
+  }
 }
 
 // ── Styled helpers ────────────────────────────────────────────────────────────
@@ -176,10 +220,9 @@ export async function emailNewBooking(opts: {
   venueName:   string;
   eventDate:   string;
   guestPhone:  string;
-  totalAmount: number;
 }) {
   const body = `
-    <div style="margin-bottom:4px;">${pill("📅 New Booking", "#f26b21")}</div>
+    <div style="margin-bottom:4px;">${pill("📅 New Inquiry", "#f26b21")}</div>
     ${h1("You have a new booking inquiry")}
     ${para(`Hi ${escapeHtml(opts.ownerName)}, someone has submitted an event inquiry for your venue on Citiviser. This is not a confirmed booking.`)}
     ${table([
@@ -187,7 +230,7 @@ export async function emailNewBooking(opts: {
       ["Phone",      opts.guestPhone],
       ["Venue",      opts.venueName],
       ["Event Date", opts.eventDate],
-      ["Amount",     `₹${opts.totalAmount.toLocaleString("en-IN")}`],
+      ["Quote Status", "Awaiting host response"],
     ])}
     ${para("Review the inquiry and send a quote if you wish. If the guest later pays the quoted advance directly to you and submits a UTR, check your own bank statement before confirming.")}
     ${btn("Track Bookings", `${BASE_URL}/host/bookings`)}

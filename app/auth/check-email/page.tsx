@@ -17,7 +17,7 @@ export const metadata = {
 
 export default function CheckEmailPage() {
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 flex items-center justify-center p-6">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 flex items-center justify-center p-6">
       <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-xl p-10 text-center">
         <div className="w-16 h-16 mx-auto rounded-full bg-blue/10 flex items-center justify-center mb-6">
           <Mail className="w-8 h-8 text-blue" />
@@ -52,6 +52,6 @@ export default function CheckEmailPage() {
           <ArrowLeft className="w-4 h-4" /> Back to home
         </Link>
       </div>
-    </main>
+    </div>
   );
 }

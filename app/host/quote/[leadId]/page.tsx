@@ -4,18 +4,15 @@
 // SECURITY MODEL (v2 — Supabase-only):
 //   • Lead + venue load from /api/host/quote-context (IDOR-protected: only
 //     the venue owner may read a lead).
-//   • Identity is ALWAYS the verified Supabase session — the legacy Firebase
-//     phone-OTP anonymous flow (which let a browser assert venue ownership)
-//     is retired. Unclaimed venues are claimed atomically server-side as
-//     part of submitQuote, with the verified caller becoming the owner.
-//   • Optional cover photos go to Cloudinary; this form does not collect or
-//     verify identity/ownership documents.
+//   • Identity is ALWAYS the verified Supabase session.
+//   • Venue claims are submitted only through the dedicated, rate-limited
+//     host claim workflow and remain pending until admin moderation approves.
+//   • This quote form contains no ownership or payout-account mutation fields.
 
 // NEW SECURITY ARCHITECTURE (v1 context, preserved for history):
 //   → Host receives secure link with leadId → hosted page loads lead+venue
-//   → Requires Supabase login (owner match, or claim-if-unclaimed)
-//   → Server action validates ownership, quote amount, state, and persists
-//     the quote + claim in one atomic transaction.
+//   → Requires Supabase login and an approved venue owner match
+//   → Server action validates ownership, quote amount and lead state.
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -24,30 +21,9 @@ import { useAuth, type AppUser } from "@/components/AuthProvider";
 import LoginModal from "@/components/LoginModal";
 import type { Lead, Venue } from "@/types";
 import {
-  Loader2, CheckCircle, ShieldAlert, UploadCloud, IndianRupee,
-  MapPin, Users, Calendar, Clock, FileCheck, PartyPopper, Shield, Phone,
+  Loader2, CheckCircle, ShieldAlert, IndianRupee,
+  MapPin, Users, Calendar, Clock, PartyPopper, Shield,
 } from "lucide-react";
-
-const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
-const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
-
-async function uploadToCloudinary(file: File, folder: string): Promise<string> {
-  if (!CLOUD_NAME || !UPLOAD_PRESET) throw new Error("Cloud Storage not configured.");
-  if (file.size > 5 * 1024 * 1024) throw new Error("File exceeds the 5MB limit.");
-  const fd = new FormData();
-  fd.append("file", file);
-  fd.append("upload_preset", UPLOAD_PRESET);
-  fd.append("folder", folder);
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`, {
-    method: "POST", body: fd,
-  });
-  if (!res.ok) throw new Error("Upload failed. Please try again.");
-  const data = await res.json();
-  if (typeof data.secure_url !== "string" || !data.secure_url.startsWith("https://")) {
-    throw new Error("Upload failed (bad response).");
-  }
-  return data.secure_url as string;
-}
 
 export default function HostQuoteGateway() {
   const params  = useParams<{ leadId: string }>();
@@ -60,25 +36,14 @@ export default function HostQuoteGateway() {
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState("");
   const [showLogin, setShowLogin] = useState(false);
-  const [gatewayStatus, setGatewayStatus] = useState<"open" | "expired" | "already_quoted" | "success">("open");
+  const [gatewayStatus, setGatewayStatus] = useState<"open" | "expired" | "already_quoted" | "closed" | "success">("open");
+  const [claimUrl, setClaimUrl] = useState<string | null>(null);
 
   // ── Quote form state ────────────────────────────────────────────────────────
   const [quoteAmount,   setQuoteAmount]   = useState("");
-  const [upiId,         setUpiId]         = useState("");
-  const [hostPhone,     setHostPhone]     = useState("");
-  const [photoFile,     setPhotoFile]     = useState<File | null>(null);
   const [isSubmitting,  setIsSubmitting]  = useState(false);
 
-  // Whether the caller must CLAIM the venue (unclaimed) as part of quoting
-  const [isClaimMode, setIsClaimMode] = useState(false);
-
   const verifiedUser: AppUser | null = sessionUser;
-
-  const handlePhotoSelect = (file: File | undefined) => {
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { setError("File exceeds the 5MB limit."); return; }
-    setPhotoFile(file);
-  };
 
   // ── 1. Fetch lead + venue (server-verified: caller must own the venue) ─────
   useEffect(() => {
@@ -91,17 +56,21 @@ export default function HostQuoteGateway() {
         const res = await fetch(`/api/host/quote-context?leadId=${encodeURIComponent(leadId)}`, {
           credentials: "include",
         });
-        if (res.status === 403) {
-          setError("This inquiry is not for a venue you own.");
-          setLoading(false);
-          return;
-        }
+        const responseBody = await res.json().catch(() => ({}));
         if (!res.ok) {
-          setError("This inquiry does not exist.");
+          setError(
+            typeof responseBody?.error === "string"
+              ? responseBody.error
+              : (res.status === 403 ? "This inquiry is not for an approved listing you own." : "This inquiry could not be loaded."),
+          );
+          if (
+            typeof responseBody?.claimUrl === "string" &&
+            responseBody.claimUrl.startsWith("/host?claimId=")
+          ) setClaimUrl(responseBody.claimUrl);
           setLoading(false);
           return;
         }
-        const { lead: fetchedLead, venue: fetchedVenue } = await res.json();
+        const { lead: fetchedLead, venue: fetchedVenue } = responseBody;
 
         const now = Date.now();
         const expiresAtMs = fetchedLead.expiresAt
@@ -111,14 +80,15 @@ export default function HostQuoteGateway() {
         if (now > expiresAtMs || fetchedLead.status === "expired" || fetchedLead.status === "rejected") {
           setGatewayStatus("expired"); setLoading(false); return;
         }
-        if (fetchedLead.status !== "new" && fetchedLead.status !== "pinged") {
+        if (fetchedLead.status === "quoted" || fetchedLead.status === "pending_utr" || fetchedLead.status === "utr_submitted" || fetchedLead.status === "confirmed") {
           setGatewayStatus("already_quoted"); setLoading(false); return;
+        }
+        if (fetchedLead.status !== "new" && fetchedLead.status !== "pinged") {
+          setGatewayStatus("closed"); setLoading(false); return;
         }
 
         setLead(fetchedLead as Lead);
         setVenue(fetchedVenue as Venue);
-        // Unclaimed venue: the caller claims it as part of quoting
-        setIsClaimMode(!fetchedVenue.ownerUid);
         setLoading(false);
       } catch (err: any) {
         setError("Failed to load the inquiry. Please try again.");
@@ -129,40 +99,32 @@ export default function HostQuoteGateway() {
     fetchData();
   }, [leadId, sessionUser, authLoading]);
 
-  // ── 2. Submit quote (Cloudinary upload + atomic server action) ─────────────
+  // ── 2. Submit quote (server-validated and atomic) ─────────────────────────
   const handleSubmitQuote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lead || !venue || !verifiedUser) return;
 
-    const upiRegex = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
-    if (!upiRegex.test(upiId.trim())) { setError("Invalid UPI ID. Must be a valid VPA (e.g., 9876543210@okicici)."); return; }
-    if (!/^[6-9]\d{9}$/.test(hostPhone.trim())) { setError("Enter a valid 10-digit Indian mobile number."); return; }
     const numericQuote = Number(quoteAmount);
-    if (isNaN(numericQuote) || numericQuote < 500) { setError("Minimum quote is ₹500."); return; }
+    if (!Number.isFinite(numericQuote) || numericQuote < 500 || numericQuote > 10000000) {
+      setError("Enter a valid quote between ₹500 and ₹1,00,00,000.");
+      return;
+    }
 
     setIsSubmitting(true);
     setError("");
 
     try {
-      let uploadedPhotoUrl = venue.coverImage     || "";
-
-      const uid = verifiedUser.uid;
-      if (photoFile) uploadedPhotoUrl = await uploadToCloudinary(photoFile, `citiviser/venues/${uid}/${venue.id}`);
-
       const fd = new FormData();
       fd.append("leadId", lead.id);
       fd.append("hostQuoteAmount", String(numericQuote));
-      fd.append("upiId", upiId.trim());
-      fd.append("ownerPhone", hostPhone);
-      if (uploadedPhotoUrl) fd.append("coverImage", uploadedPhotoUrl);
+      fd.append("timeSlot", lead.timeSlot || "TBD");
 
       const result = await submitQuote(fd);
       if (!result.success) throw new Error(result.error || "Failed to submit quote.");
-
       setGatewayStatus("success");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      setError(err?.message || "Failed to submit quote. Please try again.");
+      setError(err instanceof Error ? err.message : "Failed to submit quote. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -182,6 +144,14 @@ export default function HostQuoteGateway() {
         <ShieldAlert className="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h2 className="text-xl font-black text-white mb-2">Access Denied</h2>
         <p className="text-slate-400 text-sm mb-6">{error}</p>
+        {claimUrl && (
+          <button
+            onClick={() => router.push(claimUrl)}
+            className="mb-3 w-full rounded-xl bg-blue-600 py-4 font-black text-white"
+          >
+            Open the host claim form
+          </button>
+        )}
         <button onClick={() => router.push(verifiedUser ? "/host/bookings" : "/")} className="w-full py-4 bg-slate-700 text-white font-bold rounded-xl">{verifiedUser ? "Back to Bookings" : "Go to Homepage"}</button>
       </div>
     </div>
@@ -198,11 +168,20 @@ export default function HostQuoteGateway() {
   );
 
   // ── Render: Already quoted ─────────────────────────────────────────────────
+  if (gatewayStatus === "closed") return (
+    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5 text-center">
+      <ShieldAlert className="w-16 h-16 text-amber-500 mx-auto mb-6" />
+      <h2 className="text-3xl font-black text-white mb-3">Inquiry no longer available</h2>
+      <p className="text-slate-400 text-sm max-w-md mx-auto mb-8">This inquiry is no longer open for a new quote. Check your host dashboard for its current status.</p>
+      <button onClick={() => router.push("/host/bookings")} className="px-8 py-3 bg-slate-800 text-white font-bold rounded-xl border border-slate-700">Back to Bookings</button>
+    </div>
+  );
+
   if (gatewayStatus === "already_quoted" || gatewayStatus === "success") return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5 text-center">
       <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-6" />
-      <h2 className="text-3xl font-black text-white mb-3">Quote Submitted</h2>
-      <p className="text-slate-400 text-sm max-w-md mx-auto mb-8">Your quote has been sent to the guest. If they submit a payment reference, check the transfer against your bank statement before confirming the booking.</p>
+      <h2 className="text-3xl font-black text-white mb-3">{gatewayStatus === "success" ? "Quote Submitted" : "Quote Already Submitted"}</h2>
+      <p className="text-slate-400 text-sm max-w-md mx-auto mb-8">{gatewayStatus === "success" ? "Your quote has been sent to the guest. Verify any payment reference against your bank statement before confirming the booking." : "A quote has already been submitted for this inquiry. Check the host dashboard for its current status."}</p>
       <button onClick={() => router.push("/host/bookings")} className="px-8 py-3 bg-slate-800 text-white font-bold rounded-xl border border-slate-700">Back to Bookings</button>
     </div>
   );
@@ -215,7 +194,7 @@ export default function HostQuoteGateway() {
         <Shield className="w-12 h-12 text-blue-500 mx-auto mb-4" />
         <h2 className="text-xl font-black text-white mb-2">Host Login Required</h2>
         <p className="text-slate-400 text-sm mb-6">
-          Sign in to submit your quote. If this venue is unclaimed, signing in lets you start a claim request for review.
+          Sign in with your verified host account to submit a quote for an approved listing.
         </p>
         <button
           onClick={() => setShowLogin(true)}
@@ -229,7 +208,7 @@ export default function HostQuoteGateway() {
 
   // ── Render: Main quote form (auth verified) ───────────────────────────────
   return (
-    <main className="min-h-screen bg-slate-900 py-10 px-4 sm:px-6 font-sans text-slate-100">
+    <div className="min-h-screen bg-slate-900 py-10 px-4 sm:px-6 font-sans text-slate-100">
       <div className="max-w-2xl mx-auto space-y-8">
         <div className="text-center mb-10">
           <ShieldAlert className="w-10 h-10 text-blue-500 mx-auto mb-4" />
@@ -242,11 +221,6 @@ export default function HostQuoteGateway() {
               0% Commission
             </span>
           </div>
-            {isClaimMode && (
-              <p className="mt-3 text-xs font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-2 inline-block">
-              This venue is unclaimed — submitting your quote starts a claim for your account. It remains pending review; no identity or ownership verification is performed by this form.
-              </p>
-            )}
         </div>
 
         {lead && (
@@ -258,8 +232,8 @@ export default function HostQuoteGateway() {
                 <p className="font-black text-blue-400 text-xl">{lead.eventType}</p>
               </div>
               <div>
-                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><Calendar className="w-3.5 h-3.5" /> Event Date</p>
-                <p className="font-black text-white text-lg">{lead.eventDate}</p>
+                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><Calendar className="w-3.5 h-3.5" /> {lead.checkoutDate ? "Stay Dates" : "Event Date"}</p>
+                <p className="font-black text-white text-lg">{lead.checkoutDate ? lead.eventDate + " – " + lead.checkoutDate : lead.eventDate}</p>
               </div>
               <div>
                 <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><Users className="w-3.5 h-3.5" /> Guests</p>
@@ -296,38 +270,6 @@ export default function HostQuoteGateway() {
                 />
               </div>
             </div>
-            <hr className="border-slate-700" />
-            <div className="space-y-4">
-              <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">Direct-payment UPI ID *</label>
-                <input
-                  type="text" required value={upiId}
-                  onChange={e => setUpiId(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-4 text-sm font-bold text-white outline-none focus:border-blue-500"
-                  placeholder="e.g. 9876543210@paytm"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2">WhatsApp Number *</label>
-                <input
-                  type="tel" required maxLength={10} inputMode="numeric" autoComplete="tel-national"
-                  value={hostPhone}
-                  onChange={e => setHostPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-4 text-sm font-bold text-white outline-none focus:border-blue-500"
-                  placeholder="10-digit mobile number"
-                />
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <label className={`relative border-2 border-dashed ${photoFile ? "border-green-500/50 bg-green-500/5" : "border-slate-600"} rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer`}>
-                  <input type="file" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" accept="image/jpeg,image/png,image/webp" onChange={e => handlePhotoSelect(e.target.files?.[0])} />
-                  {photoFile ? (
-                    <><FileCheck className="w-7 h-7 text-green-500 mb-2" /><span className="text-[10px] font-black text-green-400 truncate w-full px-2">{photoFile.name}</span></>
-                  ) : (
-                    <><UploadCloud className="w-7 h-7 text-slate-400 mb-2" /><span className="text-xs font-black text-slate-300">Venue Cover Photo (optional)</span><span className="text-[10px] font-bold text-slate-500 mt-1 uppercase tracking-widest">Image under 5MB</span></>
-                  )}
-                </label>
-              </div>
-            </div>
             {error && (
               <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-4 rounded-xl text-xs font-bold text-center">{error}</div>
             )}
@@ -340,6 +282,6 @@ export default function HostQuoteGateway() {
           </form>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

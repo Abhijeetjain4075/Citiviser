@@ -1,6 +1,6 @@
 # Citiviser
 
-> India's AI-verified marketplace for booking event venues and premium stays — zero commission, direct UPI payments to hosts.
+> Citiviser helps people discover event venues and stays and request quotes from published hosts — zero commission, with direct UPI payments to hosts after quote acceptance.
 
 **Live:** [citiviser.vercel.app](https://citiviser.vercel.app)
 
@@ -32,18 +32,18 @@ Citiviser is a booking platform that helps users discover and book event venues 
 Key differentiators:
 
 - **Zero commission** — guests pay hosts directly via UPI. Guest commission 0%, host commission 0%, platform fee ₹0. Citiviser never holds guest funds.
-- **AI-verified listings** — venue data, photos, and content are scored and validated using AI
+- **AI-assisted listing enrichment** — AI can help organize descriptions and content; it does not verify ownership, host identity, physical condition, availability, payment receipt, or fraud risk.
 - **Instant discovery** — filter by city, capacity, budget, and venue type
 - **Host-friendly** — lightweight mobile-first onboarding with AI-assisted listing creation
-- **Manual payment verification** — the host — never an algorithm — confirms a booking after checking their own bank statement for the guest's UTR
+- **Host-confirmed booking** — the host checks their own bank statement before confirming; a submitted UTR/reference is a claim, not proof of receipt or a confirmed booking.
 
 ---
 
 ## Features
 
 ### For Guests
-- Browse and filter verified venues by city, type, capacity, and budget
-- View detailed venue pages with photos, AI scores, and amenities
+- Browse and filter published venue listings by city, type, capacity, and budget
+- View listing pages with available photos and host-supplied details and amenities; publication is not proof of ownership or availability.
 - Lead-based quote flow: inquire → host quotes → pay 20% advance via UPI → submit UTR → host confirms
 - Direct-flow booking with concrete date + time slot
 - Personalized feed based on city and venue-type preferences
@@ -131,10 +131,10 @@ citiviser/
 ├── db/
 │   ├── schema/              # Drizzle schema (users, venues, leads, bookings, blogs, notifications…)
 │   ├── repo/                # Data access layer
-│   ├── migrations/          # SQL migrations (0000–0003)
+│   ├── migrations/          # SQL migrations (0000–0012 in this branch; production state must be checked)
 │   ├── client.ts            # postgres-js connection (pooler-safe)
 │   └── transaction.ts       # dbAtomic() — real BEGIN/COMMIT transactions
-├── automation/              # Venue discovery, contact extraction (SSRF-guarded), Sheets export
+├── automation/              # Legacy discovery/Sheets code (execution paused pending provider approval)
 ├── scripts/                 # migrate.ts, seed.ts, invite-users-to-supabase.ts
 ├── types/                   # Shared TypeScript types
 ├── proxy.ts                 # Edge middleware: admin/auth route protection + security headers
@@ -210,7 +210,7 @@ Copy `.env.example` to `.env.local` and fill in the values.
 | `GROQ_API_KEY` | Groq API key (server-only) |
 | `GROQ_MODEL_FAST` / `GROQ_MODEL_SMART` / `GROQ_MODEL_VISION` | Optional model overrides |
 | `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
-| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Unsigned upload preset |
+| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Cloudinary upload preset name. Account-side restrictions (allowed formats, size, folder, transformations, overwrite, moderation and delivery access) must be checked in Cloudinary; repository code cannot verify preset settings. |
 
 ### App & Notifications
 | Variable | Description |
@@ -254,11 +254,11 @@ Copy `.env.example` to `.env.local` and fill in the values.
 | `/venues` | Browse + filter all venues |
 | `/venues/[slug]` | Venue detail with photos, reviews, book CTA |
 | `/[city]` | City landing page (noindex until real inventory exists) |
-| `/booking/[venueId]?leadId=…` | Secure checkout: review quote → UPI advance → UTR |
+| `/booking/[venueId]?leadId=…` | Review quote → direct-to-host UPI advance → submit UTR; host confirms receipt and booking |
 | `/blog` · `/blog/[slug]` · `/blog/write` | Blog listing, article, write studio |
 | `/guest` · `/user/bookings` | Guest dashboard — my bookings |
 | `/host` · `/host/listings` · `/host/bookings` | Host portal |
-| `/host/quote/[leadId]` | Host quote gateway (owner-verified) |
+| `/host/quote/[leadId]` | Host quote gateway (authenticated owner check) |
 | `/admin/*` | Admin CRM (server-verified admin role) |
 | `/preferences` · `/notification` | User preferences & notification center |
 | `/contact`, `/help-center`, `/announcements` | Support pages |
@@ -270,19 +270,23 @@ Copy `.env.example` to `.env.local` and fill in the values.
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `GET /api/venues` · `GET /api/venues/[id]` | public | Published venues (public column projection only) |
-| `GET /api/bookings?role=guest\|host` | session | Caller's bookings |
+| `GET /api/bookings?role=guest\|host` | session; host role required for host view | Caller's bookings (separate guest/host projections) |
 | `GET /api/notifications` | session | Caller's notifications |
 | `GET /api/booking-context?venueId&leadId` | session+owner | Checkout data (IDOR-protected) |
-| `GET /api/host/listings` | session | Host's venues (GET) + image updates (PATCH, owner-checked) |
-| `GET /api/host/quote-context?leadId` | session+owner | Quote workspace data |
+| `GET /api/host/listings` | session + host/admin role | Host-owned venue listings |
+| `PATCH /api/host/listings` | session + host/admin role + same-origin | Atomic host-owned gallery/cover updates with audit record |
+| `GET /api/host/quote-context?leadId` | session + host/admin role + owner predicate | Minimal quote workspace projection |
 | `GET /api/admin/leads` (GET/PATCH) | admin | Lead CRM |
-| `POST /api/ai-chat` | public + rate limit | Civi AI concierge (SSE streaming, tool-calling) |
-| `POST /api/agent-search` | public + rate limit | Agentic venue search |
-| `POST /api/enhance-listing` · `/api/verify-blog` · `/api/analyze-image` | session + rate limit | AI utilities (server-side Groq) |
+| `POST /api/ai-chat` | public + distributed rate limit | Civi AI concierge (tool-calling; public listing data only) |
+| `POST /api/agent-search` | public + distributed rate limit | Agentic venue search over published/claimed inventory |
+| `POST /api/enhance-listing` · `/api/verify-blog` · `/api/analyze-image` | authenticated session + fail-closed limits | AI utilities (server-side Groq; model output is schema-validated) |
 | `POST /api/contact` | public + rate limit | Contact form (Resend, HTML-escaped) |
 | `POST /api/log-error` | public + rate limit | Frontend error sink |
 | `GET /api/health` | public | Liveness + DB readiness report |
-| `GET /api/cron/auto-blog` · `/api/cron/runPipeline` · `/api/scraper/fuel-pump` · `/api/seo/index-all` | `Bearer CRON_SECRET` | Scheduled jobs (Vercel Cron) |
+| `GET /api/seo/index-all` | Vercel Cron `Authorization: Bearer CRON_SECRET` | IndexNow submission for public, claimed/published content |
+| `GET /api/cron/retention` | Vercel Cron `Authorization: Bearer CRON_SECRET` | Purges diagnostic error logs older than 30 days; preserves audit and financial evidence |
+| `GET /api/cron/auto-blog` | bearer `CRON_SECRET`; not scheduled | Creates a pending editorial draft; never auto-publishes |
+| `GET /api/cron/runPipeline` · `/api/scraper/fuel-pump` | bearer `CRON_SECRET`; paused | Returns `503`; no discovery, scraping, AI enrichment or writes while provider approval is pending |
 
 ---
 
@@ -330,23 +334,27 @@ Copy `.env.example` to `.env.local` and fill in the values.
 - **Booking integrity** — atomic transactions with `SELECT … FOR UPDATE` row locks; a partial unique index makes double-booking impossible at the DB level; UTR replay is prevented by an immutable ledger.
 - **XSS** — user HTML is sanitized server-side at write time (`lib/sanitizeServer.ts`, isomorphic-dompurify allowlist) and again at render time (`lib/sanitize.tsx`, DOMPurify). JSON-LD is generated from trusted data only.
 - **SSRF** — all outbound scrapes pass `lib/safeUrl.ts` (protocol allowlist, private-range blocking, size caps, redirect caps).
-- **Rate limiting** — distributed, Postgres-backed (`rate_limits` table) per endpoint; AI endpoints have explicit per-IP budgets.
+- **Rate limiting** — distributed, Postgres-backed (`rate_limits` table), with HMAC-digested caller keys and route-specific user/IP quotas. High-cost AI and mutation routes fail closed if the limiter is unavailable.
 - **Secrets** — service-role key, JWT secret, Groq/Resend/Fast2SMS keys are server-only (`server-only` imports enforced at build time).
-- **RLS** — Supabase row-level-security policies are enabled as defense-in-depth on all sensitive tables (the app connects as the table owner; policies confine any accidental anon/authenticated access).
+- **RLS and grants** — migrations enable RLS; migration `0011` additionally revokes direct `anon`/`authenticated` PostgREST table, column, sequence and function privileges and installs restrictive deny policies. The migration is in this branch; production application must be verified from Supabase migration history and effective grants before claiming it is live.
 - **Audit** — privileged actions append to `audit_log` / `moderation_logs`.
 
 ---
 
 ## Deployment
 
-The app deploys automatically to Vercel on push to `main`. Scheduled jobs run via Vercel Cron (see `vercel.json`):
+The repository contains a Vercel deployment configuration. Verify the active production deployment and branch protection in Vercel/GitHub before relying on automatic release. The current branch `vercel.json` schedules exactly two daily jobs (UTC):
 
 | Path | Schedule | Job |
 |---|---|---|
-| `/api/scraper/fuel-pump` | Mon/Wed/Fri 03:00 UTC | OSM venue discovery (SSRF-guarded) |
-| `/api/cron/runPipeline` | Daily 04:00 UTC | Lead pipeline → Google Sheets |
-| `/api/cron/auto-blog` | Daily 13:15 UTC | AI blog generation + verification gate |
-| `/api/seo/index-all` | Daily 14:00 UTC | IndexNow submission |
+| `/api/cron/retention` | `0 4 * * *` UTC | Delete diagnostic `error_logs` older than 30 days; preserve audit/booking/UTR evidence |
+| `/api/seo/index-all` | `0 14 * * *` UTC | Submit public static, claimed/published venue, published blog, and inventory-backed city URLs to IndexNow |
+
+The legacy scraper and lead pipeline are deliberately paused and are not scheduled.
+Auto-blog is also unscheduled; when invoked with the cron bearer it queues a
+`pending` draft for human review and never publishes automatically. Vercel
+automatically sends `Authorization: Bearer $CRON_SECRET` when the project
+environment variable is configured.
 
 ### Crawl-budget discipline (the Airbnb pattern)
 
@@ -362,7 +370,7 @@ fabricates ratings (only real guest reviews), opening hours, return policies,
 or dataset signals. When total sitemap URLs approach ~5,000, switch to the
 sharded master-index pattern documented in `app/sitemap.ts`.
 
-For environment setup see **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** and **[docs/POSTGRES.md](./docs/POSTGRES.md)**.
+For environment setup see **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** and the authoritative **[docs/DATABASE.md](./docs/DATABASE.md)**. `docs/POSTGRES.md` is retained only as an archived, superseded Firebase/Neon migration note.
 
 ---
 

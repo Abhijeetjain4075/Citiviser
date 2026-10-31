@@ -9,18 +9,21 @@ import { calcBookingAmounts } from "@/lib/utils";
 // Leads
 // ────────────────────────────────────────────────────────────────────────
 
+// poka-yoke: new leads require both canonical party identities; nullable DB
+// columns exist only for historical rows awaiting evidence-backed reconciliation.
 export interface CreateLeadInput {
   venueId:    string;
-  guestUid?:  string;     // null = anonymous inquiry
+  guestUid:   string;     // verified Supabase user UUID
   guestName:  string;
   guestEmail: string;
   guestPhone: string;
-  eventDate:  string;     // YYYY-MM-DD
+  eventDate:  string;     // YYYY-MM-DD (check-in for stays)
+  checkoutDate?: string;  // YYYY-MM-DD (required for stays)
   guestCount: number;
   eventType:  string;
   message?:   string;
   timeSlot?:  string;
-  ownerUid?:  string;
+  ownerUid:   string;
 }
 
 export async function createLead(input: CreateLeadInput) {
@@ -29,17 +32,21 @@ export async function createLead(input: CreateLeadInput) {
   await db.insert(leads).values({
     id,
     venueId:    input.venueId,
-    ownerUid:   input.ownerUid ?? null,
-    guestUid:   input.guestUid ?? null,
+    ownerUid:   input.ownerUid,
+    guestUid:   input.guestUid,
     guestName:  input.guestName,
     guestEmail: input.guestEmail,
     guestPhone: input.guestPhone,
     eventDate:  input.eventDate,
+    checkoutDate: input.checkoutDate ?? null,
     guestCount: input.guestCount,
     eventType:  input.eventType,
     message:    input.message ?? null,
     timeSlot:   input.timeSlot ?? null,
     status:     "new",
+    // poka-yoke: the 24-hour host-response window is persisted server-side;
+    // the browser cannot extend an unquoted inquiry by reopening its page.
+    expiresAt:  new Date(Date.now() + 24 * 60 * 60 * 1000),
   });
   return id;
 }
@@ -82,6 +89,7 @@ export interface CreateBookingInput {
   guestEmail: string;
   guestPhone: string;
   eventDate:  string;
+  checkoutDate?: string;
   timeSlot:   string;
   guestCount: number;
   eventType:  string;
@@ -100,21 +108,31 @@ export async function createBooking(input: CreateBookingInput) {
       name:  venues.propertyName,
       city:  venues.city,
       image: venues.coverImage,
+      listingType: venues.listingType,
     })
     .from(venues)
     .where(eq(venues.id, input.venueId))
     .limit(1);
   const venue = venueRows[0];
+  if (!venue) throw new Error("Cannot create a booking for a missing venue.");
+  if (venue.listingType === "Stay" && (!input.checkoutDate || input.checkoutDate <= input.eventDate)) {
+    throw new Error("A stay booking requires a check-out date after check-in.");
+  }
+  if (venue.listingType !== "Stay" && input.checkoutDate) {
+    throw new Error("Check-out dates are only valid for stay listings.");
+  }
 
   const { advanceAmount, balanceAmount } = calcBookingAmounts(input.totalAmount);
 
   await db.insert(bookings).values({
     id,
     venueId:    input.venueId,
-    venueSlug:  venue?.slug ?? null,
-    venueName:  venue?.name ?? "Unknown Venue",
-    venueCity:  venue?.city ?? null,
-    venueImage: venue?.image ?? null,
+    venueSlug:  venue.slug ?? null,
+    venueName:  venue.name,
+    venueCity:  venue.city ?? null,
+    venueImage: venue.image ?? null,
+    listingType: venue.listingType === "Stay" ? "Stay" : "Venue",
+    checkoutDate: input.checkoutDate ?? null,
     leadId:     input.leadId ?? null,
     ownerUid:   input.ownerUid,
     ownerEmail: input.ownerEmail,
@@ -169,7 +187,8 @@ export async function checkVenueDateConflict(venueId: string, eventDate: string)
       and(
         eq(bookings.venueId, venueId),
         eq(bookings.eventDate, eventDate),
-        inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"])
+        inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
+        isNull(bookings.deletedAt)
       )
     )
     .limit(1);

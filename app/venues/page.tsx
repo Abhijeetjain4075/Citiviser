@@ -5,7 +5,8 @@ import type { Metadata, Viewport } from "next";
 import { getBaseUrl } from "@/lib/site";
 import { headers } from "next/headers";
 import { listVenues } from "@/db/repo/venues";
-import type { Venue } from "@/types";
+import { toPublicVenueCard } from "@/lib/publicVenue";
+import type { PublicVenueCard } from "@/lib/publicVenue";
 import VenuesClient from "./VenuesClient";
 import SchemaBuilder from "@/components/SchemaBuilder";
 import { generateRankMetadata, compressPayload, TARGET_CITIES } from "@/lib/rankEngine";
@@ -51,7 +52,7 @@ export async function generateMetadata({
   const [headersList, params] = await Promise.all([headers(), searchParams]);
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
   const userCity = params.city || resolveDisplayCity(rawCity);
-  const category = params.category || "Event Spaces";
+  const category = params.category || "Event venues and stays";
   const canonicalParams = new URLSearchParams();
   if (params.city) canonicalParams.set("city", params.city);
   if (params.category) canonicalParams.set("category", params.category);
@@ -69,22 +70,26 @@ export async function generateMetadata({
       `book venue ${userCity}`,
       "Citiviser venues",
       "zero commission booking",
-      "event spaces Delhi NCR", "event spaces India",
+      "event venues Delhi NCR", "event venues India", "stays in India",
       "direct owner booking"
     ],
   });
 }
 // ── 3. DATA ACQUISITION PIPELINE (The Fuel Pump Catcher) ──────────────────
-async function getInitialVenues(): Promise<Venue[]> {
+async function getInitialVenues(): Promise<{ venues: PublicVenueCard[]; unavailable: boolean }> {
   try {
     // Public directory: published host listings only. Unclaimed/scraped rows
     // are not real inventory and must not appear as bookable venues.
     const active = await listVenues({ status: "published" as const, limit: 100 });
-    const rawVenues = active.map((v) => ({ ...v, id: v.id } as unknown as Venue));
-    return (compressPayload(rawVenues) as Venue[]) || [];
+    // Never serialize raw Drizzle venue rows into a public React Server Component
+    // payload. Full rows contain owner email/phone, UPI handle, owner UID,
+    // moderation flags and SEO internals. Keep this public DTO allowlisted.
+    const rawVenues = active.map(toPublicVenueCard);
+    return { venues: (compressPayload(rawVenues) as PublicVenueCard[]) || [], unavailable: false };
   } catch (error) {
     console.error("Venues page fetch error:", error);
-    return [];
+    // A failed query is not a successfully empty catalogue.
+    return { venues: [], unavailable: true };
   }
 }
 // ── 4. DOM EXECUTION & UI RENDERING ───────────────────────────────────────
@@ -93,22 +98,23 @@ export default async function VenuesPage({
 }: {
   searchParams: Promise<{ category?: string; city?: string; q?: string }>;
 }) {
-  const [headersList, params, initialVenues] = await Promise.all([
+  const [headersList, params, venueResult] = await Promise.all([
     headers(),
     searchParams,
     getInitialVenues(),
   ]);
+  const { venues: initialVenues, unavailable: initialLoadError } = venueResult;
   
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
   const userCity = params.city || resolveDisplayCity(rawCity);
-  const currentCategory = params.category || "Event Spaces";
+  const currentCategory = params.category || "Event venues and stays";
   const canonicalParams = new URLSearchParams();
   if (params.city) canonicalParams.set("city", params.city);
   if (params.category) canonicalParams.set("category", params.category);
   const canonicalPath = `/venues${canonicalParams.size ? `?${canonicalParams.toString()}` : ""}`;
 
   return (
-    <main className="min-h-screen bg-gray-50/50">
+    <div className="min-h-screen bg-gray-50/50">
       
       {/* 🌟 CENTRALIZED SCHEMA BUILDER (Integrated with RankEngine FAQs) */}
       <SchemaBuilder 
@@ -127,17 +133,18 @@ export default async function VenuesPage({
         }))}
       />
 
-      {/* Semantic H1 for screen readers and strict HTML structure */}
-      <h1 className="sr-only">
-        Event spaces, banquet halls and farmhouses in {userCity}
+      {/* The page title must be visible as well as exposed to assistive technology. */}
+      <h1 className="container max-w-[1400px] mx-auto px-4 sm:px-6 pt-7 pb-1 text-3xl sm:text-4xl font-black tracking-tight text-slate-900">
+        Event venues and stays in {userCity}
       </h1>
 
       {/* The Client-Side Filter Engine */}
       <VenuesClient
         initialVenues={initialVenues}
+        initialLoadError={initialLoadError}
         serverCity={userCity}
         initialParams={params}
       />
-    </main>
+    </div>
   );
 }

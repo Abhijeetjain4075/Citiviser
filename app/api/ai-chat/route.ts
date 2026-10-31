@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 // No more adminDb. Data via Drizzle repos.
 import { listVenues, getVenueById, getVenuesByIds } from "@/db/repo/venues";
+import { isVenuePubliclyBookable } from "@/lib/venuePublication";
 import { runAssistantTurn, venueRAGAnswer, suggestPrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
@@ -16,6 +17,7 @@ import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import type { Venue } from "@/types";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import { readJsonWithinLimit } from "@/lib/requestBody";
+import { getExplicitBudgetUnitFromMessages } from "@/lib/budgetPolicy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -49,8 +51,8 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const city      = String(args.city || "");
         const category  = String(args.category || "");
         const maxGuests = Number(args.maxGuests) || 0;
-        const baseBudget = Number(args.maxBudget) || 999_999_999;
-        const maxBudget  = baseBudget;
+        const maxBudget = Number(args.maxBudget);
+        const budgetUnit = typeof args.budgetUnit === "string" ? args.budgetUnit : "";
         const rows = await listVenues({
           city: city || undefined,
           propertyType: category || undefined,
@@ -59,16 +61,23 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         });
         let venues = rows;
         if (maxGuests > 0) venues = venues.filter((v: any) => Number(v.maxGuestCapacity || v.capacity || 0) >= maxGuests);
-        if (maxBudget < 999_999_999) venues = venues.filter((v: any) => {
+        // Never compare price figures across different billing periods. Without an
+        // explicit user-provided billing period, keep matching venues visible and
+        // disclose that the budget comparison was not applied.
+        const budgetFilterApplied = Number.isFinite(maxBudget) && maxBudget > 0 && !!budgetUnit;
+        if (budgetFilterApplied) venues = venues.filter((v: any) => {
           const listedPrice = Number(v.price);
-          return Number.isFinite(listedPrice) && listedPrice > 0 && listedPrice <= maxBudget;
+          return v.priceUnit === budgetUnit && Number.isFinite(listedPrice) && listedPrice > 0 && listedPrice <= maxBudget;
         });
         if (!venues.length) return JSON.stringify({ found: 0, message: "No venues found matching those criteria." });
         return JSON.stringify({
           found: venues.length,
+          budgetComparison: Number.isFinite(maxBudget) && maxBudget > 0
+            ? (budgetUnit ? "Applied only to listings with the matching billing period." : "Not applied: specify per_event, per_day or per_night to compare listing prices fairly.")
+            : null,
           venues: venues.slice(0, 5).map((v: any) => ({
             id: v.id, name: v.propertyName, slug: v.slug, category: v.propertyType,
-            city: v.city, price: Number(v.price) > 0 ? Number(v.price) : null,
+            city: v.city, price: Number(v.price) > 0 ? Number(v.price) : null, priceUnit: v.priceUnit || null,
             minGuestCapacity: Number(v.minGuestCapacity || v.capacity) > 0 ? Number(v.minGuestCapacity || v.capacity) : null,
             maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity) > 0 ? Number(v.maxGuestCapacity || v.capacity) : null,
             url: `/venues/${v.slug}`,
@@ -80,10 +89,11 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
       try {
         if (!args.venueId) return JSON.stringify({ error: "No venue ID." });
         const v = await getVenueById(String(args.venueId));
-        if (!v || v.deletedAt || v.status !== "published" || !v.ownerUid) return JSON.stringify({ error: "Published venue not found." });
+        if (!v || !isVenuePubliclyBookable(v)) return JSON.stringify({ error: "Published venue not found." });
         return JSON.stringify({
           name: (v as any).propertyName, category: (v as any).propertyType, city: (v as any).city,
           price: Number((v as any).price) > 0 ? Number((v as any).price) : null,
+          priceUnit: (v as any).priceUnit || null,
           minGuestCapacity: Number((v as any).minGuestCapacity || (v as any).capacity) > 0 ? Number((v as any).minGuestCapacity || (v as any).capacity) : null,
           maxGuestCapacity: Number((v as any).maxGuestCapacity || (v as any).capacity) > 0 ? Number((v as any).maxGuestCapacity || (v as any).capacity) : null,
           amenities: (v as any).amenities || [], description: (v as any).description || "",
@@ -97,7 +107,7 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const date = String(args.date);
         if (indiaLocalDateTimeToEpoch(date, "00:00") === null) return JSON.stringify({ error: "Use a valid event date in YYYY-MM-DD format." });
         const venue = await getVenueById(String(args.venueId));
-        if (!venue || venue.deletedAt || venue.status !== "published" || !venue.ownerUid) {
+        if (!venue || !isVenuePubliclyBookable(venue)) {
           return JSON.stringify({ error: "Published venue not found." });
         }
         const { checkDateAvailability } = await import("@/db/repo/bookings");
@@ -151,10 +161,16 @@ export async function POST(req: NextRequest) {
   const ip = getClientIP(req);
   const rl = await checkRateLimit({ key: `ai-chat:${ip}`, max: 20, failClosed: true, windowMs: 60 * 60 * 1000 });
   if (!rl.allowed) {
+    const unavailable = rl.backendUnavailable === true;
     return NextResponse.json({
-        error: "Rate limit reached. Please wait before sending more messages.",
-        resetAt: rl.resetAt,
-      }, { status: 429, headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) } });
+      error: unavailable
+        ? "The AI assistant is temporarily unavailable. Please retry shortly."
+        : "Rate limit reached. Please wait before sending more messages.",
+      resetAt: rl.resetAt,
+    }, {
+      status: unavailable ? 503 : 429,
+      headers: { "Retry-After": String(Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000))) },
+    });
   }
 
   try {
@@ -191,7 +207,7 @@ export async function POST(req: NextRequest) {
 - Booking commission: currently 0% for guests and hosts in the standard booking flow. A separate optional placement or lead service, if offered, may have its own clearly disclosed price; do not claim every Citiviser service is free.
 - Advance: the current checkout calculates 20% of the host's final quote as the advance. This is paid directly to the host; it is not an escrow or a payment processed by Citiviser.
 - Payments: Direct UPI from guest to host. No middleman. No holding of funds.
-- Verification: Publication is not proof of physical inspection, host identity, availability, or authenticity. AI does not verify venue identity or payment. Do not describe listings as verified; Citiviser does not currently provide a general identity or property-verification badge.
+- Verification: Only listings with an administrator-recorded host-authority review may be published and bookable. That review is limited to host authority and is not proof of physical inspection, property condition, photo authenticity, amenities, prices, safety, current availability, or future performance. AI does not verify venue identity, ownership, property condition or payment. Never claim "AI-verified" or "secure UPI".
 - Payments: A guest may pay a quoted advance directly to the host using UPI. Citiviser does not process, hold, or escrow the money. The host manually checks the UTR against their bank statement; the booking is not confirmed until the host confirms it. Do not say payment is secure, instant, or AI-verified.
 - Booking details: The current guest request records an event date, not a time. Exact time, availability, and balance must be agreed with the host. A search/availability check is not a host confirmation.
 - Price suggestions: You may calculate an illustrative midpoint only when asked. It is not negotiation; it is not sent to the host and does not accept, reject, or submit an offer.
@@ -220,7 +236,18 @@ ${platformData}`,
           if (turn1.toolCall) {
             const { name, args, callId } = turn1.toolCall;
             sse("tool_start", { name, label: toolLabel(name as ExtendedToolName) });
-            const rawResult = await executeTool(name as ExtendedToolName, args);
+            // Model tool-call arguments are untrusted JSON. The parser in
+            // lib/groq validates declared tool parameters, and this final
+            // boundary additionally requires a plain object before execution.
+            const rawArgs = args && typeof args === "object" && !Array.isArray(args)
+              ? args as Record<string, unknown>
+              : {};
+            // Never trust a model-inferred budget period. The user's actual
+            // conversation text is the source of truth for price comparisons.
+            const toolArgs: Record<string, unknown> = name === "search_venues"
+              ? { ...rawArgs, budgetUnit: getExplicitBudgetUnitFromMessages(safeMessages) ?? undefined }
+              : rawArgs;
+            const rawResult = await executeTool(name as ExtendedToolName, toolArgs);
             const parsed    = JSON.parse(rawResult) as Record<string, unknown>;
             if (name === "search_venues" && Array.isArray(parsed.venues) && parsed.venues.length > 0) {
               const venueList      = parsed.venues as any[];
@@ -233,6 +260,7 @@ ${platformData}`,
                     id: v.id, propertyName: String(d.propertyName || v.name || "Venue"),
                     category: String(d.category || v.category || "Venue"), city: String(d.city || v.city || ""),
                     price: Number(d.price || v.price || 0),
+                    priceUnit: d.priceUnit || v.priceUnit || null,
                     minGuestCapacity: Number(d.minGuestCapacity || d.capacity || 0),
                     maxGuestCapacity: Number(d.maxGuestCapacity || d.capacity || 0),
                     amenities: (Array.isArray(d.amenities) ? d.amenities : []) as string[],
@@ -242,7 +270,7 @@ ${platformData}`,
                   };
                 });
               const lastUser = [...mutableMessages].reverse().find(m => m.role === "user")?.content ?? "";
-              const rag = await venueRAGAnswer({ question: lastUser, venues: venueContexts, city: String(args.city || "") });
+              const rag = await venueRAGAnswer({ question: lastUser, venues: venueContexts, city: typeof rawArgs.city === "string" ? rawArgs.city : "" });
               sse("rag_result", { answer: rag.answer, suggestedVenues: rag.suggestedVenues });
             }
             if (name === "suggest_price") sse("price_suggestion", { result: parsed });

@@ -12,6 +12,7 @@ import { notFound } from "next/navigation";
 import { listVenues } from "@/db/repo/venues";
 import type { Venue } from "@/types";
 import { formatINR }  from "@/lib/utils";
+import { getVenuePriceUnitLabel } from "@/lib/venuePricing";
 import { MapPin, Star, ShieldCheck, Building2, ArrowRight, CheckCircle2, TrendingUp, HelpCircle } from "lucide-react";
 
 // 🌟 FULL RANK ENGINE INTEGRATION
@@ -157,7 +158,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
     faqs: faqs
   });
   return (
-    <main className="min-h-screen bg-slate-50/50 pb-20" aria-label={`Event Venues in ${cityName}`}>
+    <div className="min-h-screen bg-slate-50/50 pb-20">
 
       {/* 🌟 INVISIBLE KNOWLEDGE GRAPH INJECTIONS */}
       {venues.length > 0 && (
@@ -187,7 +188,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
           </h1>
           <p className="text-slate-300 text-sm md:text-lg max-w-2xl font-medium leading-relaxed mx-auto md:mx-0">
             {venues.length > 0
-              ? <>Browse event spaces in {cityName}. Listing details are supplied by hosts; confirm availability, prices, and terms directly before paying.</>
+              ? <>Browse event venues in {cityName}. Listing details are supplied by hosts; confirm availability, prices, and terms directly before paying.</>
               : <>There are no published listings in {cityName} yet. Check back later, or submit your property for review.</>}
           </p>
 
@@ -267,7 +268,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
                     <div>
                       <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest mb-1">Zero Commission</p>
                       <p className="font-bold text-slate-900 text-xl tracking-tight">
-                        {formatINR(venue.price)} <span className="text-xs font-semibold text-slate-500 ml-0.5">/{venue.priceUnit || 'day'}</span>
+                        {formatINR(venue.price)} <span className="text-xs font-semibold text-slate-500 ml-0.5">{getVenuePriceUnitLabel(venue.priceUnit) || "· unit to confirm"}</span>
                       </p>
                     </div>
                     <div className="w-10 h-10 rounded-full bg-slate-50 group-hover:bg-blue-600 flex items-center justify-center transition-colors shrink-0 border border-slate-200 group-hover:border-blue-600">
@@ -321,7 +322,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
         </nav>
 
       </section>
-    </main>
+    </div>
   );
       }
 

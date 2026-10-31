@@ -22,6 +22,7 @@ export async function listVenues(filter: VenueListFilter = {}) {
   // Public published directory must be claimed inventory, not scraped halls.
   if (filter.status === "published") {
     conds.push(sql`${venues.ownerUid} IS NOT NULL`);
+    conds.push(eq(venues.verified, true));
   }
   if (filter.city)       conds.push(eq(venues.city, filter.city));
   if (filter.propertyType) conds.push(eq(venues.propertyType, filter.propertyType as any));
@@ -80,6 +81,7 @@ export interface CreateVenueInput {
   lat?:        number;
   lng?:        number;
   price:       number;
+  priceUnit?:  "per_day" | "per_night" | "per_event" | "per_hour";
   minGuestCapacity?: number;
   maxGuestCapacity?: number;
   description?: string;
@@ -112,6 +114,7 @@ export async function createVenue(input: CreateVenueInput) {
     lat:          input.lat ?? null,
     lng:          input.lng ?? null,
     price:        String(input.price),
+    priceUnit:    input.priceUnit ?? (input.listingType === "Stay" ? "per_night" : "per_event"),
     minGuestCapacity: input.minGuestCapacity ?? null,
     maxGuestCapacity: input.maxGuestCapacity ?? null,
     description:  input.description ?? null,

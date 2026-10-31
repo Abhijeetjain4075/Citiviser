@@ -4,22 +4,21 @@
 // runs it through the AI content verifier, and persists it to
 // Postgres via Drizzle (was: Firestore, no longer used).
 //
-// Status flow:
-//   approved → "published"  (live on /blog)
-//   rejected → "pending"    (manual review queue)
+// Publication policy:
+//   generated draft -> "pending" (manual review queue)
+//   only a separate authenticated human moderation action may publish.
 
 import { NextResponse } from "next/server";
 import Groq from "groq-sdk";
 import { verifyBlog } from "@/lib/groq";
+import { mapVenueTopicToBlogCategory, parseAutoBlogDraft } from "@/lib/aiOutput";
+import { checkRateLimit } from "@/db/repo/rateLimit";
 import { createBlog } from "@/db/repo/blogs";
 import * as RankEngine from "@/lib/rankEngine";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
-
-const calculateReadTime = (text: string): number =>
-  Math.max(1, Math.ceil(text.trim().split(/\s+/).length / 200));
 
 export async function GET(request: Request) {
   // ── 1. CRON SECURITY (fail-closed before comparison) ──
@@ -28,11 +27,45 @@ export async function GET(request: Request) {
   }
   const authHeader = request.headers.get("authorization");
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: "Unauthorized. Invalid Cron Secret." }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized. Invalid Cron Secret." }, {
+      status: 401,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
   if (!process.env.GROQ_API_KEY) {
     return NextResponse.json({ error: "Missing GROQ_API_KEY environment variable." }, { status: 500 });
+  }
+
+  // This endpoint is intentionally unscheduled. Even with a leaked/abused
+  // cron token, only one generation attempt may consume AI budget per day.
+  let generationLimit;
+  try {
+    generationLimit = await checkRateLimit({
+      key: "auto-blog:global",
+      max: 1,
+      windowMs: 24 * 60 * 60 * 1000,
+      failClosed: true,
+    });
+  } catch {
+    return NextResponse.json({ error: "Editorial generation is temporarily unavailable." }, {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  if (!generationLimit.allowed) {
+    const unavailable = generationLimit.backendUnavailable === true;
+    return NextResponse.json({
+      error: unavailable
+        ? "Editorial generation is temporarily unavailable."
+        : "The daily editorial generation limit has been reached.",
+    }, {
+      status: unavailable ? 503 : 429,
+      headers: {
+        "Cache-Control": "no-store",
+        "Retry-After": String(Math.max(1, Math.ceil((generationLimit.resetAt - Date.now()) / 1000))),
+      },
+    });
   }
 
   const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
@@ -46,6 +79,7 @@ export async function GET(request: Request) {
   const cityPool = [...RankEngine.TARGET_CITIES, "Jaipur", "Lucknow", "Indore", "Chandigarh", "Varanasi", "Bhopal"];
   const targetCity     = cityPool[Math.floor(Math.random() * cityPool.length)];
   const targetCategory = RankEngine.VENUE_CATEGORIES_SEO[Math.floor(Math.random() * RankEngine.VENUE_CATEGORIES_SEO.length)];
+  const targetBlogCategory = mapVenueTopicToBlogCategory(targetCategory);
   const seoLinks       = RankEngine.getSpiderwebLinks(targetCity, targetCategory);
   const primaryLink    = seoLinks[0];
 
@@ -81,6 +115,8 @@ export async function GET(request: Request) {
             - Citiviser operates on a strict Zero-Commission model.
             - If payment is relevant, explain that a guest may pay the host directly by UPI after receiving and accepting a quote. Citiviser does not process, hold, or secure funds. Do not say a payment reserves a date before the host confirms it.
             - No venue/property facts, rates, availability, amenities, safety claims, contacts, or local conditions have been supplied for this article. Do not invent or present them as verified. Make clear when readers must check with a host or an official source.
+            - Never claim that Citiviser has verified inventory, venues, property ownership, host identity, physical safety, fraud risk, bank transfers, or payment security. Never say "verified inventory", "AI-verified", "fraud protection", or "secure UPI".
+            - If a payment is relevant, describe it only as a direct guest-to-host UPI transfer after the guest accepts a quote. Explicitly state that Citiviser does not process or hold the funds; the host must confirm receipt and booking status, and a UTR/reference is not proof of payment.
 
             RULES FOR #1 RANKING (NO SPAM):
             1. The body MUST be over 1,200 words of high-value, highly specific, non-fluff content.
@@ -98,12 +134,10 @@ export async function GET(request: Request) {
               "slug": "url-friendly-slug",
               "excerpt": "Meta description under 155 chars.",
               "body": "The full 1200+ word formatted Markdown article.",
-              "category": "${targetCategory}",
+              "category": "${targetBlogCategory}",
               "seoKeywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
               "imagePrompt": "5-word visual description of a luxury event space",
-              "imageAltText": "15-word descriptive alt text",
-              "authorName": "Citiviser Editorial",
-              "authorBio": "Local Event Specialist in ${targetCity}"
+              "imageAltText": "descriptive image alt text"
             }`
           }
         ]
@@ -111,7 +145,7 @@ export async function GET(request: Request) {
 
       const rawResponse = generatorCompletion.choices[0]?.message?.content || "{}";
       const sanitizedResponse = rawResponse.replace(/```json\n?|\n?```/g, "").trim();
-      const parsedData = JSON.parse(sanitizedResponse);
+      const parsedData = parseAutoBlogDraft(JSON.parse(sanitizedResponse));
 
       let score = 100;
       const feedback: string[] = [];
@@ -151,7 +185,7 @@ export async function GET(request: Request) {
       title:    verifiedBlogData.title,
       excerpt:  verifiedBlogData.excerpt,
       body:     verifiedBlogData.body,
-      category: verifiedBlogData.category || targetCategory,
+      category: verifiedBlogData.category,
     });
     console.log(`🔍 AI Verifier result: ${aiVerification.approved ? "✅ APPROVED" : "❌ REJECTED"} — ${aiVerification.reason}`);
   } catch (verifyErr: any) {
@@ -161,7 +195,6 @@ export async function GET(request: Request) {
 
   // Never auto-publish generated copy. Queue for a human. Live blogs should be worth reading.
   const finalStatus       = "pending";
-  const finalPublishedAt  = undefined;
 
   // ── 5. VISUAL SEO & IMAGE GENERATION ──
   const safePrompt        = verifiedBlogData.imagePrompt.replace(/[^a-zA-Z0-9 ]/g, "").trim().split(" ").slice(0, 6).join(" ");
@@ -171,21 +204,18 @@ export async function GET(request: Request) {
   const dynamicCoverImage = `https://gen.pollinations.ai/image/${encodedPrompt}?width=1200&height=630&model=flux&seed=${seed}`;
 
   // ── 6. ATOMIC DATABASE PUBLISH (Postgres via Drizzle) ──
-  const currentDateISO = new Date().toISOString();
-
   try {
     const id = await createBlog({
       title:           verifiedBlogData.title,
       excerpt:         verifiedBlogData.excerpt,
       body:            verifiedBlogData.body,
       coverImage:      dynamicCoverImage,
-      category:        (["Venue Guide","Wedding Tips","Corporate Events","Travel & Stays",
-                          "Host Guide","Platform Updates","City Spotlights"] as const)
-                          .includes(verifiedBlogData.category as any)
-                          ? (verifiedBlogData.category as any) : "Venue Guide",
+      category:        verifiedBlogData.category,
       status:          finalStatus,
-      authorName:      verifiedBlogData.authorName || "Citiviser Editorial",
-      authorUid:       "system:auto-blog",
+      authorName:      "Citiviser Editorial",
+      // System drafts have no human Auth identity. Keep this NULL so the
+      // relational FK remains valid; the byline is a display label only.
+      authorUid:       null,
       aiGenerated:     true,
       aiModel:         "llama-3.3-70b-versatile",
       seoTitle:        `${verifiedBlogData.title} | Citiviser`,
@@ -206,6 +236,6 @@ export async function GET(request: Request) {
     });
   } catch (error: any) {
     console.error("Critical Publishing Phase Failure:", error);
-    return NextResponse.json({ error: "Publishing phase failed.", details: error.message ?? String(error) }, { status: 500 });
+    return NextResponse.json({ error: "Publishing phase failed. The editorial draft was not confirmed as saved." }, { status: 500, headers: { "Cache-Control": "no-store" } });
   }
 }

@@ -231,7 +231,7 @@ export default async function BlogDetailPage({ params }: Props) {
       {faqSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />}
       <link rel="canonical" href={canonicalUrl} />
 
-      <main className="min-h-screen bg-white selection:bg-blue-600 selection:text-white" itemScope itemType="https://schema.org/Article">
+      <div className="min-h-screen bg-white selection:bg-blue-600 selection:text-white" itemScope itemType="https://schema.org/Article">
         
         {/* Share actions */}
         <div className="container max-w-3xl py-4">
@@ -466,7 +466,7 @@ export default async function BlogDetailPage({ params }: Props) {
             </section>
           )}
         </div>
-      </main>
+      </div>
       <Footer />
     </>
   );

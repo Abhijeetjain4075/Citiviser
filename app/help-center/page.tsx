@@ -72,9 +72,9 @@ export default function HelpCenterPage() {
       />
       
       {/* 4. SEMANTIC HTML: Proper landmark tags for screen readers */}
-      <main className="bg-slate-50 min-h-screen">
+      <div className="bg-slate-50 min-h-screen">
         <HelpCenterClient />
-      </main>
+      </div>
     </>
   );
 }

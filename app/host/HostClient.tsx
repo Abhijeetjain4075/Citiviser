@@ -5,7 +5,7 @@
  * ARCHITECTURE: Omni-Matrix Routing, Zero-Bypass Financial Capture, 100/100 CWV
  */
 
-import React, { useState, useEffect, useCallback, Suspense } from "react";
+import React, { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
@@ -13,19 +13,33 @@ import { createVenue, claimVenue } from "@/app/actions/venue";
 import type { Venue } from "@/types";
 import { formatINR, VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
 import { TARGET_CITIES } from "@/lib/rankEngine";
+import { getVenuePriceUnitLabel } from "@/lib/venuePricing";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import LoginModal from "@/components/LoginModal";
 import Image from "next/image";
 import { 
-  CheckCircle, Building2, Plus, Zap, 
-  ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard 
+  CheckCircle, Building2, Plus, Zap,
+  ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard, Search
 } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
 import { generateGodLevelSchema } from "@/lib/rankEngine";
+import { parseCloudinarySecureUrl } from "@/lib/cloudinary";
+import { getSupabaseBrowser } from "@/lib/supabase/client";
 
 const AMENITIES_LIST = ["Parking","AC","Catering","DJ Setup","Pool","WiFi","Power Backup","Security","Decor","Projector","Lawn","Stage","Valet","Bar","CCTV","Changing Room","Bridal Suite"];
 
-// ── 14. GHO: Secure Cloudinary Upload Protocol ────────────────────────────────
+type ClaimableVenueSearchResult = {
+  id: string;
+  slug: string | null;
+  propertyName: string;
+  category: string;
+  listingType: string;
+  city: string | null;
+  state: string | null;
+};
+
+
+// Cloudinary client upload. Provider preset restrictions remain the security boundary.
 const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
 const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
 
@@ -41,19 +55,25 @@ function uploadToCloudinary(file: File, folder: string, onProgress: (pct: number
     fd.append("folder", folder);
 
     const xhr = new XMLHttpRequest();
-    
+    xhr.timeout = 120_000;
+
     xhr.upload.addEventListener("progress", (e) => {
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
     });
     xhr.addEventListener("load", () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve({ secureUrl: JSON.parse(xhr.responseText).secure_url });
-      } else {
-        reject(new Error(`Upload failed (HTTP ${xhr.status})`));
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(new Error(`Upload failed (HTTP ${xhr.status}).`));
+        return;
+      }
+      try {
+        resolve({ secureUrl: parseCloudinarySecureUrl(xhr.responseText, CLOUD_NAME) });
+      } catch {
+        reject(new Error("Upload failed: storage service returned an invalid image URL."));
       }
     });
-    xhr.addEventListener("error", () => reject(new Error("Network timeout.")));
-    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`);
+    xhr.addEventListener("error", () => reject(new Error("Network failure during upload.")));
+    xhr.addEventListener("timeout", () => reject(new Error("Upload timed out. Please retry.")));
+    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, true);
     xhr.send(fd);
   });
 }
@@ -90,6 +110,16 @@ function HostAcquisitionPortal() {
   // 🌟 THE STATE MACHINE TOGGLE
   const [isClaimMode, setIsClaimMode] = useState(false);
 
+  // Authenticated discovery of ownerless legacy listings. The API returns
+  // only claim-safe public fields and never returns host/contact/payment data.
+  const [claimSearchQuery, setClaimSearchQuery] = useState("");
+  const [claimSearchResults, setClaimSearchResults] = useState<ClaimableVenueSearchResult[]>([]);
+  const [claimSearchLoading, setClaimSearchLoading] = useState(false);
+  const [claimSearchError, setClaimSearchError] = useState("");
+  const [claimSearchSubmitted, setClaimSearchSubmitted] = useState(false);
+  const claimSearchController = useRef<AbortController | null>(null);
+
+
   // CLOUDINARY UPLOAD STATE
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -97,7 +127,7 @@ function HostAcquisitionPortal() {
 
   const [form, setForm] = useState({
     propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
-    location: "", city: "", state: "", pincode: "", price: "", capacity: "",
+    location: "", city: "", state: "", pincode: "", price: "", priceUnit: "per_event", capacity: "",
     amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
   });
 
@@ -130,7 +160,7 @@ function HostAcquisitionPortal() {
         if (!res.ok) return;
         const data = await res.json();
         const venue = data.venue;
-        if (venue && venue.status === "unclaimed") {
+        if (venue?.claimable === true) {
           setIsClaimMode(true);
           setFormOpen(true);
           setForm(f => ({
@@ -147,6 +177,53 @@ function HostAcquisitionPortal() {
     }
     checkClaimId();
   }, [claimId]);
+
+  useEffect(() => () => {
+    claimSearchController.current?.abort();
+  }, []);
+
+  const handleClaimSearch = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const query = claimSearchQuery.trim().replace(/\s+/g, " ");
+    setClaimSearchError("");
+    setClaimSearchSubmitted(true);
+    setClaimSearchResults([]);
+
+    if (query.length < 3 || query.length > 80) {
+      setClaimSearchError("Enter at least 3 characters (maximum 80).");
+      return;
+    }
+
+    claimSearchController.current?.abort();
+    const controller = new AbortController();
+    claimSearchController.current = controller;
+    setClaimSearchLoading(true);
+    try {
+      const response = await fetch(
+        `/api/host/claimable-venues?q=${encodeURIComponent(query)}`,
+        { credentials: "include", cache: "no-store", signal: controller.signal },
+      );
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          typeof body.error === "string"
+            ? body.error
+            : "Existing listing search is temporarily unavailable.",
+        );
+      }
+      setClaimSearchResults(Array.isArray(body.venues) ? body.venues : []);
+    } catch (searchError) {
+      if (searchError instanceof Error && searchError.name === "AbortError") return;
+      setClaimSearchError(searchError instanceof Error
+        ? searchError.message
+        : "Existing listing search failed. Please retry.");
+    } finally {
+      if (claimSearchController.current === controller) {
+        claimSearchController.current = null;
+        setClaimSearchLoading(false);
+      }
+    }
+  };
 
   const toggleAmenity = (a: string) => {
     setForm(f => ({
@@ -188,8 +265,8 @@ function HostAcquisitionPortal() {
     if (isClaimMode && claimId) {
       try {
         // SECURITY: claimVenue is a server action — identity comes from the
-        // verified session; the venue must still be unclaimed server-side.
-        // Claims route to the admin moderation queue (status: pending).
+        // verified session; the server rechecks the claimable state under a row lock.
+        // Legacy published-but-ownerless records also enter admin moderation (status: pending).
         const claimFd = new FormData();
         claimFd.append("venueId", claimId);
         Object.entries(form).forEach(([k, v]) => {
@@ -211,6 +288,7 @@ function HostAcquisitionPortal() {
         setResult({ venueId: claimId });
         setFormOpen(false);
         resetForm();
+        await refreshVerifiedRole();
         loadVenues();
       } catch (err: any) {
         setError(err.message || "Claim validation failed.");
@@ -242,6 +320,7 @@ function HostAcquisitionPortal() {
       setResult(res.data); 
       setFormOpen(false);
       resetForm();
+      await refreshVerifiedRole();
       loadVenues(); 
     } else {
       setError(res.error ?? "Submission failed.");
@@ -249,10 +328,19 @@ function HostAcquisitionPortal() {
     setSubmitting(false);
   };
 
+  const refreshVerifiedRole = async () => {
+    // Server actions promote app_metadata; refresh the access token so the
+    // AuthProvider derives host/admin UI from the latest authoritative role.
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    const { error } = await supabase.auth.refreshSession();
+    if (error) console.warn("[Host Portal] Role refresh pending; sign in again if host UI does not update.");
+  };
+
   const resetForm = () => {
     setForm({
       propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
-      location: "", city: "", state: "", pincode: "", price: "", capacity: "",
+      location: "", city: "", state: "", pincode: "", price: "", priceUnit: "per_event", capacity: "",
       amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
     });
     setCoverImageUrl("");
@@ -263,8 +351,8 @@ function HostAcquisitionPortal() {
   if (!user && !authLoading) return (
     <>
       {/* Organization schema comes from the root layout — no duplicate here */}
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
-      <main className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4 pt-12">
+      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} forceType="host" />
+      <div className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4 pt-12">
         <div className="text-center max-w-2xl mx-auto">
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0A4D92]/10 text-[#0A4D92] font-black text-xs uppercase tracking-widest mb-6">
             <Zap className="w-4 h-4" /> B2B SaaS Platform
@@ -294,15 +382,16 @@ function HostAcquisitionPortal() {
             </div>
           </div>
 
-          <button 
-            onClick={() => setShowLogin(true)} 
+          <button
+            type="button"
+            onClick={() => setShowLogin(true)}
             className="px-8 py-4 bg-gradient-to-r from-[#0A4D92] to-[#125ba8] text-white font-black text-lg rounded-2xl shadow-[0_8px_16px_-6px_rgba(10,77,146,0.4)] hover:-translate-y-1 transition-all"
             {...RankEngine.generateVoiceProps("Sign In", "Access Host Portal")}
           >
             Access Host Portal
           </button>
         </div>
-      </main>
+      </div>
     </>
   );
 
@@ -311,7 +400,7 @@ function HostAcquisitionPortal() {
   // =========================================================================
   return (
     <>
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} forceType="host" />
       <div className="min-h-screen bg-slate-50/30 pb-20">
         
         <header className="bg-gradient-to-r from-[#0b1120] to-[#1e293b] py-12 border-b border-white/10 relative overflow-hidden">
@@ -340,19 +429,107 @@ function HostAcquisitionPortal() {
         </header>
 
         <section className="container px-5 mx-auto max-w-7xl py-10">
+          <section className="mb-10 rounded-3xl border border-blue-100 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="claim-existing-heading">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="max-w-2xl">
+                <p className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#0A4D92]/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-[#0A4D92]">
+                  <Search className="h-3.5 w-3.5" /> Existing inventory
+                </p>
+                <h2 id="claim-existing-heading" className="text-xl font-black tracking-tight text-slate-900">
+                  Is your venue already listed on Citiviser?
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  Search by the beginning of its name or city. Legacy listings are not bookable until the host claim, authority review and publication checks are complete.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleClaimSearch} className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <label htmlFor="claimable-venue-search" className="sr-only">Search existing venue name or city</label>
+              <input
+                id="claimable-venue-search"
+                type="search"
+                value={claimSearchQuery}
+                onChange={(event) => {
+                  claimSearchController.current?.abort();
+                  claimSearchController.current = null;
+                  setClaimSearchLoading(false);
+                  setClaimSearchQuery(event.target.value);
+                  setClaimSearchResults([]);
+                  setClaimSearchSubmitted(false);
+                  setClaimSearchError("");
+                }}
+                minLength={3}
+                maxLength={80}
+                placeholder="Enter venue name or city (at least 3 characters)"
+                className="min-h-12 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-900 outline-none transition-colors placeholder:font-normal placeholder:text-slate-400 focus:border-[#0A4D92] focus:bg-white focus:ring-2 focus:ring-[#0A4D92]/10"
+              />
+              <button
+                type="submit"
+                disabled={claimSearchLoading || claimSearchQuery.trim().length < 3}
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#0A4D92] px-6 text-sm font-black text-white transition-colors hover:bg-[#083d75] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {claimSearchLoading
+                  ? <><Loader2 className="h-4 w-4 animate-spin" /> Searching</>
+                  : <><Search className="h-4 w-4" /> Find my listing</>}
+              </button>
+            </form>
+
+            {claimSearchError && (
+              <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                {claimSearchError}
+              </p>
+            )}
+
+            {claimSearchSubmitted && !claimSearchLoading && !claimSearchError && claimSearchResults.length === 0 && (
+              <p role="status" className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                No matching unclaimed listings were found. Try a shorter name or another city, or use “List New” to submit a new property.
+              </p>
+            )}
+
+            {claimSearchResults.length > 0 && (
+              <div className="mt-4 space-y-2" aria-live="polite">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {claimSearchResults.length} matching listing{claimSearchResults.length === 1 ? "" : "s"}
+                </p>
+                <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+                  {claimSearchResults.map((listing) => (
+                    <li key={listing.id}>
+                      <Link
+                        href={`/host?claimId=${encodeURIComponent(listing.id)}`}
+                        className="flex min-h-16 items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 transition-colors hover:border-[#0A4D92]/40 hover:bg-blue-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A4D92]"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-black text-slate-900">{listing.propertyName}</span>
+                          <span className="mt-1 block truncate text-xs font-medium text-slate-500">
+                            {[listing.city, listing.state, listing.category].filter(Boolean).join(" · ")}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-xs font-black text-[#0A4D92]">Claim →</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  Search results contain only listing names and locations. Selecting a listing starts a claim request; it does not transfer ownership or publish the property automatically.
+                </p>
+              </div>
+            )}
+          </section>
+
           {result && (
             <div className="mb-8 p-5 bg-green-50/50 border border-green-200/60 rounded-2xl flex items-start gap-4 animate-fade-in" role="alert">
               <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold text-green-800 text-sm mb-1">Property submitted to AI Engine!</p>
-                <p className="text-sm text-green-600/80">Our systems are analyzing your listing. It goes live after review, usually within a day.</p>
+                <p className="font-bold text-green-800 text-sm mb-1">Listing submitted for review</p>
+                <p className="text-sm text-green-600/80">Your listing remains unpublished until the required moderation and authority checks are complete. Review timing can vary.</p>
               </div>
             </div>
           )}
 
           <div className="flex items-center justify-between mb-6">
-            <h2 className="font-black text-xl text-slate-900 tracking-tight">Recent Additions</h2>
-            <span className="text-sm font-bold text-slate-400 bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm">{venues.length} Active</span>
+            <h2 className="font-black text-xl text-slate-900 tracking-tight">My Listings</h2>
+            <span className="text-sm font-bold text-slate-400 bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm">{venues.length} Total</span>
           </div>
 
           {loading ? (
@@ -401,7 +578,7 @@ function HostAcquisitionPortal() {
                     <div className="flex items-end justify-between pt-4 border-t border-slate-100">
                       <div>
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Base Price</p>
-                        <p className="font-black text-xl text-slate-900">{formatINR(v.price)}<span className="text-sm text-slate-400 font-semibold">/{v.priceUnit || 'day'}</span></p>
+                        <p className="font-black text-xl text-slate-900">{formatINR(v.price)}<span className="text-sm text-slate-500 font-semibold">{getVenuePriceUnitLabel(v.priceUnit) || " · unit to confirm"}</span></p>
                       </div>
                       <div className="text-right">
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Capacity</p>
@@ -420,7 +597,7 @@ function HostAcquisitionPortal() {
                 <div className="p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                   <div>
                     <h2 className="font-display font-black text-2xl text-slate-900 tracking-tight">
-                      {isClaimMode ? "Claim & Verify Ownership" : "List Property"}
+                      {isClaimMode ? "Submit Ownership Claim" : "List Property"}
                     </h2>
                     <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">
                       {isClaimMode ? "Unlock 0% commission bookings" : "Network Entry Form"}
@@ -450,7 +627,7 @@ function HostAcquisitionPortal() {
                       </div>
                       <div>
                         <label htmlFor="listingType" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Listing Type</label>
-                        <select id="listingType" value={form.listingType} onChange={e => setForm(f=>({...f,listingType:e.target.value}))}
+                        <select id="listingType" value={form.listingType} onChange={e => setForm(f=>({...f,listingType:e.target.value,priceUnit:e.target.value === "Stay" ? "per_night" : "per_event"}))}
                           className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors appearance-none">
                           <option>Venue</option><option>Stay</option>
                         </select>
@@ -541,7 +718,7 @@ function HostAcquisitionPortal() {
 
                   <div className="space-y-6 pt-6 border-t border-slate-100">
                     <h3 className="font-bold text-sm text-slate-900 border-b border-slate-100 pb-2">4. Logistics & Pricing</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div>
                         <label htmlFor="price" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Base Price (₹) <span className="text-red-500">*</span></label>
                         <div className="relative">
@@ -550,6 +727,22 @@ function HostAcquisitionPortal() {
                             placeholder="50000"
                             className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-9 pr-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                         </div>
+                      </div>
+                      <div>
+                        <label htmlFor="priceUnit" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Price Unit <span className="text-red-500">*</span></label>
+                        <select id="priceUnit" value={form.priceUnit} onChange={e => setForm(f => ({ ...f, priceUnit: e.target.value }))} className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors">
+                          {form.listingType === "Stay" ? (
+                            <>
+                              <option value="per_night">Per night</option>
+                              <option value="per_day">Per day</option>
+                            </>
+                          ) : (
+                            <>
+                              <option value="per_event">Per event</option>
+                              <option value="per_day">Per day</option>
+                            </>
+                          )}
+                        </select>
                       </div>
                       <div>
                         <label htmlFor="capacity" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Max Capacity <span className="text-red-500">*</span></label>
@@ -619,7 +812,7 @@ function HostAcquisitionPortal() {
                       {submitting ? (
                         <><Loader2 className="w-5 h-5 animate-spin" /> Processing Matrix...</>
                       ) : (
-                        <>{isClaimMode ? "Verify & Claim Profile →" : "Submit to Network →"}</>
+                        <>{isClaimMode ? "Submit Claim for Review →" : "Submit to Network →"}</>
                       )}
                     </button>
                   </div>

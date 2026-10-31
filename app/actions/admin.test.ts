@@ -11,6 +11,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // ─────────────────────────────────────────────────────────────────────────
 
 const mockRequireAdmin = vi.fn();
+const mockDbReturning = vi.fn();
+const mockDbProfileLookup = vi.fn();
+const roleRowUpdates: Array<Record<string, unknown>> = [];
 vi.mock("@/lib/auth", () => ({
   requireAdmin: () => mockRequireAdmin(),
 }));
@@ -23,6 +26,30 @@ interface MockUserRecord {
 
 let users: Record<string, MockUserRecord>;
 const updateUserCalls: Array<{ userId: string; attrs: any }> = [];
+
+
+vi.mock("@/db/client", () => ({
+  dbAtomic: vi.fn(),
+  getDb: () => ({
+    update: () => ({
+      set: (patch: Record<string, unknown>) => ({
+        where: () => ({
+          returning: async () => {
+            roleRowUpdates.push(patch);
+            return mockDbReturning(patch);
+          },
+        }),
+      }),
+    }),
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          limit: () => mockDbProfileLookup(),
+        }),
+      }),
+    }),
+  }),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   // Service-role Supabase client mock — the real one requires
@@ -54,7 +81,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { setAdminClaim, removeAdminClaim, checkAdminStatus } = await import("./admin");
+const { setAdminClaim, setHostRole, removeAdminClaim, checkAdminStatus } = await import("./admin");
 
 function fd(fields: Record<string, string>) {
   const f = new FormData();
@@ -68,6 +95,11 @@ beforeEach(() => {
     admin1: { id: "admin1", email: "admin@example.com", app_metadata: { role: "admin" } },
   };
   updateUserCalls.length = 0;
+  roleRowUpdates.length = 0;
+  mockDbReturning.mockReset();
+  mockDbReturning.mockResolvedValue([{ id: "profile-row" }]);
+  mockDbProfileLookup.mockReset();
+  mockDbProfileLookup.mockResolvedValue([{ isHost: false }]);
   mockRequireAdmin.mockReset();
 });
 
@@ -176,3 +208,35 @@ describe("checkAdminStatus", () => {
     expect(result.data?.isAdmin).toBe(false);
   });
 });
+
+describe("setHostRole", () => {
+  it("does not downgrade an existing administrator to host", async () => {
+    users.admin2 = { id: "admin2", email: "admin2@example.com", app_metadata: { role: "admin", someOtherClaim: "keep-me" } };
+    mockRequireAdmin.mockResolvedValue({ email: "admin@example.com" });
+    const result = await setHostRole(fd({ targetEmail: "admin2@example.com" }));
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/administrator|downgrade|overwrite/i);
+    expect(updateUserCalls).toHaveLength(0);
+    expect(roleRowUpdates).toHaveLength(0);
+  });
+
+  it("promotes a customer and explicitly normalizes mirrored role flags", async () => {
+    mockRequireAdmin.mockResolvedValue({ email: "admin@example.com" });
+    const result = await setHostRole(fd({ targetEmail: "host@example.com" }));
+    expect(result.success).toBe(true);
+    const authCall = updateUserCalls.find(c => c.userId === "host1");
+    expect(authCall?.attrs.app_metadata.role).toBe("host");
+    expect(authCall?.attrs.app_metadata.someOtherClaim).toBe(true);
+    expect(roleRowUpdates).toContainEqual({ isAdmin: false, isHost: true, role: "host" });
+  });
+
+  it("reports a partial failure when Auth changes but no public profile row is updated", async () => {
+    mockRequireAdmin.mockResolvedValue({ email: "admin@example.com" });
+    mockDbReturning.mockResolvedValue([]);
+    const result = await setHostRole(fd({ targetEmail: "host@example.com" }));
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/Auth role metadata was updated.*mirror synchronization failed/i);
+    expect(updateUserCalls.find(c => c.userId === "host1")?.attrs.app_metadata.role).toBe("host");
+  });
+});
+

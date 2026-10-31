@@ -59,32 +59,84 @@ export default function AdminLeadsDashboard() {
       toast.error("Enter a valid 10-digit Indian mobile number.");
       return;
     }
-    setProcessingId(lead.id);
-    try {
-      const res = await fetch("/api/admin/leads", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: lead.id, status: "pinged" }),
-      });
-      if (!res.ok) { toast.error("Database sync failed. Please check your connection."); return; }
-      setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: "pinged" } : l));
+    // Open a blank tab synchronously within the click gesture. Opening
+    // WhatsApp after the awaited API call was popup-blocked in many browsers.
+    const whatsappWindow = window.open("about:blank", "_blank");
+    if (!whatsappWindow) {
+      toast.error("Allow pop-ups for Citiviser to open the WhatsApp handoff.");
+      return;
+    }
 
-      const magicLink = `${window.location.origin}/host/quote/${lead.id}`;
-      const message =
-`Hi, a guest is requesting booking details for your venue (${lead.venueName ?? "your venue"}) for ${lead.eventDate} for ${lead.guestCount} guests.
+    const magicLink = `${window.location.origin}/host/quote/${lead.id}`;
+    const message =
+`Hi, a guest has submitted an inquiry for your venue (${lead.venueName ?? "your venue"}) for ${lead.eventDate} for ${lead.guestCount} guests.
 
-We are holding this request for a short time.
+This inquiry does not reserve the date or confirm a booking. Please review the request and submit your quote only if the venue is available.
 
-You can view the exact requirements and submit your price quote directly here:
+View the requirements and submit your price quote here:
 ${magicLink}
 
 – Citiviser Venue Management`;
 
-      const whatsappUrl = `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`;
-      window.open(whatsappUrl, "_blank");
-    } catch (error: any) {
-      console.error("Failed to ping vendor:", error);
-      toast.error("Database sync failed. Please check your connection.");
+    const whatsappUrl = `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`;
+
+    setProcessingId(lead.id);
+    try {
+      const res = await fetch("/api/admin/leads", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: lead.id, status: "pinged" }),
+      });
+      if (!res.ok) {
+        whatsappWindow.close();
+        toast.error("Could not record the outreach handoff. Please retry.");
+        return;
+      }
+      setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: "pinged" } : l));
+      // Prevent the opened destination from retaining a reference to this tab.
+      whatsappWindow.opener = null;
+      whatsappWindow.location.href = whatsappUrl;
+    } catch (error: unknown) {
+      whatsappWindow.close();
+      console.error("Failed to initiate host WhatsApp handoff:", error);
+      toast.error("Could not initiate the WhatsApp handoff. Please retry.");
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const archiveLegacyLeadForClaim = async (lead: any) => {
+    if (lead.status !== "new" || lead.venueClaimable !== true) return;
+
+    const confirmed = window.confirm(
+      "Confirm that this guest inquiry has been reviewed and no response, reservation, or follow-up remains due. This archives the inquiry so the ownerless legacy listing can enter a host-claim review. It does not contact the guest or transfer guest details. Continue?",
+    );
+    if (!confirmed) return;
+
+    setProcessingId(lead.id);
+    try {
+      const response = await fetch("/api/admin/leads", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: lead.id,
+          status: "archived",
+          reason: "legacy_ownerless_claim_reconciliation",
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof body.error === "string" ? body.error : "The legacy inquiry could not be resolved.");
+      }
+
+      setLeads(prev => prev.map(item =>
+        item.id === lead.id ? { ...item, status: "archived", venueClaimable: false } : item,
+      ));
+      toast.success("Legacy inquiry archived with an audit record. The venue may now be eligible for a host claim.");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Could not archive the legacy inquiry.");
     } finally {
       setProcessingId(null);
     }
@@ -120,7 +172,7 @@ ${magicLink}
   }
 
   return (
-    <main className="min-h-screen bg-slate-900 py-8 px-4 font-sans text-slate-100">
+    <div className="min-h-screen bg-slate-900 py-8 px-4 font-sans text-slate-100">
       <div className="max-w-3xl mx-auto">
         <div className="flex items-center justify-between mb-8">
           <div>
@@ -172,7 +224,23 @@ ${magicLink}
                   </div>
                 </div>
 
-                {lead.status === "new" && (
+                {lead.status === "new" && lead.venueClaimable === true && (
+                  <div className="pt-4 border-t border-slate-700">
+                    <p className="text-xs leading-relaxed text-amber-200">
+                      This inquiry belongs to an ownerless legacy listing. Do not route guest details to a claimant. Archive only after confirming the inquiry has been fully resolved.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void archiveLegacyLeadForClaim(lead)}
+                      disabled={processingId === lead.id}
+                      className="mt-3 min-h-10 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 text-xs font-black text-amber-100 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
+                    >
+                      {processingId === lead.id ? "Resolving…" : "Archive after manual review"}
+                    </button>
+                  </div>
+                )}
+
+                {lead.status === "new" && lead.venueClaimable !== true && (
                   <div className="pt-4 border-t border-slate-700">
                     <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest block mb-2">
                       Vendor WhatsApp Target
@@ -188,6 +256,7 @@ ${magicLink}
                         className="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-4 text-sm font-bold text-white placeholder-slate-500 outline-none focus:border-blue-500 transition-all"
                       />
                       <button
+                        type="button"
                         onClick={() => triggerWhatsAppPitch(lead)}
                         disabled={processingId === lead.id}
                         className="bg-green-600 hover:bg-green-500 text-white px-5 rounded-xl font-black shadow-lg shadow-green-900/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center"
@@ -202,6 +271,6 @@ ${magicLink}
           )}
         </div>
       </div>
-    </main>
+    </div>
   );
 }

@@ -27,8 +27,7 @@ import { listVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { bookings } from "@/db/schema";
-import type { Venue, Blog } from "@/types";
+import { toPublicVenueCard, type PublicVenueCard } from "@/lib/publicVenue";
 
 // 🌟 YOUR MODULAR COMPONENTS
 import HeroSection   from "@/components/HeroSection";
@@ -51,7 +50,8 @@ import {
   generateVoiceProps 
 } from "@/lib/rankEngine";
 
-export const dynamic = "force-dynamic";
+// Public homepage data is low-churn; revalidate the generated page every minute.
+export const revalidate = 60;
 
 // ── 1. NATIVE ANDROID PWA & SEO METADATA ──────────────────────────────────────────────
 export const viewport: Viewport = {
@@ -91,81 +91,85 @@ export const metadata: Metadata = {
   },
 };
 // ── 2. REAL-TIME DATABASE FETCHING (Per-Request Memoization) ──────────────────
-const fetchHomeData = cache(async () => {
-  try {
-    const [venuesSnap, blogsSnap] = await Promise.all([
-      listVenues({ status: "published" as const, limit: 16 }),
-      listPublishedBlogs({ limit: 3 }),
-    ]);
+type HomeData = {
+  venues: PublicVenueCard[];
+  blogs: Awaited<ReturnType<typeof listPublishedBlogs>>;
+  venuesUnavailable: boolean;
+  blogsUnavailable: boolean;
+};
 
-    const venues = (venuesSnap as any[]).map((v) => ({ ...v, id: v.id } as Venue));
-    const blogs  = (blogsSnap as any[]).map((b) => ({ ...b, id: b.id } as Blog));
+const fetchHomeData = cache(async (): Promise<HomeData> => {
+  const [venuesResult, blogsResult] = await Promise.allSettled([
+    listVenues({ status: "published" as const, limit: 16 }),
+    listPublishedBlogs({ limit: 3 }),
+  ]);
 
-    return { venues, blogs };
-  } catch (err: any) {
-    console.error("[page.tsx] Firestore fetch error:", err);
-    return { venues: [] as Venue[], blogs: [] as Blog[] };
-  }
+  if (venuesResult.status === "rejected") console.error("[homepage] Public venue query failed:", venuesResult.reason);
+  if (blogsResult.status === "rejected") console.error("[homepage] Published article query failed:", blogsResult.reason);
+
+  return {
+    // Never serialize ORM rows: allowlist public card fields before crossing the RSC boundary.
+    venues: venuesResult.status === "fulfilled" ? venuesResult.value.map(toPublicVenueCard) : [],
+    blogs: blogsResult.status === "fulfilled" ? blogsResult.value : [],
+    venuesUnavailable: venuesResult.status === "rejected",
+    blogsUnavailable: blogsResult.status === "rejected",
+  };
 });
 
-const getLiveStats = cache(async () => {
+type LiveStats = { venueCount: number; bookingCount: number; available: boolean };
+
+const getLiveStats = cache(async (): Promise<LiveStats> => {
   try {
-    const [vSnap, bSnap] = await Promise.all([
-      // Approximate count via listVenues
-      (async () => {
-        try {
-          const db = getDb();
-          const r = await db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL`);
-          return { data: () => ({ count: Number((r as any)[0]?.c ?? 0) }) };
-        } catch { return { data: () => ({ count: 0 }) }; }
-      })(),
-      (async () => {
-        try {
-          const db = getDb();
-          const r = await db.execute(sql`SELECT count(*)::int AS c FROM bookings WHERE status = 'confirmed' AND deleted_at IS NULL`);
-          return { data: () => ({ count: Number((r as any)[0]?.c ?? 0) }) };
-        } catch { return { data: () => ({ count: 0 }) }; }
-      })(),
+    const db = getDb();
+    const [venueRows, bookingRows] = await Promise.all([
+      db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL AND verified IS TRUE`),
+      db.execute(sql`SELECT count(*)::int AS c FROM bookings WHERE status = 'confirmed' AND deleted_at IS NULL`),
     ]);
+
     return {
-      venueCount:   vSnap.data().count   ?? 0,
-      bookingCount: bSnap.data().count   ?? 0,
+      venueCount: Number((venueRows as any)[0]?.c ?? 0),
+      bookingCount: Number((bookingRows as any)[0]?.c ?? 0),
+      available: true,
     };
-  } catch {
-    return { venueCount: 0, bookingCount: 0 };
+  } catch (error) {
+    // A failed count is not a zero count; do not report a false empty catalogue.
+    console.error("[homepage] Live statistics query failed:", error);
+    return { venueCount: 0, bookingCount: 0, available: false };
   }
 });
 
 // ── 3. DYNAMIC VENUE GRID ─────────────────────────────────────────────────────
 async function VenueGrid() {
-  const { venues } = await fetchHomeData();
+  const { venues, venuesUnavailable } = await fetchHomeData();
+
+  if (venuesUnavailable) {
+    return (
+      <div className="col-span-full flex flex-col items-center justify-center py-16 text-center px-4 border border-amber-200 rounded-2xl bg-amber-50" role="alert">
+        <h3 className="text-xl font-bold text-slate-900 tracking-tight">Listings are temporarily unavailable</h3>
+        <p className="text-base text-slate-700 mt-2 max-w-md mx-auto">We could not load the live catalogue. No booking availability is being implied; please retry the directory shortly.</p>
+        <Link href="/venues" className="mt-6 px-8 py-3 bg-[#0A4D92] text-white text-sm font-semibold rounded-lg hover:bg-[#083d75] transition-colors">Open venue directory</Link>
+      </div>
+    );
+  }
 
   if (venues.length === 0) {
     return (
-      <div className="col-span-full flex flex-col items-center justify-center py-24 text-center px-4 border border-slate-200 rounded-2xl bg-slate-50 shadow-sm" role="status">
-        <h3 className="text-xl font-bold text-slate-900 tracking-tight">Expanding to your region</h3>
-        <p className="text-base text-slate-600 mt-2 max-w-md mx-auto">
-          We are actively onboarding premium properties in this area. If you manage a high-quality venue, you can list it on Citiviser today.
-        </p>
-        <Link
-          href="/host"
-          className="mt-6 px-8 py-3 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 transition-colors"
-          {...generateVoiceProps("Partner with", "Citiviser to list your venue")}
-        >
-          Partner with Citiviser
-        </Link>
+      <div className="col-span-full flex flex-col items-center justify-center py-20 text-center px-4 border border-slate-200 rounded-2xl bg-slate-50 shadow-sm" role="status">
+        <h3 className="text-xl font-bold text-slate-900 tracking-tight">No live host listings yet</h3>
+        <p className="text-base text-slate-600 mt-2 max-w-xl mx-auto">The public catalogue currently has no host-claimed listings available to request a quote from. Listings appear after a host submits the property and it passes review.</p>
+        <Link href="/host" className="mt-6 inline-flex items-center justify-center px-8 py-3 bg-[#0A4D92] text-white text-sm font-semibold rounded-lg hover:bg-[#083d75] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F26B21]" {...generateVoiceProps("List a", "venue or stay on Citiviser")}>List a venue or stay</Link>
       </div>
     );
   }
 
   return (
     <>
-      {venues.map((venue: any, i: any) => (
-        <VenueCard key={venue.id} venue={venue} priority={i < 4} />
+      {venues.map((venue, index) => (
+        <VenueCard key={venue.id} venue={venue} priority={index < 4} />
       ))}
     </>
   );
-    }
+}
 // ── 4. AUTHORITY JOURNAL COMPONENT ────────────────────────────────────────────
 async function BlogTeaser() {
   const { blogs } = await fetchHomeData();
@@ -258,13 +262,14 @@ export default async function HomePage() {
         <AuthExpiredHandler />
       </Suspense>
 
-      <main id="main-content">
+      <div id="main-content">
         {/* Single H1 policy: HeroSection owns the page's only H1. The previous
             sr-only H1 here created a duplicate-heading violation. */}
 
         <HeroSection
           venueCount={stats.venueCount}
           bookingCount={stats.bookingCount}
+          statsAvailable={stats.available}
         />
 
         <SocialProof
@@ -287,7 +292,7 @@ export default async function HomePage() {
         </section>
 
         <Suspense fallback={
-          <nav className="sticky top-[64px] md:top-[80px] z-40 h-[56px] bg-white border-b border-slate-200" aria-label="Venue Categories Placeholder" />
+          <nav className="sticky top-16 z-40 h-[56px] bg-white border-b border-slate-200" aria-label="Venue Categories Placeholder" />
         }>
           <CategoryTabs />
         </Suspense>
@@ -353,7 +358,7 @@ export default async function HomePage() {
         <Suspense fallback={null}>
           <BlogTeaser />
         </Suspense>
-      </main>
+      </div>
 
       <Footer />
     </>

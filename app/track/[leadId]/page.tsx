@@ -51,7 +51,7 @@ export default async function GuestTrackingPortal({
   const quoteAmount = Number((lead as any).hostQuoteAmount ?? 0);
 
   return (
-    <main className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 font-sans">
+    <div className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 font-sans">
       <div className="max-w-2xl mx-auto space-y-6">
 
         <div className="text-center mb-8">
@@ -81,8 +81,8 @@ export default async function GuestTrackingPortal({
               <dd className="font-bold text-slate-900 truncate">{(lead as any).venueName || "Selected venue"}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Event Date</dt>
-              <dd className="font-bold text-slate-900">{lead.eventDate}</dd>
+              <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{lead.checkoutDate ? "Stay Dates" : "Event Date"}</dt>
+              <dd className="font-bold text-slate-900">{lead.checkoutDate ? lead.eventDate + " – " + lead.checkoutDate : lead.eventDate}</dd>
             </div>
             <div>
               <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Guests</dt>
@@ -159,20 +159,20 @@ export default async function GuestTrackingPortal({
                   <h3 className={`font-black text-lg ${level >= 3 ? "text-slate-900" : "text-slate-400"}`}>Quote Ready</h3>
                   {level === 3 && quoteAmount > 0 ? (
                     <div className="mt-4 bg-[#0A4D92]/[0.04] border border-[#0A4D92]/20 p-5 rounded-2xl w-full">
-                      <p className="text-sm font-bold text-[#0A4D92] mb-2">The host sent a verified quote for your dates.</p>
+                      <p className="text-sm font-bold text-[#0A4D92] mb-2">The host sent a quote for your requested dates.</p>
                       <p className="text-3xl font-black text-gray-900 tracking-tight mb-4">
                         ₹{quoteAmount.toLocaleString("en-IN")}
-                        <span className="text-sm text-slate-400 font-bold"> total · pay 20% advance to confirm</span>
+                        <span className="text-sm text-slate-400 font-bold"> total · host confirms after checking payment</span>
                       </p>
                       <Link
                         href={`/booking/${lead.venueId}?leadId=${lead.id}`}
                         className="inline-flex w-full items-center justify-center gap-2 py-4 bg-gradient-to-r from-[#0A4D92] to-[#083d75] text-white text-base font-black rounded-xl shadow-lg shadow-[#0A4D92]/25 transition-all hover:-translate-y-0.5"
                       >
-                        Review &amp; Secure Booking <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                        Review Quote &amp; Continue <ArrowRight className="w-5 h-5" aria-hidden="true" />
                       </Link>
                     </div>
                   ) : (
-                    <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">Awaiting final pricing from the host — usually within a few hours.</p>
+                    <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">Awaiting a quote from the host.</p>
                   )}
                 </div>
               </li>
@@ -201,6 +201,6 @@ export default async function GuestTrackingPortal({
           )}
         </section>
       </div>
-    </main>
+    </div>
   );
 }

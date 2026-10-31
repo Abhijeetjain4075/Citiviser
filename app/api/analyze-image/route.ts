@@ -5,24 +5,14 @@ import { analyzeVenueImage } from "@/lib/groq";
 import { requireAuth } from "@/lib/auth";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
+import { hasMatchingImageMime, isAllowedAnalysisImageUrl, sniffImageMime } from "@/lib/imageSource";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const ALLOWED_DOMAINS = [
-  "firebasestorage.googleapis.com",
-  "res.cloudinary.com",
-  "citiviser.vercel.app",
-];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const ImageRequestSchema = z.object({ imageUrl: z.string().trim().min(1).max(2048).url() }).strict();
-const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-
-function isHostAllowed(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  return ALLOWED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
-}
 
 async function downloadImageAsDataUrl(url: string): Promise<string> {
   const response = await fetch(url, {
@@ -33,8 +23,8 @@ async function downloadImageAsDataUrl(url: string): Promise<string> {
   });
   if (!response.ok || !response.body) throw new Error("Image could not be fetched");
 
-  const mime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (!ALLOWED_IMAGE_TYPES.has(mime)) throw new Error("Unsupported image type");
+  const declaredMime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(declaredMime)) throw new Error("Unsupported image type");
   const declaredLength = response.headers.get("content-length");
   if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > MAX_IMAGE_BYTES) {
     throw new Error("Image too large");
@@ -58,8 +48,13 @@ async function downloadImageAsDataUrl(url: string): Promise<string> {
     reader.releaseLock();
   }
   if (total === 0) throw new Error("Image is empty");
-  const base64 = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("base64");
-  return `data:${mime};base64,${base64}`;
+  const bytes = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
+  const sniffedMime = sniffImageMime(bytes);
+  if (!sniffedMime || !hasMatchingImageMime(bytes, declaredMime)) {
+    throw new Error("Image signature does not match the declared media type.");
+  }
+  const base64 = bytes.toString("base64");
+  return `data:${sniffedMime};base64,${base64}`;
 }
 
 export async function POST(req: NextRequest) {
@@ -76,10 +71,19 @@ export async function POST(req: NextRequest) {
   ]);
   const limit = !userLimit.allowed ? userLimit : !ipLimit.allowed ? ipLimit : null;
   if (limit) {
-    return NextResponse.json({ error: "Image review limit reached. Please try again later." }, {
-      status: 429,
+    return NextResponse.json({
+      error: limit.backendUnavailable
+        ? "Image review is temporarily unavailable."
+        : "Image review limit reached. Please try again later.",
+    }, {
+      status: limit.backendUnavailable ? 503 : 429,
       headers: { "Retry-After": String(Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000))) },
     });
+  }
+
+  const mediaType = req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (mediaType !== "application/json") {
+    return NextResponse.json({ error: "Content-Type must be application/json." }, { status: 415 });
   }
 
   const bounded = await readJsonWithinLimit(req, 4 * 1024);
@@ -90,12 +94,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "A valid image URL is required." }, { status: 400 });
 
   const url = new URL(parsed.data.imageUrl);
-  if (
-    url.protocol !== "https:" ||
-    !isHostAllowed(url.hostname) ||
-    (url.port !== "" && url.port !== "443") ||
-    url.username !== "" || url.password !== "" || url.hash !== ""
-  ) {
+  if (!isAllowedAnalysisImageUrl(url.toString())) {
     return NextResponse.json({ error: "Image URL must use an allowed HTTPS image host." }, { status: 403 });
   }
 

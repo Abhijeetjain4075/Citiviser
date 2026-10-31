@@ -84,7 +84,7 @@ export default function PreferencesPage() {
   };
 
   return (
-    <main className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-lg">
 
         <Link href="/" className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-blue mb-8 transition-colors">
@@ -163,6 +163,6 @@ export default function PreferencesPage() {
           </button>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
