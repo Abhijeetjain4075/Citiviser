@@ -5,11 +5,12 @@
  * ARCHITECTURE: Omni-Matrix Routing, Zero-Bypass Financial Capture, 100/100 CWV
  */
 
-import React, { useState, useEffect, useCallback, Suspense } from "react";
+import React, { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
-import { createVenue, claimVenue } from "@/app/actions/venue";
+import { createVenue } from "@/app/actions/venue";
+import { submitVenueClaimRequest } from "@/app/actions/venueClaims";
 import type { Venue } from "@/types";
 import { formatINR, VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
 import { TARGET_CITIES } from "@/lib/rankEngine";
@@ -18,12 +19,21 @@ import LoginModal from "@/components/LoginModal";
 import Image from "next/image";
 import { 
   CheckCircle, Building2, Plus, Zap, 
-  ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard 
+  ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard, Search
 } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
 import { generateGodLevelSchema } from "@/lib/rankEngine";
 
 const AMENITIES_LIST = ["Parking","AC","Catering","DJ Setup","Pool","WiFi","Power Backup","Security","Decor","Projector","Lawn","Stage","Valet","Bar","CCTV","Changing Room","Bridal Suite"];
+
+type ClaimableVenueSearchResult = {
+  id: string;
+  propertyName: string;
+  category: string;
+  listingType: string | null;
+  city: string | null;
+  state: string | null;
+};
 
 // ── 14. GHO: Secure Cloudinary Upload Protocol ────────────────────────────────
 const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
@@ -83,12 +93,22 @@ function HostAcquisitionPortal() {
   }, [formOpen]);
   useEscapeKey(formOpen, () => setFormOpen(false));
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<{ venueId: string } | null>(null);
+  const [result, setResult] = useState<{ venueId: string; kind: "listing" | "claim" } | null>(null);
   const [error, setError] = useState("");
   const [showLogin, setShowLogin] = useState(false);
 
-  // 🌟 THE STATE MACHINE TOGGLE
+  // Claim discovery is private to verified host accounts. Search responses
+  // contain only a small listing summary; claim submission never transfers
+  // ownership until a separate administrator evidence review is approved.
   const [isClaimMode, setIsClaimMode] = useState(false);
+  const [claimSearchQuery, setClaimSearchQuery] = useState("");
+  const [claimSearchResults, setClaimSearchResults] = useState<ClaimableVenueSearchResult[]>([]);
+  const [claimSearchLoading, setClaimSearchLoading] = useState(false);
+  const [claimSearchError, setClaimSearchError] = useState("");
+  const [claimSearchSubmitted, setClaimSearchSubmitted] = useState(false);
+  const claimSearchController = useRef<AbortController | null>(null);
+  const [claimAuthorityRelationship, setClaimAuthorityRelationship] = useState("owner");
+  const [claimRequestNote, setClaimRequestNote] = useState("");
 
   // CLOUDINARY UPLOAD STATE
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -121,32 +141,95 @@ function HostAcquisitionPortal() {
     loadVenues();
   }, [user, authLoading, loadVenues]);
 
-  // 🌟 PEAK LOGIC: The Claim Interceptor (Postgres-backed)
+  // Resolve a selected claim candidate through a separate authenticated,
+  // minimal-projection endpoint. The public guest venue endpoint is not used.
   useEffect(() => {
+    let cancelled = false;
     async function checkClaimId() {
-      if (!claimId) return;
+      if (!claimId || !user) return;
+      setClaimSearchError("");
       try {
-        const res = await fetch(`/api/venues/${encodeURIComponent(claimId)}`, { credentials: "include" });
-        if (!res.ok) return;
-        const data = await res.json();
-        const venue = data.venue;
-        if (venue && venue.status === "unclaimed") {
+        const res = await fetch(
+          `/api/host/claimable-venues/${encodeURIComponent(claimId)}`,
+          { credentials: "include", cache: "no-store" },
+        );
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(typeof body.error === "string" ? body.error : "This listing cannot be requested right now.");
+        }
+        const venue = body.venue;
+        if (!cancelled && venue?.id === claimId) {
           setIsClaimMode(true);
-          setFormOpen(true);
           setForm(f => ({
             ...f,
             propertyName: venue.propertyName || "",
-            category: venue.propertyType || "Banquet Hall",
-            city: venue.city === "New Delhi" ? "Delhi" : venue.city || "", 
+            category: venue.category || "Other",
+            listingType: venue.listingType || "Venue",
+            city: venue.city === "New Delhi" ? "Delhi" : venue.city || "",
+            state: venue.state || "",
             location: venue.address || "",
           }));
+          setFormOpen(true);
         }
-      } catch (e: any) {
-        console.error("Error fetching claim data:", e);
+      } catch (error) {
+        if (!cancelled) {
+          setClaimSearchError(error instanceof Error ? error.message : "Unable to load this claim candidate.");
+        }
       }
     }
     checkClaimId();
-  }, [claimId]);
+    return () => { cancelled = true; };
+  }, [claimId, user]);
+
+  useEffect(() => () => {
+    claimSearchController.current?.abort();
+  }, []);
+
+  const handleClaimSearch = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const query = claimSearchQuery.trim().replace(/\\s+/g, " ");
+    setClaimSearchError("");
+    setClaimSearchSubmitted(true);
+    setClaimSearchResults([]);
+
+    if (query.length < 3 || query.length > 80) {
+      setClaimSearchError("Enter at least 3 characters (maximum 80).");
+      return;
+    }
+
+    claimSearchController.current?.abort();
+    const controller = new AbortController();
+    claimSearchController.current = controller;
+    setClaimSearchLoading(true);
+    try {
+      const response = await fetch(
+        `/api/host/claimable-venues?q=${encodeURIComponent(query)}`,
+        { credentials: "include", cache: "no-store", signal: controller.signal },
+      );
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof body.error === "string" ? body.error : "Existing listing search is temporarily unavailable.");
+      }
+      setClaimSearchResults(Array.isArray(body.venues) ? body.venues : []);
+    } catch (searchError) {
+      if (searchError instanceof Error && searchError.name === "AbortError") return;
+      setClaimSearchError(searchError instanceof Error ? searchError.message : "Existing listing search failed. Please retry.");
+    } finally {
+      if (claimSearchController.current === controller) {
+        claimSearchController.current = null;
+        setClaimSearchLoading(false);
+      }
+    }
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    if (isClaimMode) {
+      setIsClaimMode(false);
+      setClaimRequestNote("");
+      router.replace("/host");
+    }
+  };
 
   const toggleAmenity = (a: string) => {
     setForm(f => ({
@@ -172,7 +255,29 @@ function HostAcquisitionPortal() {
 
   const handleSubmit = async () => {
     if (!user) return;
-    setSubmitting(true); setError("");
+    setSubmitting(true);
+    setError("");
+
+    if (isClaimMode && claimId) {
+      try {
+        const requestForm = new FormData();
+        requestForm.set("venueId", claimId);
+        requestForm.set("authorityRelationship", claimAuthorityRelationship);
+        requestForm.set("note", claimRequestNote);
+        const response = await submitVenueClaimRequest(requestForm);
+        if (!response.success) throw new Error(response.error || "Claim request could not be submitted.");
+        setResult({ venueId: claimId, kind: "claim" });
+        setFormOpen(false);
+        setIsClaimMode(false);
+        setClaimRequestNote("");
+        router.replace("/host");
+      } catch (error) {
+        setError(error instanceof Error ? error.message : "Claim request could not be submitted.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     if (!form.propertyName || !form.price || !form.capacity || !form.city || !form.ownerUpiId || !form.ownerName) {
       setError("Please fill out all required fields, including Direct Payment Routing.");
@@ -182,41 +287,6 @@ function HostAcquisitionPortal() {
     if (!/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/.test(form.ownerUpiId.trim())) {
       setError("Invalid UPI ID. Use the format name@bank (letters, digits, . - _).");
       setSubmitting(false); return;
-    }
-
-    // 🌟 PEAK LOGIC: The Dual-Pump Database Strategy
-    if (isClaimMode && claimId) {
-      try {
-        // SECURITY: claimVenue is a server action — identity comes from the
-        // verified session; the venue must still be unclaimed server-side.
-        // Claims route to the admin moderation queue (status: pending).
-        const claimFd = new FormData();
-        claimFd.append("venueId", claimId);
-        Object.entries(form).forEach(([k, v]) => {
-          if (k === "amenities") {
-            (v as string[]).forEach(a => claimFd.append("amenities", a));
-          } else if (k === "capacity") {
-            claimFd.append("capacity", String(v));
-          } else if (k === "ownerUpiId") {
-            claimFd.append("upiId", String(v));
-          } else {
-            claimFd.append(k, String(v));
-          }
-        });
-        if (coverImageUrl) claimFd.append("coverImage", coverImageUrl);
-
-        const res = await claimVenue(claimFd);
-        if (!res.success) throw new Error(res.error || "Claim validation failed.");
-
-        setResult({ venueId: claimId });
-        setFormOpen(false);
-        resetForm();
-        loadVenues();
-      } catch (err: any) {
-        setError(err.message || "Claim validation failed.");
-      }
-      setSubmitting(false);
-      return;
     }
 
     // ORIGINAL ORGANIC PUMP (FormData Creation)
@@ -239,7 +309,7 @@ function HostAcquisitionPortal() {
     
     const res = await createVenue(fd);
     if (res.success && res.data) { 
-      setResult(res.data); 
+      setResult({ ...res.data, kind: "listing" }); 
       setFormOpen(false);
       resetForm();
       loadVenues(); 
