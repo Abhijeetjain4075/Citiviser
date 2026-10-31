@@ -49,6 +49,10 @@ function setup(rows: unknown[] = resultRows) {
     from: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
   };
+  const leadSubquery = {
+    from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+  };
   const listingQuery = {
     from: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
@@ -57,10 +61,12 @@ function setup(rows: unknown[] = resultRows) {
   };
   const select = vi.fn(() => {
     selectCount += 1;
-    return selectCount === 1 ? bookingSubquery : listingQuery;
+    if (selectCount === 1) return bookingSubquery;
+    if (selectCount === 2) return leadSubquery;
+    return listingQuery;
   });
   mocks.getDb.mockReturnValue({ select });
-  return { select, bookingSubquery, listingQuery };
+  return { select, bookingSubquery, leadSubquery, listingQuery };
 }
 
 function request(q: string) {
@@ -131,7 +137,7 @@ describe("GET /api/host/claimable-venues", () => {
       deletedAt: null,
       status: "published",
     };
-    const { select, bookingSubquery, listingQuery } = setup([privateRow]);
+    const { select, bookingSubquery, leadSubquery, listingQuery } = setup([privateRow]);
 
     const response = await GET(request("  Garden   "));
     const body = await response.json();
@@ -152,10 +158,11 @@ describe("GET /api/host/claimable-venues", () => {
     expect(body.venues[0]).not.toHaveProperty("hostUpiId");
     expect(body.venues[0]).not.toHaveProperty("deletedAt");
     expect(body.venues[0]).not.toHaveProperty("status");
-    expect(select).toHaveBeenCalledTimes(2);
+    expect(select).toHaveBeenCalledTimes(3);
     expect(bookingSubquery.where).toHaveBeenCalledTimes(1);
+    expect(leadSubquery.where).toHaveBeenCalledTimes(1);
     expect(listingQuery.limit).toHaveBeenCalledWith(20);
-    expect(mocks.notExists).toHaveBeenCalledTimes(1);
+    expect(mocks.notExists).toHaveBeenCalledTimes(2);
     expect(mocks.checkRateLimit).toHaveBeenCalledTimes(2);
   });
 
