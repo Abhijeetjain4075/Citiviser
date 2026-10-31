@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   getUserById: vi.fn(),
   audit: vi.fn(),
   revalidatePath: vi.fn(),
+  emailBookingCancelled: vi.fn(),
+  emailBookingConfirmed: vi.fn(),
+  emailUtrReceived: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({ requireAuth: mocks.requireAuth }));
@@ -18,6 +21,11 @@ vi.mock("@/db/client", () => ({
 }));
 vi.mock("@/db/repo/rateLimit", () => ({ checkRateLimit: mocks.checkRateLimit }));
 vi.mock("@/db/repo/notifications", () => ({ dispatchNotification: mocks.dispatchNotification }));
+vi.mock("@/lib/email", () => ({
+  emailBookingCancelled: mocks.emailBookingCancelled,
+  emailBookingConfirmed: mocks.emailBookingConfirmed,
+  emailUtrReceived: mocks.emailUtrReceived,
+}));
 vi.mock("@/db/repo/users", () => ({ getUserById: mocks.getUserById }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
@@ -192,6 +200,65 @@ describe("host-only booking actions", () => {
       error: "Cancellation is temporarily unavailable. Please retry shortly.",
     });
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("sends a best-effort confirmation email only after the booking transaction commits", async () => {
+    mocks.requireAuth.mockResolvedValue({
+      uid: "host-123",
+      email: "host@example.test",
+      isHost: true,
+      isAdmin: false,
+    });
+    mocks.checkRateLimit.mockResolvedValue({
+      allowed: true,
+      backendUnavailable: false,
+      resetAt: Date.now() + 60_000,
+    });
+    mocks.dispatchNotification.mockResolvedValue(undefined);
+    mocks.emailBookingConfirmed.mockResolvedValue(undefined);
+
+    const booking = {
+      id: "booking_abc123",
+      ownerUid: "host-123",
+      guestUid: "guest-123",
+      guestEmail: "guest@example.test",
+      guestName: "Guest",
+      venueName: "Garden Banquet",
+      eventDate: "2099-01-01",
+      timeSlot: "18:00",
+      totalAmount: "25000",
+      status: "utr_submitted",
+    };
+    const selectQuery = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnValue({
+        for: vi.fn().mockResolvedValue([booking]),
+      }),
+    };
+    const updateWhere = vi.fn().mockResolvedValue([]);
+    const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
+    const insertValues = vi.fn().mockResolvedValue([]);
+    const tx = {
+      select: vi.fn(() => selectQuery),
+      update: vi.fn(() => ({ set: updateSet })),
+      insert: vi.fn(() => ({ values: insertValues })),
+    };
+    mocks.dbAtomic.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx));
+
+    const result = await confirmBooking(formData());
+
+    expect(result).toEqual({ success: true });
+    expect(mocks.dbAtomic).toHaveBeenCalledTimes(1);
+    expect(mocks.emailBookingConfirmed).toHaveBeenCalledWith({
+      to: "guest@example.test",
+      guestName: "Guest",
+      venueName: "Garden Banquet",
+      eventDate: "2099-01-01",
+      timeSlot: "18:00",
+      totalAmount: 25000,
+      bookingId: "booking_abc123",
+    });
   });
 
   it("allows an administrator to reach the rate-limited UTR rejection flow", async () => {
