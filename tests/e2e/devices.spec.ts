@@ -46,3 +46,58 @@ test("primary CTAs reachable by touch on phone-360", async ({ browser }) => {
   }
   await ctx.close();
 });
+
+
+test("PWA install banner flows below the navigation on phone-390", async ({ browser }) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    try { localStorage.removeItem("cv_pwa_banner_dismissed_at"); } catch { /* private mode */ }
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30000 });
+  const header = page.getByRole("banner").first();
+  await expect(header).toBeVisible();
+
+  // beforeinstallprompt is browser-controlled; dispatch a synthetic event to
+  // exercise the UI without invoking a native install prompt in CI.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("beforeinstallprompt", { cancelable: true }));
+  });
+
+  const banner = page.getByTestId("pwa-install-banner");
+  await expect(banner).toBeVisible();
+  const headerBox = await header.boundingBox();
+  const bannerBox = await banner.boundingBox();
+  expect(headerBox).not.toBeNull();
+  expect(bannerBox).not.toBeNull();
+  expect(bannerBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
+  await ctx.close();
+});
+
+test("AI assistant is hidden while the mobile filter dialog is open", async ({ browser }) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await ctx.newPage();
+  await page.goto("/venues?city=Delhi%20NCR", { waitUntil: "domcontentloaded", timeout: 30000 });
+
+  const assistant = page.locator(".civi-ai-assistant");
+  await expect(assistant.first()).toBeVisible();
+  await page.getByRole("button", { name: "Filters" }).click();
+  await expect(page.getByRole("dialog", { name: "Filter options" })).toBeVisible();
+  await expect(assistant.first()).toBeHidden();
+  await expect(assistant.last()).toBeHidden();
+  await ctx.close();
+});
+
+test("empty catalogue explains the host-owned publication requirement", async ({ page }) => {
+  await page.goto("/venues?city=Delhi%20NCR", { waitUntil: "domcontentloaded", timeout: 30000 });
+  await expect(page.getByRole("heading", { name: "No published listings in this area yet" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "List your venue or stay" })).toHaveAttribute("href", "/host");
+});
