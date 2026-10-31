@@ -180,9 +180,9 @@ async function VenueGrid() {
           We could not load the public catalogue just now. This does not mean there are no listings. Please retry or contact support.
         </p>
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
-          <a href="/" className="px-8 py-3 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 transition-colors">
+          <Link href="/" className="px-8 py-3 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 transition-colors">
             Try again
-          </a>
+          </Link>
           <Link href="/contact" className="px-8 py-3 border border-slate-300 text-slate-800 text-sm font-semibold rounded-lg hover:bg-white transition-colors">
             Contact support
           </Link>
