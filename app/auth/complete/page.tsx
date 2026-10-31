@@ -70,7 +70,7 @@ export default function AuthCompletePage() {
 
   if (error) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-slate-50 px-5">
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 px-5">
         <div className="max-w-md w-full rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-xl">
           <ShieldAlert className="w-10 h-10 text-amber-500 mx-auto mb-4" />
           <h1 className="text-xl font-black text-slate-900 mb-2">Sign-in needs another attempt</h1>
@@ -83,17 +83,17 @@ export default function AuthCompletePage() {
             Return to Citiviser
           </button>
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-50 px-5">
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-5">
       <div className="text-center">
         <Loader2 className="w-10 h-10 text-[#0A4D92] animate-spin mx-auto mb-4" aria-hidden="true" />
         <h1 className="text-lg font-black text-slate-900">Completing sign-in…</h1>
         <p className="text-sm text-slate-500 mt-2">Securing your Citiviser session.</p>
       </div>
-    </main>
+    </div>
   );
 }
