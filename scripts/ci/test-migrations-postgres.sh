@@ -674,4 +674,142 @@ DELETE FROM public.venues
 WHERE id IN ('ci-publication-valid', 'ci-publication-pending');
 SQL
 
+printf '\\n==> Apply private host-authority evidence store and verify DB-level trust gates\\n'
+apply_migration 0014
+"${PSQL[@]}" <<'SQL'
+DO $private_evidence_security$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM storage.buckets
+    WHERE id='venue-authority-evidence'
+      AND public IS FALSE
+      AND file_size_limit=10485760
+      AND allowed_mime_types = ARRAY['application/pdf','image/png','image/jpeg']::text[]
+  ) THEN
+    RAISE EXCEPTION '0014 did not provision the private, size/type-limited evidence bucket';
+  END IF;
+
+  IF has_schema_privilege('anon','citiviser_private','USAGE')
+     OR has_schema_privilege('authenticated','citiviser_private','USAGE')
+     OR has_table_privilege('anon','citiviser_private.venue_authority_evidence','SELECT')
+     OR has_table_privilege('authenticated','citiviser_private.venue_authority_evidence','SELECT')
+     OR has_table_privilege('service_role','citiviser_private.venue_authority_evidence','DELETE') THEN
+    RAISE EXCEPTION 'Private authority evidence is exposed to client roles or deletable by the service role';
+  END IF;
+
+  IF NOT has_schema_privilege('service_role','citiviser_private','USAGE')
+     OR NOT has_table_privilege('service_role','citiviser_private.venue_authority_evidence','SELECT')
+     OR NOT has_table_privilege('service_role','citiviser_private.venue_authority_evidence','INSERT')
+     OR NOT has_table_privilege('service_role','citiviser_private.venue_authority_evidence','UPDATE') THEN
+    RAISE EXCEPTION 'Trusted service role lacks the required private evidence access';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='citiviser_private'
+      AND c.relname='venue_authority_evidence'
+      AND c.relrowsecurity IS TRUE
+      AND c.relforcerowsecurity IS TRUE
+  ) THEN
+    RAISE EXCEPTION 'Private authority evidence table must have RLS enabled and forced';
+  END IF;
+END
+$private_evidence_security$;
+
+INSERT INTO public.venues
+  (id, listing_type, property_name, property_type, slug, price, owner_uid, status, verified)
+VALUES
+  ('ci-authority-venue','Venue','CI Authority Venue','Banquet Hall',
+   'ci-authority-venue','1000','ci-stay-host','pending',false);
+
+DO $authority_requires_evidence$
+BEGIN
+  BEGIN
+    UPDATE public.venues SET verified=true WHERE id='ci-authority-venue';
+    RAISE EXCEPTION '0014 allowed a venue to become verified without a private evidence record';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  IF (SELECT verified FROM public.venues WHERE id='ci-authority-venue') IS TRUE THEN
+    RAISE EXCEPTION 'Failed evidence check left the venue verified';
+  END IF;
+END
+$authority_requires_evidence$;
+
+INSERT INTO citiviser_private.venue_authority_uploads
+  (id, venue_id, owner_uid, method, object_path, content_type, expected_size,
+   created_by, status, expires_at)
+VALUES
+  ('ci-authority-upload','ci-authority-venue','ci-stay-host','official_website',
+   'authority/ci-authority-venue/ci-authority-upload.pdf','application/pdf',5,
+   'ci-stay-host','pending',now()+interval '1 hour');
+
+-- The evidence row is only inserted after the server downloads and validates
+-- the private Storage object. This SQL fixture represents that completed
+-- server-side validation; it does not simulate or upload object bytes.
+INSERT INTO citiviser_private.venue_authority_evidence
+  (id, upload_id, venue_id, owner_uid, method, object_path, content_type,
+   file_size, sha256, reviewed_by)
+VALUES
+  ('ci-authority-evidence','ci-authority-upload','ci-authority-venue','ci-stay-host',
+   'official_website','authority/ci-authority-venue/ci-authority-upload.pdf',
+   'application/pdf',5,repeat('a',64),'ci-stay-host');
+
+UPDATE citiviser_private.venue_authority_uploads
+SET status='completed', completed_at=now()
+WHERE id='ci-authority-upload' AND status='pending';
+
+UPDATE public.venues SET verified=true WHERE id='ci-authority-venue';
+UPDATE public.venues SET status='published' WHERE id='ci-authority-venue';
+
+DO $authority_evidence_integrity$
+BEGIN
+  BEGIN
+    UPDATE citiviser_private.venue_authority_evidence
+       SET sha256=repeat('b',64)
+     WHERE id='ci-authority-evidence';
+    RAISE EXCEPTION '0014 allowed immutable evidence content/hash to be edited';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.venues SET owner_uid='ci-stay-guest-1'
+     WHERE id='ci-authority-venue';
+    RAISE EXCEPTION '0014 allowed venue ownership to transfer while evidence is active';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END
+$authority_evidence_integrity$;
+
+-- Revoke only after first delisting and unverifying the venue in the same
+-- transaction, matching the application action ordering.
+BEGIN;
+UPDATE public.venues
+   SET verified=false, status='inactive'
+ WHERE id='ci-authority-venue';
+UPDATE citiviser_private.venue_authority_evidence
+   SET revoked_at=now(), revoked_by='ci-stay-host', revocation_reason='manual_recheck'
+ WHERE id='ci-authority-evidence';
+COMMIT;
+
+DO $revoked_evidence_fails_closed$
+BEGIN
+  BEGIN
+    UPDATE public.venues SET verified=true WHERE id='ci-authority-venue';
+    RAISE EXCEPTION '0014 allowed verification after its evidence had been revoked';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+  IF (SELECT verified FROM public.venues WHERE id='ci-authority-venue') IS TRUE
+     OR (SELECT status::text FROM public.venues WHERE id='ci-authority-venue') <> 'inactive' THEN
+    RAISE EXCEPTION 'Revoked evidence did not leave the venue unverified and delisted';
+  END IF;
+END
+$revoked_evidence_fails_closed$;
+SQL
+
 ${PSQL[@]} --command "SELECT 'Migration contract tests passed' AS result;"
