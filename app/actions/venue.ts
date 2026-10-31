@@ -18,7 +18,7 @@ import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
 import { makeSlug } from "@/lib/utils";
 import { isAllowedImageUrl } from "@/lib/cover";
-import { requireAuth, requireAdmin } from "@/lib/auth";
+import { requireAuth, requireAdmin, requireHostOrAdmin } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { getUserById } from "@/db/repo/users";
 import { isVenueClaimable } from "@/lib/venueClaim";
@@ -467,19 +467,18 @@ async function consumeAuthorityEvidenceRateLimit(uid: string, operation: "issue"
 }
 
 /**
- * Create a short-lived, single-use upload capability for an administrator.
- * The token is returned only after a claimed venue has been locked and the
- * private upload intent has been persisted. No owner/client-supplied UID is
- * accepted as authority.
+ * Create a short-lived, single-use upload capability for the authenticated
+ * venue owner or an administrator acting on the owner's behalf. The owner UID
+ * is always read from the locked venue row, never from browser form data.
  */
 export async function createVenueAuthorityUpload(
   formData: FormData
 ): Promise<ActionResult<{ uploadId: string; objectPath: string; token: string; expiresAt: string }>> {
   let caller;
   try {
-    caller = await requireAdmin();
+    caller = await requireHostOrAdmin();
   } catch {
-    return { success: false, error: "Admin access required." };
+    return { success: false, error: "Host or administrator access required." };
   }
 
   const parsed = AuthorityUploadRequestSchema.safeParse({
@@ -524,6 +523,9 @@ export async function createVenueAuthorityUpload(
       const venue = rows[0];
       if (!venue || venue.deletedAt || venue.status === "deleted") return { kind: "missing" as const };
       if (!venue.ownerUid) return { kind: "unclaimed" as const };
+      if (!caller.isAdmin && venue.ownerUid !== caller.uid) {
+        return { kind: "not_owner" as const };
+      }
       if (venue.status !== "pending" && venue.status !== "inactive") {
         return { kind: "status" as const, status: venue.status };
       }
@@ -555,6 +557,7 @@ export async function createVenueAuthorityUpload(
 
     if (result.kind === "missing") return { success: false, error: "Venue not found." };
     if (result.kind === "unclaimed") return { success: false, error: "The venue must be claimed by an authenticated host before authority evidence can be collected." };
+    if (result.kind === "not_owner") return { success: false, error: "Only the claimed venue owner or an administrator can submit authority evidence for this listing." };
     if (result.kind === "status") return { success: false, error: `The venue must be pending or inactive for authority review (current: ${result.status}).` };
     if (result.kind === "already_verified") return { success: false, error: "Revoke the existing authority review before uploading replacement evidence." };
     if (result.kind === "evidence_exists") return { success: false, error: "This venue already has evidence awaiting review or an approved active review." };
@@ -599,9 +602,9 @@ export async function completeVenueAuthorityUpload(
 ): Promise<ActionResult<{ evidenceId: string }>> {
   let caller;
   try {
-    caller = await requireAdmin();
+    caller = await requireHostOrAdmin();
   } catch {
-    return { success: false, error: "Admin access required." };
+    return { success: false, error: "Host or administrator access required." };
   }
 
   const parsed = AuthorityUploadIdSchema.safeParse({
@@ -626,7 +629,7 @@ export async function completeVenueAuthorityUpload(
       .where(eq(venueAuthorityUploads.id, uploadId)).limit(1);
     upload = rows[0];
     if (!upload || upload.createdBy !== caller.uid) {
-      return { success: false, error: "Evidence upload not found or not owned by this administrator." };
+      return { success: false, error: "Evidence upload not found or not owned by this account." };
     }
     if (upload.status !== "pending") {
       return { success: false, error: "This upload has already been finalized or expired." };
@@ -732,6 +735,7 @@ export async function completeVenueAuthorityUpload(
     finalized = true;
 
     revalidatePath("/admin");
+    revalidatePath("/host/listings");
     return { success: true, data: { evidenceId } };
   } catch (error) {
     if (!finalized && supabase && upload) {
