@@ -19,7 +19,13 @@ vi.mock("@/db/transaction", () => ({ dbAtomic: mocks.dbAtomic }));
 import { PATCH } from "./route";
 
 const actor = { uid: "admin-123", email: "admin@example.test", isAdmin: true };
-const lead = { id: "lead_abc123", status: "new", deletedAt: null };
+const lead = {
+  id: "lead_abc123",
+  venueId: "venue_legacy_123",
+  ownerUid: null,
+  status: "new",
+  deletedAt: null,
+};
 
 function request(body: string, headers: Record<string, string> = {
   origin: "https://citiviser.test",
@@ -32,13 +38,38 @@ function request(body: string, headers: Record<string, string> = {
   }) as unknown as NextRequest;
 }
 
-function setupTransaction(currentLead: typeof lead | null = lead, auditFailure = false) {
-  const selectChain = {
-    from: vi.fn().mockReturnThis(),
-    where: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockReturnThis(),
-    for: vi.fn().mockResolvedValue(currentLead ? [currentLead] : []),
+function setupTransaction(
+  currentLead: typeof lead | null = lead,
+  auditFailure = false,
+  options: {
+    venue?: { id: string; ownerUid: string | null; status: string; deletedAt: Date | null } | null;
+    activeBookings?: Array<{ id: string }>;
+  } = {},
+) {
+  const venue = options.venue === undefined
+    ? { id: lead.venueId, ownerUid: null, status: "published", deletedAt: null }
+    : options.venue;
+  const resultSets = [
+    currentLead ? [currentLead] : [], // initial unlocked lead relationship read
+    venue ? [venue] : [],             // venue row lock
+    options.activeBookings ?? [],     // active reservation check
+    currentLead ? [currentLead] : [], // lead row lock after venue lock
+  ];
+  let selectIndex = 0;
+
+  const makeSelectChain = (rows: unknown[]) => {
+    const limit = vi.fn().mockReturnValue({
+      for: vi.fn().mockResolvedValue(rows),
+      then: (resolve: (value: unknown[]) => unknown, reject?: (reason: unknown) => unknown) =>
+        Promise.resolve(rows).then(resolve, reject),
+    });
+    return {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit,
+    };
   };
+
   const updateChain = {
     set: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
@@ -51,12 +82,12 @@ function setupTransaction(currentLead: typeof lead | null = lead, auditFailure =
     }),
   };
   const tx = {
-    select: vi.fn(() => selectChain),
+    select: vi.fn(() => makeSelectChain(resultSets[selectIndex++] ?? [])),
     update: vi.fn(() => updateChain),
     insert: vi.fn(() => insertChain),
   };
   mocks.dbAtomic.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx));
-  return { tx, selectChain, updateChain, insertChain };
+  return { tx, updateChain, insertChain };
 }
 
 describe("PATCH /api/admin/leads", () => {
@@ -104,10 +135,16 @@ describe("PATCH /api/admin/leads", () => {
     const malformed = await PATCH(request("{bad-json"));
     const paid = await PATCH(request(JSON.stringify({ id: lead.id, status: "paid" })));
     const injected = await PATCH(request(JSON.stringify({ id: lead.id, status: "pinged", isAdmin: true })));
+    const invalidArchiveReason = await PATCH(request(JSON.stringify({
+      id: lead.id,
+      status: "archived",
+      reason: "unreviewed",
+    })));
 
     expect(malformed.status).toBe(400);
     expect(paid.status).toBe(400);
     expect(injected.status).toBe(400);
+    expect(invalidArchiveReason.status).toBe(400);
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
@@ -175,6 +212,70 @@ describe("PATCH /api/admin/leads", () => {
     const response = await PATCH(request(JSON.stringify({ id: lead.id, status: "pinged" })));
 
     expect(response.status).toBe(404);
+  });
+
+  it("archives a new lead only after manual review of an ownerless legacy venue", async () => {
+    const { tx, updateChain, insertChain } = setupTransaction(lead);
+    const response = await PATCH(request(JSON.stringify({
+      id: lead.id,
+      status: "archived",
+      reason: "legacy_ownerless_claim_reconciliation",
+    })));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ ok: true, status: "archived", idempotent: false });
+    expect(tx.select).toHaveBeenCalledTimes(4);
+    expect(updateChain.set).toHaveBeenCalledWith(expect.objectContaining({ status: "archived" }));
+    expect(insertChain.values).toHaveBeenCalledWith(expect.objectContaining({
+      actorUid: actor.uid,
+      action: "lead.legacy_claim_reconciled",
+      targetType: "lead",
+      targetId: lead.id,
+      metadata: expect.objectContaining({
+        venueId: lead.venueId,
+        fromStatus: "new",
+        toStatus: "archived",
+        reason: "legacy_ownerless_claim_reconciliation",
+      }),
+    }));
+  });
+
+  it("refuses legacy inquiry archival after a venue has an owner", async () => {
+    const { tx } = setupTransaction(lead, false, {
+      venue: {
+        id: lead.venueId,
+        ownerUid: "host-123",
+        status: "published",
+        deletedAt: null,
+      },
+    });
+
+    const response = await PATCH(request(JSON.stringify({
+      id: lead.id,
+      status: "archived",
+      reason: "legacy_ownerless_claim_reconciliation",
+    })));
+
+    expect(response.status).toBe(409);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("refuses legacy inquiry archival while the venue has an active booking", async () => {
+    const { tx } = setupTransaction(lead, false, {
+      activeBookings: [{ id: "booking_active_123" }],
+    });
+
+    const response = await PATCH(request(JSON.stringify({
+      id: lead.id,
+      status: "archived",
+      reason: "legacy_ownerless_claim_reconciliation",
+    })));
+
+    expect(response.status).toBe(409);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
   });
 
   it("fails the whole transition when the audit insert fails", async () => {
