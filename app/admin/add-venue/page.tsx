@@ -82,7 +82,7 @@ export default async function AddVenuePage() {
       </header>
 
       {/* FORM */}
-      <main className="max-w-3xl mx-auto px-6 py-12">
+      <div className="max-w-3xl mx-auto px-6 py-12">
         <form action={forcePublishVenue} className="bg-slate-900 border border-white/10 rounded-2xl p-8 shadow-2xl space-y-8">
           
           <div className="grid grid-cols-2 gap-6">
@@ -137,7 +137,7 @@ export default async function AddVenuePage() {
           </div>
 
         </form>
-      </main>
+      </div>
     </div>
   );
 }
