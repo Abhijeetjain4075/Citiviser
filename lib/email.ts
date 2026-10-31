@@ -16,7 +16,7 @@ function emailConfigurationError(): "missing_api_key" | "missing_sender" | "inva
   if (!RESEND_API_KEY) return "missing_api_key";
   if (!FROM) return "missing_sender";
   // Header newlines must never be accepted from an environment variable.
-  if (/[\\r\\n]/.test(FROM)) return "invalid_sender";
+  if (/[\r\n]/.test(FROM)) return "invalid_sender";
   return null;
 }
 
@@ -86,7 +86,7 @@ async function sendEmail(to: string, subject: string, html: string): Promise<voi
     return;
   }
 
-  if (!to || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)) {
+  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
     console.warn("[email] transactional delivery skipped", {
       reason: "invalid_recipient",
     });
@@ -95,7 +95,7 @@ async function sendEmail(to: string, subject: string, html: string): Promise<voi
 
   // Subjects are mail headers, not HTML. Remove CR/LF to prevent header
   // injection and cap length before sending to the provider.
-  const safeSubject = subject.replace(/[\\r\\n]+/g, " ").slice(0, 240);
+  const safeSubject = subject.replace(/[\r\n]+/g, " ").slice(0, 240);
 
   try {
     const response = await fetch("https://api.resend.com/emails", {
