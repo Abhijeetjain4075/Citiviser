@@ -836,6 +836,7 @@ export async function reviewVenueAuthorityEvidenceAsAdmin(
         status: venueAuthorityEvidence.status,
         sha256: venueAuthorityEvidence.sha256,
         fileSize: venueAuthorityEvidence.fileSize,
+        createdBy: venueAuthorityEvidence.createdBy,
       }).from(venueAuthorityEvidence)
         .where(eq(venueAuthorityEvidence.id, parsed.data.evidenceId))
         .limit(1).for("update");
