@@ -16,25 +16,25 @@
 //     rejected, AI-down → pending (manual review queue).
 
 import { revalidatePath } from "next/cache";
-import { eq, and, gte, sql } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { dbAtomic, getDb } from "@/db/client";
 import { blogs, moderationLogs } from "@/db/schema";
 import { generateId } from "@/lib/id";
 import { verifyBlog } from "@/lib/groq";
 import { calcReadTime } from "@/lib/utils";
 import { requireAuth, requireAdmin } from "@/lib/auth";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { checkRateLimit } from "@/db/repo/rateLimit";
 import { sanitizeUserHtml } from "@/lib/sanitizeServer";
 import { pingWebSubHub } from "@/lib/rankEngine";
 import { headers } from "next/headers";
-import type { ActionResult } from "@/types";
+import type { ActionResult, BlogAIResult } from "@/types";
 import { z } from "zod";
 import { resolveCover } from "@/lib/cover";
 
 const BlogSchema = z.object({
   title:       z.string().trim().min(10, "Title too short").max(80, "Title too long for SEO"),
   excerpt:     z.string().trim().min(20, "Excerpt too short").max(160, "Excerpt exceeds SEO limits"),
-  body:        z.string().trim().min(200, "Article must be at least 200 characters for Topical Authority").max(60000),
+  body:        z.string().trim().min(200, "Article must be at least 200 characters for Topical Authority").max(30_000),
   category:    z.string().trim().min(1, "Category is required").max(60),
   coverImage:  z.string().trim().url("Invalid image URL").optional().or(z.literal("")),
   tags:        z.string().trim().max(200).optional(),
@@ -60,24 +60,7 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
     return { success: false, error: err instanceof Error ? err.message : "Please sign in to submit an article." };
   }
 
-  // ── 2. Distributed per-IP rate limit (6/day) — cannot be bypassed by
-  //       rotating the authorUid field anymore ──
-  try {
-    const h = await headers();
-    // Vercel-first IP parity with lib/rateLimit (proxies rotate x-forwarded-for).
-    const ip = (
-      h.get("x-vercel-forwarded-for")?.split(",")[0].trim() ||
-      h.get("x-real-ip") ||
-      h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "unknown"
-    ).slice(0, 45);
-    const rl = await checkRateLimit({ key: `blog-ip:${ip.slice(0, 45)}`, max: 6, windowMs: 24 * 60 * 60 * 1000 });
-    if (!rl.allowed) {
-      return { success: false, error: "Too many submissions from this network today. Please try again tomorrow." };
-    }
-  } catch (err) {
-    console.error("[Blog Engine] IP rate limit check failed:", err);
-  }
+  // Parse and validate the body before consuming quotas or invoking an AI provider.
 
   const raw = {
     title:       formData.get("title")?.toString() || "",
@@ -98,39 +81,95 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
   }
   const data = { ...parsed.data, coverImage: coverParsed.data };
 
-  // ── 3. Per-author rate limit keyed on the VERIFIED uid (3/day) ──
-  try {
-    const db = getDb();
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const recent = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(blogs)
-      .where(and(eq(blogs.authorUid, caller.uid), gte(blogs.createdAt, oneDayAgo)));
-    if ((recent[0]?.count ?? 0) >= 3) {
-      return { success: false, error: "You've submitted 3 blogs in the last 24 hours. Please wait before submitting another." };
-    }
-  } catch (err: unknown) {
-    console.error("[Blog Engine] Rate limit check failed:", err);
+  // Enforce atomic, distributed submission quotas. A preflight COUNT(*) is
+  // not race-safe across serverless instances and cannot replace this bucket.
+  const requestHeaders = await headers();
+  const clientIp = (
+    requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+    requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    requestHeaders.get("x-real-ip") ||
+    "unknown"
+  ).slice(0, 45);
+  const [authorSubmissionLimit, ipSubmissionLimit] = await Promise.all([
+    checkRateLimit({
+      key: `blog:author:${caller.uid}`,
+      max: 3,
+      windowMs: 24 * 60 * 60 * 1000,
+      failClosed: true,
+    }),
+    checkRateLimit({
+      key: `blog:ip:${clientIp}`,
+      max: 6,
+      windowMs: 24 * 60 * 60 * 1000,
+      failClosed: true,
+    }),
+  ]);
+  if (authorSubmissionLimit.backendUnavailable || ipSubmissionLimit.backendUnavailable) {
+    return { success: false, error: "Article submission protection is temporarily unavailable. Please retry shortly." };
+  }
+  if (!authorSubmissionLimit.allowed) {
+    return { success: false, error: "You've submitted 3 articles in the last 24 hours. Please wait before submitting another." };
+  }
+  if (!ipSubmissionLimit.allowed) {
+    return { success: false, error: "Too many submissions from this network today. Please try again tomorrow." };
   }
 
   // ── 4. SECURITY: sanitize user HTML server-side BEFORE storage ──
   const safeBody = sanitizeUserHtml(data.body);
 
-  let aiResult;
-  try {
-    aiResult = await verifyBlog({
-      title: data.title, excerpt: data.excerpt, body: safeBody, category: data.category,
-    });
-  } catch (error: any) {
-    console.error("[Blog Engine] AI Verification Network Error:", error);
+  // Share the exact AI verification quotas with POST /api/verify-blog. If
+  // protection is unavailable or quota is exhausted, skip the model call and
+  // keep the submission pending for manual review.
+  const [aiAccountLimit, aiIpLimit] = await Promise.all([
+    checkRateLimit({
+      key: `verify-blog:user:${caller.uid}`,
+      max: 5,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    }),
+    checkRateLimit({
+      key: `verify-blog:ip:${clientIp}`,
+      max: 10,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    }),
+  ]);
+
+  let aiResult: BlogAIResult;
+  if (aiAccountLimit.backendUnavailable || aiIpLimit.backendUnavailable) {
     aiResult = {
       approved: false,
-      reason: "AI Engine timeout — queued for manual human review.",
+      reason: "AI review protection unavailable; queued for manual human review.",
       improvedExcerpt: data.excerpt,
       seoTitle: data.title,
       seoKeywords: [],
       scores: { seo: 0, aeo: 0, geo: 0, eeat: 0, readability: 0, overall: 0 },
     };
+  } else if (!aiAccountLimit.allowed || !aiIpLimit.allowed) {
+    aiResult = {
+      approved: false,
+      reason: "AI review quota reached; queued for manual human review.",
+      improvedExcerpt: data.excerpt,
+      seoTitle: data.title,
+      seoKeywords: [],
+      scores: { seo: 0, aeo: 0, geo: 0, eeat: 0, readability: 0, overall: 0 },
+    };
+  } else {
+    try {
+      aiResult = await verifyBlog({
+        title: data.title, excerpt: data.excerpt, body: safeBody, category: data.category,
+      });
+    } catch (error: unknown) {
+      console.error("[Blog Engine] AI Verification failed:", error instanceof Error ? error.name : "UnknownError");
+      aiResult = {
+        approved: false,
+        reason: "AI Engine unavailable — queued for manual human review.",
+        improvedExcerpt: data.excerpt,
+        seoTitle: data.title,
+        seoKeywords: [],
+        scores: { seo: 0, aeo: 0, geo: 0, eeat: 0, readability: 0, overall: 0 },
+      };
+    }
   }
 
   const slug     = generateSecureSlug(data.title);
