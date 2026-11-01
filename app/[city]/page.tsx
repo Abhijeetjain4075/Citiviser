@@ -23,13 +23,12 @@ import {
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO
 } from "@/lib/rankEngine";
-import { KNOWN_CITY_SLUGS, isKnownCityRouteSlug } from "@/lib/cityRouteAllowlist";
+import { isKnownCityRouteSlug } from "@/lib/cityRouteAllowlist";
 
-// Keep inventory request-time dynamic while making the route namespace finite.
-// poka-yoke: unknown root-level paths are rejected by the router before a streamed
-// response can turn a notFound() result into an HTTP 200 soft 404.
+// Inventory remains request-time dynamic. proxy.ts is the authoritative
+// pre-routing 404 boundary for unsupported root-level paths; page-level
+// notFound() can arrive after the global loading boundary has streamed.
 export const dynamic = "force-dynamic";
-export const dynamicParams = false;
 // ── UTILITIES ─────────────────────────────────────────────────────────────────
 function formatCityName(slug: string) {
   return decodeURIComponent(slug)
@@ -39,10 +38,6 @@ function formatCityName(slug: string) {
 }
 
 // The same canonical allowlist is used by Proxy before filesystem routing.
-// Static params additionally document the finite supported city namespace.
-export function generateStaticParams(): Array<{ city: string }> {
-  return [...KNOWN_CITY_SLUGS].sort().map((city) => ({ city }));
-}
 
 // ── SECURE DATA FETCHING (Memoized Edge Resolution) ───────────────────────────
 const getCityVenues = cache(async (cityName: string): Promise<Venue[]> => {
@@ -75,9 +70,8 @@ function generateCityFAQs(cityName: string) {
 // ── 1. SEO & METADATA ENGINE ──────────────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ city: string }> }) {
   const { city } = await params;
-  // The router rejects unknown slugs through dynamicParams=false before the
-  // page can stream. Keep this fallback as defensive noindex metadata if the
-  // metadata function is ever invoked directly with an invalid slug.
+  // The pre-route Proxy enforces real HTTP 404s for unsupported root paths.
+  // Keep this noindex fallback as defense in depth if routing configuration changes.
   if (!isKnownCityRouteSlug(city)) {
     return { title: "Page Not Found | Citiviser", robots: { index: false, follow: false } };
   }
@@ -113,7 +107,7 @@ export async function generateMetadata({ params }: { params: Promise<{ city: str
 // ── MAIN OMNI-MATRIX COMPONENT ────────────────────────────────────────────────
 export default async function CityHubPage({ params }: { params: Promise<{ city: string }> }) {
   const { city: citySlug } = await params;
-  // Defense in depth; dynamicParams=false is the authoritative pre-stream route gate.
+  // Defense in depth; proxy.ts is the authoritative pre-stream route gate.
   if (!isKnownCityRouteSlug(citySlug)) notFound();
   const cityName = formatCityName(citySlug);
 
