@@ -98,7 +98,6 @@ describe("GET /api/host/quote-context", () => {
     expect(body.lead).toEqual({
       id: lead.id,
       venueId: lead.venueId,
-      guestUid: lead.guestUid,
       guestName: lead.guestName,
       guestEmail: lead.guestEmail,
       guestPhone: lead.guestPhone,
@@ -112,6 +111,7 @@ describe("GET /api/host/quote-context", () => {
       hostQuoteAmount: undefined,
       timeSlot: undefined,
     });
+    expect(body.lead).not.toHaveProperty("guestUid");
     expect(body.lead).not.toHaveProperty("internalNote");
     expect(body.venue).toEqual({
       id: venue.id,
