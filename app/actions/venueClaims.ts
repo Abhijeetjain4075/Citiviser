@@ -343,7 +343,7 @@ export async function reviewVenueClaimRequest(
       await assertVerifiedAuthIdentity(claimant!.id, claimant!.email!);
       // A host role without a venue grants no access to another user's records
       // if the later ownership transaction fails.
-      await promoteHostRole(claimant!.id, false);
+      await promoteHostRole(claimant!.id, false, claimant!.email!);
     } catch {
       return { success: false, error: "The claimant's current verified account could not be confirmed. No ownership change was made." };
     }
