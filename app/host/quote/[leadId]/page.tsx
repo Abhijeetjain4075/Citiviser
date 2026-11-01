@@ -6,8 +6,9 @@
 //     the venue owner may read a lead).
 //   • Identity is ALWAYS the verified Supabase session — the legacy Firebase
 //     phone-OTP anonymous flow (which let a browser assert venue ownership)
-//     is retired. Unclaimed venues are claimed atomically server-side as
-//     part of submitQuote, with the verified caller becoming the owner.
+//     is retired. Quote submission never transfers venue ownership. Legacy
+//     ownerless listings must pass the separate administrator evidence-review
+//     claim workflow before they can accept quotes or bookings.
 //   • Optional cover photos go to Cloudinary; this form does not collect or
 //     verify identity/ownership documents.
 
