@@ -421,7 +421,8 @@ export async function reviewVenueClaimRequest(
           !lockedClaimant ||
           lockedClaimant.deletedAt ||
           !lockedClaimant.emailVerified ||
-          !lockedClaimant.email
+          !lockedClaimant.email ||
+          lockedClaimant.email.trim().toLowerCase() !== claimant!.email!.trim().toLowerCase()
         ) {
           throw new VenueClaimWorkflowError("The claimant's verified account changed during review. Re-check the claimant before approval.");
         }
