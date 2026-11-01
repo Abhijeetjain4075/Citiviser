@@ -18,6 +18,9 @@ export default function AdminLeadsDashboard() {
   const [pendingPingId, setPendingPingId] = useState<string | null>(null);
   const [pendingWhatsAppUrl, setPendingWhatsAppUrl] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState("");
 
   useEffect(() => {
     if (authLoading) return;
@@ -39,6 +42,8 @@ export default function AdminLeadsDashboard() {
       if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
       const data = await res.json();
       setLeads(data.leads ?? []);
+      setNextCursor(typeof data.nextCursor === "string" ? data.nextCursor : null);
+      setLoadMoreError("");
     } catch (error: unknown) {
       console.error("Secure fetch failed", error);
       setLoadError("Could not load leads. Check connection and retry.");
@@ -50,6 +55,30 @@ export default function AdminLeadsDashboard() {
   useEffect(() => {
     if (isAuthorized) fetchLeads();
   }, [isAuthorized]);
+
+  const fetchOlderLeads = async () => {
+    if (!isAuthorized || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setLoadMoreError("");
+    try {
+      const res = await fetch(`/api/admin/leads?cursor=${encodeURIComponent(nextCursor)}`, {
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+      const data = await res.json();
+      const incoming = Array.isArray(data.leads) ? data.leads : [];
+      setLeads((current) => {
+        const knownIds = new Set(current.map((lead) => lead.id));
+        return [...current, ...incoming.filter((lead: any) => !knownIds.has(lead.id))];
+      });
+      setNextCursor(typeof data.nextCursor === "string" ? data.nextCursor : null);
+    } catch (error: unknown) {
+      console.error("Older lead page failed", error instanceof Error ? error.name : "UnknownError");
+      setLoadMoreError("Could not load older leads. Retry to continue the queue.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const handlePhoneChange = (leadId: string, phone: string) => {
     setVendorPhones(prev => ({ ...prev, [leadId]: phone.replace(/\D/g, "") }));
@@ -255,6 +284,35 @@ ${magicLink}
             ))
           )}
         </div>
+
+        {loadMoreError && (
+          <div className="mt-4 rounded-xl border border-red-800 bg-red-950/40 p-4 text-sm text-red-300" role="alert">
+            <p>{loadMoreError}</p>
+            <button
+              type="button"
+              onClick={fetchOlderLeads}
+              disabled={loadingMore}
+              className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-xs font-black text-white disabled:opacity-50"
+            >
+              Retry loading older leads
+            </button>
+          </div>
+        )}
+
+        {nextCursor && (
+          <div className="mt-6 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={fetchOlderLeads}
+              disabled={loadingMore}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-700 px-6 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-slate-600 disabled:opacity-50"
+            >
+              {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              Load older leads
+            </button>
+            <p className="text-[11px] text-slate-400">Older records are loaded in stable pages of 100.</p>
+          </div>
+        )}
       </div>
     </main>
   );
