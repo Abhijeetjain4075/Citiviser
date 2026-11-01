@@ -60,7 +60,7 @@ export async function discoverVenuesDynamically(
 
     const $ = cheerio.load(yahooData);
 
-    $('div.algo').each((_i: number, el: cheerio.Element) => {
+    $('div.algo').each((_i, el) => {
       const titleElement   = $(el).find('h3 a');
       const snippetElement = $(el).find('.compText, .fz-ms');
 
