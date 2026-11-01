@@ -1,4 +1,4 @@
-// proxy.ts — Next.js 16 Server-Side Network Boundary (Edge runtime)
+// proxy.ts — Next.js 16 Server-Side Network Boundary (Node.js runtime by default)
 //
 // Supabase's getClaims() is the single verification primitive here. It
 // supports the project's active JWT signing-key system, including asymmetric
