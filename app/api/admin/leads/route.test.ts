@@ -25,12 +25,18 @@ const venue = { id: "venue-123", status: "published", ownerUid: "host-123", dele
 const lead = { id: "lead-123", venueId: "venue-123", status: "new", deletedAt: null };
 
 function query(rows: unknown[]) {
-  const builder: any = {
-    from: vi.fn().mockReturnThis(),
-    where: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockResolvedValue(rows),
-    for: vi.fn().mockReturnThis(),
-  };
+  // Drizzle query builders remain chainable after limit()/for() and are
+  // awaitable. Resolving from limit() itself breaks the production
+  // .limit(1).for("update") chain and hides regressions in row-lock queries.
+  const builder: any = {};
+  Object.assign(builder, {
+    from: vi.fn().mockReturnValue(builder),
+    where: vi.fn().mockReturnValue(builder),
+    limit: vi.fn().mockReturnValue(builder),
+    for: vi.fn().mockReturnValue(builder),
+    then: (onfulfilled: any, onrejected: any) =>
+      Promise.resolve(rows).then(onfulfilled, onrejected),
+  });
   return builder;
 }
 
@@ -81,6 +87,17 @@ describe("PATCH /api/admin/leads", () => {
     mocks.requireAdmin.mockResolvedValue(admin);
     mocks.getClientIP.mockReturnValue("203.0.113.14");
     mocks.generateId.mockReturnValue("audit_lead_123");
+  });
+
+  it("models a fluent, awaitable Drizzle query builder", async () => {
+    const rows = [lead];
+    const builder = query(rows);
+
+    expect(builder.from("leads")).toBe(builder);
+    expect(builder.where({ id: lead.id })).toBe(builder);
+    expect(builder.limit(1)).toBe(builder);
+    expect(builder.for("update")).toBe(builder);
+    await expect(builder).resolves.toEqual(rows);
   });
 
   it("requires an administrator before any database access", async () => {
