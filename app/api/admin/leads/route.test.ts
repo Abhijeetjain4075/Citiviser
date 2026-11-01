@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 const mocks = vi.hoisted(() => ({
   requireAdmin: vi.fn(),
@@ -17,7 +18,7 @@ vi.mock("@/db/client", () => ({
 vi.mock("@/lib/rateLimit", () => ({ getClientIP: mocks.getClientIP }));
 vi.mock("@/lib/id", () => ({ generateId: mocks.generateId }));
 
-import { PATCH } from "./route";
+import { GET, PATCH } from "./route";
 
 const admin = { uid: "admin-123", email: "admin@example.test" };
 const leadPointer = { venueId: "venue-123" };
@@ -80,6 +81,93 @@ function request(body: unknown, contentLength?: string) {
     body: raw,
   });
 }
+
+describe("GET /api/admin/leads", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.requireAdmin.mockResolvedValue(admin);
+  });
+
+  function getSetup(rows: unknown[]) {
+    const builder: any = {};
+    builder.from = vi.fn().mockReturnValue(builder);
+    builder.where = vi.fn().mockReturnValue(builder);
+    builder.orderBy = vi.fn().mockReturnValue(builder);
+    builder.limit = vi.fn().mockResolvedValue(rows);
+    const db = { select: vi.fn().mockReturnValue(builder) };
+    mocks.getDb.mockReturnValue(db);
+    return { db, builder };
+  }
+
+  it("requires an administrator before querying the database", async () => {
+    mocks.requireAdmin.mockRejectedValue(new Error("forbidden"));
+    const response = await GET(new NextRequest("https://citiviser.test/api/admin/leads"));
+    expect(response.status).toBe(401);
+    expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+
+  it("returns a bounded first page and a cursor when older leads remain", async () => {
+    const rows = Array.from({ length: 101 }, (_, index) => ({
+      id: `lead-${String(101 - index).padStart(3, "0")}`,
+      createdAt: new Date(Date.UTC(2026, 10, 2, 0, 0, 101 - index)),
+      cursorCreatedAt: `2026-11-02T00:00:${String(101 - index).padStart(2, "0")}.${String(index).padStart(6, "0")}Z`,
+    }));
+    const state = getSetup(rows);
+    const response = await GET(new NextRequest("https://citiviser.test/api/admin/leads"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.leads).toHaveLength(100);
+    expect(typeof body.nextCursor).toBe("string");
+    const cursor = JSON.parse(Buffer.from(body.nextCursor, "base64url").toString("utf8"));
+    expect(cursor.createdAt).toMatch(/^2026-11-02T00:00:\d{2}\.\d{6}Z$/);
+    expect(body.leads[0]).not.toHaveProperty("cursorCreatedAt");
+    expect(state.builder.limit).toHaveBeenCalledWith(101);
+    expect(response.headers.get("cache-control")).toContain("private, no-store");
+  });
+
+  it("returns a null cursor when the queue is exhausted", async () => {
+    getSetup([{ id: "lead-1", createdAt: new Date("2026-11-01T00:00:00.000Z") }]);
+    const response = await GET(new NextRequest("https://citiviser.test/api/admin/leads"));
+    const body = await response.json();
+    expect(body.leads).toHaveLength(1);
+    expect(body.nextCursor).toBeNull();
+  });
+
+  it("uses a stable created_at plus id keyset predicate for older pages", async () => {
+    const cursor = { createdAt: "2026-11-01T12:00:00.123456Z", id: "lead-100" };
+    const encoded = Buffer.from(JSON.stringify(cursor)).toString("base64url");
+    const state = getSetup([]);
+    const url = `https://citiviser.test/api/admin/leads?cursor=${encoded}`;
+
+    const response = await GET(new NextRequest(url));
+
+    expect(response.status).toBe(200);
+    const query = new PgDialect().sqlToQuery(state.builder.where.mock.calls[0][0]);
+    expect(query.sql).toContain('"leads"."created_at"');
+    expect(query.sql).toContain('"leads"."id"');
+    expect(query.params).toContain(cursor.id);
+    expect(query.params).toContain(cursor.createdAt);
+    expect(query.sql).toContain("::timestamptz");
+    expect(state.builder.limit).toHaveBeenCalledWith(101);
+  });
+
+  it("rejects cursors that have lost PostgreSQL microsecond precision", async () => {
+    const encoded = Buffer.from(JSON.stringify({
+      createdAt: "2026-11-01T12:00:00.123Z",
+      id: "lead-100",
+    })).toString("base64url");
+    const response = await GET(new NextRequest(`https://citiviser.test/api/admin/leads?cursor=${encoded}`));
+    expect(response.status).toBe(400);
+    expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed pagination cursors before database access", async () => {
+    const response = await GET(new NextRequest("https://citiviser.test/api/admin/leads?cursor=not-a-valid-cursor"));
+    expect(response.status).toBe(400);
+    expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+});
 
 describe("PATCH /api/admin/leads", () => {
   beforeEach(() => {
