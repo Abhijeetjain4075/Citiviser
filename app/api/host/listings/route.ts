@@ -1,71 +1,123 @@
 // app/api/host/listings/route.ts
 //
-// Host-side API for managing their own venue listings. Returns the
-// venues owned by the current authenticated user, and supports
-// updating the images array.
+// Host-side API for managing the authenticated host's own venue listings.
+// Ownership is enforced by the database write predicate, not a check-then-act
+// pair of queries.
 
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { venues } from "@/db/schema";
-import { eq, desc, and, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
 import { readJsonWithinLimit } from "@/lib/requestBody";
+import { z } from "zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const PRIVATE_HEADERS = { "Cache-Control": "private, no-store" };
+const MAX_BODY_BYTES = 16 * 1024;
+const MAX_IMAGES = 12;
+const MAX_URL_LENGTH = 500;
+
+function isSafeImageUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      !!url.hostname &&
+      (url.port === "" || url.port === "443") &&
+      url.username === "" &&
+      url.password === "" &&
+      url.hash === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+const ImageUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_URL_LENGTH)
+  .url()
+  .refine(isSafeImageUrl, "Image URLs must use HTTPS without credentials or fragments.");
+
+const UpdateImagesSchema = z.object({
+  id: z.string().trim().min(1).max(128),
+  images: z.array(ImageUrlSchema).max(MAX_IMAGES),
+  coverImage: ImageUrlSchema.optional(),
+}).strict();
+
+function privateJson(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: PRIVATE_HEADERS });
+}
+
 export async function GET(_req: NextRequest) {
   let caller;
-  try { caller = await requireAuth(); } catch { return NextResponse.json({ error: "Unauthorized" }, { status: 401 }); }
+  try {
+    caller = await requireAuth();
+  } catch {
+    return privateJson({ error: "Unauthorized" }, 401);
+  }
+
   const db = getDb();
   const rows = await db
     .select()
     .from(venues)
     .where(and(eq(venues.ownerUid, caller.uid), isNull(venues.deletedAt)))
     .orderBy(desc(venues.createdAt));
-  return NextResponse.json({ venues: rows });
+
+  return privateJson({ venues: rows });
 }
 
 export async function PATCH(req: NextRequest) {
   let caller;
-  try { caller = await requireAuth(); } catch { return NextResponse.json({ error: "Unauthorized" }, { status: 401 }); }
-  const body = await req.json().catch(() => ({}));
-  const { id, images, coverImage } = body ?? {};
-  if (typeof id !== "string" || !Array.isArray(images)) {
-    return NextResponse.json({ error: "id and images[] required" }, { status: 400 });
+  try {
+    caller = await requireAuth();
+  } catch {
+    return privateJson({ error: "Unauthorized" }, 401);
   }
-  // Input validation: ownership proves WHO writes, not WHAT they write.
-  // Without this, an unbounded array of arbitrary URLs (oversized payloads,
-  // tracking pixels, phishing hosts, javascript:-adjacent tricks) flows
-  // straight into <img src> on public venue pages.
-  const MAX_IMAGES   = 12;
-  const MAX_URL_LEN  = 500;
-  const httpsUrl = (u: string) => {
-    try { const p = new URL(u); return p.protocol === "https:" && !!p.hostname; } catch { return false; }
-  };
-  const cleaned: string[] = [];
-  for (const raw of images.slice(0, MAX_IMAGES + 1)) {
-    if (typeof raw !== "string" || raw.length > MAX_URL_LEN || !httpsUrl(raw)) {
-      return NextResponse.json({ error: "Every image must be a https URL (max 500 chars)." }, { status: 400 });
-    }
-    cleaned.push(raw);
+
+  const bounded = await readJsonWithinLimit(req, MAX_BODY_BYTES);
+  if (!bounded.ok) {
+    return privateJson(
+      { error: bounded.status === 413 ? "Request body is too large." : "Invalid JSON body." },
+      bounded.status,
+    );
   }
-  if (cleaned.length > MAX_IMAGES) {
-    return NextResponse.json({ error: `At most ${MAX_IMAGES} images per venue.` }, { status: 400 });
+
+  const parsed = UpdateImagesSchema.safeParse(bounded.value);
+  if (!parsed.success) {
+    return privateJson({ error: parsed.error.issues[0]?.message ?? "Invalid listing image update." }, 400);
   }
-  if (coverImage !== undefined && (typeof coverImage !== "string" || coverImage.length > MAX_URL_LEN || !httpsUrl(coverImage))) {
-    return NextResponse.json({ error: "coverImage must be a https URL (max 500 chars)." }, { status: 400 });
-  }
-  // Ensure the caller actually owns this venue
+
+  const { id, images, coverImage } = parsed.data;
   const db = getDb();
-  const [own] = await db.select({ id: venues.id, ownerUid: venues.ownerUid }).from(venues).where(eq(venues.id, id)).limit(1);
-  if (!own || own.ownerUid !== caller.uid) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  // poka-yoke: the same atomic UPDATE checks listing identity, current owner,
+  // and non-deleted state. A former owner's request cannot pass a stale
+  // SELECT ownership check and then mutate a listing after a transfer.
+  const updated = await db
+    .update(venues)
+    .set({
+      images,
+      ...(coverImage !== undefined ? { coverImage } : {}),
+      updatedAt: new Date(),
+    })
+    .where(and(
+      eq(venues.id, id),
+      eq(venues.ownerUid, caller.uid),
+      isNull(venues.deletedAt),
+    ))
+    .returning({ id: venues.id });
+
+  if (updated.length === 0) {
+    // Non-enumerating: missing, deleted, and no-longer-owned listings share
+    // the same response so the endpoint does not disclose another owner's IDs.
+    return privateJson({ error: "Listing not found or no longer available to this account." }, 404);
   }
-  await db.update(venues).set({
-    images: cleaned,
-    ...(coverImage ? { coverImage } : {}),
-    updatedAt: new Date(),
-  }).where(eq(venues.id, id));
-  return NextResponse.json({ ok: true });
+
+  return privateJson({ ok: true });
 }
