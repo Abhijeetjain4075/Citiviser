@@ -57,7 +57,7 @@ function queryFor(rows: unknown[]) {
   return query;
 }
 
-function setupTransaction(rows: unknown[]) {
+function setupTransaction(rows: unknown[][]) {
   const queue = [...rows];
   const insertValues = vi.fn().mockResolvedValue(undefined);
   const updateWhere = vi.fn().mockResolvedValue([]);
