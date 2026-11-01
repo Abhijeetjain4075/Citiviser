@@ -85,7 +85,10 @@ function reviewForm(decision: "approved" | "rejected", overrides: Record<string,
   form.set("requestId", requestRow.id);
   form.set("decision", decision);
   form.set("reason", "Reviewed the submitted property authority records and verified the claimant.");
-  if (decision === "approved") form.set("evidenceReference", "CASE-VERIFY-2026-001");
+  if (decision === "approved") {
+    form.set("evidenceReference", "CASE-VERIFY-2026-001");
+    form.set("evidenceReviewed", "on");
+  }
   for (const [key, value] of Object.entries(overrides)) form.set(key, value);
   return form;
 }
@@ -224,6 +227,18 @@ describe("secure venue claim request workflow", () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toMatch(/evidence/i);
+    expect(mocks.getDb).not.toHaveBeenCalled();
+    expect(mocks.promoteHostRole).not.toHaveBeenCalled();
+  });
+
+  it("rejects approval without an explicit evidence-review attestation", async () => {
+    const form = reviewForm("approved");
+    form.delete("evidenceReviewed");
+
+    const result = await reviewVenueClaimRequest(form);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/evidence must be reviewed/i);
     expect(mocks.getDb).not.toHaveBeenCalled();
     expect(mocks.promoteHostRole).not.toHaveBeenCalled();
   });
