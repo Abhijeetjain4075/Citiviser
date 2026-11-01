@@ -5,6 +5,7 @@ import { requireApiAuth } from "@/lib/auth";
 import { captureException, captureMessage } from "@/lib/sentry";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
+import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -70,23 +71,11 @@ export async function POST(req: NextRequest) {
     }),
   ]);
 
-  if (accountLimit.backendUnavailable || ipLimit.backendUnavailable) {
-    return jsonError(
-      "Request protection is temporarily unavailable. Please retry shortly.",
-      503,
-      { "Retry-After": "30" },
-    );
-  }
-
-  if (!accountLimit.allowed || !ipLimit.allowed) {
-    const resetAt = Math.max(accountLimit.resetAt, ipLimit.resetAt);
-    const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
-    return jsonError(
-      "Rate limit reached. Please try again later.",
-      429,
-      { "Retry-After": String(retryAfter) },
-    );
-  }
+  const rateLimitResponse = rateLimitFailureResponse([accountLimit, ipLimit], {
+    limited: "Rate limit reached. Please try again later.",
+    unavailable: "Request protection is temporarily unavailable. Please retry shortly.",
+  });
+  if (rateLimitResponse) return rateLimitResponse;
 
   const bounded = await readJsonWithinLimit(req, MAX_BODY_BYTES);
   if (!bounded.ok) {

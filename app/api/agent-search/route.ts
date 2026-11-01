@@ -14,6 +14,7 @@ import { checkRateLimit, getClientIP }      from "@/lib/rateLimit";
 import type { Venue }                       from "@/types";
 import { z }                                  from "zod";
 import { readJsonWithinLimit }                from "@/lib/requestBody";
+import { rateLimitFailureResponse }            from "@/lib/rateLimitResponse";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,12 +29,11 @@ type AgentVenue = Venue & {
 export async function POST(req: NextRequest) {
   // FIX P1-1 + MED-5: Distributed rate limiting — 30 searches per hour per IP.
   const rl = await checkRateLimit({ key: `agent-search:${getClientIP(req)}`, max: 30, failClosed: true, windowMs: 60 * 60 * 1000 });
-  if (!rl.allowed) {
-    return NextResponse.json(
-      { error: "Rate limit reached. Please wait before searching again." },
-      { status: 429, headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) } }
-    );
-  }
+  const rateLimitResponse = rateLimitFailureResponse([rl], {
+    limited: "Rate limit reached. Please wait before searching again.",
+    unavailable: "Search protection is temporarily unavailable. Please retry shortly.",
+  });
+  if (rateLimitResponse) return rateLimitResponse;
   try {
     const bounded = await readJsonWithinLimit(req, 16 * 1024);
     if (!bounded.ok) return NextResponse.json({ error: bounded.status === 413 ? "Payload too large" : "Invalid JSON body" }, { status: bounded.status });
