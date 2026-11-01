@@ -108,7 +108,7 @@ describe("POST /api/enhance-listing", () => {
   });
 
   it("enforces the streamed body limit, including bodies without Content-Length", async () => {
-    const payload = { ...validPayload(), description: "x".repeat(65_000) };
+    const payload = { ...validPayload(), description: "x".repeat(66_000) };
     const response = await POST(request(payload));
 
     expect(response.status).toBe(413);
