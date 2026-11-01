@@ -56,7 +56,7 @@ function setup(options: {
     update: vi.fn(() => ({ set: updateSet })),
     insert: vi.fn(() => ({ values: auditValues })),
   };
-  mocks.dbAtomic.mockImplementation(async (callback: (tx: typeof tx) => Promise<unknown>) => callback(tx));
+  mocks.dbAtomic.mockImplementation(async (callback: (transaction: any) => Promise<unknown>) => callback(tx));
   mocks.getDb.mockReturnValue({});
   return { tx, queries, updateSet, updateWhere, auditValues };
 }
