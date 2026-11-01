@@ -66,6 +66,9 @@ export async function createVenue(
   formData: FormData
 ): Promise<ActionResult<{ venueId: string }>> {
   const caller = await requireAuth();
+  if (!caller.email || !caller.emailVerified) {
+    return { success: false, error: "Verify your email address before submitting a property listing." };
+  }
   const amenities = formData.getAll("amenities") as string[];
 
   const raw = {
@@ -115,7 +118,7 @@ export async function createVenue(
     // Ensure the trusted Supabase app_metadata and public profile role are
     // synchronized before any host inventory write. A failure blocks listing
     // creation so the new host is not left with an unusable customer session.
-    await promoteHostRole(caller.uid, caller.isAdmin);
+    await promoteHostRole(caller.uid, caller.isAdmin, caller.email);
 
     // AI enhancement
     let aiDescription = "";
