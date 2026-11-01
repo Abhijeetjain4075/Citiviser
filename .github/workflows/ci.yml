@@ -120,3 +120,39 @@ jobs:
             ${{ runner.temp }}/citiviser-next-start.log
           if-no-files-found: warn
           retention-days: 14
+
+  migration-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: citiviser_contract
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d citiviser_contract"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Execute and verify security/index migrations twice on disposable PostgreSQL 17
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_contract
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0007_0008_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0007_revoke_unsafe_client_grants.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0007_revoke_unsafe_client_grants.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0008_admin_lead_queue_index.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0008_admin_lead_queue_index.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0007_0008_verify.sql
