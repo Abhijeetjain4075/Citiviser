@@ -75,7 +75,7 @@ function requestForm(overrides: Record<string, string> = {}) {
   const form = new FormData();
   form.set("venueId", "venue_legacy_123");
   form.set("authorityRelationship", "owner");
-  form.set("note", "I am the property owner and can provide ownership records.");
+  form.set("declarationAccepted", "on");
   for (const [key, value] of Object.entries(overrides)) form.set(key, value);
   return form;
 }
@@ -143,6 +143,16 @@ describe("secure venue claim request workflow", () => {
         ownershipTransferred: false,
       }),
     }));
+  });
+
+  it("requires an explicit authority declaration before a claim request", async () => {
+    const form = requestForm();
+    form.delete("declarationAccepted");
+
+    const result = await submitVenueClaimRequest(form);
+
+    expect(result.success).toBe(false);
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
   it("requires a verified Auth email and matching canonical profile before request creation", async () => {
