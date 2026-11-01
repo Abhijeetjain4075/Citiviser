@@ -75,16 +75,25 @@ export async function generateMetadata({
   });
 }
 // ── 3. DATA ACQUISITION PIPELINE (The Fuel Pump Catcher) ──────────────────
-async function getInitialVenues(): Promise<Venue[]> {
+type VenueInventoryState = "available" | "empty" | "unavailable";
+
+interface InitialVenueInventory {
+  venues: Venue[];
+  state: VenueInventoryState;
+}
+
+async function getInitialVenues(): Promise<InitialVenueInventory> {
   try {
-    // Public directory: published host listings only. Unclaimed/scraped rows
-    // are not real inventory and must not appear as bookable venues.
+    // Public directory: published host-claimed listings only. Unclaimed or
+    // scraped rows are intentionally excluded from bookable public inventory.
     const active = await listVenues({ status: "published" as const, limit: 100 });
     const rawVenues = active.map((v) => ({ ...v, id: v.id } as unknown as Venue));
-    return (compressPayload(rawVenues) as Venue[]) || [];
+    const venues = (compressPayload(rawVenues) as Venue[]) || [];
+    return { venues, state: venues.length > 0 ? "available" : "empty" };
   } catch (error) {
     console.error("Venues page fetch error:", error);
-    return [];
+    // Do not misreport a database outage as a genuinely empty catalogue.
+    return { venues: [], state: "unavailable" };
   }
 }
 // ── 4. DOM EXECUTION & UI RENDERING ───────────────────────────────────────
@@ -93,11 +102,12 @@ export default async function VenuesPage({
 }: {
   searchParams: Promise<{ category?: string; city?: string; q?: string }>;
 }) {
-  const [headersList, params, initialVenues] = await Promise.all([
+  const [headersList, params, inventory] = await Promise.all([
     headers(),
     searchParams,
     getInitialVenues(),
   ]);
+  const { venues: initialVenues, state: inventoryState } = inventory;
   
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
   const userCity = params.city || resolveDisplayCity(rawCity);
@@ -135,6 +145,7 @@ export default async function VenuesPage({
       {/* The Client-Side Filter Engine */}
       <VenuesClient
         initialVenues={initialVenues}
+        inventoryState={inventoryState}
         serverCity={userCity}
         initialParams={params}
       />

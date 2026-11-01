@@ -1,0 +1,118 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getSupabaseServer: vi.fn(),
+  getDb: vi.fn(),
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/server", () => ({ getSupabaseServer: mocks.getSupabaseServer }));
+vi.mock("@/db/client", () => ({ getDb: mocks.getDb }));
+
+import { promoteHostRole } from "./hostRole";
+
+function setup(options: {
+  metadata?: Record<string, unknown>;
+  authGetError?: boolean;
+  authUpdateError?: boolean;
+  missingUser?: boolean;
+  missingProfile?: boolean;
+} = {}) {
+  const user = options.missingUser ? null : {
+    id: "supabase-host-123",
+    app_metadata: options.metadata ?? { role: "customer", customFlag: "preserve" },
+  };
+  const getUserById = vi.fn().mockResolvedValue({
+    data: { user },
+    error: options.authGetError ? { message: "private auth detail" } : null,
+  });
+  const updateUserById = vi.fn().mockResolvedValue({
+    data: { user },
+    error: options.authUpdateError ? { message: "private auth update detail" } : null,
+  });
+  mocks.getSupabaseServer.mockReturnValue({
+    auth: { admin: { getUserById, updateUserById } },
+  });
+
+  const returning = vi.fn().mockResolvedValue(options.missingProfile ? [] : [{ id: "supabase-host-123" }]);
+  const where = vi.fn().mockReturnValue({ returning });
+  const set = vi.fn().mockReturnValue({ where });
+  mocks.getDb.mockReturnValue({
+    update: vi.fn(() => ({ set })),
+  });
+  return { getUserById, updateUserById, set, where, returning };
+}
+
+describe("promoteHostRole", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("promotes a customer in app_metadata and the canonical profile mirror", async () => {
+    const db = setup();
+
+    await promoteHostRole("supabase-host-123");
+
+    expect(db.getUserById).toHaveBeenCalledWith("supabase-host-123");
+    expect(db.updateUserById).toHaveBeenCalledWith("supabase-host-123", {
+      app_metadata: { customFlag: "preserve", role: "host" },
+    });
+    expect(db.set).toHaveBeenCalledWith({ isHost: true, isAdmin: false, role: "host" });
+    expect(db.returning).toHaveBeenCalled();
+  });
+
+  it("keeps an existing host role and only repairs the profile mirror", async () => {
+    const db = setup({ metadata: { role: "host", customFlag: "preserve" } });
+
+    await promoteHostRole("supabase-host-123");
+
+    expect(db.updateUserById).not.toHaveBeenCalled();
+    expect(db.set).toHaveBeenCalledWith({ isHost: true, isAdmin: false, role: "host" });
+  });
+
+  it("never downgrades an existing administrator", async () => {
+    const db = setup({ metadata: { role: "admin", customFlag: "preserve" } });
+
+    await promoteHostRole("supabase-host-123");
+
+    expect(db.updateUserById).not.toHaveBeenCalled();
+    expect(db.set).toHaveBeenCalledWith({ isHost: true, isAdmin: true, role: "admin" });
+  });
+
+  it("preserves bootstrap-admin authority even if app_metadata lacks the admin role", async () => {
+    const db = setup({ metadata: { role: "customer", customFlag: "preserve" } });
+
+    await promoteHostRole("supabase-host-123", true);
+
+    expect(db.updateUserById).toHaveBeenCalledWith("supabase-host-123", {
+      app_metadata: { customFlag: "preserve", role: "admin" },
+    });
+    expect(db.set).toHaveBeenCalledWith({ isHost: true, isAdmin: true, role: "admin" });
+  });
+
+  it("blocks when Supabase cannot return the authenticated user", async () => {
+    const db = setup({ authGetError: true });
+
+    await expect(promoteHostRole("supabase-host-123")).rejects.toThrow(/Host access could not be synchronized/);
+    expect(db.set).not.toHaveBeenCalled();
+  });
+
+  it("blocks when updating Supabase app_metadata fails", async () => {
+    const db = setup({ authUpdateError: true });
+
+    await expect(promoteHostRole("supabase-host-123")).rejects.toThrow(/Host access could not be synchronized/);
+    expect(db.set).not.toHaveBeenCalled();
+  });
+
+  it("blocks when the canonical public.users mirror row is missing", async () => {
+    const db = setup({ missingProfile: true });
+
+    await expect(promoteHostRole("supabase-host-123")).rejects.toThrow(/Host access could not be synchronized/);
+  });
+
+  it("rejects invalid UIDs before calling privileged Auth or database APIs", async () => {
+    setup();
+
+    await expect(promoteHostRole(" ")).rejects.toThrow(/Host access could not be synchronized/);
+    expect(mocks.getSupabaseServer).not.toHaveBeenCalled();
+    expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+});

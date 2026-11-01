@@ -51,7 +51,7 @@ async function verify(): Promise<Caller> {
     isHost,
     name: payload.user_metadata?.full_name ?? payload.user_metadata?.name ?? payload.name,
     photo: payload.user_metadata?.avatar_url ?? payload.picture,
-    role: payload.app_metadata?.role ?? undefined,
+    role: isAdmin ? "admin" : (isHost ? "host" : payload.app_metadata?.role ?? undefined),
   };
 
   try {
@@ -67,7 +67,24 @@ async function verify(): Promise<Caller> {
       isHost,
     });
   } catch (err) {
-    console.error("[auth] ensureUserRow failed:", err);
+    // Profile creation is a prerequisite for operations backed by public.users
+    // and its foreign keys. Never return an authenticated Caller when the
+    // canonical profile mirror is absent or inconsistent. Avoid logging the
+    // raw database error: drivers may include SQL, bind values, email, phone,
+    // identifiers, hosts and connection details.
+    const candidate = err as { code?: unknown; cause?: { code?: unknown } };
+    const rawCode = candidate?.code ?? candidate?.cause?.code;
+    const code = typeof rawCode === "string" && /^[0-9A-Z_]{1,16}$/.test(rawCode)
+      ? rawCode
+      : undefined;
+    console.error("[auth] profile mirror failed; request blocked.", {
+      errorName: err instanceof Error ? err.name : "UnknownError",
+      ...(code ? { code } : {}),
+    });
+    throw new AuthError(
+      "Account setup is temporarily unavailable. Please try again.",
+      "PROFILE_SYNC_UNAVAILABLE",
+    );
   }
 
   return caller;
@@ -106,8 +123,33 @@ export async function getOptionalCaller(): Promise<Caller | null> {
 export async function requireApiAuth(_request: Request): Promise<Caller | Response> {
   try { return await verify(); }
   catch (err) {
+    if (err instanceof AuthError && err.code === "PROFILE_SYNC_UNAVAILABLE") {
+      return new Response(JSON.stringify({
+        ok: false,
+        error: err.message,
+        code: err.code,
+      }), {
+        status: 503,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          "Retry-After": "30",
+        },
+      });
+    }
+
     const message = err instanceof AuthError ? err.message : "Unauthorized";
-    return new Response(JSON.stringify({ ok: false, error: message, code: "UNAUTHORIZED" }), { status: 401, headers: { "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({
+      ok: false,
+      error: message,
+      code: err instanceof AuthError ? err.code : "UNAUTHORIZED",
+    }), {
+      status: 401,
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      },
+    });
   }
 }
 

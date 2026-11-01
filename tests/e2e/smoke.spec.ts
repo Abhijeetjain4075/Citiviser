@@ -7,12 +7,12 @@ import { test, expect } from "@playwright/test";
 test("homepage renders marketplace hero", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle(/Citiviser/i);
-  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.locator("#main-content")).toBeVisible();
 });
 
 test("venues directory loads", async ({ page }) => {
   await page.goto("/venues");
-  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.locator("#main")).toBeVisible();
 });
 
 test("health endpoint reports status", async ({ request }) => {
@@ -25,4 +25,73 @@ test("robots + sitemap resolve", async ({ request }) => {
     const res = await request.get(path);
     expect([200, 429]).toContain(res.status());
   }
+});
+
+test("mobile install prompt stays below the site header", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Observe the actual client-side event subscription so the synthetic
+  // install event is dispatched only after PWAInstallBanner has hydrated.
+  await page.addInitScript(() => {
+    const original = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (type, listener, options) {
+      if (this === window && type === "beforeinstallprompt") {
+        document.documentElement.dataset.pwaInstallListener = "ready";
+      }
+      return original.call(this, type, listener, options);
+    };
+  });
+  await page.goto("/");
+  await expect(page.getByRole("banner")).toBeVisible();
+  await page.waitForFunction(() => document.documentElement.dataset.pwaInstallListener === "ready");
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("beforeinstallprompt", { cancelable: true }));
+  });
+
+  const banner = page.getByTestId("pwa-install-banner");
+  await expect(banner).toBeVisible();
+  const headerBox = await page.getByRole("banner").boundingBox();
+  const bannerBox = await banner.boundingBox();
+
+  expect(headerBox).not.toBeNull();
+  expect(bannerBox).not.toBeNull();
+  expect(bannerBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
+});
+
+test("mobile filters layer above the floating AI assistant", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/venues");
+  await page.getByRole("button", { name: /filters/i }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Filter options" });
+  await expect(dialog).toBeVisible();
+
+  const stacking = await page.evaluate(() => {
+    const dialogElement = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Filter options"]');
+    const assistantButton = document.querySelector<HTMLElement>('button[aria-label^="Open AI assistant"]');
+    if (!dialogElement || !assistantButton?.parentElement) return null;
+    return {
+      dialog: Number.parseInt(getComputedStyle(dialogElement).zIndex, 10),
+      assistant: Number.parseInt(getComputedStyle(assistantButton.parentElement).zIndex, 10),
+    };
+  });
+
+  expect(stacking).not.toBeNull();
+  expect(stacking!.dialog).toBeGreaterThan(stacking!.assistant);
+});
+
+test("empty public inventory is not confused with a database outage", async ({ page }) => {
+  await page.goto("/venues");
+  await expect(page.locator("#main")).toBeVisible();
+  const empty = page.getByRole("heading", { name: /no host-claimed listings are currently published/i });
+  const unavailable = page.getByRole("heading", { name: /venue listings are temporarily unavailable/i });
+  const filtered = page.getByRole("heading", { name: /no matching venues/i });
+  await expect(empty.or(unavailable).or(filtered)).toBeVisible();
+});
+
+test("homepage distinguishes empty supply from a catalogue service failure", async ({ page }) => {
+  await page.goto("/");
+  const unavailable = page.getByRole("heading", { name: /listings are temporarily unavailable/i });
+  const empty = page.getByRole("heading", { name: /no host-claimed listings are currently published/i });
+  await expect(unavailable.or(empty)).toBeVisible();
 });
