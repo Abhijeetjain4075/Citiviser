@@ -222,7 +222,7 @@ See [PRD.md §12](./PRD.md#12-glossary) for product-facing terms. Technical-only
 ### 16.1 Discovery boundary
 
 - Guest-facing venue list/detail endpoints continue to exclude ownerless inventory.
-- Authenticated host discovery uses `GET /api/host/claimable-venues?q=...`; require a valid session and verified email before searching.
+- Authenticated host discovery uses `GET /api/host/claimable-venues?q=...`; require a valid session and verified email before searching. Both discovery and detail are rate-limited by account and IP; the claim-request action also enforces three requests per account per hour and twelve per IP per hour, failing closed if the limiter is unavailable.
 - Search is prefix-based, bounded to 3–80 characters and 20 results, and rate-limited per account and IP. Responses contain only venue name/type/city/state and stable ID.
 - The separate `GET /api/host/claimable-venues/[id]` endpoint returns the minimum context required to identify a candidate; it does not return street address, prices, images, owner contacts, payout details, status, verification metadata or internal audit fields.
 - Both endpoints exclude soft-deleted, owned and non-claimable records, plus records with active bookings or active guest inquiries/quotes. Responses are private/no-store. Rate-limit storage failure returns service unavailable rather than bypassing controls.
@@ -230,9 +230,9 @@ See [PRD.md §12](./PRD.md#12-glossary) for product-facing terms. Technical-only
 ### 16.2 Request and approval state machine
 
 1. A signed-in, verified-email claimant submits a request with a declared authority relationship and a required declaration checkbox confirming they can provide independent authority evidence. The request form collects no free-text note or identity-document content.
-2. The server revalidates the canonical Supabase UID profile and locks the venue row.
+2. The server revalidates the canonical Supabase UID profile and locks the venue row. At approval, the current Supabase Auth user must still have the same verified email as the canonical profile; the locked profile email is compared again before assignment.
 3. The request is appended to `moderation_logs` as `venue_claim_request`; no `owner_uid`, owner contact, UPI, role, listing status or booking permissions change.
-4. A privileged administrator reviews an independently retained evidence/case reference and records an append-only `venue_claim_review` event with an explicit decision and reason.
+4. A privileged administrator reviews an independently retained evidence/case reference and records an append-only `venue_claim_review` event with an explicit decision, decision reason, evidence reference and persisted `evidenceReviewed=true` attestation. The same attestation is copied into `audit_log`.
 5. Approval re-locks and re-checks the request, venue and claimant; blocks active bookings/inquiries; assigns the verified claimant UID; clears legacy owner phone and UPI; sets listing status to `pending` and `verified=false`.
 6. The host role is synchronized through the trusted Supabase Auth Admin API. Publication is a separate moderation decision and cannot be inferred from claim approval.
 7. Rejection leaves venue ownership and publication state unchanged.
@@ -242,8 +242,10 @@ See [PRD.md §12](./PRD.md#12-glossary) for product-facing terms. Technical-only
 To prevent a new guest inquiry/payment from racing an ownership transfer, workflows touching a venue and its dependent leads/bookings use a consistent parent-first lock order:
 
 - New inquiry: lock venue row, revalidate publication/owner/capacity, then insert the lead in the same transaction.
+- Quote submission: read the lead's venue pointer without locking; lock venue; lock lead; revalidate ownership/publication and quote state; then write quote state.
 - UTR submission: read the lead's venue pointer without locking; lock venue; lock lead; revalidate both; then insert booking and ledger events.
 - Claim request/approval: lock venue before checking dependent active bookings/leads and before ownership changes.
+- Admin ownership recovery: lock venue, then active bookings and leads; require a reason and append a privileged audit record in the same transaction.
 
 Any new workflow that creates or transitions a lead/booking must preserve this order. Row locks must not be treated as substitutes for database constraints; the active-booking uniqueness invariant remains independently enforced at the database layer.
 
