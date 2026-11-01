@@ -170,9 +170,10 @@ export default function AIAssistant() {
     // or closed a modal. Coalesce mutation bursts into one animation frame.
     let scheduledFrame: number | null = null;
     const scheduleModalIsolationSync = () => {
-      if (scheduledFrame !== null) {
-        window.cancelAnimationFrame(scheduledFrame);
-      }
+      // Coalesce the current mutation burst, but never cancel/restart a frame
+      // already queued: continuous unrelated DOM mutations must not starve
+      // the reconciliation that restores the assistant after a modal closes.
+      if (scheduledFrame !== null) return;
       scheduledFrame = window.requestAnimationFrame(() => {
         scheduledFrame = null;
         syncModalIsolation();
