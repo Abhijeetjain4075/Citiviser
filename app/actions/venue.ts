@@ -2,6 +2,7 @@
 // app/actions/venue.ts — Enterprise Venue Engine (Postgres-backed)
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { dbAtomic } from "@/db/client";
@@ -18,6 +19,7 @@ import type { ActionResult } from "@/types";
 import { z } from "zod";
 import { promoteHostRole } from "@/lib/hostRole";
 import { Schemas } from "@/lib/validation";
+import { checkRateLimit } from "@/db/repo/rateLimit";
 
 const VenueSchema = z.object({
   propertyName:      z.string().trim().min(5,  "Property name must be at least 5 characters"),
@@ -120,10 +122,40 @@ export async function createVenue(
     // creation so the new host is not left with an unusable customer session.
     await promoteHostRole(caller.uid, caller.isAdmin, caller.email);
 
-    // AI enhancement
+    // AI enhancement is optional, but every paid model call must consume the
+    // same distributed account/IP budget as POST /api/enhance-listing.
+    // Fail closed for AI spend; keep the host's own description when the
+    // quota is exhausted or the limiter cannot verify this request.
     let aiDescription = "";
     try {
-      const aiResult = await enhanceVenueListing({
+      const requestHeaders = await headers();
+      const clientIp = (
+        requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+        requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+        requestHeaders.get("x-real-ip") ||
+        "unknown"
+      ).slice(0, 45);
+      const [accountLimit, ipLimit] = await Promise.all([
+        checkRateLimit({
+          key: `enhance:account:${caller.uid}`,
+          max: 20,
+          windowMs: 60 * 60 * 1000,
+          failClosed: true,
+        }),
+        checkRateLimit({
+          key: `enhance:ip:${clientIp}`,
+          max: 20,
+          windowMs: 60 * 60 * 1000,
+          failClosed: true,
+        }),
+      ]);
+
+      if (accountLimit.backendUnavailable || ipLimit.backendUnavailable) {
+        console.warn("[Venue Engine] AI enhancement skipped: rate-limit store unavailable.");
+      } else if (!accountLimit.allowed || !ipLimit.allowed) {
+        console.warn("[Venue Engine] AI enhancement skipped: hourly quota reached.");
+      } else {
+        const aiResult = await enhanceVenueListing({
         propertyName:     data.propertyName,
         category:         data.category,
         location:         data.location,
@@ -133,9 +165,10 @@ export async function createVenue(
         price:            data.price,
         amenities:        data.amenities,
         description:      data.description,
-      });
-      aiDescription = aiResult.aiDescription ?? "";
-    } catch (aiErr: any) {
+        });
+        aiDescription = aiResult.aiDescription ?? "";
+      }
+    } catch (aiErr: unknown) {
       console.error("[Venue Engine] AI enhancement failed:", aiErr);
     }
 
