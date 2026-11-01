@@ -266,6 +266,17 @@ describe("secure venue claim request workflow", () => {
     expect(mocks.promoteHostRole).not.toHaveBeenCalled();
   });
 
+  it("rejects evidence references containing control characters or unsafe separators", async () => {
+    const form = reviewForm("approved", { evidenceReference: "CASE-VERIFY-2026-001\\nforged" });
+
+    const result = await reviewVenueClaimRequest(form);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/6–160 character evidence\/case reference/i);
+    expect(mocks.getDb).not.toHaveBeenCalled();
+    expect(mocks.promoteHostRole).not.toHaveBeenCalled();
+  });
+
   it("rejects approval without an explicit evidence-review attestation", async () => {
     const form = reviewForm("approved");
     form.delete("evidenceReviewed");
