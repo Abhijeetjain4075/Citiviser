@@ -95,6 +95,18 @@ describe("POST /api/enhance-listing", () => {
     expect(mocks.enhanceVenueListing).not.toHaveBeenCalled();
   });
 
+  it("returns 503 when the fail-closed rate-limit store is unavailable", async () => {
+    mocks.checkRateLimit
+      .mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now(), backendUnavailable: true })
+      .mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now(), backendUnavailable: true });
+
+    const response = await POST(request(validPayload()));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("30");
+    expect(mocks.enhanceVenueListing).not.toHaveBeenCalled();
+  });
+
   it("enforces the streamed body limit, including bodies without Content-Length", async () => {
     const payload = { ...validPayload(), description: "x".repeat(65_000) };
     const response = await POST(request(payload));

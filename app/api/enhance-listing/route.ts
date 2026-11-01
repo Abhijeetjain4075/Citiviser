@@ -70,6 +70,14 @@ export async function POST(req: NextRequest) {
     }),
   ]);
 
+  if (accountLimit.backendUnavailable || ipLimit.backendUnavailable) {
+    return jsonError(
+      "Request protection is temporarily unavailable. Please retry shortly.",
+      503,
+      { "Retry-After": "30" },
+    );
+  }
+
   if (!accountLimit.allowed || !ipLimit.allowed) {
     const resetAt = Math.max(accountLimit.resetAt, ipLimit.resetAt);
     const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
