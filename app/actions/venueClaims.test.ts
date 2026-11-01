@@ -48,6 +48,7 @@ const requestRow = {
   claimantUid: "host-123",
   type: "venue_claim_request",
   decision: "submitted",
+  scores: { authorityRelationship: "owner", declarationAccepted: true },
 };
 
 function queryFor(rows: unknown[]) {
@@ -151,6 +152,13 @@ describe("secure venue claim request workflow", () => {
         ownershipTransferred: false,
       }),
     }));
+  });
+
+  it("rejects representative or property-manager requests from the owner-transfer workflow", async () => {
+    const result = await submitVenueClaimRequest(requestForm({ authorityRelationship: "property_manager" }));
+
+    expect(result.success).toBe(false);
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
   it("requires an explicit authority declaration before a claim request", async () => {
@@ -292,6 +300,27 @@ describe("secure venue claim request workflow", () => {
     expect(tx.update).not.toHaveBeenCalled();
     expect(updateSet).not.toHaveBeenCalled();
     expect(insertValues).not.toHaveBeenCalled();
+  });
+
+  it("blocks owner-level approval for a request submitted by a representative", async () => {
+    const representativeRequest = {
+      ...requestRow,
+      scores: { authorityRelationship: "property_manager" },
+    };
+    mocks.getDb.mockReturnValue({
+      select: vi.fn(() => ({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue([representativeRequest]),
+      })),
+    });
+
+    const result = await reviewVenueClaimRequest(reviewForm("approved"));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/only a legal property owner/i);
+    expect(mocks.promoteHostRole).not.toHaveBeenCalled();
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
   it("transfers ownership only after admin approval and keeps publication pending", async () => {
