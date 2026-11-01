@@ -39,12 +39,19 @@ describe("0007 direct Data API grant hardening migration", () => {
     expect(migrationSql).toContain("RAISE EXCEPTION");
   });
 
-  it("is registered as the next migration after 0006", () => {
-    expect(journal.entries.at(-1)).toMatchObject({
+  it("is registered immediately after migration 0006", () => {
+    const migrationIndex = journal.entries.findIndex(
+      (entry) => entry.tag === "0007_revoke_unsafe_client_grants",
+    );
+    expect(migrationIndex).toBe(7);
+    expect(journal.entries[migrationIndex - 1]).toMatchObject({
+      idx: 6,
+      tag: "0006_rls_performance_and_explicit_denies",
+    });
+    expect(journal.entries[migrationIndex]).toMatchObject({
       idx: 7,
       tag: "0007_revoke_unsafe_client_grants",
       when: 1793292000000,
     });
-    expect(journal.entries).toHaveLength(8);
   });
 });
