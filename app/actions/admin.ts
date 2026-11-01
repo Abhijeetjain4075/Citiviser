@@ -283,6 +283,9 @@ export async function adminResetVenueClaim(formData: FormData): Promise<ActionRe
       const rows = await tx.select().from(venues).where(eq(venues.id, parsed.data.venueId)).limit(1).for("update");
       if (rows.length === 0) throw new Error("Venue not found.");
       const venue = rows[0];
+      if (venue.deletedAt || venue.status === "deleted") {
+        throw new Error("Cannot reset a deleted listing. Restore it through the separate restore workflow.");
+      }
       if (venue.ownerUid === null) throw new Error("Venue is already unclaimed.");
 
       const activeBookings = await tx
