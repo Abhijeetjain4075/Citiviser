@@ -95,11 +95,33 @@ test("mobile filter modal isolates the floating AI assistant from keyboard focus
         hasLayoutBox: modal.getClientRects().length > 0,
         visibility: getComputedStyle(modal).visibility,
       }));
+    const ancestors: Array<Record<string, unknown>> = [];
+    let node: HTMLElement | null = root;
+    while (node) {
+      const style = getComputedStyle(node);
+      const rect = node.getBoundingClientRect();
+      ancestors.push({
+        tag: node.tagName,
+        id: node.id || null,
+        className: typeof node.className === "string" ? node.className : null,
+        hidden: node.hidden,
+        display: style.display,
+        visibility: style.visibility,
+        opacity: style.opacity,
+        contentVisibility: style.contentVisibility,
+        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      });
+      node = node.parentElement;
+    }
     return {
       rootHidden: root?.hidden,
       rootAriaHidden: root?.getAttribute("aria-hidden"),
       rootInert: root?.hasAttribute("inert"),
+      rootConnected: root?.isConnected,
+      rootRectCount: root?.getClientRects().length,
+      duplicateIds: document.querySelectorAll("#citiviser-ai-assistant").length,
       isolationState: root?.dataset.modalIsolationActive,
+      ancestors,
       activeModals,
     };
   });
