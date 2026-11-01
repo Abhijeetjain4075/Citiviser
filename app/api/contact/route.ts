@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
+import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,13 +29,12 @@ export async function POST(req: NextRequest) {
   // ── 1. Distributed rate limiting (5 requests per 15 minutes per IP) ──
   // Distributed Postgres-backed limiter; the counter is shared across Vercel instances.
   const ip = getClientIP(req);
-  const rl = await checkRateLimit({ key: `contact:${ip}`, max: 5, windowMs: 15 * 60 * 1000 });
-  if (!rl.allowed) {
-    return NextResponse.json(
-      { error: "Too many requests. Please wait 15 minutes before trying again." },
-      { status: 429, headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) } }
-    );
-  }
+  const rl = await checkRateLimit({ key: `contact:${ip}`, max: 5, failClosed: true, windowMs: 15 * 60 * 1000 });
+  const rateLimitResponse = rateLimitFailureResponse([rl], {
+    limited: "Too many requests. Please wait 15 minutes before trying again.",
+    unavailable: "Contact protection is temporarily unavailable. Please try again shortly.",
+  });
+  if (rateLimitResponse) return rateLimitResponse;
 
   try {
     const parsedBody = await readJsonWithinLimit(req, 64 * 1024);

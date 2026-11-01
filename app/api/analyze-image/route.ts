@@ -6,6 +6,7 @@ import { requireAuth } from "@/lib/auth";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { z } from "zod";
+import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -74,13 +75,11 @@ export async function POST(req: NextRequest) {
     checkRateLimit({ key: `analyze-image:user:${caller.uid}`, max: 20, failClosed: true, windowMs: 60 * 60 * 1000 }),
     checkRateLimit({ key: `analyze-image:ip:${getClientIP(req)}`, max: 30, failClosed: true, windowMs: 60 * 60 * 1000 }),
   ]);
-  const limit = !userLimit.allowed ? userLimit : !ipLimit.allowed ? ipLimit : null;
-  if (limit) {
-    return NextResponse.json({ error: "Image review limit reached. Please try again later." }, {
-      status: 429,
-      headers: { "Retry-After": String(Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000))) },
-    });
-  }
+  const rateLimitResponse = rateLimitFailureResponse([userLimit, ipLimit], {
+    limited: "Image review limit reached. Please try again later.",
+    unavailable: "Image review protection is temporarily unavailable. Please retry shortly.",
+  });
+  if (rateLimitResponse) return rateLimitResponse;
 
   const bounded = await readJsonWithinLimit(req, 4 * 1024);
   if (!bounded.ok) {

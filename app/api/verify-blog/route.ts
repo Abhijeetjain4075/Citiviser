@@ -5,6 +5,7 @@ import { captureMessage } from "@/lib/sentry";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { z } from "zod";
+import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,13 +36,11 @@ export async function POST(req: NextRequest) {
     failClosed: true,
     windowMs: 60 * 60 * 1000,
   });
-  const limit = !userLimit.allowed ? userLimit : !ipLimit.allowed ? ipLimit : null;
-  if (limit) {
-    return NextResponse.json({ error: "AI review limit reached. Please try again later." }, {
-      status: 429,
-      headers: { "Retry-After": String(Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000))) },
-    });
-  }
+  const rateLimitResponse = rateLimitFailureResponse([userLimit, ipLimit], {
+    limited: "AI review limit reached. Please try again later.",
+    unavailable: "AI review protection is temporarily unavailable. Please retry shortly.",
+  });
+  if (rateLimitResponse) return rateLimitResponse;
 
   const bounded = await readJsonWithinLimit(req, MAX_BODY_BYTES);
   if (!bounded.ok) {

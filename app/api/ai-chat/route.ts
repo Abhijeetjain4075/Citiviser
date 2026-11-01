@@ -16,6 +16,7 @@ import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import type { Venue } from "@/types";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import { readJsonWithinLimit } from "@/lib/requestBody";
+import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -150,12 +151,11 @@ export async function POST(req: NextRequest) {
   // instances in the region.
   const ip = getClientIP(req);
   const rl = await checkRateLimit({ key: `ai-chat:${ip}`, max: 20, failClosed: true, windowMs: 60 * 60 * 1000 });
-  if (!rl.allowed) {
-    return NextResponse.json({
-        error: "Rate limit reached. Please wait before sending more messages.",
-        resetAt: rl.resetAt,
-      }, { status: 429, headers: { "Retry-After": String(Math.ceil((rl.resetAt - Date.now()) / 1000)) } });
-  }
+  const rateLimitResponse = rateLimitFailureResponse([rl], {
+    limited: "Rate limit reached. Please wait before sending more messages.",
+    unavailable: "Chat protection is temporarily unavailable. Please retry shortly.",
+  });
+  if (rateLimitResponse) return rateLimitResponse;
 
   try {
     const bounded = await readJsonWithinLimit(req, 96 * 1024);
