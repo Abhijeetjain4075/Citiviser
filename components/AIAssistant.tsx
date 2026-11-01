@@ -146,7 +146,11 @@ export default function AIAssistant() {
         modal.getClientRects().length > 0 &&
         getComputedStyle(modal).visibility !== "hidden"
       ));
-      root.hidden = activeModal;
+      // This observer watches the `hidden` attribute too. Keep the write
+      // idempotent so changing this root cannot recursively wake the observer.
+      if (root.hidden !== activeModal) {
+        root.hidden = activeModal;
+      }
 
       if (activeModal) {
         root.setAttribute("aria-hidden", "true");
