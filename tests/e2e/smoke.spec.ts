@@ -105,6 +105,7 @@ test("database-backed detail failures do not become streamed HTTP 200 soft 404s"
   const paths = [
     "/blog/no-such-article-citiviser-audit-2026",
     "/venues/no-such-venue-citiviser-audit-2026",
+    "/track/no-such-request-citiviser-audit-2026",
   ];
 
   for (const path of paths) {
