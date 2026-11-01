@@ -36,7 +36,7 @@
     "drizzle-orm": "^0.45.4",
     "groq-sdk": "^0.15.0",
     "ipaddr.js": "2.5.0",
-    "isomorphic-dompurify": "^3.19.0",
+    "isomorphic-dompurify": "^4.6.0",
     "jose": "^6.2.13",
     "lucide-react": "^0.511.0",
     "next": "16.4.3",
