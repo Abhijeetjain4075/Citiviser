@@ -28,7 +28,10 @@ const ClaimReviewSchema = z.object({
   requestId: z.string().trim().min(8).max(120),
   decision: z.enum(["approved", "rejected"]),
   reason: z.string().trim().min(12).max(1200),
-  evidenceReference: z.string().trim().min(6).max(160).optional().or(z.literal("")),
+  evidenceReference: z.string().trim()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{5,159}$/, "Use a 6–160 character evidence/case reference.")
+    .optional()
+    .or(z.literal("")),
   evidenceReviewed: z.boolean(),
 });
 
@@ -41,6 +44,21 @@ class VenueClaimWorkflowError extends Error {
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof VenueClaimWorkflowError ? error.message : fallback;
+}
+
+function safelyRevalidateClaimPaths(paths: string[]): void {
+  for (const path of paths) {
+    try {
+      revalidatePath(path);
+    } catch (error) {
+      // poka-yoke: a cache invalidation failure after commit must not make
+      // callers retry an already-persisted claim/ownership transaction.
+      console.error("[venueClaims] post-commit revalidation failed.", {
+        path,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+  }
 }
 
 /**
@@ -256,8 +274,7 @@ export async function submitVenueClaimRequest(
       });
     });
 
-    revalidatePath("/admin/venue-claims");
-    revalidatePath("/host");
+    safelyRevalidateClaimPaths(["/admin/venue-claims", "/host"]);
     return { success: true, data: { venueId: data.venueId, requestId } };
   } catch (error) {
     return { success: false, error: errorMessage(error, "The claim request could not be submitted.") };
@@ -560,12 +577,9 @@ export async function reviewVenueClaimRequest(
     }
 
     if (data.decision === "approved") {
-      revalidatePath("/");
-      revalidatePath("/venues");
-      revalidatePath("/host");
+      safelyRevalidateClaimPaths(["/", "/venues", "/host"]);
     }
-    revalidatePath("/admin/venue-claims");
-    revalidatePath("/admin");
+    safelyRevalidateClaimPaths(["/admin/venue-claims", "/admin"]);
     return { success: true, data: { venueId: claimRequest.venueId } };
   } catch (error) {
     return { success: false, error: errorMessage(error, "The claim decision could not be completed.") };
