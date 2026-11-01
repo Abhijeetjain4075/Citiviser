@@ -70,9 +70,12 @@ test("mobile filter modal isolates the floating AI assistant from keyboard focus
   const dialog = page.getByRole("dialog", { name: "Filter options" });
   await expect(dialog).toBeVisible();
 
-  await expect(assistantRoot).toBeHidden();
+  // The wrapper has no layout box because its only child is position:fixed.
+  // Assert its semantic isolation state, and visibility of the real control.
+  await expect(assistantRoot).toHaveAttribute("hidden", "");
   await expect(assistantRoot).toHaveAttribute("aria-hidden", "true");
   await expect(assistantRoot).toHaveAttribute("inert", "");
+  await expect(assistantButton).toBeHidden();
   const assistantOwnsFocus = await assistantRoot.evaluate(
     (element) => element.contains(document.activeElement),
   );
@@ -86,55 +89,16 @@ test("mobile filter modal isolates the floating AI assistant from keyboard focus
 
   await page.getByRole("button", { name: "Close filters" }).click();
   await expect(dialog).toBeHidden();
-  const modalIsolationDiagnostic = await page.evaluate(() => {
-    const root = document.querySelector<HTMLElement>("#citiviser-ai-assistant");
-    const activeModals = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"]'))
-      .map((modal) => ({
-        label: modal.getAttribute("aria-label"),
-        hidden: modal.hidden,
-        hasLayoutBox: modal.getClientRects().length > 0,
-        visibility: getComputedStyle(modal).visibility,
-      }));
-    const ancestors: Array<Record<string, unknown>> = [];
-    let node: HTMLElement | null = root;
-    while (node) {
-      const style = getComputedStyle(node);
-      const rect = node.getBoundingClientRect();
-      ancestors.push({
-        tag: node.tagName,
-        id: node.id || null,
-        className: typeof node.className === "string" ? node.className : null,
-        hidden: node.hidden,
-        display: style.display,
-        visibility: style.visibility,
-        opacity: style.opacity,
-        contentVisibility: style.contentVisibility,
-        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-      });
-      node = node.parentElement;
-    }
-    return {
-      rootHidden: root?.hidden,
-      rootAriaHidden: root?.getAttribute("aria-hidden"),
-      rootInert: root?.hasAttribute("inert"),
-      rootConnected: root?.isConnected,
-      rootRectCount: root?.getClientRects().length,
-      duplicateIds: document.querySelectorAll("#citiviser-ai-assistant").length,
-      isolationState: root?.dataset.modalIsolationActive,
-      ancestors,
-      activeModals,
-    };
-  });
-  console.log("[modal-isolation-diagnostic]", JSON.stringify(modalIsolationDiagnostic));
   await expect.poll(() => page.locator('[aria-modal="true"]').evaluateAll(
     (elements) => elements.filter((element) => {
       const modal = element as HTMLElement;
       return !modal.hidden && modal.getClientRects().length > 0 && getComputedStyle(modal).visibility !== "hidden";
     }).length,
   )).toBe(0);
-  await expect(assistantRoot).toBeVisible();
+  await expect(assistantRoot).not.toHaveAttribute("hidden");
   await expect(assistantRoot).not.toHaveAttribute("aria-hidden", "true");
   await expect(assistantRoot).not.toHaveAttribute("inert");
+  await expect(assistantButton).toBeVisible();
 });
 
 test("empty public inventory is not confused with a database outage", async ({ page }) => {
