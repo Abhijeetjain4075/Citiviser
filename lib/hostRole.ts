@@ -35,7 +35,11 @@ export async function assertVerifiedAuthIdentity(uid: string, expectedEmail: str
  * and never downgrade an administrator. A failed Auth or database update is
  * surfaced so callers can block the corresponding listing/claim write.
  */
-export async function promoteHostRole(uid: string, callerIsAdmin = false): Promise<void> {
+export async function promoteHostRole(
+  uid: string,
+  callerIsAdmin = false,
+  expectedVerifiedEmail?: string,
+): Promise<void> {
   const canonicalUid = typeof uid === "string" ? uid.trim() : "";
   if (!canonicalUid || canonicalUid.length > 128) {
     throw new Error("Host access could not be synchronized. Please sign in again.");
@@ -45,6 +49,14 @@ export async function promoteHostRole(uid: string, callerIsAdmin = false): Promi
   const { data, error } = await supabase.auth.admin.getUserById(canonicalUid);
   if (error || !data.user) {
     throw new Error("Host access could not be synchronized. Please retry or contact support.");
+  }
+
+  if (expectedVerifiedEmail !== undefined) {
+    const expected = expectedVerifiedEmail.trim().toLowerCase();
+    const actual = typeof data.user.email === "string" ? data.user.email.trim().toLowerCase() : "";
+    if (!expected || actual !== expected || !data.user.email_confirmed_at) {
+      throw new Error("Host access could not be synchronized. The claimant's current verified email has changed.");
+    }
   }
 
   const currentMetadata = (data.user.app_metadata ?? {}) as Record<string, unknown>;
