@@ -142,7 +142,7 @@ describe("POST /api/contact", () => {
     const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
     const sent = JSON.parse(String(options.body));
     expect(sent.from).toBe("Citiviser <contact@example.test>");
-    expect(sent.replyTo).toBe(payload.email);
+    expect(sent.reply_to).toBe(payload.email);
     expect(sent.html).toContain("&lt;img");
     expect(sent.html).toContain("&lt;script&gt;");
     expect(sent.html).not.toContain("<img");
