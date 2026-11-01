@@ -9,7 +9,7 @@ import { dispatchNotification } from "@/db/repo/notifications";
 import { getUserById } from "@/db/repo/users";
 import { requireAdmin, requireAuth } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { promoteHostRole } from "@/lib/hostRole";
+import { assertVerifiedAuthIdentity, promoteHostRole } from "@/lib/hostRole";
 import { generateId } from "@/lib/id";
 import { isVenueClaimable } from "@/lib/venueClaim";
 import type { ActionResult } from "@/types";
@@ -326,11 +326,15 @@ export async function reviewVenueClaimRequest(
 
   if (data.decision === "approved") {
     try {
-      // This happens only after evidence review; a host role without a venue
-      // grants no access to another user's records if the DB transaction fails.
+      // Re-read the current Supabase Auth user immediately before approval.
+      // The database profile's emailVerified flag alone can be stale after an
+      // Auth email change or verification reset.
+      await assertVerifiedAuthIdentity(claimant!.id, claimant!.email!);
+      // A host role without a venue grants no access to another user's records
+      // if the later ownership transaction fails.
       await promoteHostRole(claimant!.id, false);
     } catch {
-      return { success: false, error: "Host access could not be prepared safely. No ownership change was made." };
+      return { success: false, error: "The claimant's current verified account could not be confirmed. No ownership change was made." };
     }
   }
 
