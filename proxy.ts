@@ -52,6 +52,7 @@ const ROOT_PUBLIC_FILES = new Set([
   "llms.txt",
   "logo.png",
   "manifest.json",
+  "manifest.webmanifest",
   "offline.html",
   "og-home.jpg",
   "robots.txt",
