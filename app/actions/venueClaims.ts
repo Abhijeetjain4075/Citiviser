@@ -88,22 +88,6 @@ export async function submitVenueClaimRequest(
   }
   const data = parsed.data;
 
-  const rateLimit = await checkRateLimit({
-    key: `venue:claim-request:${caller.uid}`,
-    max: 3,
-    windowMs: 60 * 60 * 1000,
-    failClosed: true,
-  });
-  if (!rateLimit.allowed) {
-    return {
-      success: false,
-      error: rateLimit.backendUnavailable
-        ? "Claim requests are temporarily unavailable. Please retry shortly."
-        : "You have reached the claim-request limit. Please try again later.",
-    };
-  }
-
-  const requestId = generateId("claim");
   const requestHeaders = await headers();
   const requestIp = (
     requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
@@ -112,6 +96,33 @@ export async function submitVenueClaimRequest(
     null
   )?.slice(0, 45) ?? null;
   const requestUserAgent = requestHeaders.get("user-agent");
+  const rateLimitKeyIp = requestIp ?? "unknown";
+
+  const [userLimit, ipLimit] = await Promise.all([
+    checkRateLimit({
+      key: `venue:claim-request:user:${caller.uid}`,
+      max: 3,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    }),
+    checkRateLimit({
+      key: `venue:claim-request:ip:${rateLimitKeyIp}`,
+      max: 12,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    }),
+  ]);
+  const deniedLimit = !userLimit.allowed ? userLimit : !ipLimit.allowed ? ipLimit : null;
+  if (deniedLimit) {
+    return {
+      success: false,
+      error: deniedLimit.backendUnavailable
+        ? "Claim requests are temporarily unavailable. Please retry shortly."
+        : "You have reached the claim-request limit. Please try again later.",
+    };
+  }
+
+  const requestId = generateId("claim");
 
   try {
     await dbAtomic(async (tx) => {
