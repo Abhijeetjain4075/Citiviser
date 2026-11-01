@@ -61,6 +61,16 @@ test("unknown root-level paths return a real HTTP 404", async ({ request }) => {
   expect(response.status()).toBe(404);
 });
 
+test("nonexistent blog articles return a real HTTP 404", async ({ request }) => {
+  const response = await request.get("/blog/no-such-article-citiviser-audit");
+  expect(response.status()).toBe(404);
+});
+
+test("nonexistent venue details return a real HTTP 404", async ({ request }) => {
+  const response = await request.get("/venues/no-such-venue-citiviser-audit");
+  expect(response.status()).toBe(404);
+});
+
 test("protected routes retain authentication redirects for anonymous requests", async ({ request }) => {
   const protectedPaths = [
     "/admin",
