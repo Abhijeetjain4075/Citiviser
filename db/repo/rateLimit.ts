@@ -5,6 +5,7 @@
 // upsert that atomically increments the counter — perfect for
 // rate limiting. The `reset_at` window is computed at the DB level.
 
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getSql } from "../client";
 
@@ -34,7 +35,10 @@ export interface RateLimitResult {
 export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitResult> {
   const now      = Date.now();
   const resetAt  = now + opts.windowMs;
-  const safeKey  = opts.key.replace(/[^a-zA-Z0-9_:-]/g, "_").slice(0, 200);
+  // poka-yoke: never persist user IDs or IP addresses in the rate-limit key.
+  // A versioned digest also avoids collisions from lossy punctuation replacement.
+  const keyHash = createHash("sha256").update(opts.key).digest("hex");
+  const safeKey = `rl:v2:${keyHash}`;
 
   // Self-healing storage: rate_limits rows are otherwise immortal and grow
   // unboundedly on a free-tier DB. Purge expired rows on ~1% of calls
@@ -42,7 +46,11 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
   // hard 24h grace after expiry so in-flight windows stay observable.
   if (Math.random() < 0.01) {
     getSql()`DELETE FROM rate_limits WHERE reset_at < now() - interval '24 hours'`
-      .catch((e) => console.warn("[rateLimit] cleanup failed:", e));
+      .catch((error) => {
+        console.warn("[rateLimit] cleanup failed.", {
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
+      });
   }
 
   try {
@@ -62,9 +70,15 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
       RETURNING count, extract(epoch from reset_at) * 1000 AS reset_ms
     ` as Array<{ count: number; reset_ms: number }>;
 
-    const row     = result[0];
-    const count   = Number(row?.count ?? 0);
-    const rowReset = Number(row?.reset_ms ?? resetAt);
+    const row = result[0];
+    // poka-yoke: a missing/malformed RETURNING row is a storage failure, not
+    // a new zero-count window. This preserves fail-closed behavior.
+    if (!row) throw new Error("rate_limit_returning_row_missing");
+    const count = Number(row.count);
+    const rowReset = Number(row.reset_ms);
+    if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(rowReset) || rowReset <= now) {
+      throw new Error("rate_limit_returning_row_invalid");
+    }
     return {
       allowed:   count <= opts.max,
       remaining: Math.max(0, opts.max - count),
@@ -74,10 +88,19 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
   } catch (err) {
     // Fail-open for UX routes, fail-closed for AI-cost routes to prevent
     // cost blowout during DB outages.
-    console.warn(
-      `[rateLimit] Postgres unavailable; ${opts.failClosed ? "failing closed" : "failing open"}.`,
-      err instanceof Error ? err.name : "UnknownError",
-    );
+    const candidate = err as { code?: unknown; cause?: { code?: unknown } };
+    const rawCode = candidate?.code ?? candidate?.cause?.code;
+    const code = typeof rawCode === "string" && /^[0-9A-Z_]{1,16}$/.test(rawCode)
+      ? rawCode
+      : undefined;
+    // Do not log the original key or driver error: keys may identify a user/IP
+    // and driver messages can contain SQL parameters or connection details.
+    console.warn("[rateLimit] Postgres unavailable.", {
+      keyHash: keyHash.slice(0, 12),
+      failureMode: opts.failClosed ? "closed" : "open",
+      errorName: err instanceof Error ? err.name : "UnknownError",
+      ...(code ? { code } : {}),
+    });
     if (opts.failClosed) {
       return { allowed: false, remaining: 0, resetAt: now + opts.windowMs, backendUnavailable: true };
     }
