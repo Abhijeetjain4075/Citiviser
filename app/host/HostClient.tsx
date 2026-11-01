@@ -95,7 +95,7 @@ function HostAcquisitionPortal() {
     setFormOpen(false);
     if (isClaimMode) {
       setIsClaimMode(false);
-      setClaimRequestNote("");
+      setClaimDeclarationAccepted(false);
       router.replace("/host");
     }
   });
@@ -115,7 +115,7 @@ function HostAcquisitionPortal() {
   const [claimSearchSubmitted, setClaimSearchSubmitted] = useState(false);
   const claimSearchController = useRef<AbortController | null>(null);
   const [claimAuthorityRelationship, setClaimAuthorityRelationship] = useState("owner");
-  const [claimRequestNote, setClaimRequestNote] = useState("");
+  const [claimDeclarationAccepted, setClaimDeclarationAccepted] = useState(false);
 
   // CLOUDINARY UPLOAD STATE
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -232,7 +232,7 @@ function HostAcquisitionPortal() {
     setFormOpen(false);
     if (isClaimMode) {
       setIsClaimMode(false);
-      setClaimRequestNote("");
+      setClaimDeclarationAccepted(false);
       router.replace("/host");
     }
   };
@@ -269,13 +269,13 @@ function HostAcquisitionPortal() {
         const requestForm = new FormData();
         requestForm.set("venueId", claimId);
         requestForm.set("authorityRelationship", claimAuthorityRelationship);
-        requestForm.set("note", claimRequestNote);
+        if (claimDeclarationAccepted) requestForm.set("declarationAccepted", "on");
         const response = await submitVenueClaimRequest(requestForm);
         if (!response.success) throw new Error(response.error || "Claim request could not be submitted.");
         setResult({ venueId: claimId, kind: "claim" });
         setFormOpen(false);
         setIsClaimMode(false);
-        setClaimRequestNote("");
+        setClaimDeclarationAccepted(false);
         router.replace("/host");
       } catch (error) {
         setError(error instanceof Error ? error.message : "Claim request could not be submitted.");
@@ -628,20 +628,20 @@ function HostAcquisitionPortal() {
                         </select>
                       </div>
 
-                      <div>
-                        <label htmlFor="claim-request-note" className="mb-2 block text-xs font-black uppercase tracking-widest text-slate-500">
-                          Additional context (optional)
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <label htmlFor="claim-declaration" className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-slate-800">
+                          <input
+                            id="claim-declaration"
+                            type="checkbox"
+                            required
+                            checked={claimDeclarationAccepted}
+                            onChange={(event) => setClaimDeclarationAccepted(event.target.checked)}
+                            className="mt-1 h-4 w-4 shrink-0 accent-[#0A4D92]"
+                          />
+                          <span>
+                            I confirm that I am the property owner, an authorized representative, or the property manager with authority to act for this property, and I can provide suitable evidence for independent review. I understand this request does not transfer ownership, provide host access, or publish the listing.
+                          </span>
                         </label>
-                        <textarea
-                          id="claim-request-note"
-                          value={claimRequestNote}
-                          maxLength={1000}
-                          rows={4}
-                          onChange={(event) => setClaimRequestNote(event.target.value)}
-                          placeholder="Tell the review team how you are authorized to represent this property. Do not enter bank details, passwords or identity-document numbers here."
-                          className="w-full resize-y rounded-xl border-2 border-slate-200 bg-slate-50 px-5 py-4 text-sm font-semibold leading-relaxed text-slate-900 outline-none focus:border-[#0A4D92] focus:bg-white"
-                        />
-                        <p className="mt-1 text-right text-[11px] text-slate-400">{claimRequestNote.length}/1000</p>
                       </div>
 
                       <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900">
