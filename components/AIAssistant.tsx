@@ -193,11 +193,15 @@ export default function AIAssistant() {
     // A post-event reconciliation guarantees close/open controls also resync.
     document.addEventListener("click", scheduleModalIsolationSync);
     document.addEventListener("focusin", scheduleModalIsolationSync);
+    // React-owned modal components can signal after their state has committed;
+    // this synchronous path guarantees deterministic restoration on close.
+    document.addEventListener("citiviser:modal-state-change", syncModalIsolation);
 
     return () => {
       observer.disconnect();
       document.removeEventListener("click", scheduleModalIsolationSync);
       document.removeEventListener("focusin", scheduleModalIsolationSync);
+      document.removeEventListener("citiviser:modal-state-change", syncModalIsolation);
       if (scheduledFrame !== null) {
         window.cancelAnimationFrame(scheduledFrame);
       }
