@@ -315,7 +315,7 @@ describe("secure venue claim request workflow", () => {
 
     expect(result).toEqual({ success: true, data: { venueId: "venue_legacy_123" } });
     expect(mocks.assertVerifiedAuthIdentity).toHaveBeenCalledWith("host-123", "host@example.test");
-    expect(mocks.promoteHostRole).toHaveBeenCalledWith("host-123", false);
+    expect(mocks.promoteHostRole).toHaveBeenCalledWith("host-123", false, "host@example.test");
     expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({
       ownerUid: "host-123",
       ownerEmail: "host@example.test",
