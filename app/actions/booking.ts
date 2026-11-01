@@ -16,7 +16,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
-import { dbAtomic, getDb } from "@/db/client";
+import { dbAtomic } from "@/db/client";
 import { venues, leads, bookings, utrLedger } from "@/db/schema";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { generateId } from "@/lib/id";
@@ -97,11 +97,39 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
 
   try {
     const result = await dbAtomic(async (tx) => {
-      // A. Validate the lead with a row lock
-      const leadRows = await tx.select().from(leads).where(eq(leads.id, leadId)).limit(1).for("update");
+      // A. Read only the venue pointer first. All workflows that may transfer
+      // ownership or create bookings/claims lock the venue before dependent
+      // lead rows; keep one lock order to avoid cross-workflow deadlocks.
+      const leadPreviewRows = await tx
+        .select({ venueId: leads.venueId })
+        .from(leads)
+        .where(eq(leads.id, leadId))
+        .limit(1);
+      if (leadPreviewRows.length === 0) throw new Error("Inquiry not found. It may have expired.");
+
+      // B. Lock the parent venue before locking the lead. A concurrent claim
+      // review therefore either completes first or sees the new booking.
+      const venueRows = await tx
+        .select()
+        .from(venues)
+        .where(eq(venues.id, leadPreviewRows[0].venueId))
+        .limit(1)
+        .for("update");
+      if (venueRows.length === 0) throw new Error("Venue not found.");
+      const venue = venueRows[0];
+
+      const leadRows = await tx
+        .select()
+        .from(leads)
+        .where(eq(leads.id, leadId))
+        .limit(1)
+        .for("update");
       if (leadRows.length === 0) throw new Error("Inquiry not found. It may have expired.");
       const lead = leadRows[0];
 
+      if (lead.venueId !== venue.id || venue.id !== venueId) {
+        throw new Error("Venue does not match this inquiry.");
+      }
       if (lead.guestUid !== caller.uid) throw new Error("Unauthorised action.");
       if (!["quoted"].includes(lead.status)) {
         throw new Error("This inquiry is no longer accepting payments. Please raise a new request.");
@@ -127,11 +155,8 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         throw new Error("This inquiry's event date has already passed. Please submit a new request.");
       }
 
-      // B. Validate the venue (row lock serializes concurrent UTR submits)
-      const venueRows = await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1).for("update");
-      if (venueRows.length === 0) throw new Error("Venue not found.");
-      const venue = venueRows[0];
-      if (venue.id !== lead.venueId) throw new Error("Venue does not match this inquiry.");
+      // C. The already-locked venue is revalidated against the authoritative
+      // lead row; no second venue lookup or lock-order inversion is needed.
       if (venue.deletedAt || venue.status !== "published") {
         throw new Error("This venue is not currently published and cannot accept payment. Please contact the host or choose another venue.");
       }
@@ -140,7 +165,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       // advance — fail with an honest message instead of a cryptic FK error.
       if (!venue.ownerUid) throw new Error("This venue is not accepting payments yet. Please contact support.");
 
-      // C. Conflict check
+      // D. Conflict check
       const conflict = await tx
         .select({ id: bookings.id })
         .from(bookings)
@@ -155,13 +180,13 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         throw new Error("This slot was just booked by another guest. Please contact the venue for an alternate date.");
       }
 
-      // D. UTR replay protection — ledger row is locked FOR UPDATE so two
+      // E. UTR replay protection — ledger row is locked FOR UPDATE so two
       //    concurrent submits with the same UTR serialize; the second sees
       //    the committed row and is rejected. (Also backed by the PK.)
       const utrRows = await tx.select().from(utrLedger).where(eq(utrLedger.utr, utr)).limit(1).for("update");
       if (utrRows.length > 0) throw new Error("This UTR has already been used. Please verify your transaction history.");
 
-      // E. Create the booking
+      // F. Create the booking
       const advancePct     = 20;
       const totalAmount    = Number(lead.hostQuoteAmount);
       const advanceAmount  = Math.round(totalAmount * advancePct / 100);
@@ -204,10 +229,10 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         updatedAt:         now,
       });
 
-      // F. Update lead to pending_utr
+      // G. Update lead to pending_utr
       await tx.update(leads).set({ status: "pending_utr", updatedAt: now }).where(eq(leads.id, leadId));
 
-      // G. Lock the UTR in the ledger
+      // H. Lock the UTR in the ledger
       await tx.insert(utrLedger).values({ utr, bookingId, leadId, guestUid: caller.uid, submittedAt: now });
 
       return {
@@ -562,134 +587,114 @@ export async function linkAnonLeadToRealUser(formData: FormData): Promise<Action
 // from the browser with no ownership check. Identity + ownership are now
 // verified server-side inside one atomic transaction.
 const QuoteSchema = z.object({
-  leadId:          z.string().trim().min(1),
-  hostQuoteAmount: z.coerce.number().min(500, "Quote must be at least ₹500").max(10000000),
+  leadId:          z.string().trim().min(1).max(120),
+  hostQuoteAmount: z.coerce.number().finite().min(500, "Quote must be at least ₹500").max(10000000),
   hostQuote:       z.string().trim().max(2000).optional(),
   timeSlot:        z.string().trim().max(40).optional(),
-  // Present only when claiming an unclaimed venue:
-  ownerPhone:      Schemas.phoneIndia.optional(),
-  upiId:           Schemas.upiId.optional(),
-  coverImage:      z.string().trim().url().optional().or(z.literal("")),
 });
 
 export async function submitQuote(formData: FormData): Promise<ActionResult> {
   let caller;
   try {
     caller = await requireAuth();
-  } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Please sign in to quote." };
+  } catch {
+    return { success: false, error: "Please sign in to submit a quote." };
   }
 
-  const raw = {
-    leadId:          formData.get("leadId")?.toString() || "",
+  const parsed = QuoteSchema.safeParse({
+    leadId: formData.get("leadId")?.toString() ?? "",
     hostQuoteAmount: formData.get("hostQuoteAmount"),
-    hostQuote:       formData.get("hostQuote")?.toString() || undefined,
-    timeSlot:        formData.get("timeSlot")?.toString() || undefined,
-    ownerPhone:      formData.get("ownerPhone")?.toString() || undefined,
-    upiId:           formData.get("upiId")?.toString() || undefined,
-    coverImage:      formData.get("coverImage")?.toString() || "",
-  };
-  const parsed = QuoteSchema.safeParse(raw);
-  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+    hostQuote: formData.get("hostQuote")?.toString() || undefined,
+    timeSlot: formData.get("timeSlot")?.toString() || undefined,
+  });
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid quote." };
   const data = parsed.data;
-
-  // Claim hardening: any claim field requires both phone + UPI (strict Schemas above). Full claim gate enforced in-tx for unclaimed venues.
-  const needsClaimData = !!data.ownerPhone || !!data.upiId;
-  if (needsClaimData && (!data.ownerPhone || !data.upiId)) {
-    return { success: false, error: "UPI ID and phone number are required to claim this venue." };
-  }
 
   try {
     const result = await dbAtomic(async (tx) => {
-      const leadRows = await tx.select().from(leads).where(eq(leads.id, data.leadId)).limit(1).for("update");
-      if (leadRows.length === 0) throw new Error("Lead not found.");
-      const lead = leadRows[0];
+      // Keep the global lock order stable with claim approval and UTR submit:
+      // discover the parent key, lock venue, then lock the dependent lead.
+      const leadPreviewRows = await tx
+        .select({ venueId: leads.venueId })
+        .from(leads)
+        .where(eq(leads.id, data.leadId))
+        .limit(1);
+      if (leadPreviewRows.length === 0) throw new Error("Inquiry not found.");
 
-      const venueRows = await tx.select().from(venues).where(eq(venues.id, lead.venueId)).limit(1).for("update");
+      const venueRows = await tx
+        .select()
+        .from(venues)
+        .where(eq(venues.id, leadPreviewRows[0].venueId))
+        .limit(1)
+        .for("update");
       if (venueRows.length === 0) throw new Error("Venue not found.");
       const venue = venueRows[0];
 
-      // ── Authorization ──
-      // Case 1: claimed venue → only the verified owner may quote.
-      // Case 2: unclaimed venue → the caller CLAIMS it as part of quoting
-      //   (identity from the session — replaces the legacy anonymous-OTP
-      //   flow that wrote ownership straight from the browser).
-      let claimedNow = false;
-      if (venue.ownerUid === caller.uid) {
-        // owner path
-      } else if (!venue.ownerUid) {
-        claimedNow = true;
-      } else {
+      const leadRows = await tx
+        .select()
+        .from(leads)
+        .where(eq(leads.id, data.leadId))
+        .limit(1)
+        .for("update");
+      if (leadRows.length === 0) throw new Error("Inquiry not found.");
+      const lead = leadRows[0];
+
+      if (lead.venueId !== venue.id) throw new Error("Inquiry and venue do not match.");
+      if (venue.deletedAt || venue.status !== "published") {
+        throw new Error("This listing is not currently accepting quotes.");
+      }
+      if (!venue.ownerUid) {
+        throw new Error("This listing does not have an approved host. Submit a claim request through the Host Portal and wait for administrator review.");
+      }
+      if (venue.ownerUid !== caller.uid) {
         throw new Error("Unauthorized. This inquiry is not for your venue.");
       }
-
       if (!["new", "pinged"].includes(lead.status)) {
         throw new Error(`Cannot quote a lead in "${lead.status}" state.`);
       }
 
       const now = new Date();
       const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
-
-      if (claimedNow) {
-        // Claim gate: unclaimed venues require contact details and the host’s UPI ID.
-        // Admin approval still required (status=pending); use adminResetVenueClaim for disputes.
-        if (!data.ownerPhone || !data.upiId) {
-          throw new Error("Phone number and UPI ID are required to claim this venue.");
-        }
-        // Claim: caller becomes owner; listing enters the moderation queue
-        // with the contact/UPI data supplied by the claimer.
-        await tx.update(venues).set({
-          ownerUid:   caller.uid,
-          ownerEmail: caller.email ?? "",
-          ownerName:  caller.name ?? caller.email?.split("@")[0] ?? "Host",
-          ownerPhone: data.ownerPhone ?? null,
-          hostUpiId:  data.upiId ?? null,
-          coverImage: data.coverImage || venue.coverImage,
-          status:     "pending",
-          updatedAt:  now,
-        }).where(eq(venues.id, venue.id));
-      }
-
       await tx.update(leads).set({
-        status:          "quoted",
-        hostQuote:       data.hostQuote ?? null,
+        status: "quoted",
+        hostQuote: data.hostQuote ?? null,
         hostQuoteAmount: String(data.hostQuoteAmount),
-        timeSlot:        data.timeSlot ?? lead.timeSlot,
+        timeSlot: data.timeSlot ?? lead.timeSlot,
         expiresAt,
-        readByHost:      true,
-        updatedAt:       now,
+        readByHost: true,
+        updatedAt: now,
       }).where(eq(leads.id, data.leadId));
 
-      await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: claimedNow ? "venue.claim" : "lead.quote", target: { type: claimedNow ? "venue" : "lead", id: claimedNow ? venue.id : data.leadId }, metadata: claimedNow ? { venueId: venue.id } : { amount: String(data.hostQuoteAmount) } });
-      if (claimedNow) {
-        // Promote to host so nav/quotas follow ownership (best-effort, tx already committed).
-        try {
-          const db2 = getDb();
-          const { users } = await import("@/db/schema");
-          await db2.update(users).set({ isHost: true, role: "host" }).where(eq(users.id, caller.uid));
-        } catch { /* best-effort */ }
-      }
+      await audit({
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "lead.quote",
+        target: { type: "lead", id: data.leadId },
+        metadata: { amount: String(data.hostQuoteAmount), venueId: venue.id },
+      });
 
-      return { guestUid: lead.guestUid, venueId: lead.venueId, claimedNow };
+      return { guestUid: lead.guestUid, venueId: lead.venueId };
     });
 
-    // Notify the guest that their quote is ready (post-commit)
     if (result.guestUid) {
       try {
         await dispatchNotification({
-          uid:     result.guestUid,
-          type:    "booking_created",
-          title:   "You've received a quote! 💬",
+          uid: result.guestUid,
+          type: "booking_created",
+          title: "You've received a quote! 💬",
           message: "The host has sent a quote. Review the terms; if you accept, payment is made directly to the host by UPI. The inquiry is not confirmed until the host confirms it.",
-          link:    `/track/${data.leadId}`,
+          link: `/track/${data.leadId}`,
         });
-      } catch (err: unknown) { console.error("Notification failed:", err); }
+      } catch (err: unknown) {
+        console.error("[booking] quote notification failed:", err instanceof Error ? err.name : "UnknownError");
+      }
     }
 
     revalidatePath("/host/bookings");
     return { success: true };
-  } catch (e: unknown) {
-    console.error("submitQuote Error:", e);
-    return { success: false, error: e instanceof Error ? e.message : "Failed to submit quote." };
+  } catch (error: unknown) {
+    console.error("[booking] quote submission failed:", error instanceof Error ? error.name : "UnknownError");
+    return { success: false, error: error instanceof Error && /^(Inquiry not found|Venue not found|Inquiry and venue do not match|This listing|Unauthorized|Cannot quote)/.test(error.message)
+      ? error.message
+      : "Failed to submit quote. Please retry." };
   }
 }

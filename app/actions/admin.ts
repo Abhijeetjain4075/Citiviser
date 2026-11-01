@@ -20,14 +20,15 @@
 // automatic token refresh). Tell newly-promoted admins this explicitly.
 
 import { z } from "zod";
+import { headers } from "next/headers";
 import { resolveCover } from "@/lib/cover";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { createBlog } from "@/db/repo/blogs";
 import { dbAtomic } from "@/db/client";
-import { venues } from "@/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { auditLog, bookings, leads, venues } from "@/db/schema";
+import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { generateId } from "@/lib/id";
 import { sanitizeUserHtml } from "@/lib/sanitizeServer";
 import type { ActionResult } from "@/types";
@@ -228,45 +229,92 @@ export async function checkAdminStatus(formData: FormData): Promise<ActionResult
   }
 }
 
-// ── Reset a poisoned venue claim (moderation reversal) ───────────────────────
-// The claim flows (claimVenue / submitQuote unclaimed path) are guarded by
-// moderation, but moderation is useless without a reversal mechanism: a
-// malicious claimer could otherwise permanently lock the real host out of
-// claiming their venue. This resets an unclaimed-listing back to unclaimed.
-// Only works on venues that have NO active bookings.
+// ── Reset a venue ownership assignment (admin-only recovery) ────────────────
+// Normal claim requests never assign ownership. An administrator approves a
+// request only after reviewing an external evidence/case record. This recovery
+// action is reserved for correcting an already-assigned, mistaken ownership
+// mapping; it must not be used to bypass the claim-review queue.
+// It only proceeds when no active booking would be orphaned.
+function safelyRevalidateAdminPaths(paths: string[]): void {
+  for (const path of paths) {
+    try {
+      revalidatePath(path);
+    } catch (error) {
+      // poka-yoke: do not report a committed ownership reset as failed
+      // because the cache layer could not be invalidated.
+      console.error("[admin] post-commit revalidation failed.", {
+        path,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+  }
+}
+
 const ResetClaimSchema = z.object({
   venueId: z.string().trim().min(1).max(120),
+  reason: z.string().trim().min(12, "A reason is required for ownership recovery.").max(500),
 });
 
 export async function adminResetVenueClaim(formData: FormData): Promise<ActionResult> {
+  let admin;
   try {
-    await requireAdmin();
-  } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+    admin = await requireAdmin();
+  } catch {
+    return { success: false, error: "Administrator access is required." };
   }
 
-  const parsed = ResetClaimSchema.safeParse({ venueId: formData.get("venueId")?.toString() || "" });
+  const parsed = ResetClaimSchema.safeParse({
+    venueId: formData.get("venueId")?.toString() || "",
+    reason: formData.get("reason")?.toString() || "",
+  });
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+
+  const requestHeaders = await headers();
+  const ip = (
+    requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
+    requestHeaders.get("x-real-ip") ??
+    requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    null
+  )?.slice(0, 45) ?? null;
+  const userAgent = requestHeaders.get("user-agent")?.slice(0, 500) ?? null;
 
   try {
     await dbAtomic(async (tx) => {
       const rows = await tx.select().from(venues).where(eq(venues.id, parsed.data.venueId)).limit(1).for("update");
       if (rows.length === 0) throw new Error("Venue not found.");
       const venue = rows[0];
+      if (venue.deletedAt || venue.status === "deleted") {
+        throw new Error("Cannot reset a deleted listing. Restore it through the separate restore workflow.");
+      }
       if (venue.ownerUid === null) throw new Error("Venue is already unclaimed.");
 
-      // Never sever a venue with live bookings — those carry host UPI +
-      // contact data that a reset would orphan.
-      const { bookings } = await import("@/db/schema");
-      const active = await tx
+      const activeBookings = await tx
         .select({ id: bookings.id })
         .from(bookings)
         .where(and(
           eq(bookings.venueId, venue.id),
-          sql`${bookings.status} IN ('slot_locked', 'utr_submitted', 'confirmed')`
+          inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
+          isNull(bookings.deletedAt),
         ))
-        .limit(1);
-      if (active.length > 0) throw new Error("Venue has active bookings — resolve them before resetting the claim.");
+        .limit(1)
+        .for("update");
+      if (activeBookings.length > 0) {
+        throw new Error("Venue has active bookings — resolve them before resetting the claim.");
+      }
+
+      const activeLeads = await tx
+        .select({ id: leads.id })
+        .from(leads)
+        .where(and(
+          eq(leads.venueId, venue.id),
+          inArray(leads.status, ["new", "pinged", "quoted", "pending_utr", "accepted", "paid"]),
+          isNull(leads.deletedAt),
+        ))
+        .limit(1)
+        .for("update");
+      if (activeLeads.length > 0) {
+        throw new Error("Venue has active guest inquiries — resolve or transfer them before resetting the claim.");
+      }
 
       await tx.update(venues).set({
         ownerUid:   null,
@@ -275,15 +323,33 @@ export async function adminResetVenueClaim(formData: FormData): Promise<ActionRe
         ownerName:  null,
         hostUpiId:  null,
         status:     "unclaimed",
+        verified:   false,
         updatedAt:  new Date(),
       }).where(eq(venues.id, venue.id));
+
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: admin.uid,
+        actorEmail: admin.email ?? null,
+        action: "venue.claim.reset",
+        targetType: "venue",
+        targetId: venue.id,
+        ip,
+        userAgent,
+        metadata: {
+          reason: parsed.data.reason,
+          previousOwnerUid: venue.ownerUid,
+          previousStatus: venue.status,
+          ownershipTransferred: false,
+          resultingStatus: "unclaimed",
+        },
+      });
     });
 
-    revalidatePath("/admin");
-    revalidatePath("/venues");
+    safelyRevalidateAdminPaths(["/admin", "/venues", "/host"]);
     return { success: true };
   } catch (e: unknown) {
-    console.error("[adminResetVenueClaim] Failed:", e);
+    console.error("[adminResetVenueClaim] Failed:", e instanceof Error ? e.name : "UnknownError");
     return { success: false, error: e instanceof Error ? e.message : "Failed to reset venue claim." };
   }
 }

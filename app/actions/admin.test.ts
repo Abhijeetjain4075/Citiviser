@@ -11,8 +11,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // ─────────────────────────────────────────────────────────────────────────
 
 const mockRequireAdmin = vi.fn();
+const mockDbAtomic = vi.fn();
+const mockGetDb = vi.fn();
 vi.mock("@/lib/auth", () => ({
   requireAdmin: () => mockRequireAdmin(),
+}));
+vi.mock("@/db/client", () => ({
+  dbAtomic: (...args: any[]) => mockDbAtomic(...args),
+  getDb: (...args: any[]) => mockGetDb(...args),
+}));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-real-ip": "192.0.2.1", "user-agent": "admin reset test" }),
+}));
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
 }));
 
 interface MockUserRecord {
@@ -54,7 +66,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { setAdminClaim, removeAdminClaim, checkAdminStatus } = await import("./admin");
+const { setAdminClaim, removeAdminClaim, checkAdminStatus, adminResetVenueClaim } = await import("./admin");
 
 function fd(fields: Record<string, string>) {
   const f = new FormData();
@@ -69,6 +81,8 @@ beforeEach(() => {
   };
   updateUserCalls.length = 0;
   mockRequireAdmin.mockReset();
+  mockDbAtomic.mockReset();
+  mockGetDb.mockReset();
 });
 
 describe("setAdminClaim", () => {
@@ -174,5 +188,79 @@ describe("checkAdminStatus", () => {
     const result = await checkAdminStatus(fd({ targetEmail: "host@example.com" }));
     expect(result.success).toBe(true);
     expect(result.data?.isAdmin).toBe(false);
+  });
+});
+
+ 
+function resetClaimQuery(rows: unknown[]) {
+  const builder: any = {};
+  Object.assign(builder, {
+    from: vi.fn().mockReturnValue(builder),
+    where: vi.fn().mockReturnValue(builder),
+    limit: vi.fn().mockReturnValue(builder),
+    for: vi.fn().mockReturnValue(builder),
+    then: (resolve: any, reject: any) => Promise.resolve(rows).then(resolve, reject),
+  });
+  return builder;
+}
+
+function setupResetClaimTransaction(venue: Record<string, unknown>) {
+  const selectRows = [ [venue], [], [] ];
+  let selectIndex = 0;
+  const tx = {
+    select: vi.fn(() => resetClaimQuery(selectRows[selectIndex++] ?? [])),
+    update: vi.fn(() => ({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([]),
+      }),
+    })),
+    insert: vi.fn(() => ({
+      values: vi.fn().mockResolvedValue(undefined),
+    })),
+  };
+  mockDbAtomic.mockImplementation(async (callback: (tx: any) => Promise<unknown>) => callback(tx));
+  return tx;
+}
+
+describe("adminResetVenueClaim", () => {
+  const baseVenue = {
+    id: "venue-123",
+    ownerUid: "host1",
+    status: "pending",
+    deletedAt: null,
+  };
+
+  beforeEach(() => {
+    mockRequireAdmin.mockResolvedValue({ uid: "admin-123", email: "admin@example.com" });
+  });
+
+  it("refuses to reset a soft-deleted listing and performs no downstream writes", async () => {
+    const tx = setupResetClaimTransaction({ ...baseVenue, deletedAt: new Date("2026-10-31T00:00:00.000Z") });
+
+    const result = await adminResetVenueClaim(fd({
+      venueId: "venue-123",
+      reason: "Correct an ownership claim after review",
+    }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/deleted listing/i);
+    expect(tx.select).toHaveBeenCalledTimes(1);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it("refuses to reset a deleted-status listing even when deletedAt is missing", async () => {
+    const tx = setupResetClaimTransaction({ ...baseVenue, status: "deleted" });
+
+    const result = await adminResetVenueClaim(fd({
+      venueId: "venue-123",
+      reason: "Correct an ownership claim after review",
+    }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/deleted listing/i);
+    expect(tx.select).toHaveBeenCalledTimes(1);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
   });
 });

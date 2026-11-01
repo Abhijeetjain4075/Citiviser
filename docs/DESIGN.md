@@ -253,6 +253,24 @@ graph LR
 
 **Consequences:** This framework provides no automation on its own. If an actual autonomous multi-agent system is ever built on top of it, that would warrant its own ADR and its own architecture section — this decision explicitly scopes the current system as documentation-and-reasoning-only, to prevent scope creep into implying capability that doesn't exist.
 
+
+### ADR-006: Evidence-Gated Legacy Listing Claims and Parent-First Locking
+
+**Status:** Proposed in draft PR #53 (1 November 2026); pending exact-head CI, review, merge and deployment verification.
+
+**Context:** Legacy venue rows may be ownerless and must remain hidden from guest search. A direct claim action that assigns `owner_uid` at submission time creates an ownership-fraud path. A separate authenticated discovery route is needed, but it must not expose host contact or payout data. Concurrent guest inquiries or UTR submissions must also be serialized against claim approval.
+
+**Decision:**
+- Keep public guest endpoints closed to ownerless inventory.
+- Provide verified-email-only, per-account/per-IP rate-limited host search and a minimal private claim-context endpoint. Claim requests have separate per-account/per-IP budgets. The shared limiter stores versioned SHA-256 key digests, redacts driver failures, and treats missing/malformed `RETURNING` data as a storage failure.
+- Treat a claim as a request, not an ownership mutation. Record request and administrator decision as separate append-only moderation events.
+- Require administrator review with a separately retained evidence/case reference and persist the explicit evidence-review attestation in both moderation and audit records. Before approval, re-read Supabase Auth and require a still-verified email that matches the canonical profile. Approval assigns the verified Supabase UID, clears legacy phone/UPI values, keeps the venue pending for publication review, and synchronizes host role through trusted server-side Auth. New host listing creation also requires verified email.
+- Use a consistent parent-first row-lock order: venue → dependent lead/booking rows. New lead creation, quote submission, UTR submission, claim approval, admin ownership recovery and admin lead-status transitions follow the same order.
+- The admin WhatsApp action is draft preparation only. A lead stays `new` until the admin confirms after manually sending; the server permits only the audited `new → pinged` transition on a published, owned venue.
+- Do not imply that claim approval equals identity certification, physical inspection, safety accreditation, or publication.
+
+**Consequences:** The guest catalog stays truthful; no host or payout data leaks to claim search; ownership is transferred only by an audited admin decision; inquiry/booking creation is serialized against claims. Secure evidence object storage, malware scanning, retention and appeal/revocation tooling remain outstanding requirements and are not delivered by this ADR.
+
 ## 10. Quality Requirements
 
 | Quality Goal | Concrete Manifestation |

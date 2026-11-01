@@ -1,0 +1,587 @@
+"use server";
+
+import { headers } from "next/headers";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { dbAtomic, getDb } from "@/db/client";
+import { auditLog, bookings, leads, moderationLogs, users, venues } from "@/db/schema";
+import { dispatchNotification } from "@/db/repo/notifications";
+import { getUserById } from "@/db/repo/users";
+import { requireAdmin, requireAuth } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { assertVerifiedAuthIdentity, promoteHostRole } from "@/lib/hostRole";
+import { generateId } from "@/lib/id";
+import { isVenueClaimable } from "@/lib/venueClaim";
+import type { ActionResult } from "@/types";
+import { z } from "zod";
+
+const ACTIVE_BOOKING_STATUSES = ["slot_locked", "utr_submitted", "confirmed"] as const;
+const ACTIVE_LEAD_STATUSES = ["new", "pinged", "quoted", "pending_utr", "accepted", "paid"] as const;
+
+const ClaimRequestSchema = z.object({
+  venueId: z.string().trim().min(1).max(120),
+  authorityRelationship: z.literal("owner"),
+  declarationAccepted: z.literal(true),
+});
+
+const ClaimReviewSchema = z.object({
+  requestId: z.string().trim().min(8).max(120),
+  decision: z.enum(["approved", "rejected"]),
+  reason: z.string().trim().min(12).max(1200),
+  evidenceReference: z.string().trim()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{5,159}$/, "Use a 6–160 character evidence/case reference.")
+    .optional()
+    .or(z.literal("")),
+  evidenceReviewed: z.boolean(),
+});
+
+class VenueClaimWorkflowError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "VenueClaimWorkflowError";
+  }
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof VenueClaimWorkflowError ? error.message : fallback;
+}
+
+function safelyRevalidateClaimPaths(paths: string[]): void {
+  for (const path of paths) {
+    try {
+      revalidatePath(path);
+    } catch (error) {
+      // poka-yoke: a cache invalidation failure after commit must not make
+      // callers retry an already-persisted claim/ownership transaction.
+      console.error("[venueClaims] post-commit revalidation failed.", {
+        path,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+  }
+}
+
+/**
+ * Submit a claim request without assigning ownership or enabling host access.
+ * Only an administrator may transfer ownership after recording an evidence
+ * reference and decision. Claimant identity always comes from requireAuth().
+ */
+export async function submitVenueClaimRequest(
+  formData: FormData,
+): Promise<ActionResult<{ venueId: string; requestId: string }>> {
+  let caller;
+  try {
+    caller = await requireAuth();
+  } catch {
+    return { success: false, error: "Please sign in again to request a listing claim." };
+  }
+
+  if (!caller.email || !caller.emailVerified) {
+    return { success: false, error: "Verify your email address before requesting a listing claim." };
+  }
+
+  let profile;
+  try {
+    profile = await getUserById(caller.uid);
+  } catch {
+    return { success: false, error: "Your account profile could not be verified. Please retry." };
+  }
+  if (
+    !profile ||
+    profile.deletedAt ||
+    !profile.emailVerified ||
+    !profile.email ||
+    profile.email.trim().toLowerCase() !== caller.email.trim().toLowerCase()
+  ) {
+    return { success: false, error: "Your account profile needs secure verification before a claim request can be submitted." };
+  }
+
+  const parsed = ClaimRequestSchema.safeParse({
+    venueId: formData.get("venueId")?.toString() ?? "",
+    authorityRelationship: formData.get("authorityRelationship")?.toString() ?? "",
+    declarationAccepted: formData.get("declarationAccepted") === "on",
+  });
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid claim request." };
+  }
+  const data = parsed.data;
+
+  const requestHeaders = await headers();
+  const requestIp = (
+    requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
+    requestHeaders.get("x-real-ip") ??
+    requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    null
+  )?.slice(0, 45) ?? null;
+  const requestUserAgent = requestHeaders.get("user-agent")?.slice(0, 500) ?? null;
+  const rateLimitKeyIp = requestIp ?? "unknown";
+
+  const [userLimit, ipLimit] = await Promise.all([
+    checkRateLimit({
+      key: `venue:claim-request:user:${caller.uid}`,
+      max: 3,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    }),
+    checkRateLimit({
+      key: `venue:claim-request:ip:${rateLimitKeyIp}`,
+      max: 12,
+      windowMs: 60 * 60 * 1000,
+      failClosed: true,
+    }),
+  ]);
+  const deniedLimit = !userLimit.allowed ? userLimit : !ipLimit.allowed ? ipLimit : null;
+  if (deniedLimit) {
+    return {
+      success: false,
+      error: deniedLimit.backendUnavailable
+        ? "Claim requests are temporarily unavailable. Please retry shortly."
+        : "You have reached the claim-request limit. Please try again later.",
+    };
+  }
+
+  const requestId = generateId("claim");
+
+  try {
+    await dbAtomic(async (tx) => {
+      // The venue row serializes concurrent claim requests for the same listing.
+      const venueRows = await tx
+        .select({
+          id: venues.id,
+          status: venues.status,
+          ownerUid: venues.ownerUid,
+          deletedAt: venues.deletedAt,
+        })
+        .from(venues)
+        .where(eq(venues.id, data.venueId))
+        .limit(1)
+        .for("update");
+      const venue = venueRows[0];
+      if (!venue || !isVenueClaimable(venue)) {
+        throw new VenueClaimWorkflowError("This listing is no longer available for a claim request.");
+      }
+
+      // Re-check the claimant's canonical account inside the same transaction.
+      // Lock order is venue -> user, matching administrator approval.
+      const claimantRows = await tx
+        .select({
+          id: users.id,
+          email: users.email,
+          emailVerified: users.emailVerified,
+          deletedAt: users.deletedAt,
+        })
+        .from(users)
+        .where(eq(users.id, caller.uid))
+        .limit(1)
+        .for("update");
+      const lockedClaimant = claimantRows[0];
+      if (
+        !lockedClaimant ||
+        lockedClaimant.deletedAt ||
+        !lockedClaimant.emailVerified ||
+        !lockedClaimant.email ||
+        lockedClaimant.email.trim().toLowerCase() !== caller.email!.trim().toLowerCase()
+      ) {
+        throw new VenueClaimWorkflowError("Your account changed during the claim request. Please sign in again and retry.");
+      }
+
+      const activeBookings = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(and(
+          eq(bookings.venueId, data.venueId),
+          inArray(bookings.status, [...ACTIVE_BOOKING_STATUSES]),
+          isNull(bookings.deletedAt),
+        ))
+        .limit(1)
+        .for("update");
+      if (activeBookings.length > 0) {
+        throw new VenueClaimWorkflowError("This listing has an active reservation and requires manual support review.");
+      }
+
+      const activeLeads = await tx
+        .select({ id: leads.id })
+        .from(leads)
+        .where(and(
+          eq(leads.venueId, data.venueId),
+          inArray(leads.status, [...ACTIVE_LEAD_STATUSES]),
+          isNull(leads.deletedAt),
+        ))
+        .limit(1)
+        .for("update");
+      if (activeLeads.length > 0) {
+        throw new VenueClaimWorkflowError("This listing has an existing guest inquiry or quote and requires manual support review.");
+      }
+
+      // Claim requests and their decisions are append-only moderation events.
+      // A pending request has no matching venue_claim_review event.
+      const priorRequests = await tx
+        .select({ id: moderationLogs.id })
+        .from(moderationLogs)
+        .where(and(
+          eq(moderationLogs.type, "venue_claim_request"),
+          eq(moderationLogs.docId, data.venueId),
+        ))
+        .orderBy(desc(moderationLogs.createdAt))
+        .for("update");
+
+      if (priorRequests.length > 0) {
+        const priorReviews = await tx
+          .select({ docId: moderationLogs.docId })
+          .from(moderationLogs)
+          .where(and(
+            eq(moderationLogs.type, "venue_claim_review"),
+            inArray(moderationLogs.docId, priorRequests.map((request) => request.id)),
+          ))
+          .for("update");
+        const reviewedIds = new Set(priorReviews.map((review) => review.docId));
+        if (priorRequests.some((request) => !reviewedIds.has(request.id))) {
+          throw new VenueClaimWorkflowError("A claim request for this listing is already under review.");
+        }
+      }
+
+      await tx.insert(moderationLogs).values({
+        id: requestId,
+        type: "venue_claim_request",
+        docId: data.venueId,
+        authorUid: caller.uid,
+        decision: "submitted",
+        reason: "Claimant confirmed they can provide independent evidence of authority; no ownership or access is granted by this request.",
+        scores: {
+          authorityRelationship: data.authorityRelationship,
+          declarationAccepted: true,
+          schemaVersion: 1,
+        },
+      });
+
+      // The claim event and its audit record commit atomically. A claim must
+      // never be accepted without its immutable privileged-action trace.
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "venue.claim.requested",
+        targetType: "venue",
+        targetId: data.venueId,
+        ip: requestIp,
+        userAgent: requestUserAgent,
+        metadata: {
+          requestId,
+          authorityRelationship: data.authorityRelationship,
+          ownershipTransferred: false,
+          status: "submitted",
+        },
+      });
+    });
+
+    safelyRevalidateClaimPaths(["/admin/venue-claims", "/host"]);
+    return { success: true, data: { venueId: data.venueId, requestId } };
+  } catch (error) {
+    return { success: false, error: errorMessage(error, "The claim request could not be submitted.") };
+  }
+}
+
+/**
+ * Admin decision for a claim request. Approval requires an evidence/case
+ * reference and still places the venue in pending publication review.
+ */
+export async function reviewVenueClaimRequest(
+  formData: FormData,
+): Promise<ActionResult<{ venueId: string }>> {
+  let admin;
+  try {
+    admin = await requireAdmin();
+  } catch {
+    return { success: false, error: "Administrator access is required." };
+  }
+
+  const parsed = ClaimReviewSchema.safeParse({
+    requestId: formData.get("requestId")?.toString() ?? "",
+    decision: formData.get("decision")?.toString() ?? "",
+    reason: formData.get("reason")?.toString() ?? "",
+    evidenceReference: formData.get("evidenceReference")?.toString() ?? "",
+    evidenceReviewed: formData.get("evidenceReviewed") === "on",
+  });
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid claim decision." };
+  }
+  const data = parsed.data;
+  if (data.decision === "approved" && (!data.evidenceReference || !data.evidenceReviewed)) {
+    return { success: false, error: "Independent authority evidence must be reviewed and its internal case reference recorded before approval." };
+  }
+
+  // Load only the claimant identity required for the approval decision.
+  type ClaimRequestProjection = {
+    id: string;
+    venueId: string;
+    claimantUid: string;
+    decision: string;
+    type: string;
+  };
+  let claimRequest: ClaimRequestProjection | undefined;
+  let claimant: Awaited<ReturnType<typeof getUserById>> | null = null;
+  try {
+    const db = getDb();
+    const requestRows = await db
+      .select({
+        id: moderationLogs.id,
+        venueId: moderationLogs.docId,
+        claimantUid: moderationLogs.authorUid,
+        decision: moderationLogs.decision,
+        scores: moderationLogs.scores,
+        type: moderationLogs.type,
+      })
+      .from(moderationLogs)
+      .where(eq(moderationLogs.id, data.requestId))
+      .limit(1);
+    const requestRow = requestRows[0];
+    if (!requestRow || requestRow.type !== "venue_claim_request" || requestRow.decision !== "submitted" || !requestRow.claimantUid) {
+      return { success: false, error: "The claim request was not found or is not reviewable." };
+    }
+    const requestScores = (requestRow.scores ?? {}) as Record<string, unknown>;
+    if (data.decision === "approved" && requestScores.authorityRelationship !== "owner") {
+      return { success: false, error: "Only a legal property owner can receive owner-level listing access through this claim workflow. Please contact support for a separately reviewed delegation process." };
+    }
+    claimRequest = {
+      ...requestRow,
+      claimantUid: requestRow.claimantUid,
+    };
+
+    if (data.decision === "approved") {
+      claimant = await getUserById(claimRequest.claimantUid);
+      if (!claimant || claimant.deletedAt || !claimant.emailVerified || !claimant.email) {
+        return { success: false, error: "The claimant's verified account is no longer eligible for ownership transfer." };
+      }
+    }
+  } catch {
+    return { success: false, error: "The claim review service is temporarily unavailable. Please retry." };
+  }
+
+  if (data.decision === "approved") {
+    try {
+      // Re-read the current Supabase Auth user immediately before approval.
+      // The database profile's emailVerified flag alone can be stale after an
+      // Auth email change or verification reset.
+      await assertVerifiedAuthIdentity(claimant!.id, claimant!.email!);
+      // A host role without a venue grants no access to another user's records
+      // if the later ownership transaction fails.
+      await promoteHostRole(claimant!.id, false, claimant!.email!);
+    } catch {
+      return { success: false, error: "The claimant's current verified account could not be confirmed. No ownership change was made." };
+    }
+  }
+
+  const reviewHeaders = await headers();
+  const reviewIp = (
+    reviewHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
+    reviewHeaders.get("x-real-ip") ??
+    reviewHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    null
+  )?.slice(0, 45) ?? null;
+  const reviewUserAgent = reviewHeaders.get("user-agent")?.slice(0, 500) ?? null;
+
+  try {
+    await dbAtomic(async (tx) => {
+      // Use the immutable request-to-venue pointer fetched above, but lock the
+      // parent venue first. Submission locks venue -> user -> claim events;
+      // approval must use venue -> request/review events -> user -> leads.
+      const venueRows = await tx
+        .select({
+          id: venues.id,
+          status: venues.status,
+          ownerUid: venues.ownerUid,
+          deletedAt: venues.deletedAt,
+        })
+        .from(venues)
+        .where(eq(venues.id, claimRequest!.venueId))
+        .limit(1)
+        .for("update");
+      const venue = venueRows[0];
+      if (!venue || !isVenueClaimable(venue)) {
+        throw new VenueClaimWorkflowError("The listing is no longer eligible for an ownership claim.");
+      }
+
+      const lockedRequestRows = await tx
+        .select({
+          id: moderationLogs.id,
+          venueId: moderationLogs.docId,
+          claimantUid: moderationLogs.authorUid,
+          type: moderationLogs.type,
+          decision: moderationLogs.decision,
+          scores: moderationLogs.scores,
+        })
+        .from(moderationLogs)
+        .where(eq(moderationLogs.id, data.requestId))
+        .limit(1)
+        .for("update");
+      const lockedRequest = lockedRequestRows[0];
+      if (
+        !lockedRequest ||
+        lockedRequest.venueId !== venue.id ||
+        lockedRequest.type !== "venue_claim_request" ||
+        lockedRequest.decision !== "submitted" ||
+        !lockedRequest.claimantUid
+      ) {
+        throw new VenueClaimWorkflowError("The claim request is no longer reviewable.");
+      }
+
+      const priorReviews = await tx
+        .select({ id: moderationLogs.id })
+        .from(moderationLogs)
+        .where(and(
+          eq(moderationLogs.type, "venue_claim_review"),
+          eq(moderationLogs.docId, data.requestId),
+        ))
+        .limit(1)
+        .for("update");
+      const lockedScores = (lockedRequest.scores ?? {}) as Record<string, unknown>;
+      if (data.decision === "approved" && lockedScores.authorityRelationship !== "owner") {
+        throw new VenueClaimWorkflowError("Only a legal property owner can receive owner-level listing access through this claim workflow. Please contact support for a separately reviewed delegation process.");
+      }
+
+      if (priorReviews.length > 0) throw new VenueClaimWorkflowError("This claim request has already been reviewed.");
+
+      let lockedClaimant: { id: string; email: string | null; name: string | null; emailVerified: boolean; deletedAt: Date | null } | null = null;
+      if (data.decision === "approved") {
+        const claimantRows = await tx
+          .select({
+            id: users.id,
+            email: users.email,
+            name: users.name,
+            emailVerified: users.emailVerified,
+            deletedAt: users.deletedAt,
+          })
+          .from(users)
+          .where(eq(users.id, lockedRequest.claimantUid))
+          .limit(1)
+          .for("update");
+        lockedClaimant = claimantRows[0] ?? null;
+        if (
+          !lockedClaimant ||
+          lockedClaimant.deletedAt ||
+          !lockedClaimant.emailVerified ||
+          !lockedClaimant.email ||
+          lockedClaimant.email.trim().toLowerCase() !== claimant!.email!.trim().toLowerCase()
+        ) {
+          throw new VenueClaimWorkflowError("The claimant's verified account changed during review. Re-check the claimant before approval.");
+        }
+      }
+
+      if (data.decision === "approved") {
+        const activeBookings = await tx
+          .select({ id: bookings.id })
+          .from(bookings)
+          .where(and(
+            eq(bookings.venueId, lockedRequest.venueId),
+            inArray(bookings.status, [...ACTIVE_BOOKING_STATUSES]),
+            isNull(bookings.deletedAt),
+          ))
+          .limit(1)
+          .for("update");
+        if (activeBookings.length > 0) {
+          throw new VenueClaimWorkflowError("The listing has an active reservation. Resolve it before approving ownership.");
+        }
+
+        const activeLeads = await tx
+          .select({ id: leads.id })
+          .from(leads)
+          .where(and(
+            eq(leads.venueId, lockedRequest.venueId),
+            inArray(leads.status, [...ACTIVE_LEAD_STATUSES]),
+            isNull(leads.deletedAt),
+          ))
+          .limit(1)
+          .for("update");
+        if (activeLeads.length > 0) {
+          throw new VenueClaimWorkflowError("The listing has an existing guest inquiry or quote. Reconcile it before approving ownership.");
+        }
+
+        await tx.update(venues).set({
+          ownerUid: lockedRequest.claimantUid,
+          ownerEmail: lockedClaimant!.email!,
+          ownerName: lockedClaimant!.name ?? lockedClaimant!.email!.split("@")[0],
+          // Do not transfer legacy contact or payout details to a new owner.
+          ownerPhone: null,
+          hostUpiId: null,
+          status: "pending",
+          verified: false,
+          updatedAt: new Date(),
+        }).where(eq(venues.id, lockedRequest.venueId));
+      }
+
+      await tx.insert(moderationLogs).values({
+        id: generateId("claimreview"),
+        type: "venue_claim_review",
+        docId: data.requestId,
+        authorUid: admin.uid,
+        decision: data.decision,
+        reason: data.reason,
+        scores: {
+          venueId: lockedRequest.venueId,
+          claimantUid: lockedRequest.claimantUid,
+          evidenceReference: data.decision === "approved" ? data.evidenceReference : null,
+          evidenceReviewed: data.decision === "approved" ? data.evidenceReviewed : false,
+          schemaVersion: 1,
+        },
+      });
+
+      // Ownership decision, moderation event and privileged audit trail are
+      // one transaction; any failure rolls back the entire approval/rejection.
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: admin.uid,
+        actorEmail: admin.email ?? null,
+        action: data.decision === "approved" ? "venue.claim.approved" : "venue.claim.rejected",
+        targetType: "venue",
+        targetId: lockedRequest.venueId,
+        ip: reviewIp,
+        userAgent: reviewUserAgent,
+        metadata: {
+          requestId: data.requestId,
+          claimantUid: lockedRequest.claimantUid,
+          evidenceReference: data.decision === "approved" ? data.evidenceReference : null,
+          evidenceReviewed: data.decision === "approved" ? data.evidenceReviewed : false,
+          ownershipTransferred: data.decision === "approved",
+          publicationStatus: data.decision === "approved" ? "pending" : null,
+        },
+      });
+    });
+
+    // Notifications are post-commit best-effort. A mail/inbox outage must not
+    // make a completed approval look failed to the administrator.
+    try {
+      if (data.decision === "approved") {
+        await dispatchNotification({
+          uid: claimRequest.claimantUid,
+          type: "general",
+          title: "Venue claim approved",
+          message: "Your claim was approved after evidence review. The listing remains unpublished until its separate publication review is complete.",
+          link: "/host",
+          venueId: claimRequest.venueId,
+        });
+      } else {
+        await dispatchNotification({
+          uid: claimRequest.claimantUid,
+          type: "general",
+          title: "Venue claim request declined",
+          message: "Your claim request was not approved. Contact Citiviser support for the decision details.",
+          link: "/contact",
+          venueId: claimRequest.venueId,
+        });
+      }
+    } catch (notificationError) {
+      console.error(
+        "[venueClaims] post-commit notification failed:",
+        notificationError instanceof Error ? notificationError.name : "UnknownError",
+      );
+    }
+
+    if (data.decision === "approved") {
+      safelyRevalidateClaimPaths(["/", "/venues", "/host"]);
+    }
+    safelyRevalidateClaimPaths(["/admin/venue-claims", "/admin"]);
+    return { success: true, data: { venueId: claimRequest.venueId } };
+  } catch (error) {
+    return { success: false, error: errorMessage(error, "The claim decision could not be completed.") };
+  }
+}

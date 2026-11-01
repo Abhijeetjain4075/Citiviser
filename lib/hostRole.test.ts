@@ -9,7 +9,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServer: mocks.getSupabaseServer }));
 vi.mock("@/db/client", () => ({ getDb: mocks.getDb }));
 
-import { promoteHostRole } from "./hostRole";
+import { assertVerifiedAuthIdentity, promoteHostRole } from "./hostRole";
 
 function setup(options: {
   metadata?: Record<string, unknown>;
@@ -20,6 +20,8 @@ function setup(options: {
 } = {}) {
   const user = options.missingUser ? null : {
     id: "supabase-host-123",
+    email: "host@example.test",
+    email_confirmed_at: "2026-10-01T00:00:00.000Z",
     app_metadata: options.metadata ?? { role: "customer", customFlag: "preserve" },
   };
   const getUserById = vi.fn().mockResolvedValue({
@@ -95,6 +97,34 @@ describe("promoteHostRole", () => {
     expect(db.set).not.toHaveBeenCalled();
   });
 
+  it("requires the live Auth email to match before host promotion", async () => {
+    const db = setup();
+
+    await expect(promoteHostRole("supabase-host-123", false, "different@example.test"))
+      .rejects.toThrow(/Host access could not be synchronized/);
+    expect(db.updateUserById).not.toHaveBeenCalled();
+    expect(db.set).not.toHaveBeenCalled();
+  });
+
+  it("requires a live email verification timestamp before host promotion", async () => {
+    const db = setup();
+    const supabase = mocks.getSupabaseServer();
+    supabase.auth.admin.getUserById.mockResolvedValue({
+      data: { user: {
+        id: "supabase-host-123",
+        email: "host@example.test",
+        email_confirmed_at: null,
+        app_metadata: { role: "customer", customFlag: "preserve" },
+      } },
+      error: null,
+    });
+
+    await expect(promoteHostRole("supabase-host-123", false, "host@example.test"))
+      .rejects.toThrow(/Host access could not be synchronized/);
+    expect(db.updateUserById).not.toHaveBeenCalled();
+    expect(db.set).not.toHaveBeenCalled();
+  });
+
   it("blocks when updating Supabase app_metadata fails", async () => {
     const db = setup({ authUpdateError: true });
 
@@ -114,5 +144,50 @@ describe("promoteHostRole", () => {
     await expect(promoteHostRole(" ")).rejects.toThrow(/Host access could not be synchronized/);
     expect(mocks.getSupabaseServer).not.toHaveBeenCalled();
     expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+});
+
+describe("assertVerifiedAuthIdentity", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("accepts only the current matching Auth email with a verification timestamp", async () => {
+    const getUserById = vi.fn().mockResolvedValue({
+      data: { user: {
+        id: "supabase-host-123",
+        email: "Host@Example.Test",
+        email_confirmed_at: "2026-10-01T00:00:00.000Z",
+      } },
+      error: null,
+    });
+    mocks.getSupabaseServer.mockReturnValue({ auth: { admin: { getUserById } } });
+
+    await expect(assertVerifiedAuthIdentity("supabase-host-123", "host@example.test")).resolves.toBeUndefined();
+    expect(getUserById).toHaveBeenCalledWith("supabase-host-123");
+  });
+
+  it("rejects a changed Auth email even when the DB mirror still has the old email", async () => {
+    mocks.getSupabaseServer.mockReturnValue({
+      auth: { admin: { getUserById: vi.fn().mockResolvedValue({
+        data: { user: {
+          id: "supabase-host-123",
+          email: "new@example.test",
+          email_confirmed_at: "2026-10-01T00:00:00.000Z",
+        } },
+        error: null,
+      }) } },
+    });
+
+    await expect(assertVerifiedAuthIdentity("supabase-host-123", "host@example.test")).rejects.toThrow(/verified account changed/i);
+  });
+
+  it("rejects a now-unverified Auth email", async () => {
+    mocks.getSupabaseServer.mockReturnValue({
+      auth: { admin: { getUserById: vi.fn().mockResolvedValue({
+        data: { user: { id: "supabase-host-123", email: "host@example.test", email_confirmed_at: null } },
+        error: null,
+      }) } },
+    });
+
+    await expect(assertVerifiedAuthIdentity("supabase-host-123", "host@example.test")).rejects.toThrow(/verified account changed/i);
   });
 });

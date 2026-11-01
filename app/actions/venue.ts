@@ -2,6 +2,7 @@
 // app/actions/venue.ts — Enterprise Venue Engine (Postgres-backed)
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { dbAtomic } from "@/db/client";
@@ -18,6 +19,7 @@ import type { ActionResult } from "@/types";
 import { z } from "zod";
 import { promoteHostRole } from "@/lib/hostRole";
 import { Schemas } from "@/lib/validation";
+import { checkRateLimit } from "@/db/repo/rateLimit";
 
 const VenueSchema = z.object({
   propertyName:      z.string().trim().min(5,  "Property name must be at least 5 characters"),
@@ -66,6 +68,9 @@ export async function createVenue(
   formData: FormData
 ): Promise<ActionResult<{ venueId: string }>> {
   const caller = await requireAuth();
+  if (!caller.email || !caller.emailVerified) {
+    return { success: false, error: "Verify your email address before submitting a property listing." };
+  }
   const amenities = formData.getAll("amenities") as string[];
 
   const raw = {
@@ -115,12 +120,42 @@ export async function createVenue(
     // Ensure the trusted Supabase app_metadata and public profile role are
     // synchronized before any host inventory write. A failure blocks listing
     // creation so the new host is not left with an unusable customer session.
-    await promoteHostRole(caller.uid, caller.isAdmin);
+    await promoteHostRole(caller.uid, caller.isAdmin, caller.email);
 
-    // AI enhancement
+    // AI enhancement is optional, but every paid model call must consume the
+    // same distributed account/IP budget as POST /api/enhance-listing.
+    // Fail closed for AI spend; keep the host's own description when the
+    // quota is exhausted or the limiter cannot verify this request.
     let aiDescription = "";
     try {
-      const aiResult = await enhanceVenueListing({
+      const requestHeaders = await headers();
+      const clientIp = (
+        requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+        requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+        requestHeaders.get("x-real-ip") ||
+        "unknown"
+      ).slice(0, 45);
+      const [accountLimit, ipLimit] = await Promise.all([
+        checkRateLimit({
+          key: `enhance:account:${caller.uid}`,
+          max: 20,
+          windowMs: 60 * 60 * 1000,
+          failClosed: true,
+        }),
+        checkRateLimit({
+          key: `enhance:ip:${clientIp}`,
+          max: 20,
+          windowMs: 60 * 60 * 1000,
+          failClosed: true,
+        }),
+      ]);
+
+      if (accountLimit.backendUnavailable || ipLimit.backendUnavailable) {
+        console.warn("[Venue Engine] AI enhancement skipped: rate-limit store unavailable.");
+      } else if (!accountLimit.allowed || !ipLimit.allowed) {
+        console.warn("[Venue Engine] AI enhancement skipped: hourly quota reached.");
+      } else {
+        const aiResult = await enhanceVenueListing({
         propertyName:     data.propertyName,
         category:         data.category,
         location:         data.location,
@@ -130,9 +165,10 @@ export async function createVenue(
         price:            data.price,
         amenities:        data.amenities,
         description:      data.description,
-      });
-      aiDescription = aiResult.aiDescription ?? "";
-    } catch (aiErr: any) {
+        });
+        aiDescription = aiResult.aiDescription ?? "";
+      }
+    } catch (aiErr: unknown) {
       console.error("[Venue Engine] AI enhancement failed:", aiErr);
     }
 
@@ -229,127 +265,14 @@ export async function updateVenueStatus(
 // visitor claim a venue by writing ownerUid from the browser. Identity comes
 // from the session; the venue must exist, be unclaimed, and stay unclaimed
 // for the duration of the atomic transaction (row lock).
-export async function claimVenue(formData: FormData): Promise<ActionResult<{ venueId: string }>> {
-  let caller;
-  try {
-    caller = await requireAuth();
-  } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Please sign in to claim a venue." };
-  }
-
-  const venueId = formData.get("venueId")?.toString() || "";
-  if (!venueId) return { success: false, error: "Missing venueId." };
-
-  const raw = {
-    propertyName:    (formData.get("propertyName")?.toString() || "").trim(),
-    description:     (formData.get("description")?.toString() || "").trim(),
-    location:        (formData.get("location")?.toString() || "").trim(),
-    city:            (formData.get("city")?.toString() || "").trim(),
-    state:           (formData.get("state")?.toString() || "").trim(),
-    pincode:         (formData.get("pincode")?.toString() || "").trim(),
-    price:           formData.get("price"),
-    maxGuestCapacity: formData.get("capacity"),
-    amenities:       formData.getAll("amenities") as string[],
-    ownerPhone:      (formData.get("ownerPhone")?.toString() || "").trim(),
-    upiId:           (formData.get("upiId")?.toString() || "").trim(),
-    listingType:     formData.get("listingType")?.toString() || "Venue",
-    coverImage:      formData.get("coverImage")?.toString() || "",
+/**
+ * Compatibility guard: legacy callers that attempt direct ownership transfer
+ * are denied. Claim requests must use submitVenueClaimRequest and require a
+ * separate administrator evidence review before owner_uid can change.
+ */
+export async function claimVenue(_formData: FormData): Promise<ActionResult<{ venueId: string }>> {
+  return {
+    success: false,
+    error: "Direct ownership transfer is disabled. Submit a claim request from the Host Portal for administrator review.",
   };
-
-  const ClaimSchema = z.object({
-    propertyName:    z.string().trim().min(5,  "Property name must be at least 5 characters").max(120),
-    description:     z.string().trim().min(20, "Please add a short description (20+ characters)").max(5000),
-    location:        z.string().trim().min(5,  "Please enter a street address").max(300),
-    city:            z.string().trim().min(2,  "City is required").max(80),
-    state:           z.string().trim().min(2,  "State is required").max(80),
-    pincode:         z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
-    price:           z.coerce.number().min(500, "Price must be at least ₹500"),
-    maxGuestCapacity: z.coerce.number().min(1, "Capacity is required"),
-    amenities:       z.array(z.string().trim().max(60)).max(30).default([]),
-    ownerPhone:      Schemas.phoneIndia,
-    upiId:           Schemas.upiId,
-    listingType:     z.enum(["Venue", "Stay"]),
-    coverImage:      z.string().trim().url("Invalid image URL").optional().or(z.literal("")),
-  });
-  const parsed = ClaimSchema.safeParse(raw);
-  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
-  const data = parsed.data;
-  if (data.coverImage && !isSafeHttpsUrl(data.coverImage)) {
-    return { success: false, error: "Cover image must be a valid https URL." };
-  }
-
-  try {
-    // Promote the authenticated claimant before the ownership transaction.
-    // If Supabase Auth or the canonical users mirror cannot be updated, do
-    // not transfer a venue into an account that cannot access host features.
-    await promoteHostRole(caller.uid, caller.isAdmin);
-
-    const db = getDb();
-    const claimed = await dbAtomic(async (tx) => {
-      const rows = await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1).for("update");
-      if (rows.length === 0) throw new Error("Venue not found.");
-      const venue = rows[0];
-      if (venue.status !== "unclaimed") throw new Error("This venue has already been claimed.");
-      // Sufficiency gate (mirrors createVenue): claims without any photo —
-      // neither an upload nor the scraped row's images — stay unclaimed.
-      if (!data.coverImage && (!venue.images || venue.images.length === 0)) {
-        throw new Error("A cover photo is required to claim — upload one first.");
-      }
-      if (venue.ownerUid) throw new Error("This venue already has an owner.");
-
-      await tx.update(venues).set({
-        // Ownership — ALWAYS the verified caller
-        ownerUid:   caller.uid,
-        ownerEmail: caller.email ?? "",
-        ownerName:  caller.name ?? caller.email?.split("@")[0] ?? "Host",
-        ownerPhone: data.ownerPhone,
-        hostUpiId:  data.upiId,
-        // Listing data provided by the claimer
-        propertyName:    data.propertyName,
-        description:     data.description,
-        address:         data.location,
-        city:            data.city,
-        state:           data.state,
-        pincode:         data.pincode,
-        price:           String(data.price),
-        maxGuestCapacity: data.maxGuestCapacity,
-        amenities:       data.amenities,
-        listingType:     data.listingType,
-        coverImage:      data.coverImage || venue.coverImage,
-        images:          data.coverImage ? [data.coverImage, ...(venue.images ?? [])].slice(0, 10) : venue.images,
-        // Moderation: claims go to the admin review queue, never auto-publish
-        status:          "pending",
-        updatedAt:       new Date(),
-      }).where(eq(venues.id, venueId));
-      return true;
-    });
-
-    if (claimed) {
-      // Notify admins for moderation (best-effort)
-      const adminEmail = process.env.ADMIN_EMAIL;
-      if (adminEmail) {
-        try {
-          const { getUserByEmail } = await import("@/db/repo/users");
-          const adminUser = await getUserByEmail(adminEmail);
-          if (adminUser) {
-            await dispatchNotification({
-              uid:     adminUser.id,
-              type:    "venue_approved",
-              title:   "Venue claim submitted for review",
-              message: `${data.propertyName} in ${data.city} was claimed and needs moderation.`,
-              link:    "/admin",
-            });
-          }
-        } catch (notifyErr: any) {
-          console.warn("[claimVenue] admin notification failed:", notifyErr);
-        }
-      }
-      revalidatePath("/");
-      revalidatePath("/venues");
-      return { success: true, data: { venueId } };
-    }
-    return { success: false, error: "Claim failed." };
-  } catch (e: unknown) {
-    return { success: false, error: e instanceof Error ? e.message : "Claim failed." };
-  }
 }
