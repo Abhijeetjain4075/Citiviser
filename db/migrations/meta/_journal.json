@@ -57,6 +57,13 @@
       "when": 1793292000000,
       "tag": "0007_revoke_unsafe_client_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793561600000,
+      "tag": "0008_admin_lead_queue_index",
+      "breakpoints": true
     }
   ]
 }
