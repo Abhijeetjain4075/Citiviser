@@ -95,7 +95,7 @@ export async function submitVenueClaimRequest(
     requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ??
     null
   )?.slice(0, 45) ?? null;
-  const requestUserAgent = requestHeaders.get("user-agent");
+  const requestUserAgent = requestHeaders.get("user-agent")?.slice(0, 500) ?? null;
   const rateLimitKeyIp = requestIp ?? "unknown";
 
   const [userLimit, ipLimit] = await Promise.all([
@@ -356,7 +356,7 @@ export async function reviewVenueClaimRequest(
     reviewHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ??
     null
   )?.slice(0, 45) ?? null;
-  const reviewUserAgent = reviewHeaders.get("user-agent");
+  const reviewUserAgent = reviewHeaders.get("user-agent")?.slice(0, 500) ?? null;
 
   try {
     await dbAtomic(async (tx) => {
