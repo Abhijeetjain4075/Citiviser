@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         from: emailFrom,
         to: [adminEmail],
-        replyTo: email,
+        reply_to: email,
         subject: `[Contact] ${subject || "Website Enquiry"} — ${name}`,
         html: `
           <h2>New Contact Form Submission</h2>
