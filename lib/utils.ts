@@ -127,14 +127,7 @@ export const AMENITY_ICONS: Record<string, string> = {
   "Bridal Suite":  "💍",
 };
 
-export const INDIAN_CITIES = [
-  "Delhi", "Delhi NCR", "Noida", "Gurugram", "Ghaziabad", "Faridabad", "Greater Noida",
-  "Jaipur", "Lucknow", "Indore", "Chandigarh", "Varanasi",
-  "Agra", "Surat", "Patna", "Jodhpur", "Bhopal",
-  "Nashik", "Vadodara", "Coimbatore", "Visakhapatnam", "Ludhiana",
-  "Amritsar", "Dehradun", "Ranchi", "Raipur", "Guwahati",
-  "Mysuru", "Tiruchirappalli", "Kochi", "Bhubaneswar", "Thiruvananthapuram",
-];
+export { INDIAN_CITIES } from "./cityRouteAllowlist";
 
 export const VENUE_CATEGORIES = [
   "Banquet Hall", "Farmhouse", "Resort", "Conference Room",

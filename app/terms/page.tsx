@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
-import { getBaseUrl } from "@/lib/site";
+import { generateRankMetadata } from "@/lib/rankEngine";
 
-export const metadata: Metadata = {
+export const metadata = generateRankMetadata({
   title: "Terms of Service — Citiviser",
   description: "Citiviser platform terms, booking policy, cancellation policy and payment terms.",
-  alternates: { canonical: `${getBaseUrl()}/terms` },
-};
+  urlPath: "/terms",
+  type: "website",
+});
 
 export default function TermsPage() {
   const sections = [
