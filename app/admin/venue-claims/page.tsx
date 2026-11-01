@@ -138,9 +138,9 @@ export default async function VenueClaimReviewsPage() {
                       </p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Claimant’s statement</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Claimant declaration</p>
                       <p className="mt-1 text-sm font-semibold text-slate-800">{relationshipLabels[scores.authorityRelationship ?? ""] ?? "Not specified"}</p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{request.reason || "No additional context supplied."}</p>
+                      <p className="mt-1 text-sm leading-relaxed text-slate-600">The claimant declared that they can provide independent evidence of authority. This is a self-declaration, not independent verification.</p>
                     </div>
                   </div>
 
