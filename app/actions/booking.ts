@@ -26,7 +26,7 @@ import { requireAuth } from "@/lib/auth";
 import type { ActionResult } from "@/types";
 import { audit } from "@/lib/audit";
 import { indiaLocalDateTimeToEpoch, guestCancellationRefundAmount } from "@/lib/bookingPolicy";
-import { enforceActionRateLimits, getActionClientIp } from "@/lib/rateLimitAction";
+import { enforceActionRateLimits, getActionClientIp, utrSubmissionRateLimitChecks } from "@/lib/rateLimitAction";
 
 // ── 1. SCHEMA VALIDATION ─────────────────────────────────────────────────────
 const BookingSchema = z.object({
@@ -102,10 +102,9 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   try {
     const requestHeaders = await headers();
     const ip = getActionClientIp(requestHeaders);
-    const rateLimitFailure = await enforceActionRateLimits([
-      { key: `utr:account:${caller.uid}`, max: 5, windowMs: 60 * 60 * 1000 },
-      { key: `utr:ip:${ip}`, max: 20, windowMs: 60 * 60 * 1000 },
-    ], {
+    const rateLimitFailure = await enforceActionRateLimits(
+      utrSubmissionRateLimitChecks(caller.uid, ip),
+      {
       limited: "Too many payment-reference attempts. Please wait before trying again.",
       unavailable: "Payment submission protection is temporarily unavailable. Please retry shortly.",
     });

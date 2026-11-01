@@ -8,6 +8,20 @@ export type ActionRateLimitMessages = {
   unavailable: string;
 };
 
+export function leadInquiryRateLimitChecks(venueId: string, ip: string): ActionRateLimitCheck[] {
+  return [
+    { key: `lead:v:${venueId}:${ip}`, max: 8, windowMs: 60 * 60 * 1000 },
+    { key: `lead:${ip}`, max: 20, windowMs: 60 * 60 * 1000 },
+  ];
+}
+
+export function utrSubmissionRateLimitChecks(uid: string, ip: string): ActionRateLimitCheck[] {
+  return [
+    { key: `utr:account:${uid}`, max: 5, windowMs: 60 * 60 * 1000 },
+    { key: `utr:ip:${ip}`, max: 20, windowMs: 60 * 60 * 1000 },
+  ];
+}
+
 /**
  * Enforce distributed rate limits from a Server Action.
  *

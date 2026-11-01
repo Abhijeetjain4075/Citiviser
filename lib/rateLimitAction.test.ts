@@ -8,7 +8,7 @@ vi.mock("@/db/repo/rateLimit", () => ({
   checkRateLimit: mocks.checkRateLimit,
 }));
 
-import { enforceActionRateLimits, getActionClientIp } from "./rateLimitAction";
+import { enforceActionRateLimits, getActionClientIp, leadInquiryRateLimitChecks, utrSubmissionRateLimitChecks } from "./rateLimitAction";
 
 const messages = {
   limited: "Too many requests.",
@@ -86,5 +86,21 @@ describe("getActionClientIp", () => {
     expect(getActionClientIp(new Headers({ "x-real-ip": "192.0.2.2" }))).toBe("192.0.2.2");
     expect(getActionClientIp(new Headers())).toBe("unknown");
     expect(getActionClientIp(new Headers({ "x-real-ip": "x".repeat(100) }))).toHaveLength(45);
+  });
+});
+
+describe("lead and UTR rate-limit policies", () => {
+  it("preserves the NAT-safe venue/IP inquiry budgets", () => {
+    expect(leadInquiryRateLimitChecks("venue-123", "203.0.113.10")).toEqual([
+      { key: "lead:v:venue-123:203.0.113.10", max: 8, windowMs: 60 * 60 * 1000 },
+      { key: "lead:203.0.113.10", max: 20, windowMs: 60 * 60 * 1000 },
+    ]);
+  });
+
+  it("limits payment-reference attempts by authenticated account and IP", () => {
+    expect(utrSubmissionRateLimitChecks("guest-123", "203.0.113.10")).toEqual([
+      { key: "utr:account:guest-123", max: 5, windowMs: 60 * 60 * 1000 },
+      { key: "utr:ip:203.0.113.10", max: 20, windowMs: 60 * 60 * 1000 },
+    ]);
   });
 });

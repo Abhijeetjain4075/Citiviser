@@ -19,7 +19,7 @@ import { createLead } from "@/db/repo/bookings";
 import { getVenueById } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getOptionalCaller } from "@/lib/auth";
-import { enforceActionRateLimits, getActionClientIp } from "@/lib/rateLimitAction";
+import { enforceActionRateLimits, getActionClientIp, leadInquiryRateLimitChecks } from "@/lib/rateLimitAction";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import type { ActionResult } from "@/types";
 
@@ -58,10 +58,9 @@ export async function submitLead(
   try {
     const requestHeaders = await headers();
     const ip = getActionClientIp(requestHeaders);
-    const rateLimitFailure = await enforceActionRateLimits([
-      { key: `lead:v:${data.venueId}:${ip}`, max: 8, windowMs: 60 * 60 * 1000 },
-      { key: `lead:${ip}`, max: 20, windowMs: 60 * 60 * 1000 },
-    ], {
+    const rateLimitFailure = await enforceActionRateLimits(
+      leadInquiryRateLimitChecks(data.venueId, ip),
+      {
       limited: "Too many inquiries have been submitted. Please wait before trying again.",
       unavailable: "Request protection is temporarily unavailable. Please retry shortly.",
     });
