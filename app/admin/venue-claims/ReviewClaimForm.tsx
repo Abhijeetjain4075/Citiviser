@@ -42,7 +42,17 @@ export default function ReviewClaimForm({
       <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="decision" value={decision} />
       {decision === "approved" && (
-        <div>
+        <>
+          <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
+            <input
+              type="checkbox"
+              name="evidenceReviewed"
+              required
+              className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-700"
+            />
+            <span>I independently reviewed the supporting authority evidence in the referenced case record and found it sufficient for this ownership decision. I am not relying on email, phone, venue name, or claimant self-attestation alone.</span>
+          </label>
+          <div>
           <label className="mb-1 block text-xs font-bold text-slate-700" htmlFor={`evidence-${requestId}`}>
             Internal evidence / case reference
           </label>
@@ -55,7 +65,8 @@ export default function ReviewClaimForm({
             placeholder="e.g. verified case reference"
             className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
           />
-        </div>
+          </div>
+        </>
       )}
       <div>
         <label className="mb-1 block text-xs font-bold text-slate-700" htmlFor={`reason-${requestId}-${decision}`}>
