@@ -491,7 +491,6 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
       hidden={modalIsolationActive}
       aria-hidden={modalIsolationActive ? "true" : undefined}
       inert={modalIsolationActive}
-      data-modal-isolation-active={String(modalIsolationActive)}
     >
       <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-pan-y">
         <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant. Focused: arrow keys reposition."} onKeyDown={(e) => {
