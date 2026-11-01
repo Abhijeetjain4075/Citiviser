@@ -22,7 +22,7 @@ import { useParams, useRouter } from "next/navigation";
 import { submitQuote } from "@/app/actions/booking";
 import { useAuth } from "@/components/AuthProvider";
 import LoginModal from "@/components/LoginModal";
-import type { Lead } from "@/types";
+import type { Lead, Venue } from "@/types";
 import {
   Loader2, CheckCircle, ShieldAlert, IndianRupee,
   MapPin, Users, Calendar, Clock, PartyPopper, Shield,
