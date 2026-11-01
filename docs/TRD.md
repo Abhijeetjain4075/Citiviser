@@ -256,6 +256,15 @@ Any new workflow that creates or transitions a lead/booking must preserve this o
 - A claim approval is an ownership decision based on reviewed evidence; it is not an identity badge, physical inspection, legal title guarantee, safety certificate, government accreditation or publication approval.
 - A listing remains unpublished until the independent publication review is complete.
 
+### 16.5 Administrative lead triage
+
+- The admin lead queue's “Prepare WhatsApp” control only creates a prefilled external WhatsApp link. Citiviser does not send WhatsApp messages automatically.
+- The lead remains `new` until the administrator returns after sending the message and explicitly confirms it.
+- `PATCH /api/admin/leads` accepts only `new → pinged`, requires the explicit `confirmedSent=true` confirmation, and enforces a 4 KiB request-body limit.
+- The mutation resolves the lead's venue pointer, locks the venue row, validates that it is non-deleted, published and host-owned, then locks the lead and rechecks its current status before updating.
+- The status update and `lead.admin.whatsapp_marked_sent` audit event commit in the same transaction. A stale status, ownerless/unpublished venue or missing lead is rejected.
+- This keeps lead triage consistent with the same parent-first venue → dependent lead lock order used by inquiry, quote, UTR and claim workflows.
+
 ### 16.5 Release verification
 
 The branch must pass unit tests, lint, type-check, production build, dependency audit gates and browser smoke/responsive tests. Production deployment and Supabase state must be verified independently after merge; GitHub CI success alone does not prove the workflow is live.
