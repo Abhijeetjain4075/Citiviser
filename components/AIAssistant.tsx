@@ -128,7 +128,38 @@ const Bubble = React.memo(({ msg, onQuickReply }: { msg: Message, onQuickReply: 
 Bubble.displayName = "Bubble";
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function AIAssistant() {
+  const assistantRootRef = useRef<HTMLDivElement>(null);
+  const [modalOpen, setModalOpen] = useState(false);
   const [open, setOpen] = useState(false);
+
+  // Modal overlays must isolate all non-modal floating UI from pointer and
+  // keyboard interaction. This also covers dialogs added by route-level
+  // components without coupling the assistant to a particular modal library.
+  useEffect(() => {
+    const syncModalIsolation = () => {
+      const activeModal = document.querySelector('[aria-modal="true"]') !== null;
+      setModalOpen((current) => current === activeModal ? current : activeModal);
+
+      if (activeModal) {
+        const root = assistantRootRef.current;
+        const activeElement = document.activeElement;
+        if (root && activeElement instanceof HTMLElement && root.contains(activeElement)) {
+          activeElement.blur();
+        }
+      }
+    };
+
+    syncModalIsolation();
+    const observer = new MutationObserver(syncModalIsolation);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["aria-modal"],
+    });
+
+    return () => observer.disconnect();
+  }, []);
   const [input, setInput] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -405,7 +436,13 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
   };
 
   return (
-    <>
+    <div
+      ref={assistantRootRef}
+      id="citiviser-ai-assistant"
+      aria-hidden={modalOpen ? true : undefined}
+      inert={modalOpen}
+      hidden={modalOpen}
+    >
       <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-pan-y">
         <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant. Focused: arrow keys reposition."} onKeyDown={(e) => {
           const step = 24;
@@ -481,6 +518,6 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

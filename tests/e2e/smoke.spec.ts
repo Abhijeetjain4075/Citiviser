@@ -58,26 +58,33 @@ test("mobile install prompt stays below the site header", async ({ page }) => {
   expect(bannerBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
 });
 
-test("mobile filters layer above the floating AI assistant", async ({ page }) => {
+test("mobile filter modal isolates the floating AI assistant from keyboard focus", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/venues");
-  await page.getByRole("button", { name: /filters/i }).click();
 
+  const assistantRoot = page.locator("#citiviser-ai-assistant");
+  const assistantButton = page.locator('button[aria-label^="Open AI assistant"]');
+  await expect(assistantButton).toBeVisible();
+  await assistantButton.click();
+  await expect(page.getByRole("heading", { name: "Civi" })).toBeVisible();
+
+  await page.getByRole("button", { name: /filters/i }).click();
   const dialog = page.getByRole("dialog", { name: "Filter options" });
   await expect(dialog).toBeVisible();
 
-  const stacking = await page.evaluate(() => {
-    const dialogElement = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Filter options"]');
-    const assistantButton = document.querySelector<HTMLElement>('button[aria-label^="Open AI assistant"]');
-    if (!dialogElement || !assistantButton?.parentElement) return null;
-    return {
-      dialog: Number.parseInt(getComputedStyle(dialogElement).zIndex, 10),
-      assistant: Number.parseInt(getComputedStyle(assistantButton.parentElement).zIndex, 10),
-    };
-  });
+  await expect(assistantRoot).toBeHidden();
+  await expect(assistantRoot).toHaveAttribute("aria-hidden", "true");
+  await expect(assistantRoot).toHaveAttribute("inert", "");
+  const assistantOwnsFocus = await assistantRoot.evaluate(
+    (element) => element.contains(document.activeElement),
+  );
+  expect(assistantOwnsFocus).toBe(false);
 
-  expect(stacking).not.toBeNull();
-  expect(stacking!.dialog).toBeGreaterThan(stacking!.assistant);
+  await page.getByRole("button", { name: "Close filters" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(assistantRoot).toBeVisible();
+  await expect(assistantRoot).not.toHaveAttribute("aria-hidden", "true");
+  await expect(page.getByRole("heading", { name: "Civi" })).toBeVisible();
 });
 
 test("empty public inventory is not confused with a database outage", async ({ page }) => {
