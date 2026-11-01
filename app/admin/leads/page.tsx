@@ -15,7 +15,12 @@ export default function AdminLeadsDashboard() {
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [vendorPhones, setVendorPhones] = useState<Record<string, string>>({});
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [pendingPingId, setPendingPingId] = useState<string | null>(null);
+  const [pendingWhatsAppUrl, setPendingWhatsAppUrl] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState("");
 
   useEffect(() => {
     if (authLoading) return;
@@ -37,6 +42,8 @@ export default function AdminLeadsDashboard() {
       if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
       const data = await res.json();
       setLeads(data.leads ?? []);
+      setNextCursor(typeof data.nextCursor === "string" ? data.nextCursor : null);
+      setLoadMoreError("");
     } catch (error: unknown) {
       console.error("Secure fetch failed", error);
       setLoadError("Could not load leads. Check connection and retry.");
@@ -49,28 +56,48 @@ export default function AdminLeadsDashboard() {
     if (isAuthorized) fetchLeads();
   }, [isAuthorized]);
 
-  const handlePhoneChange = (leadId: string, phone: string) => {
-    setVendorPhones(prev => ({ ...prev, [leadId]: phone.replace(/\D/g, "") }));
+  const fetchOlderLeads = async () => {
+    if (!isAuthorized || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setLoadMoreError("");
+    try {
+      const res = await fetch(`/api/admin/leads?cursor=${encodeURIComponent(nextCursor)}`, {
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+      const data = await res.json();
+      const incoming = Array.isArray(data.leads) ? data.leads : [];
+      setLeads((current) => {
+        const knownIds = new Set(current.map((lead) => lead.id));
+        return [...current, ...incoming.filter((lead: any) => !knownIds.has(lead.id))];
+      });
+      setNextCursor(typeof data.nextCursor === "string" ? data.nextCursor : null);
+    } catch (error: unknown) {
+      console.error("Older lead page failed", error instanceof Error ? error.name : "UnknownError");
+      setLoadMoreError("Could not load older leads. Retry to continue the queue.");
+    } finally {
+      setLoadingMore(false);
+    }
   };
 
-  const triggerWhatsAppPitch = async (lead: any) => {
+  const handlePhoneChange = (leadId: string, phone: string) => {
+    setVendorPhones(prev => ({ ...prev, [leadId]: phone.replace(/\D/g, "") }));
+    // A draft must be regenerated when its destination number changes.
+    if (pendingPingId === leadId) {
+      setPendingPingId(null);
+      setPendingWhatsAppUrl(null);
+    }
+  };
+
+  const triggerWhatsAppPitch = (lead: any) => {
     const phone = vendorPhones[lead.id] ?? "";
     if (!/^[6-9]\d{9}$/.test(phone)) {
       toast.error("Enter a valid 10-digit Indian mobile number.");
       return;
     }
-    setProcessingId(lead.id);
-    try {
-      const res = await fetch("/api/admin/leads", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: lead.id, status: "pinged" }),
-      });
-      if (!res.ok) { toast.error("Database sync failed. Please check your connection."); return; }
-      setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: "pinged" } : l));
 
-      const magicLink = `${window.location.origin}/host/quote/${lead.id}`;
-      const message =
+    const magicLink = `${window.location.origin}/host/quote/${lead.id}`;
+    const message =
 `Hi, a guest is requesting booking details for your venue (${lead.venueName ?? "your venue"}) for ${lead.eventDate} for ${lead.guestCount} guests.
 
 We are holding this request for a short time.
@@ -80,11 +107,42 @@ ${magicLink}
 
 – Citiviser Venue Management`;
 
-      const whatsappUrl = `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`;
-      window.open(whatsappUrl, "_blank");
-    } catch (error: any) {
-      console.error("Failed to ping vendor:", error);
-      toast.error("Database sync failed. Please check your connection.");
+    const whatsappUrl = `https://wa.me/91${phone}?text=${encodeURIComponent(message)}`;
+    setPendingPingId(lead.id);
+    setPendingWhatsAppUrl(whatsappUrl);
+    toast.success("WhatsApp draft prepared. Open it, send the message, then confirm below.");
+  };
+
+  const confirmWhatsAppSent = async (lead: any) => {
+    if (pendingPingId !== lead.id || !pendingWhatsAppUrl) {
+      toast.error("Prepare and open the WhatsApp draft before confirming.");
+      return;
+    }
+
+    setProcessingId(lead.id);
+    try {
+      const res = await fetch("/api/admin/leads", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: lead.id,
+          status: "pinged",
+          confirmedSent: true,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(typeof body.error === "string" ? body.error : "Lead status could not be updated.");
+        return;
+      }
+
+      setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, status: "pinged" } : l));
+      setPendingPingId(null);
+      setPendingWhatsAppUrl(null);
+      toast.success("Lead marked as pinged. The admin action has been audited.");
+    } catch (error: unknown) {
+      console.error("Failed to confirm WhatsApp outreach:", error instanceof Error ? error.name : "UnknownError");
+      toast.error("Lead status could not be updated. Retry the confirmation.");
     } finally {
       setProcessingId(null);
     }
@@ -177,7 +235,7 @@ ${magicLink}
                     <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest block mb-2">
                       Vendor WhatsApp Target
                     </label>
-                    <div className="flex gap-2">
+                    <div className="flex flex-col gap-3 sm:flex-row">
                       <input
                         type="tel"
                         inputMode="numeric"
@@ -185,22 +243,76 @@ ${magicLink}
                         placeholder="10-Digit Mobile"
                         value={vendorPhones[lead.id] || ""}
                         onChange={(e) => handlePhoneChange(lead.id, e.target.value)}
-                        className="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-4 text-sm font-bold text-white placeholder-slate-500 outline-none focus:border-blue-500 transition-all"
+                        className="min-h-11 flex-1 bg-slate-900 border border-slate-600 rounded-xl px-4 text-sm font-bold text-white placeholder-slate-500 outline-none focus:border-blue-500 transition-all"
                       />
                       <button
+                        type="button"
                         onClick={() => triggerWhatsAppPitch(lead)}
                         disabled={processingId === lead.id}
-                        className="bg-green-600 hover:bg-green-500 text-white px-5 rounded-xl font-black shadow-lg shadow-green-900/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 bg-green-600 hover:bg-green-500 text-white px-5 rounded-xl font-black shadow-lg shadow-green-900/20 transition-all active:scale-95 disabled:opacity-50"
                       >
-                        {processingId === lead.id ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
+                        <Send className="w-4 h-4" /> Prepare WhatsApp
                       </button>
                     </div>
+                    {pendingPingId === lead.id && pendingWhatsAppUrl && (
+                      <div className="mt-3 rounded-xl border border-green-800 bg-green-950/40 p-3">
+                        <a
+                          href={pendingWhatsAppUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-green-700 px-4 text-xs font-black text-white hover:bg-green-600"
+                        >
+                          Open WhatsApp draft
+                        </a>
+                        <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                          The lead remains “new” until you send the message and confirm below.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => confirmWhatsAppSent(lead)}
+                          disabled={processingId === lead.id}
+                          className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0A4D92] px-4 text-xs font-black text-white hover:bg-[#0b5aa8] disabled:opacity-50"
+                        >
+                          {processingId === lead.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+                          I sent the WhatsApp message — mark pinged
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             ))
           )}
         </div>
+
+        {loadMoreError && (
+          <div className="mt-4 rounded-xl border border-red-800 bg-red-950/40 p-4 text-sm text-red-300" role="alert">
+            <p>{loadMoreError}</p>
+            <button
+              type="button"
+              onClick={fetchOlderLeads}
+              disabled={loadingMore}
+              className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-xs font-black text-white disabled:opacity-50"
+            >
+              Retry loading older leads
+            </button>
+          </div>
+        )}
+
+        {nextCursor && (
+          <div className="mt-6 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={fetchOlderLeads}
+              disabled={loadingMore}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-700 px-6 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-slate-600 disabled:opacity-50"
+            >
+              {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              Load older leads
+            </button>
+            <p className="text-[11px] text-slate-400">Older records are loaded in stable pages of 100.</p>
+          </div>
+        )}
       </div>
     </main>
   );
