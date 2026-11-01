@@ -30,7 +30,7 @@ export async function extractContactsDynamically(url: string | null, existingPho
     type ContactDom = ReturnType<typeof cheerio.load>;
     const scrapePageLogic = (html: string, pageDom: ContactDom) => {
       if (!email) {
-        pageDom('a[href^="mailto:"]').each((_: number, el: cheerio.Element) => {
+        pageDom('a[href^="mailto:"]').each((_, el) => {
           const href = pageDom(el).attr("href");
           if (href) email = href.replace(/^mailto:/i, "").split("?")[0].trim();
         });
@@ -41,12 +41,12 @@ export async function extractContactsDynamically(url: string | null, existingPho
       }
 
       if (!phone || phone === "No Phone Found") {
-        pageDom('a[href^="tel:"]').each((_: number, el: cheerio.Element) => {
+        pageDom('a[href^="tel:"]').each((_, el) => {
           const href = pageDom(el).attr("href");
           if (href && !phone) phone = href.replace(/^tel:/i, "").trim();
         });
 
-        pageDom('a[href*="wa.me/"], a[href*="api.whatsapp.com/send"]').each((_: number, el: cheerio.Element) => {
+        pageDom('a[href*="wa.me/"], a[href*="api.whatsapp.com/send"]').each((_, el) => {
           const href = pageDom(el).attr("href");
           if (href) {
             const waMatch = href.match(/\d{10,12}/);
@@ -65,7 +65,7 @@ export async function extractContactsDynamically(url: string | null, existingPho
 
     if (!email || !phone) {
       let contactPageUrl = "";
-      $("a").each((_: number, el: cheerio.Element) => {
+      $("a").each((_, el) => {
         const href = $(el).attr("href");
         const text = $(el).text().toLowerCase();
         if (href && (text.includes("contact") || href.toLowerCase().includes("contact") || text.includes("about"))) {
