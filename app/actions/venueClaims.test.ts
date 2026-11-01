@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   dbAtomic: vi.fn(),
   getDb: vi.fn(),
   promoteHostRole: vi.fn(),
+  assertVerifiedAuthIdentity: vi.fn(),
   dispatchNotification: vi.fn(),
   generateId: vi.fn(),
   revalidatePath: vi.fn(),
@@ -18,7 +19,10 @@ vi.mock("@/db/client", () => ({ dbAtomic: mocks.dbAtomic, getDb: mocks.getDb }))
 vi.mock("@/lib/auth", () => ({ requireAuth: mocks.requireAuth, requireAdmin: mocks.requireAdmin }));
 vi.mock("@/db/repo/users", () => ({ getUserById: mocks.getUserById }));
 vi.mock("@/lib/rateLimit", () => ({ checkRateLimit: mocks.checkRateLimit }));
-vi.mock("@/lib/hostRole", () => ({ promoteHostRole: mocks.promoteHostRole }));
+vi.mock("@/lib/hostRole", () => ({
+  promoteHostRole: mocks.promoteHostRole,
+  assertVerifiedAuthIdentity: mocks.assertVerifiedAuthIdentity,
+}));
 vi.mock("@/db/repo/notifications", () => ({ dispatchNotification: mocks.dispatchNotification }));
 vi.mock("@/lib/id", () => ({ generateId: mocks.generateId }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
@@ -105,6 +109,7 @@ describe("secure venue claim request workflow", () => {
     mocks.getUserById.mockResolvedValue(profile);
     mocks.checkRateLimit.mockResolvedValue({ allowed: true, remaining: 2, resetAt: Date.now() + 60_000, backendUnavailable: false });
     mocks.promoteHostRole.mockResolvedValue(undefined);
+    mocks.assertVerifiedAuthIdentity.mockResolvedValue(undefined);
     mocks.dispatchNotification.mockResolvedValue(undefined);
     mocks.generateId.mockReturnValue("claim_request_12345678");
     mocks.revalidatePath.mockReturnValue(undefined);
@@ -263,6 +268,7 @@ describe("secure venue claim request workflow", () => {
     const result = await reviewVenueClaimRequest(reviewForm("approved"));
 
     expect(result).toEqual({ success: true, data: { venueId: "venue_legacy_123" } });
+    expect(mocks.assertVerifiedAuthIdentity).toHaveBeenCalledWith("host-123", "host@example.test");
     expect(mocks.promoteHostRole).toHaveBeenCalledWith("host-123", false);
     expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({
       ownerUid: "host-123",
