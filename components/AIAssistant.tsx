@@ -129,23 +129,30 @@ Bubble.displayName = "Bubble";
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function AIAssistant() {
   const assistantRootRef = useRef<HTMLDivElement>(null);
-  const [modalOpen, setModalOpen] = useState(false);
   const [open, setOpen] = useState(false);
 
-  // Modal overlays must isolate all non-modal floating UI from pointer and
-  // keyboard interaction. This also covers dialogs added by route-level
-  // components without coupling the assistant to a particular modal library.
+  // Modal overlays must isolate all non-modal floating UI from pointer,
+  // keyboard and assistive-technology interaction. Mutating only this scoped
+  // wrapper avoids a React state update for every unrelated DOM insertion.
   useEffect(() => {
     const syncModalIsolation = () => {
+      const root = assistantRootRef.current;
+      if (!root) return;
+
       const activeModal = document.querySelector('[aria-modal="true"]') !== null;
-      setModalOpen((current) => current === activeModal ? current : activeModal);
+      root.hidden = activeModal;
 
       if (activeModal) {
-        const root = assistantRootRef.current;
+        root.setAttribute("aria-hidden", "true");
+        root.setAttribute("inert", "");
+
         const activeElement = document.activeElement;
-        if (root && activeElement instanceof HTMLElement && root.contains(activeElement)) {
+        if (activeElement instanceof HTMLElement && root.contains(activeElement)) {
           activeElement.blur();
         }
+      } else {
+        root.removeAttribute("aria-hidden");
+        root.removeAttribute("inert");
       }
     };
 
@@ -439,9 +446,6 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
     <div
       ref={assistantRootRef}
       id="citiviser-ai-assistant"
-      aria-hidden={modalOpen ? true : undefined}
-      inert={modalOpen}
-      hidden={modalOpen}
     >
       <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-pan-y">
         <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant. Focused: arrow keys reposition."} onKeyDown={(e) => {

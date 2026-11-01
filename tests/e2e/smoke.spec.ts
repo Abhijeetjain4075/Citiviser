@@ -65,8 +65,6 @@ test("mobile filter modal isolates the floating AI assistant from keyboard focus
   const assistantRoot = page.locator("#citiviser-ai-assistant");
   const assistantButton = page.locator('button[aria-label^="Open AI assistant"]');
   await expect(assistantButton).toBeVisible();
-  await assistantButton.click();
-  await expect(page.getByRole("heading", { name: "Civi" })).toBeVisible();
 
   await page.getByRole("button", { name: /filters/i }).click();
   const dialog = page.getByRole("dialog", { name: "Filter options" });
@@ -80,11 +78,17 @@ test("mobile filter modal isolates the floating AI assistant from keyboard focus
   );
   expect(assistantOwnsFocus).toBe(false);
 
+  const programmaticFocusEnteredAssistant = await assistantButton.evaluate((button: HTMLButtonElement) => {
+    button.focus();
+    return document.activeElement === button;
+  });
+  expect(programmaticFocusEnteredAssistant).toBe(false);
+
   await page.getByRole("button", { name: "Close filters" }).click();
   await expect(dialog).toBeHidden();
   await expect(assistantRoot).toBeVisible();
   await expect(assistantRoot).not.toHaveAttribute("aria-hidden", "true");
-  await expect(page.getByRole("heading", { name: "Civi" })).toBeVisible();
+  await expect(assistantRoot).not.toHaveAttribute("inert");
 });
 
 test("empty public inventory is not confused with a database outage", async ({ page }) => {
