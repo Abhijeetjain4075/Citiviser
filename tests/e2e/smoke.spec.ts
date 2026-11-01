@@ -38,6 +38,22 @@ test("existing JSON manifest remains discoverable through the root city guard", 
   expect(manifest.scope).toBe("/");
 });
 
+test("PWA manifest is discoverable and served as a web manifest", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+
+  const response = await request.get("/manifest.webmanifest");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toMatch(/application\/(manifest\+json|json)/i);
+
+  const payload = await response.json();
+  expect(payload.name).toContain("Citiviser");
+  expect(payload.start_url).toBe("/");
+  expect(payload.scope).toBe("/");
+  expect(Array.isArray(payload.icons)).toBe(true);
+  expect(payload.icons.some((icon: { src?: string }) => icon.src === "/android-chrome-192x192.png")).toBe(true);
+});
+
 test("known city pages remain available through the root-segment guard", async ({ request }) => {
   const response = await request.get("/delhi");
   expect(response.status()).toBe(200);
