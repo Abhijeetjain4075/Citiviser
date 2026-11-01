@@ -283,6 +283,10 @@ describe("secure venue claim request workflow", () => {
       docId: requestRow.id,
       authorUid: "host-123",
       decision: "approved",
+      scores: expect.objectContaining({
+        evidenceReference: "CASE-VERIFY-2026-001",
+        evidenceReviewed: true,
+      }),
     }));
     expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
       action: "venue.claim.approved",
@@ -290,6 +294,8 @@ describe("secure venue claim request workflow", () => {
       targetId: "venue_legacy_123",
       metadata: expect.objectContaining({
         requestId: requestRow.id,
+        evidenceReference: "CASE-VERIFY-2026-001",
+        evidenceReviewed: true,
         ownershipTransferred: true,
         publicationStatus: "pending",
       }),
