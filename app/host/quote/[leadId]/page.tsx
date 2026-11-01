@@ -17,7 +17,7 @@
 //   → Server action validates ownership, quote amount, state, and persists
 //     the quote + claim in one atomic transaction.
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { submitQuote } from "@/app/actions/booking";
 import { useAuth, type AppUser } from "@/components/AuthProvider";
@@ -210,7 +210,7 @@ export default function HostQuoteGateway() {
   // ── Render: Login required ─────────────────────────────────────────────────
   if (!verifiedUser) return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5">
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} forceType="host" />
+      <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} forceType="host" /></Suspense>
       <div className="bg-slate-800 p-8 rounded-3xl border border-blue-500/30 text-center max-w-md w-full shadow-2xl">
         <Shield className="w-12 h-12 text-blue-500 mx-auto mb-4" />
         <h2 className="text-xl font-black text-white mb-2">Host Login Required</h2>

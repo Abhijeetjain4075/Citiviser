@@ -4,7 +4,7 @@
 // ARCHITECTURE: Peak Client-Side Logic & Content Gamification
 // OPTIMIZATIONS: Live SEO Scoring, Auto-Save Engine, Algorithmic Reading Metrics, WCAG AAA
 
-import { useState, useRef, useMemo, useEffect } from "react";
+import { Suspense, useState, useRef, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { submitBlog } from "@/app/actions/blog";
 import { useAuth } from "@/components/AuthProvider";
@@ -190,7 +190,7 @@ export default function MediumStyleWritingStudio() {
   if (success) {
     return (
       <>
-        <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+        <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
         <main className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-5">
         <div className="bg-white p-10 md:p-14 rounded-[3rem] shadow-2xl border border-slate-100 max-w-xl w-full text-center animate-in zoom-in-95 duration-700">
           <div className="w-24 h-24 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-8 shadow-inner">
@@ -209,7 +209,7 @@ export default function MediumStyleWritingStudio() {
     return (
     <main className="min-h-screen bg-white pb-32">
       <h1 className="sr-only">Write a journal article</h1>
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
       
       {/* ── MOBILE-FIRST MEDIUM CSS OVERRIDES ── */}
       <style dangerouslySetInnerHTML={{__html: `
