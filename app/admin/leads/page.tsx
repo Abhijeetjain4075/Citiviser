@@ -53,6 +53,11 @@ export default function AdminLeadsDashboard() {
 
   const handlePhoneChange = (leadId: string, phone: string) => {
     setVendorPhones(prev => ({ ...prev, [leadId]: phone.replace(/\D/g, "") }));
+    // A draft must be regenerated when its destination number changes.
+    if (pendingPingId === leadId) {
+      setPendingPingId(null);
+      setPendingWhatsAppUrl(null);
+    }
   };
 
   const triggerWhatsAppPitch = (lead: any) => {
