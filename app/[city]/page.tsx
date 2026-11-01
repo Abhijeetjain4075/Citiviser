@@ -113,16 +113,10 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
 
   const venues = await getCityVenues(cityName);
 
-  // 🌟 THE STRICT VALIDATION GATEKEEPER 🌟
-  // Check if the requested URL matches a verified Target City
-  const isTargetCity = TARGET_CITIES.some(c => c.toLowerCase() === cityName.toLowerCase());
-
-  // SECURE SHIELD: If there are NO venues AND it is NOT in your Target Cities array...
-  // Instant 404. Google drops it immediately.
-  if (venues.length === 0 && !isTargetCity) {
-    notFound();
-  }
-
+  // A recognized city with no currently published host-owned inventory is
+  // a legitimate empty catalogue state, not a missing route. Keep the
+  // existing Coming Soon experience and let generateMetadata() emit noindex
+  // until real bookable listings exist. Unknown slugs are rejected by Proxy.
   const faqs = generateCityFAQs(cityName);
   const baseUrl = getBaseUrl();
 

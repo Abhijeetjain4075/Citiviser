@@ -48,6 +48,14 @@ test("known city pages remain available through the root-segment guard", async (
   expect(response.status()).toBe(200);
 });
 
+test("known cities without inventory remain noindex coming-soon pages", async ({ page }) => {
+  const response = await page.goto("/mumbai");
+  expect(response?.status()).toBe(200);
+
+  await expect(page.getByRole("heading", { name: /Venues Coming Soon.*Mumbai/i })).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+});
+
 test("unknown root-level paths return a real HTTP 404", async ({ request }) => {
   const response = await request.get("/nonexistent-audit-path");
   expect(response.status()).toBe(404);
