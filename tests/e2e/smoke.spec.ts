@@ -86,6 +86,12 @@ test("mobile filter modal isolates the floating AI assistant from keyboard focus
 
   await page.getByRole("button", { name: "Close filters" }).click();
   await expect(dialog).toBeHidden();
+  await expect.poll(() => page.locator('[aria-modal="true"]').evaluateAll(
+    (elements) => elements.filter((element) => {
+      const modal = element as HTMLElement;
+      return !modal.hidden && modal.getClientRects().length > 0 && getComputedStyle(modal).visibility !== "hidden";
+    }).length,
+  )).toBe(0);
   await expect(assistantRoot).toBeVisible();
   await expect(assistantRoot).not.toHaveAttribute("aria-hidden", "true");
   await expect(assistantRoot).not.toHaveAttribute("inert");

@@ -139,7 +139,13 @@ export default function AIAssistant() {
       const root = assistantRootRef.current;
       if (!root) return;
 
-      const activeModal = document.querySelector('[aria-modal="true"]') !== null;
+      const activeModal = Array.from(
+        document.querySelectorAll<HTMLElement>('[aria-modal="true"]'),
+      ).some((modal) => (
+        !modal.hidden &&
+        modal.getClientRects().length > 0 &&
+        getComputedStyle(modal).visibility !== "hidden"
+      ));
       root.hidden = activeModal;
 
       if (activeModal) {
@@ -162,7 +168,7 @@ export default function AIAssistant() {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["aria-modal"],
+      attributeFilter: ["aria-modal", "class", "style", "hidden"],
     });
 
     return () => observer.disconnect();
