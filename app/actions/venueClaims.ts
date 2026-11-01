@@ -21,7 +21,7 @@ const ACTIVE_LEAD_STATUSES = ["new", "pinged", "quoted", "pending_utr", "accepte
 const ClaimRequestSchema = z.object({
   venueId: z.string().trim().min(1).max(120),
   authorityRelationship: z.enum(["owner", "authorized_representative", "property_manager"]),
-  note: z.string().trim().max(1000).default(""),
+  declarationAccepted: z.literal(true),
 });
 
 const ClaimReviewSchema = z.object({
@@ -80,7 +80,7 @@ export async function submitVenueClaimRequest(
   const parsed = ClaimRequestSchema.safeParse({
     venueId: formData.get("venueId")?.toString() ?? "",
     authorityRelationship: formData.get("authorityRelationship")?.toString() ?? "",
-    note: formData.get("note")?.toString() ?? "",
+    declarationAccepted: formData.get("declarationAccepted") === "on",
   });
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid claim request." };
@@ -216,9 +216,10 @@ export async function submitVenueClaimRequest(
         docId: data.venueId,
         authorUid: caller.uid,
         decision: "submitted",
-        reason: data.note || null,
+        reason: "Claimant confirmed they can provide independent evidence of authority; no ownership or access is granted by this request.",
         scores: {
           authorityRelationship: data.authorityRelationship,
+          declarationAccepted: true,
           schemaVersion: 1,
         },
       });
