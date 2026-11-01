@@ -13,6 +13,7 @@
 //     broken app layer cannot double-book a venue/date/slot.
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
@@ -25,6 +26,7 @@ import { requireAuth } from "@/lib/auth";
 import type { ActionResult } from "@/types";
 import { audit } from "@/lib/audit";
 import { indiaLocalDateTimeToEpoch, guestCancellationRefundAmount } from "@/lib/bookingPolicy";
+import { enforceActionRateLimits, getActionClientIp } from "@/lib/rateLimitAction";
 
 // ── 1. SCHEMA VALIDATION ─────────────────────────────────────────────────────
 const BookingSchema = z.object({
@@ -40,8 +42,8 @@ const BookingSchema = z.object({
 });
 
 const UTRSchema = z.object({
-  leadId: z.string().trim().min(1, "Lead ID is required"),
-  venueId: z.string().trim().min(1, "Venue ID is required"),
+  leadId: z.string().trim().min(1, "Lead ID is required").max(120),
+  venueId: z.string().trim().min(1, "Venue ID is required").max(120),
   utr:     z.string().trim().regex(/^[a-zA-Z0-9]{12}$/, "UTR must be exactly 12 alphanumeric characters"),
 });
 
@@ -93,6 +95,25 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   // replay guard. Normalize once, use everywhere below.
   const utr = canonicalUtr(parsed.data.utr);
   if (!isValidUTR(utr)) return { success: false, error: "UTR must be exactly 12 alphanumeric characters." };
+
+  // Every syntactically valid attempt consumes a bounded guest/IP budget,
+  // including obvious demo/fraud-pattern UTRs. This protects manual host
+  // reconciliation and prevents repeated guesses around the ledger guard.
+  try {
+    const requestHeaders = await headers();
+    const ip = getActionClientIp(requestHeaders);
+    const rateLimitFailure = await enforceActionRateLimits([
+      { key: `utr:account:${caller.uid}`, max: 5, windowMs: 60 * 60 * 1000 },
+      { key: `utr:ip:${ip}`, max: 20, windowMs: 60 * 60 * 1000 },
+    ], {
+      limited: "Too many payment-reference attempts. Please wait before trying again.",
+      unavailable: "Payment submission protection is temporarily unavailable. Please retry shortly.",
+    });
+    if (rateLimitFailure) return rateLimitFailure;
+  } catch {
+    return { success: false, error: "Payment submission protection is temporarily unavailable. Please retry shortly." };
+  }
+
   if (isFraudulentUTR(utr)) return { success: false, error: "Security Engine flagged this UTR as invalid. Please enter the real UTR from your bank app." };
 
   try {
