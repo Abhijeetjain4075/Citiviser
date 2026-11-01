@@ -131,19 +131,17 @@ export default function AIAssistant() {
   const assistantRootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
 
-  // Modal overlays must isolate all non-modal floating UI from pointer,
-  // keyboard and assistive-technology interaction. Mutating only this scoped
-  // wrapper avoids a React state update for every unrelated DOM insertion.
+  // Keep modal isolation in React state so React is the sole owner of the
+  // hidden, aria-hidden and inert attributes on this wrapper.
+  const [modalIsolationActive, setModalIsolationActive] = useState(false);
+
   useEffect(() => {
     const syncModalIsolation = (filterDrawerOpen?: boolean) => {
-      const root = assistantRootRef.current;
-      if (!root) return;
-
       const otherActiveModal = Array.from(
         document.querySelectorAll<HTMLElement>('[aria-modal="true"]'),
       ).some((modal) => {
         // The filter drawer's committed React state is authoritative when a
-        // state signal is supplied. Ignore its stale transition frame.
+        // state signal is supplied; ignore any stale transition frame.
         if (
           filterDrawerOpen !== undefined &&
           modal.getAttribute("aria-label") === "Filter options"
@@ -156,39 +154,27 @@ export default function AIAssistant() {
           getComputedStyle(modal).visibility !== "hidden"
         );
       });
-      const activeModal = otherActiveModal || filterDrawerOpen === true;
-      // This observer watches the `hidden` attribute too. Keep the write
-      // idempotent so changing this root cannot recursively wake the observer.
-      if (root.hidden !== activeModal) {
-        root.hidden = activeModal;
-      }
 
-      if (activeModal) {
-        root.setAttribute("aria-hidden", "true");
-        root.setAttribute("inert", "");
-
-        const activeElement = document.activeElement;
-        if (activeElement instanceof HTMLElement && root.contains(activeElement)) {
-          activeElement.blur();
-        }
-      } else {
-        root.removeAttribute("aria-hidden");
-        root.removeAttribute("inert");
-      }
+      setModalIsolationActive(otherActiveModal || filterDrawerOpen === true);
     };
 
-    // Defer DOM reads until React has committed the state update that opened
-    // or closed a modal. Coalesce mutation bursts into one animation frame.
     let scheduledFrame: number | null = null;
     const scheduleModalIsolationSync = () => {
-      // Coalesce the current mutation burst, but never cancel/restart a frame
-      // already queued: continuous unrelated DOM mutations must not starve
-      // the reconciliation that restores the assistant after a modal closes.
+      // Coalesce mutation bursts without restarting an already queued frame.
       if (scheduledFrame !== null) return;
       scheduledFrame = window.requestAnimationFrame(() => {
         scheduledFrame = null;
         syncModalIsolation();
       });
+    };
+
+    const onModalStateChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ filterDrawerOpen?: unknown }>).detail;
+      syncModalIsolation(
+        typeof detail?.filterDrawerOpen === "boolean"
+          ? detail.filterDrawerOpen
+          : undefined,
+      );
     };
 
     syncModalIsolation();
@@ -200,18 +186,8 @@ export default function AIAssistant() {
       attributeFilter: ["aria-modal", "class", "style", "hidden"],
     });
 
-    // React may commit modal state after the originating DOM mutation batch.
-    // A post-event reconciliation guarantees close/open controls also resync.
     document.addEventListener("click", scheduleModalIsolationSync);
     document.addEventListener("focusin", scheduleModalIsolationSync);
-    const onModalStateChange = (event: Event) => {
-      const detail = (event as CustomEvent<{ filterDrawerOpen?: unknown }>).detail;
-      syncModalIsolation(
-        typeof detail?.filterDrawerOpen === "boolean"
-          ? detail.filterDrawerOpen
-          : undefined,
-      );
-    };
     document.addEventListener("citiviser:modal-state-change", onModalStateChange);
 
     return () => {
@@ -224,6 +200,15 @@ export default function AIAssistant() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!modalIsolationActive) return;
+    const root = assistantRootRef.current;
+    const activeElement = document.activeElement;
+    if (root && activeElement instanceof HTMLElement && root.contains(activeElement)) {
+      activeElement.blur();
+    }
+  }, [modalIsolationActive]);
   const [input, setInput] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -503,6 +488,9 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
     <div
       ref={assistantRootRef}
       id="citiviser-ai-assistant"
+      hidden={modalIsolationActive}
+      aria-hidden={modalIsolationActive ? "true" : undefined}
+      inert={modalIsolationActive}
     >
       <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-pan-y">
         <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant. Focused: arrow keys reposition."} onKeyDown={(e) => {
