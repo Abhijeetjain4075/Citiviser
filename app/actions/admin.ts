@@ -235,6 +235,21 @@ export async function checkAdminStatus(formData: FormData): Promise<ActionResult
 // action is reserved for correcting an already-assigned, mistaken ownership
 // mapping; it must not be used to bypass the claim-review queue.
 // It only proceeds when no active booking would be orphaned.
+function safelyRevalidateAdminPaths(paths: string[]): void {
+  for (const path of paths) {
+    try {
+      revalidatePath(path);
+    } catch (error) {
+      // poka-yoke: do not report a committed ownership reset as failed
+      // because the cache layer could not be invalidated.
+      console.error("[admin] post-commit revalidation failed.", {
+        path,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+  }
+}
+
 const ResetClaimSchema = z.object({
   venueId: z.string().trim().min(1).max(120),
   reason: z.string().trim().min(12, "A reason is required for ownership recovery.").max(500),
@@ -261,7 +276,7 @@ export async function adminResetVenueClaim(formData: FormData): Promise<ActionRe
     requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ??
     null
   )?.slice(0, 45) ?? null;
-  const userAgent = requestHeaders.get("user-agent");
+  const userAgent = requestHeaders.get("user-agent")?.slice(0, 500) ?? null;
 
   try {
     await dbAtomic(async (tx) => {
@@ -328,9 +343,7 @@ export async function adminResetVenueClaim(formData: FormData): Promise<ActionRe
       });
     });
 
-    revalidatePath("/admin");
-    revalidatePath("/venues");
-    revalidatePath("/host");
+    safelyRevalidateAdminPaths(["/admin", "/venues", "/host"]);
     return { success: true };
   } catch (e: unknown) {
     console.error("[adminResetVenueClaim] Failed:", e instanceof Error ? e.name : "UnknownError");
