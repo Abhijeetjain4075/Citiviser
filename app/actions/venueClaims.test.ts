@@ -248,6 +248,30 @@ describe("secure venue claim request workflow", () => {
     expect(mocks.promoteHostRole).not.toHaveBeenCalled();
   });
 
+  it("blocks approval if the canonical profile email changes while the request is being reviewed", async () => {
+    mocks.getDb.mockReturnValue({
+      select: vi.fn(() => ({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue([requestRow]),
+      })),
+    });
+    const { tx, insertValues, updateSet } = setupTransaction([
+      [venue],
+      [requestRow],
+      [],
+      [{ ...profile, email: "changed@example.test" }],
+    ]);
+
+    const result = await reviewVenueClaimRequest(reviewForm("approved"));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/verified account changed during review/i);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(updateSet).not.toHaveBeenCalled();
+    expect(insertValues).not.toHaveBeenCalled();
+  });
+
   it("transfers ownership only after admin approval and keeps publication pending", async () => {
     mocks.getDb.mockReturnValue({
       select: vi.fn(() => ({
