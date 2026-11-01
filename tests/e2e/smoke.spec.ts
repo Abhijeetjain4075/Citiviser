@@ -143,26 +143,47 @@ test("mobile install prompt stays below the site header", async ({ page }) => {
   expect(bannerBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
 });
 
-test("mobile filters layer above the floating AI assistant", async ({ page }) => {
+test("mobile filter modal isolates the floating AI assistant from keyboard focus", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/venues");
-  await page.getByRole("button", { name: /filters/i }).click();
 
+  const assistantRoot = page.locator("#citiviser-ai-assistant");
+  const assistantButton = page.locator('button[aria-label^="Open AI assistant"]');
+  await expect(assistantButton).toBeVisible();
+
+  await page.getByRole("button", { name: /filters/i }).click();
   const dialog = page.getByRole("dialog", { name: "Filter options" });
   await expect(dialog).toBeVisible();
 
-  const stacking = await page.evaluate(() => {
-    const dialogElement = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Filter options"]');
-    const assistantButton = document.querySelector<HTMLElement>('button[aria-label^="Open AI assistant"]');
-    if (!dialogElement || !assistantButton?.parentElement) return null;
-    return {
-      dialog: Number.parseInt(getComputedStyle(dialogElement).zIndex, 10),
-      assistant: Number.parseInt(getComputedStyle(assistantButton.parentElement).zIndex, 10),
-    };
-  });
+  // The wrapper has no layout box because its only child is position:fixed.
+  // Assert its semantic isolation state, and visibility of the real control.
+  await expect(assistantRoot).toHaveAttribute("hidden", "");
+  await expect(assistantRoot).toHaveAttribute("aria-hidden", "true");
+  await expect(assistantRoot).toHaveAttribute("inert", "");
+  await expect(assistantButton).toBeHidden();
+  const assistantOwnsFocus = await assistantRoot.evaluate(
+    (element) => element.contains(document.activeElement),
+  );
+  expect(assistantOwnsFocus).toBe(false);
 
-  expect(stacking).not.toBeNull();
-  expect(stacking!.dialog).toBeGreaterThan(stacking!.assistant);
+  const programmaticFocusEnteredAssistant = await assistantButton.evaluate((button: HTMLButtonElement) => {
+    button.focus();
+    return document.activeElement === button;
+  });
+  expect(programmaticFocusEnteredAssistant).toBe(false);
+
+  await page.getByRole("button", { name: "Close filters" }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => page.locator('[aria-modal="true"]').evaluateAll(
+    (elements) => elements.filter((element) => {
+      const modal = element as HTMLElement;
+      return !modal.hidden && modal.getClientRects().length > 0 && getComputedStyle(modal).visibility !== "hidden";
+    }).length,
+  )).toBe(0);
+  await expect(assistantRoot).not.toHaveAttribute("hidden");
+  await expect(assistantRoot).not.toHaveAttribute("aria-hidden", "true");
+  await expect(assistantRoot).not.toHaveAttribute("inert");
+  await expect(assistantButton).toBeVisible();
 });
 
 test("empty public inventory is not confused with a database outage", async ({ page }) => {

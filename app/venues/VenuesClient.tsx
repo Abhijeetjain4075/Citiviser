@@ -3,7 +3,7 @@
 // app/venues/VenuesClient.tsx
 // ARCHITECTURE: Synchronous useMemo Engine, Tokenized Search, Strict Corporate Branding
 
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
@@ -37,6 +37,13 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
   useEscapeKey(drawerOpen, () => setDrawerOpen(false));
+
+  useLayoutEffect(() => {
+    // Publish the authoritative React state after the drawer DOM has committed.
+    document.dispatchEvent(new CustomEvent("citiviser:modal-state-change", {
+      detail: { filterDrawerOpen: drawerOpen },
+    }));
+  }, [drawerOpen]);
 
   useEffect(() => {
     if (!drawerOpen) return;

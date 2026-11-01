@@ -128,7 +128,87 @@ const Bubble = React.memo(({ msg, onQuickReply }: { msg: Message, onQuickReply: 
 Bubble.displayName = "Bubble";
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function AIAssistant() {
+  const assistantRootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+
+  // Keep modal isolation in React state so React is the sole owner of the
+  // hidden, aria-hidden and inert attributes on this wrapper.
+  const [modalIsolationActive, setModalIsolationActive] = useState(false);
+
+  useEffect(() => {
+    const syncModalIsolation = (filterDrawerOpen?: boolean) => {
+      const otherActiveModal = Array.from(
+        document.querySelectorAll<HTMLElement>('[aria-modal="true"]'),
+      ).some((modal) => {
+        // The filter drawer's committed React state is authoritative when a
+        // state signal is supplied; ignore any stale transition frame.
+        if (
+          filterDrawerOpen !== undefined &&
+          modal.getAttribute("aria-label") === "Filter options"
+        ) {
+          return false;
+        }
+        return (
+          !modal.hidden &&
+          modal.getClientRects().length > 0 &&
+          getComputedStyle(modal).visibility !== "hidden"
+        );
+      });
+
+      setModalIsolationActive(otherActiveModal || filterDrawerOpen === true);
+    };
+
+    let scheduledFrame: number | null = null;
+    const scheduleModalIsolationSync = () => {
+      // Coalesce mutation bursts without restarting an already queued frame.
+      if (scheduledFrame !== null) return;
+      scheduledFrame = window.requestAnimationFrame(() => {
+        scheduledFrame = null;
+        syncModalIsolation();
+      });
+    };
+
+    const onModalStateChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ filterDrawerOpen?: unknown }>).detail;
+      syncModalIsolation(
+        typeof detail?.filterDrawerOpen === "boolean"
+          ? detail.filterDrawerOpen
+          : undefined,
+      );
+    };
+
+    syncModalIsolation();
+    const observer = new MutationObserver(scheduleModalIsolationSync);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["aria-modal", "class", "style", "hidden"],
+    });
+
+    document.addEventListener("click", scheduleModalIsolationSync);
+    document.addEventListener("focusin", scheduleModalIsolationSync);
+    document.addEventListener("citiviser:modal-state-change", onModalStateChange);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("click", scheduleModalIsolationSync);
+      document.removeEventListener("focusin", scheduleModalIsolationSync);
+      document.removeEventListener("citiviser:modal-state-change", onModalStateChange);
+      if (scheduledFrame !== null) {
+        window.cancelAnimationFrame(scheduledFrame);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!modalIsolationActive) return;
+    const root = assistantRootRef.current;
+    const activeElement = document.activeElement;
+    if (root && activeElement instanceof HTMLElement && root.contains(activeElement)) {
+      activeElement.blur();
+    }
+  }, [modalIsolationActive]);
   const [input, setInput] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -405,7 +485,13 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
   };
 
   return (
-    <>
+    <div
+      ref={assistantRootRef}
+      id="citiviser-ai-assistant"
+      hidden={modalIsolationActive}
+      aria-hidden={modalIsolationActive ? "true" : undefined}
+      inert={modalIsolationActive}
+    >
       <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-pan-y">
         <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant. Focused: arrow keys reposition."} onKeyDown={(e) => {
           const step = 24;
@@ -481,6 +567,6 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }
