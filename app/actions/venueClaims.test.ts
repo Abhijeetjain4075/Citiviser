@@ -161,6 +161,24 @@ describe("secure venue claim request workflow", () => {
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
+  it("returns success when cache revalidation fails after the claim request commits", async () => {
+    mocks.revalidatePath.mockImplementation(() => {
+      throw new Error("cache invalidation unavailable");
+    });
+    setupTransaction([
+      [venue],
+      [profile],
+      [],
+      [],
+      [],
+    ]);
+
+    const result = await submitVenueClaimRequest(requestForm());
+
+    expect(result.success).toBe(true);
+    expect(mocks.dbAtomic).toHaveBeenCalledTimes(1);
+  });
+
   it("requires an explicit authority declaration before a claim request", async () => {
     const form = requestForm();
     form.delete("declarationAccepted");
@@ -386,6 +404,28 @@ describe("secure venue claim request workflow", () => {
         publicationStatus: "pending",
       }),
     }));
+  });
+
+  it("does not report an approved transaction as failed when cache revalidation throws", async () => {
+    mocks.getDb.mockReturnValue({
+      select: vi.fn(() => ({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue([requestRow]),
+      })),
+    });
+    mocks.revalidatePath.mockImplementation(() => {
+      throw new Error("cache invalidation unavailable");
+    });
+    setupTransaction([
+      [venue],
+      [requestRow],
+      [],
+    ]);
+
+    const result = await reviewVenueClaimRequest(reviewForm("rejected"));
+
+    expect(result).toEqual({ success: true, data: { venueId: "venue_legacy_123" } });
   });
 
   it("records a rejection without granting host role or changing the venue", async () => {
