@@ -75,7 +75,7 @@ const baseMetadata = generateRankMetadata({
 
 export const metadata: Metadata = {
   ...baseMetadata,
-  manifest: "/manifest.json", 
+  manifest: "/manifest.webmanifest", 
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
