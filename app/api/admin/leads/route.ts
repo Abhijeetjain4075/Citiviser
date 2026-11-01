@@ -12,7 +12,6 @@ import { readJsonWithinLimit } from "@/lib/requestBody";
 import { getClientIP } from "@/lib/rateLimit";
 import { generateId } from "@/lib/id";
 import { z } from "zod";
-import type { Lead } from "@/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,7 +59,7 @@ function decodeCursor(value: string | null): { createdAt: Date; id: string } | n
   return { createdAt, id: parsed.data.id };
 }
 
-function encodeCursor(lead: Pick<Lead, "createdAt" | "id">): string {
+function encodeCursor(lead: { createdAt: Date; id: string }): string {
   return Buffer.from(JSON.stringify({
     createdAt: lead.createdAt.toISOString(),
     id: lead.id,
