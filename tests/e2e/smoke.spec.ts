@@ -86,6 +86,24 @@ test("mobile filter modal isolates the floating AI assistant from keyboard focus
 
   await page.getByRole("button", { name: "Close filters" }).click();
   await expect(dialog).toBeHidden();
+  const modalIsolationDiagnostic = await page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>("#citiviser-ai-assistant");
+    const activeModals = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"]'))
+      .map((modal) => ({
+        label: modal.getAttribute("aria-label"),
+        hidden: modal.hidden,
+        hasLayoutBox: modal.getClientRects().length > 0,
+        visibility: getComputedStyle(modal).visibility,
+      }));
+    return {
+      rootHidden: root?.hidden,
+      rootAriaHidden: root?.getAttribute("aria-hidden"),
+      rootInert: root?.hasAttribute("inert"),
+      isolationState: root?.dataset.modalIsolationActive,
+      activeModals,
+    };
+  });
+  console.log("[modal-isolation-diagnostic]", JSON.stringify(modalIsolationDiagnostic));
   await expect.poll(() => page.locator('[aria-modal="true"]').evaluateAll(
     (elements) => elements.filter((element) => {
       const modal = element as HTMLElement;
