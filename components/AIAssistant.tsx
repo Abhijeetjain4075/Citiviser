@@ -166,8 +166,21 @@ export default function AIAssistant() {
       }
     };
 
+    // Defer DOM reads until React has committed the state update that opened
+    // or closed a modal. Coalesce mutation bursts into one animation frame.
+    let scheduledFrame: number | null = null;
+    const scheduleModalIsolationSync = () => {
+      if (scheduledFrame !== null) {
+        window.cancelAnimationFrame(scheduledFrame);
+      }
+      scheduledFrame = window.requestAnimationFrame(() => {
+        scheduledFrame = null;
+        syncModalIsolation();
+      });
+    };
+
     syncModalIsolation();
-    const observer = new MutationObserver(syncModalIsolation);
+    const observer = new MutationObserver(scheduleModalIsolationSync);
     observer.observe(document.body, {
       subtree: true,
       childList: true,
@@ -175,7 +188,19 @@ export default function AIAssistant() {
       attributeFilter: ["aria-modal", "class", "style", "hidden"],
     });
 
-    return () => observer.disconnect();
+    // React may commit modal state after the originating DOM mutation batch.
+    // A post-event reconciliation guarantees close/open controls also resync.
+    document.addEventListener("click", scheduleModalIsolationSync);
+    document.addEventListener("focusin", scheduleModalIsolationSync);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("click", scheduleModalIsolationSync);
+      document.removeEventListener("focusin", scheduleModalIsolationSync);
+      if (scheduledFrame !== null) {
+        window.cancelAnimationFrame(scheduledFrame);
+      }
+    };
   }, []);
   const [input, setInput] = useState("");
   const [isListening, setIsListening] = useState(false);
