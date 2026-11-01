@@ -288,7 +288,7 @@ export async function reviewVenueClaimRequest(
     type: string;
   };
   let claimRequest: ClaimRequestProjection | undefined;
-  let claimant: Awaited<ReturnType<typeof getUserById>> = null;
+  let claimant: Awaited<ReturnType<typeof getUserById>> | null = null;
   try {
     const db = getDb();
     const requestRows = await db
@@ -302,10 +302,14 @@ export async function reviewVenueClaimRequest(
       .from(moderationLogs)
       .where(eq(moderationLogs.id, data.requestId))
       .limit(1);
-    claimRequest = requestRows[0];
-    if (!claimRequest || claimRequest.type !== "venue_claim_request" || claimRequest.decision !== "submitted" || !claimRequest.claimantUid) {
+    const requestRow = requestRows[0];
+    if (!requestRow || requestRow.type !== "venue_claim_request" || requestRow.decision !== "submitted" || !requestRow.claimantUid) {
       return { success: false, error: "The claim request was not found or is not reviewable." };
     }
+    claimRequest = {
+      ...requestRow,
+      claimantUid: requestRow.claimantUid,
+    };
 
     if (data.decision === "approved") {
       claimant = await getUserById(claimRequest.claimantUid);
