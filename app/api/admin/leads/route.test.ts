@@ -110,6 +110,7 @@ describe("GET /api/admin/leads", () => {
     const rows = Array.from({ length: 101 }, (_, index) => ({
       id: `lead-${String(101 - index).padStart(3, "0")}`,
       createdAt: new Date(Date.UTC(2026, 10, 2, 0, 0, 101 - index)),
+      cursorCreatedAt: `2026-11-02T00:00:${String(101 - index).padStart(2, "0")}.${String(index).padStart(6, "0")}Z`,
     }));
     const state = getSetup(rows);
     const response = await GET(new NextRequest("https://citiviser.test/api/admin/leads"));
@@ -118,6 +119,9 @@ describe("GET /api/admin/leads", () => {
     expect(response.status).toBe(200);
     expect(body.leads).toHaveLength(100);
     expect(typeof body.nextCursor).toBe("string");
+    const cursor = JSON.parse(Buffer.from(body.nextCursor, "base64url").toString("utf8"));
+    expect(cursor.createdAt).toMatch(/^2026-11-02T00:00:\d{2}\.\d{6}Z$/);
+    expect(body.leads[0]).not.toHaveProperty("cursorCreatedAt");
     expect(state.builder.limit).toHaveBeenCalledWith(101);
     expect(response.headers.get("cache-control")).toContain("private, no-store");
   });
@@ -131,7 +135,7 @@ describe("GET /api/admin/leads", () => {
   });
 
   it("uses a stable created_at plus id keyset predicate for older pages", async () => {
-    const cursor = { createdAt: "2026-11-01T12:00:00.000Z", id: "lead-100" };
+    const cursor = { createdAt: "2026-11-01T12:00:00.123456Z", id: "lead-100" };
     const encoded = Buffer.from(JSON.stringify(cursor)).toString("base64url");
     const state = getSetup([]);
     const url = `https://citiviser.test/api/admin/leads?cursor=${encoded}`;
@@ -143,8 +147,19 @@ describe("GET /api/admin/leads", () => {
     expect(query.sql).toContain('"leads"."created_at"');
     expect(query.sql).toContain('"leads"."id"');
     expect(query.params).toContain(cursor.id);
-    expect(query.params.some((value: unknown) => { const date = new Date(String(value)); return Number.isFinite(date.getTime()) && date.toISOString() === cursor.createdAt; })).toBe(true);
+    expect(query.params).toContain(cursor.createdAt);
+    expect(query.sql).toContain("::timestamptz");
     expect(state.builder.limit).toHaveBeenCalledWith(101);
+  });
+
+  it("rejects cursors that have lost PostgreSQL microsecond precision", async () => {
+    const encoded = Buffer.from(JSON.stringify({
+      createdAt: "2026-11-01T12:00:00.123Z",
+      id: "lead-100",
+    })).toString("base64url");
+    const response = await GET(new NextRequest(`https://citiviser.test/api/admin/leads?cursor=${encoded}`));
+    expect(response.status).toBe(400);
+    expect(mocks.getDb).not.toHaveBeenCalled();
   });
 
   it("rejects malformed pagination cursors before database access", async () => {
