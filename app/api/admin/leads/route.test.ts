@@ -143,7 +143,7 @@ describe("GET /api/admin/leads", () => {
     expect(query.sql).toContain('"leads"."created_at"');
     expect(query.sql).toContain('"leads"."id"');
     expect(query.params).toContain(cursor.id);
-    expect(query.params.some((value: unknown) => value instanceof Date && value.toISOString() === cursor.createdAt)).toBe(true);
+    expect(query.params.some((value: unknown) => { const date = new Date(String(value)); return Number.isFinite(date.getTime()) && date.toISOString() === cursor.createdAt; })).toBe(true);
     expect(state.builder.limit).toHaveBeenCalledWith(101);
   });
 
