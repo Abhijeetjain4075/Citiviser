@@ -135,17 +135,28 @@ export default function AIAssistant() {
   // keyboard and assistive-technology interaction. Mutating only this scoped
   // wrapper avoids a React state update for every unrelated DOM insertion.
   useEffect(() => {
-    const syncModalIsolation = () => {
+    const syncModalIsolation = (filterDrawerOpen?: boolean) => {
       const root = assistantRootRef.current;
       if (!root) return;
 
-      const activeModal = Array.from(
+      const otherActiveModal = Array.from(
         document.querySelectorAll<HTMLElement>('[aria-modal="true"]'),
-      ).some((modal) => (
-        !modal.hidden &&
-        modal.getClientRects().length > 0 &&
-        getComputedStyle(modal).visibility !== "hidden"
-      ));
+      ).some((modal) => {
+        // The filter drawer's committed React state is authoritative when a
+        // state signal is supplied. Ignore its stale transition frame.
+        if (
+          filterDrawerOpen !== undefined &&
+          modal.getAttribute("aria-label") === "Filter options"
+        ) {
+          return false;
+        }
+        return (
+          !modal.hidden &&
+          modal.getClientRects().length > 0 &&
+          getComputedStyle(modal).visibility !== "hidden"
+        );
+      });
+      const activeModal = otherActiveModal || filterDrawerOpen === true;
       // This observer watches the `hidden` attribute too. Keep the write
       // idempotent so changing this root cannot recursively wake the observer.
       if (root.hidden !== activeModal) {
@@ -193,15 +204,21 @@ export default function AIAssistant() {
     // A post-event reconciliation guarantees close/open controls also resync.
     document.addEventListener("click", scheduleModalIsolationSync);
     document.addEventListener("focusin", scheduleModalIsolationSync);
-    // React-owned modal components can signal after their state has committed;
-    // this synchronous path guarantees deterministic restoration on close.
-    document.addEventListener("citiviser:modal-state-change", syncModalIsolation);
+    const onModalStateChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ filterDrawerOpen?: unknown }>).detail;
+      syncModalIsolation(
+        typeof detail?.filterDrawerOpen === "boolean"
+          ? detail.filterDrawerOpen
+          : undefined,
+      );
+    };
+    document.addEventListener("citiviser:modal-state-change", onModalStateChange);
 
     return () => {
       observer.disconnect();
       document.removeEventListener("click", scheduleModalIsolationSync);
       document.removeEventListener("focusin", scheduleModalIsolationSync);
-      document.removeEventListener("citiviser:modal-state-change", syncModalIsolation);
+      document.removeEventListener("citiviser:modal-state-change", onModalStateChange);
       if (scheduledFrame !== null) {
         window.cancelAnimationFrame(scheduledFrame);
       }
