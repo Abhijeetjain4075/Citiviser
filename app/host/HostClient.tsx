@@ -91,14 +91,6 @@ function HostAcquisitionPortal() {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
   }, [formOpen]);
-  useEscapeKey(formOpen, () => {
-    setFormOpen(false);
-    if (isClaimMode) {
-      setIsClaimMode(false);
-      setClaimDeclarationAccepted(false);
-      router.replace("/host");
-    }
-  });
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ venueId: string; kind: "listing" | "claim" } | null>(null);
   const [error, setError] = useState("");
@@ -126,6 +118,15 @@ function HostAcquisitionPortal() {
     propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
     location: "", city: "", state: "", pincode: "", price: "", capacity: "",
     amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
+  });
+
+  useEscapeKey(formOpen, () => {
+    setFormOpen(false);
+    if (isClaimMode) {
+      setIsClaimMode(false);
+      setClaimDeclarationAccepted(false);
+      router.replace("/host");
+    }
   });
 
   const loadVenues = useCallback(async () => {
