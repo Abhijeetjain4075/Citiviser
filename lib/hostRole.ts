@@ -6,6 +6,28 @@ import { users } from "@/db/schema";
 import { getSupabaseServer } from "@/lib/supabase/server";
 
 /**
+ * Confirm that a claimant's canonical Supabase Auth account still has the
+ * same verified email as the application profile. Database mirror flags can
+ * become stale after a user changes or un-verifies their Auth email.
+ */
+export async function assertVerifiedAuthIdentity(uid: string, expectedEmail: string): Promise<void> {
+  const canonicalUid = typeof uid === "string" ? uid.trim() : "";
+  const normalizedEmail = typeof expectedEmail === "string" ? expectedEmail.trim().toLowerCase() : "";
+  if (!canonicalUid || canonicalUid.length > 128 || !normalizedEmail) {
+    throw new Error("The claimant's verified account could not be confirmed.");
+  }
+
+  const { data, error } = await getSupabaseServer().auth.admin.getUserById(canonicalUid);
+  const authUser = data?.user;
+  const actualEmail = typeof authUser?.email === "string" ? authUser.email.trim().toLowerCase() : "";
+  const emailConfirmedAt = authUser?.email_confirmed_at;
+
+  if (error || !authUser || actualEmail !== normalizedEmail || !emailConfirmedAt) {
+    throw new Error("The claimant's verified account changed. Re-verify the account before approval.");
+  }
+}
+
+/**
  * Promote a signed-in user to the host role using the authoritative Supabase
  * app_metadata claim, then synchronize the canonical public.users mirror.
  *
