@@ -480,6 +480,7 @@ export async function reviewVenueClaimRequest(
           venueId: lockedRequest.venueId,
           claimantUid: lockedRequest.claimantUid,
           evidenceReference: data.decision === "approved" ? data.evidenceReference : null,
+          evidenceReviewed: data.decision === "approved" ? data.evidenceReviewed : false,
           schemaVersion: 1,
         },
       });
@@ -499,6 +500,7 @@ export async function reviewVenueClaimRequest(
           requestId: data.requestId,
           claimantUid: lockedRequest.claimantUid,
           evidenceReference: data.decision === "approved" ? data.evidenceReference : null,
+          evidenceReviewed: data.decision === "approved" ? data.evidenceReviewed : false,
           ownershipTransferred: data.decision === "approved",
           publicationStatus: data.decision === "approved" ? "pending" : null,
         },
