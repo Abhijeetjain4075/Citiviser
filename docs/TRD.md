@@ -225,7 +225,7 @@ See [PRD.md §12](./PRD.md#12-glossary) for product-facing terms. Technical-only
 - Authenticated host discovery uses `GET /api/host/claimable-venues?q=...`; require a valid session and verified email before searching. Both discovery and detail are rate-limited by account and IP; the claim-request action also enforces three requests per account per hour and twelve per IP per hour, failing closed if the limiter is unavailable.
 - Search is prefix-based, bounded to 3–80 characters and 20 results, and rate-limited per account and IP. Responses contain only venue name/type/city/state and stable ID.
 - The separate `GET /api/host/claimable-venues/[id]` endpoint returns the minimum context required to identify a candidate; it does not return street address, prices, images, owner contacts, payout details, status, verification metadata or internal audit fields.
-- Both endpoints exclude soft-deleted, owned and non-claimable records, plus records with active bookings or active guest inquiries/quotes. Responses are private/no-store. Rate-limit storage failure returns service unavailable rather than bypassing controls.
+- Both endpoints exclude soft-deleted, owned and non-claimable records, plus records with active bookings or active guest inquiries/quotes. Responses are private/no-store. Rate-limit storage failure returns service unavailable rather than bypassing controls. Rate-limit keys are persisted as versioned SHA-256 digests, not raw account/IP values; malformed or empty database `RETURNING` rows are treated as storage failures.
 
 ### 16.2 Request and approval state machine
 
