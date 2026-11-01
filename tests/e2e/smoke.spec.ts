@@ -43,6 +43,11 @@ test("the configured PWA manifest is served as JSON and unknown manifest aliases
   expect(unconfiguredAlias.status()).toBe(404);
 });
 
+test("known city pages remain available through the root-segment guard", async ({ request }) => {
+  const response = await request.get("/delhi");
+  expect(response.status()).toBe(200);
+});
+
 test("unknown root-level paths return a real HTTP 404", async ({ request }) => {
   const response = await request.get("/nonexistent-audit-path");
   expect(response.status()).toBe(404);

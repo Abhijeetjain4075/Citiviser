@@ -23,8 +23,7 @@ import {
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO
 } from "@/lib/rankEngine";
-import { INDIAN_CITIES } from "@/lib/utils";
-import citiesJson from "@/public/cities.json";
+import { KNOWN_CITY_SLUGS, isKnownCityRouteSlug } from "@/lib/cityRouteAllowlist";
 
 // Keep inventory request-time dynamic while making the route namespace finite.
 // poka-yoke: unknown root-level paths are rejected by the router before a streamed
@@ -39,25 +38,10 @@ function formatCityName(slug: string) {
     .join(' ');
 }
 
-const slugify = (s: string) =>
-  s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-
-// Allowlist: cities.json slugs + launch + Tier-2/3 lists. Anything else is
-// not a city — true 404 instead of an unbounded Coming-Soon URL space
-// (verified live: /pricing, /statuses.txt etc. all rendered 200).
-const KNOWN_CITY_SLUGS = new Set<string>([
-  ...(citiesJson as { slug: string }[]).map((c) => c.slug),
-  ...TARGET_CITIES.map(slugify),
-  ...INDIAN_CITIES.map(slugify),
-]);
-
-// Only explicitly supported city slugs may enter this top-level dynamic route.
+// The same canonical allowlist is used by Proxy before filesystem routing.
+// Static params additionally document the finite supported city namespace.
 export function generateStaticParams(): Array<{ city: string }> {
   return [...KNOWN_CITY_SLUGS].sort().map((city) => ({ city }));
-}
-
-function isKnownCitySlug(slug: string): boolean {
-  return KNOWN_CITY_SLUGS.has(slugify(decodeURIComponent(slug)));
 }
 
 // ── SECURE DATA FETCHING (Memoized Edge Resolution) ───────────────────────────
@@ -94,7 +78,7 @@ export async function generateMetadata({ params }: { params: Promise<{ city: str
   // The router rejects unknown slugs through dynamicParams=false before the
   // page can stream. Keep this fallback as defensive noindex metadata if the
   // metadata function is ever invoked directly with an invalid slug.
-  if (!isKnownCitySlug(city)) {
+  if (!isKnownCityRouteSlug(city)) {
     return { title: "Page Not Found | Citiviser", robots: { index: false, follow: false } };
   }
   const cityName = formatCityName(city);
@@ -130,7 +114,7 @@ export async function generateMetadata({ params }: { params: Promise<{ city: str
 export default async function CityHubPage({ params }: { params: Promise<{ city: string }> }) {
   const { city: citySlug } = await params;
   // Defense in depth; dynamicParams=false is the authoritative pre-stream route gate.
-  if (!isKnownCitySlug(citySlug)) notFound();
+  if (!isKnownCityRouteSlug(citySlug)) notFound();
   const cityName = formatCityName(citySlug);
 
   const venues = await getCityVenues(cityName);

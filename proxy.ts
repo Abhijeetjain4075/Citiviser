@@ -8,11 +8,70 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
+import { isKnownCityRouteSlug } from "@/lib/cityRouteAllowlist";
 
 const applyTechnicalHeaders = (res: NextResponse) => {
   res.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   return res;
 };
+
+const ROOT_PAGE_ROUTES = new Set([
+  "about",
+  "admin",
+  "announcements",
+  "blog",
+  "booking", // Keep the existing auth redirect for the protected booking entry point.
+  "contact",
+  "guest",
+  "help-center",
+  "host",
+  "notification",
+  "preferences",
+  "privacy",
+  "security-policy",
+  "terms",
+  "venues",
+]);
+
+// Public root-level files and metadata routes must bypass the slug guard.
+// Keep this inventory aligned with public/ and app metadata/route handlers.
+const ROOT_PUBLIC_FILES = new Set([
+  "8addc1b12a0e40b0801e90de004ac22f.txt",
+  "BingSiteAuth.xml",
+  "android-chrome-192x192.png",
+  "android-chrome-512x512.png",
+  "apple-touch-icon.png",
+  "atom.xml",
+  "cities.json",
+  "favicon-16x16.png",
+  "favicon-32x32.png",
+  "favicon.ico",
+  "feed.xml",
+  "google81cba169a708b992.html",
+  "humans.txt",
+  "llms.txt",
+  "logo.png",
+  "manifest.json",
+  "offline.html",
+  "og-home.jpg",
+  "robots.txt",
+  "sitemap.xml",
+  "sw.js",
+]);
+
+function isUnknownRootSegment(pathname: string): boolean {
+  const normalized = pathname.replace(/\\/+$/, "");
+  const segments = normalized.split("/").filter(Boolean);
+  if (segments.length !== 1) return false;
+
+  const [segment] = segments;
+  if (ROOT_PAGE_ROUTES.has(segment) || ROOT_PUBLIC_FILES.has(segment)) return false;
+  return !isKnownCityRouteSlug(segment);
+}
+
+function matchesPathOrDescendant(pathname: string, basePath: string): boolean {
+  return pathname === basePath || pathname.startsWith(`${basePath}/`);
+}
 
 const PROTECTED_ADMIN = ["/admin"];
 const PROTECTED_AUTH = ["/host/listings", "/host/bookings", "/host/quote", "/guest", "/booking", "/notification"];
@@ -35,7 +94,27 @@ async function getVerifiedClaims(req: NextRequest, response: NextResponse): Prom
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // Reject unknown single-segment paths before the dynamic [city] route can
+  // begin streaming. A page-level notFound() can otherwise retain HTTP 200.
+  if (isUnknownRootSegment(pathname)) {
+    return applyTechnicalHeaders(new NextResponse("Not Found", {
+      status: 404,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Robots-Tag": "noindex",
+      },
+    }));
+  }
+
+  const requiresAdmin = PROTECTED_ADMIN.some((path) => matchesPathOrDescendant(pathname, path));
+  const requiresAuth = PROTECTED_AUTH.some((path) => matchesPathOrDescendant(pathname, path));
+
+  // Public pages, valid city routes, and static assets do not need an Auth
+  // network round trip. Keep claims verification limited to protected paths.
   const response = NextResponse.next({ request: req });
+  if (!requiresAdmin && !requiresAuth) return applyTechnicalHeaders(response);
+
   const claims = await getVerifiedClaims(req, response);
 
   function redirectWithCookies(url: URL) {
@@ -58,14 +137,15 @@ export async function proxy(req: NextRequest) {
   const isAdmin = appMetadata?.role === "admin" ||
     (!!adminEmail && !!claimEmail && claimEmail.trim().toLowerCase() === adminEmail && claimEmailVerified);
 
-  if (PROTECTED_ADMIN.some((p) => pathname.startsWith(p)) && (!claims || !isAdmin)) return loginRedirect();
-  if (PROTECTED_AUTH.some((p) => pathname.startsWith(p)) && !claims) return loginRedirect();
+  if (requiresAdmin && (!claims || !isAdmin)) return loginRedirect();
+  if (requiresAuth && !claims) return loginRedirect();
 
   return applyTechnicalHeaders(response);
 }
 
 export const config = {
   matcher: [
+    "/:path", // One root segment: guard unsupported slugs before [city] routing.
     "/admin/:path*",
     "/host/:path*",
     "/guest/:path*",

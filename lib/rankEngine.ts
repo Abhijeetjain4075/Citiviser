@@ -17,9 +17,7 @@ const TWITTER_HANDLE  = "@CITIVISER1";
 const DEFAULT_LOCALE  = "en_IN"; // 🌟 FIX: OpenGraph strictly requires an underscore
 
 // ── 2. GLOBAL TAXONOMY & NEURAL LSI MATRICES (For pSEO Dominance) ────────────
-export const TARGET_CITIES = [
-  "Delhi", "Noida", "Gurugram", "Ghaziabad", "Faridabad", "Greater Noida"
-];
+export { TARGET_CITIES } from "./cityRouteAllowlist";
 
 export const VENUE_CATEGORIES_SEO = [
   "Banquet Hall", "Farmhouse", "Premium Resort", "Conference Room", "Marriage Garden",
