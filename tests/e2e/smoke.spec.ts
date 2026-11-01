@@ -101,6 +101,20 @@ test("support and policy routes publish page-specific social metadata", async ({
   }
 });
 
+test("database-backed detail failures do not become streamed HTTP 200 soft 404s", async ({ request }) => {
+  const paths = [
+    "/blog/no-such-article-citiviser-audit-2026",
+    "/venues/no-such-venue-citiviser-audit-2026",
+  ];
+
+  for (const path of paths) {
+    const response = await request.get(path);
+    // A connected database with no matching row returns 404. An unavailable
+    // database returns 500/503. Neither condition may be disguised as HTTP 200.
+    expect([404, 500, 503]).toContain(response.status());
+  }
+});
+
 test("mobile install prompt stays below the site header", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   // Observe the actual client-side event subscription so the synthetic
