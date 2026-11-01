@@ -20,7 +20,7 @@ const ACTIVE_LEAD_STATUSES = ["new", "pinged", "quoted", "pending_utr", "accepte
 
 const ClaimRequestSchema = z.object({
   venueId: z.string().trim().min(1).max(120),
-  authorityRelationship: z.enum(["owner", "authorized_representative", "property_manager"]),
+  authorityRelationship: z.literal("owner"),
   declarationAccepted: z.literal(true),
 });
 
@@ -311,6 +311,7 @@ export async function reviewVenueClaimRequest(
         venueId: moderationLogs.docId,
         claimantUid: moderationLogs.authorUid,
         decision: moderationLogs.decision,
+        scores: moderationLogs.scores,
         type: moderationLogs.type,
       })
       .from(moderationLogs)
@@ -319,6 +320,10 @@ export async function reviewVenueClaimRequest(
     const requestRow = requestRows[0];
     if (!requestRow || requestRow.type !== "venue_claim_request" || requestRow.decision !== "submitted" || !requestRow.claimantUid) {
       return { success: false, error: "The claim request was not found or is not reviewable." };
+    }
+    const requestScores = (requestRow.scores ?? {}) as Record<string, unknown>;
+    if (data.decision === "approved" && requestScores.authorityRelationship !== "owner") {
+      return { success: false, error: "Only a legal property owner can receive owner-level listing access through this claim workflow. Please contact support for a separately reviewed delegation process." };
     }
     claimRequest = {
       ...requestRow,
@@ -386,6 +391,7 @@ export async function reviewVenueClaimRequest(
           claimantUid: moderationLogs.authorUid,
           type: moderationLogs.type,
           decision: moderationLogs.decision,
+          scores: moderationLogs.scores,
         })
         .from(moderationLogs)
         .where(eq(moderationLogs.id, data.requestId))
@@ -411,6 +417,11 @@ export async function reviewVenueClaimRequest(
         ))
         .limit(1)
         .for("update");
+      const lockedScores = (lockedRequest.scores ?? {}) as Record<string, unknown>;
+      if (data.decision === "approved" && lockedScores.authorityRelationship !== "owner") {
+        throw new VenueClaimWorkflowError("Only a legal property owner can receive owner-level listing access through this claim workflow. Please contact support for a separately reviewed delegation process.");
+      }
+
       if (priorReviews.length > 0) throw new VenueClaimWorkflowError("This claim request has already been reviewed.");
 
       let lockedClaimant: { id: string; email: string | null; name: string | null; emailVerified: boolean; deletedAt: Date | null } | null = null;
