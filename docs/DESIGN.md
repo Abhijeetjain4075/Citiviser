@@ -262,10 +262,10 @@ graph LR
 
 **Decision:**
 - Keep public guest endpoints closed to ownerless inventory.
-- Provide verified-email-only, rate-limited host search and a minimal private claim-context endpoint.
+- Provide verified-email-only, per-account/per-IP rate-limited host search and a minimal private claim-context endpoint. Claim requests have separate per-account/per-IP budgets.
 - Treat a claim as a request, not an ownership mutation. Record request and administrator decision as separate append-only moderation events.
-- Require administrator review with a separately retained evidence/case reference. Approval assigns the verified Supabase UID, clears legacy phone/UPI values, keeps the venue pending for publication review, and synchronizes host role through trusted server-side Auth.
-- Use a consistent parent-first row-lock order: venue → dependent lead/booking rows. New lead creation and UTR submission must follow the same order.
+- Require administrator review with a separately retained evidence/case reference and persist the explicit evidence-review attestation in both moderation and audit records. Before approval, re-read Supabase Auth and require a still-verified email that matches the canonical profile. Approval assigns the verified Supabase UID, clears legacy phone/UPI values, keeps the venue pending for publication review, and synchronizes host role through trusted server-side Auth. New host listing creation also requires verified email.
+- Use a consistent parent-first row-lock order: venue → dependent lead/booking rows. New lead creation, quote submission, UTR submission, claim approval and admin ownership recovery follow the same order.
 - Do not imply that claim approval equals identity certification, physical inspection, safety accreditation, or publication.
 
 **Consequences:** The guest catalog stays truthful; no host or payout data leaks to claim search; ownership is transferred only by an audited admin decision; inquiry/booking creation is serialized against claims. Secure evidence object storage, malware scanning, retention and appeal/revocation tooling remain outstanding requirements and are not delivered by this ADR.
