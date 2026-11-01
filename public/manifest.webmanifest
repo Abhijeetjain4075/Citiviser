@@ -1,0 +1,38 @@
+{
+  "id": "/",
+  "name": "Citiviser: Venue & Stay Booking",
+  "short_name": "Citiviser",
+  "description": "Discover event venues and stays in India, request a quote, and coordinate booking directly with the host.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0A4D92",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "categories": ["travel", "lifestyle", "events", "business"],
+  "icons": [
+    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ask Civi",
+      "short_name": "Civi",
+      "description": "Ask about venue discovery and booking",
+      "url": "/",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/home-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Citiviser homepage" },
+    { "src": "/screenshots/citi-ai-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Citiviser assistant" },
+    { "src": "/screenshots/venue-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Venue listings" },
+    { "src": "/screenshots/blog-preview.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "Citiviser articles" },
+    { "src": "/screenshots/desktop-preview.jpg", "sizes": "1920x1080", "type": "image/jpeg", "form_factor": "wide", "label": "Citiviser website on desktop" }
+  ],
+  "prefer_related_applications": false
+}

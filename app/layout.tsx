@@ -53,13 +53,17 @@ export const viewport: Viewport = {
 
 // ── 3. TECHNICAL SEO: Global Metadata Matrix ─────────────────────────────────
 // All verification, canonicals, and OpenGraph logic is handled securely inside rankEngine
-export const metadata: Metadata = generateRankMetadata({
-  title: "Citiviser | Venues & Stays — Request a Host Quote",
-  description: "Discover published event venue and stay listings, request host quotes, and coordinate booking details directly. Availability depends on live listings; Citiviser does not process guest payments.",
-  urlPath: "",
-  type: "website",
-  keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "event venues India", "zero commission venue"],
-});
+export const metadata: Metadata = {
+  ...generateRankMetadata({
+    title: "Citiviser | Venues & Stays — Request a Host Quote",
+    description: "Discover published event venue and stay listings, request host quotes, and coordinate booking details directly. Availability depends on live listings; Citiviser does not process guest payments.",
+    urlPath: "",
+    type: "website",
+    keywords: ["venue booking india", "banquet hall", "farmhouse booking", "wedding venues Delhi NCR", "event venues India", "zero commission venue"],
+  }),
+  // Keep the standard manifest explicitly discoverable by browsers and crawlers.
+  manifest: "/manifest.webmanifest",
+};
 
 // ── 4. MAIN ROOT LAYOUT ──────────────────────────────────────────────────────
 export default function RootLayout({ children }: { children: React.ReactNode }) {
