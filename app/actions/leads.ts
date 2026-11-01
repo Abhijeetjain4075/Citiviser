@@ -19,7 +19,7 @@ import { createLead } from "@/db/repo/bookings";
 import { getVenueById } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getOptionalCaller } from "@/lib/auth";
-import { checkRateLimit } from "@/db/repo/rateLimit";
+import { enforceActionRateLimits, getActionClientIp } from "@/lib/rateLimitAction";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import type { ActionResult } from "@/types";
 
@@ -43,35 +43,32 @@ export interface SubmitLeadPayload {
   message?:   string;
 }
 
-function getClientIp(h: Headers): string {
-  return (
-    h.get("x-vercel-forwarded-for")?.split(",")[0].trim() ||
-    h.get("x-real-ip") ||
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "unknown"
-  ).slice(0, 45);
-}
-
 export async function submitLead(
   payload: SubmitLeadPayload
 ): Promise<ActionResult<{ leadId: string; venueName: string }>> {
-  // ── 1. Distributed rate limits: 8/venue/hour (NAT-safe) + 20/IP/hour (spam cap) ──
-  const h = await headers();
-  const rlVenue = await checkRateLimit({ key: `lead:v:${payload.venueId}:${getClientIp(h)}`, max: 8, windowMs: 60 * 60 * 1000 });
-  if (!rlVenue.allowed) {
-    return { success: false, error: "This venue has received several inquiries from you recently. Please wait a bit before sending another." };
-  }
-  const rlIp = await checkRateLimit({ key: `lead:${getClientIp(h)}`, max: 20, windowMs: 60 * 60 * 1000 });
-  if (!rlIp.allowed) {
-    return { success: false, error: "Too many requests from this network. Please try again later." };
-  }
-
-  // ── 2. Validate ──
+  // ── 1. Validate before allocating distributed rate-limit counters. ──
   const parsed = LEAD_SCHEMA.safeParse(payload);
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0].message };
   }
   const data = parsed.data;
+
+  // Preserve venue/IP quotas, but fail closed if the shared Postgres limiter
+  // cannot prove that this request is within quota.
+  try {
+    const requestHeaders = await headers();
+    const ip = getActionClientIp(requestHeaders);
+    const rateLimitFailure = await enforceActionRateLimits([
+      { key: `lead:v:${data.venueId}:${ip}`, max: 8, windowMs: 60 * 60 * 1000 },
+      { key: `lead:${ip}`, max: 20, windowMs: 60 * 60 * 1000 },
+    ], {
+      limited: "Too many inquiries have been submitted. Please wait before trying again.",
+      unavailable: "Request protection is temporarily unavailable. Please retry shortly.",
+    });
+    if (rateLimitFailure) return rateLimitFailure;
+  } catch {
+    return { success: false, error: "Request protection is temporarily unavailable. Please retry shortly." };
+  }
 
   try {
     // ── 3. Venue must exist and be bookable ──
