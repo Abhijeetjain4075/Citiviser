@@ -4,7 +4,7 @@
 // administrator confirms the WhatsApp message was actually sent.
 
 import { NextRequest, NextResponse } from "next/server";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, isNull, lt, or, sql } from "drizzle-orm";
 import { dbAtomic, getDb } from "@/db/client";
 import { auditLog, leads, venues } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
@@ -29,7 +29,51 @@ const PingConfirmationSchema = z.object({
   confirmedSent: z.literal(true),
 });
 
-export async function GET(_req: NextRequest) {
+const PAGE_SIZE = 100;
+const CursorSchema = z.object({
+  // PostgreSQL timestamptz stores microseconds. Keep all six fractional digits
+  // in the cursor instead of round-tripping through JavaScript Date (ms only).
+  createdAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/),
+  id: z.string().trim().min(1).max(120),
+}).strict();
+
+function decodeCursor(value: string | null): { createdAt: string; id: string } | null {
+  if (!value) return null;
+  if (value.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new Error("invalid_cursor");
+  }
+
+  const decoded = Buffer.from(value, "base64url");
+  if (decoded.toString("base64url") !== value) throw new Error("invalid_cursor");
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(decoded.toString("utf8"));
+  } catch {
+    throw new Error("invalid_cursor");
+  }
+
+  const parsed = CursorSchema.safeParse(raw);
+  if (!parsed.success) throw new Error("invalid_cursor");
+
+  const parsedDate = new Date(parsed.data.createdAt);
+  if (
+    !Number.isFinite(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 19) !== parsed.data.createdAt.slice(0, 19)
+  ) {
+    throw new Error("invalid_cursor");
+  }
+  return { createdAt: parsed.data.createdAt, id: parsed.data.id };
+}
+
+function encodeCursor(lead: { cursorCreatedAt: string; id: string }): string {
+  return Buffer.from(JSON.stringify({
+    createdAt: lead.cursorCreatedAt,
+    id: lead.id,
+  })).toString("base64url");
+}
+
+export async function GET(req: NextRequest) {
   try {
     await requireAdmin();
   } catch {
@@ -39,17 +83,55 @@ export async function GET(_req: NextRequest) {
     );
   }
 
+  let cursor: { createdAt: string; id: string } | null;
+  try {
+    cursor = decodeCursor(req.nextUrl.searchParams.get("cursor"));
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid pagination cursor." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   try {
     const db = getDb();
+    // Bind an exact, six-digit UTC timestamp. Casting the parameter to
+    // timestamptz lets PostgreSQL use the (created_at, id) keyset index without
+    // losing the microseconds that JavaScript Date cannot represent.
+    const cursorTimestamp = cursor
+      ? sql`${cursor.createdAt}::timestamptz`
+      : null;
+    const where = cursor && cursorTimestamp
+      ? and(
+          isNull(leads.deletedAt),
+          or(
+            lt(leads.createdAt, cursorTimestamp),
+            and(eq(leads.createdAt, cursorTimestamp), lt(leads.id, cursor.id)),
+          ),
+        )
+      : isNull(leads.deletedAt);
+
     const rows = await db
-      .select()
+      .select({
+        ...getTableColumns(leads),
+        cursorCreatedAt: sql<string>`to_char(${leads.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      })
       .from(leads)
-      .where(isNull(leads.deletedAt))
-      .orderBy(desc(leads.createdAt))
-      .limit(500);
+      .where(where)
+      // Stable tie-breaker prevents records sharing created_at from being skipped.
+      .orderBy(desc(leads.createdAt), desc(leads.id))
+      .limit(PAGE_SIZE + 1);
+
+    const hasMore = rows.length > PAGE_SIZE;
+    const page = rows.slice(0, PAGE_SIZE);
+    const last = page[page.length - 1];
+    const nextCursor = hasMore && last ? encodeCursor(last) : null;
+    // Cursor precision is an internal pagination detail; keep the public lead
+    // payload identical to the row schema.
+    const publicLeads = page.map(({ cursorCreatedAt: _cursorCreatedAt, ...lead }) => lead);
 
     return NextResponse.json(
-      { leads: rows },
+      { leads: publicLeads, nextCursor },
       { headers: { "Cache-Control": "private, no-store, max-age=0" } },
     );
   } catch (error) {
