@@ -29,6 +29,7 @@ const ClaimReviewSchema = z.object({
   decision: z.enum(["approved", "rejected"]),
   reason: z.string().trim().min(12).max(1200),
   evidenceReference: z.string().trim().min(6).max(160).optional().or(z.literal("")),
+  evidenceReviewed: z.boolean(),
 });
 
 class VenueClaimWorkflowError extends Error {
@@ -271,13 +272,14 @@ export async function reviewVenueClaimRequest(
     decision: formData.get("decision")?.toString() ?? "",
     reason: formData.get("reason")?.toString() ?? "",
     evidenceReference: formData.get("evidenceReference")?.toString() ?? "",
+    evidenceReviewed: formData.get("evidenceReviewed") === "on",
   });
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid claim decision." };
   }
   const data = parsed.data;
-  if (data.decision === "approved" && !data.evidenceReference) {
-    return { success: false, error: "An internal evidence or verification case reference is required for approval." };
+  if (data.decision === "approved" && (!data.evidenceReference || !data.evidenceReviewed)) {
+    return { success: false, error: "Independent authority evidence must be reviewed and its internal case reference recorded before approval." };
   }
 
   // Load only the claimant identity required for the approval decision.
