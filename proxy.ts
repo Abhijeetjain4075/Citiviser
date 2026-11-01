@@ -60,8 +60,7 @@ const ROOT_PUBLIC_FILES = new Set([
 ]);
 
 function isUnknownRootSegment(pathname: string): boolean {
-  const normalized = pathname.replace(/\\/+$/, "");
-  const segments = normalized.split("/").filter(Boolean);
+  const segments = pathname.split("/").filter(Boolean);
   if (segments.length !== 1) return false;
 
   const [segment] = segments;
