@@ -26,8 +26,11 @@ import {
 import { INDIAN_CITIES } from "@/lib/utils";
 import citiesJson from "@/public/cities.json";
 
-// Force Next.js to evaluate this page dynamically on every request
+// Keep inventory request-time dynamic while making the route namespace finite.
+// poka-yoke: unknown root-level paths are rejected by the router before a streamed
+// response can turn a notFound() result into an HTTP 200 soft 404.
 export const dynamic = "force-dynamic";
+export const dynamicParams = false;
 // ── UTILITIES ─────────────────────────────────────────────────────────────────
 function formatCityName(slug: string) {
   return decodeURIComponent(slug)
@@ -47,6 +50,11 @@ const KNOWN_CITY_SLUGS = new Set<string>([
   ...TARGET_CITIES.map(slugify),
   ...INDIAN_CITIES.map(slugify),
 ]);
+
+// Only explicitly supported city slugs may enter this top-level dynamic route.
+export function generateStaticParams(): Array<{ city: string }> {
+  return [...KNOWN_CITY_SLUGS].sort().map((city) => ({ city }));
+}
 
 function isKnownCitySlug(slug: string): boolean {
   return KNOWN_CITY_SLUGS.has(slugify(decodeURIComponent(slug)));
@@ -83,9 +91,9 @@ function generateCityFAQs(cityName: string) {
 // ── 1. SEO & METADATA ENGINE ──────────────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ city: string }> }) {
   const { city } = await params;
-  // NOTE: never notFound() here — a metadata-phase notFound renders the
-  // not-found UI with status 200 (verified live). Unknown slugs get a
-  // noindex fallback; the page-level notFound() below yields the true 404.
+  // The router rejects unknown slugs through dynamicParams=false before the
+  // page can stream. Keep this fallback as defensive noindex metadata if the
+  // metadata function is ever invoked directly with an invalid slug.
   if (!isKnownCitySlug(city)) {
     return { title: "Page Not Found | Citiviser", robots: { index: false, follow: false } };
   }
@@ -121,6 +129,7 @@ export async function generateMetadata({ params }: { params: Promise<{ city: str
 // ── MAIN OMNI-MATRIX COMPONENT ────────────────────────────────────────────────
 export default async function CityHubPage({ params }: { params: Promise<{ city: string }> }) {
   const { city: citySlug } = await params;
+  // Defense in depth; dynamicParams=false is the authoritative pre-stream route gate.
   if (!isKnownCitySlug(citySlug)) notFound();
   const cityName = formatCityName(citySlug);
 
