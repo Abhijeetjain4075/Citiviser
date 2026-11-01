@@ -80,7 +80,6 @@ export async function GET(req: NextRequest) {
       lead: {
         id: lead.id,
         venueId: lead.venueId,
-        guestUid: lead.guestUid,
         guestName: lead.guestName,
         guestEmail: lead.guestEmail,
         guestPhone: lead.guestPhone,
