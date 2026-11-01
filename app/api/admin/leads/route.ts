@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  let cursor: { createdAt: Date; id: string } | null;
+  let cursor: { createdAt: string; id: string } | null;
   try {
     cursor = decodeCursor(req.nextUrl.searchParams.get("cursor"));
   } catch {
