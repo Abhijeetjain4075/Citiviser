@@ -107,11 +107,13 @@ export default async function VenueClaimReviewsPage() {
               const claimant = request.authorUid ? claimantById.get(request.authorUid) : undefined;
               const scores = (request.scores ?? {}) as ClaimRequestScores;
               const relationshipLabels: Record<string, string> = {
-                owner: "Property owner",
-                authorized_representative: "Authorized representative",
-                property_manager: "Property manager",
+                owner: "Legal property owner",
               };
-              const stillClaimable = Boolean(venue && !venue.ownerUid && !venue.deletedAt && ["published", "unclaimed"].includes(venue.status));
+              const stillClaimable = Boolean(
+                venue && !venue.ownerUid && !venue.deletedAt &&
+                ["published", "unclaimed"].includes(venue.status) &&
+                scores.authorityRelationship === "owner"
+              );
 
               return (
                 <article key={request.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
@@ -154,7 +156,7 @@ export default async function VenueClaimReviewsPage() {
                         <ReviewClaimForm requestId={request.id} decision="approved" />
                       ) : (
                         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs font-semibold text-amber-900">
-                          Approval is disabled because the claimant or listing needs manual reconciliation.
+                          Approval is disabled because only a legal property owner may receive owner-level access through this workflow, or the claimant/listing needs manual reconciliation.
                         </p>
                       )}
                     </div>
