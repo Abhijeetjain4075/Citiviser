@@ -12,11 +12,10 @@
 //   • Optional cover photos go to Cloudinary; this form does not collect or
 //     verify identity/ownership documents.
 
-// NEW SECURITY ARCHITECTURE (v1 context, preserved for history):
-//   → Host receives secure link with leadId → hosted page loads lead+venue
-//   → Requires Supabase login (owner match, or claim-if-unclaimed)
-//   → Server action validates ownership, quote amount, state, and persists
-//     the quote + claim in one atomic transaction.
+// Historical v1 note (retired): quote links once included a direct
+// claim-if-unclaimed path. That path has been removed. Quote access now
+// requires the authenticated owner of a published listing; legacy claims
+// are submitted separately and approved only through admin evidence review.
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
