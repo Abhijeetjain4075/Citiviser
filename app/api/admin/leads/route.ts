@@ -108,7 +108,7 @@ export async function GET(req: NextRequest) {
 
     const hasMore = rows.length > PAGE_SIZE;
     const page = rows.slice(0, PAGE_SIZE);
-    const last = page[page.length - 1] as Lead | undefined;
+    const last = page[page.length - 1] as { createdAt: Date; id: string } | undefined;
     const nextCursor = hasMore && last ? encodeCursor(last) : null;
 
     return NextResponse.json(
