@@ -53,6 +53,27 @@ test("unknown root-level paths return a real HTTP 404", async ({ request }) => {
   expect(response.status()).toBe(404);
 });
 
+test("protected routes retain authentication redirects for anonymous requests", async ({ request }) => {
+  const protectedPaths = [
+    "/admin",
+    "/host/listings",
+    "/guest",
+    "/booking",
+    "/notification",
+  ];
+
+  for (const path of protectedPaths) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect([302, 307, 308]).toContain(response.status());
+
+    const location = response.headers()["location"];
+    expect(location).toBeTruthy();
+    const redirect = new URL(location!);
+    expect(redirect.searchParams.get("auth")).toBe("required");
+    expect(redirect.searchParams.get("next")).toBe(path);
+  }
+});
+
 test("support and policy routes publish page-specific social metadata", async ({ page }) => {
   const routes = ["/contact", "/privacy", "/terms", "/host"];
 
