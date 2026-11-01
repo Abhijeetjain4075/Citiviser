@@ -39,6 +39,9 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
   useEscapeKey(drawerOpen, () => setDrawerOpen(false));
 
   useEffect(() => {
+    // Notify the floating assistant after React has committed the drawer DOM.
+    // MutationObserver remains a fallback for other modal surfaces.
+    document.dispatchEvent(new Event("citiviser:modal-state-change"));
     if (!drawerOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
