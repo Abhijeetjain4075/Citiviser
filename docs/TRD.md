@@ -229,7 +229,7 @@ See [PRD.md §12](./PRD.md#12-glossary) for product-facing terms. Technical-only
 
 ### 16.2 Request and approval state machine
 
-1. A signed-in, verified-email claimant submits a request with a declared authority relationship and optional non-sensitive note.
+1. A signed-in, verified-email claimant submits a request with a declared authority relationship and a required declaration checkbox confirming they can provide independent authority evidence. The request form collects no free-text note or identity-document content.
 2. The server revalidates the canonical Supabase UID profile and locks the venue row.
 3. The request is appended to `moderation_logs` as `venue_claim_request`; no `owner_uid`, owner contact, UPI, role, listing status or booking permissions change.
 4. A privileged administrator reviews an independently retained evidence/case reference and records an append-only `venue_claim_review` event with an explicit decision and reason.
@@ -249,8 +249,8 @@ Any new workflow that creates or transitions a lead/booking must preserve this o
 
 ### 16.4 Evidence and trust limitations
 
-- The claim request note is not an evidence upload. Users are explicitly told not to submit identity-document numbers, bank details, passwords or sensitive document contents in free text.
-- The current proposal stores an internal evidence/case reference, not the evidence object itself. Private evidence storage, malware scanning, reviewer access controls, retention/deletion, appeal and revocation workflows remain separate work.
+- The claimant request stores only the authority relationship and a fixed server-generated declaration statement; it does not collect free text, uploads, identity-document numbers, bank details or passwords.
+- The administrator approval form requires an explicit evidence-review attestation plus an internal evidence/case reference and review notes. The reference is not itself proof and is not checked against an in-product evidence vault. Private evidence storage, malware scanning, reviewer access controls, retention/deletion, appeal and revocation workflows remain separate work.
 - A claim approval is an ownership decision based on reviewed evidence; it is not an identity badge, physical inspection, legal title guarantee, safety certificate, government accreditation or publication approval.
 - A listing remains unpublished until the independent publication review is complete.
 
