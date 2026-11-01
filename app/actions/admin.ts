@@ -228,12 +228,12 @@ export async function checkAdminStatus(formData: FormData): Promise<ActionResult
   }
 }
 
-// ── Reset a poisoned venue claim (moderation reversal) ───────────────────────
-// The claim flows (claimVenue / submitQuote unclaimed path) are guarded by
-// moderation, but moderation is useless without a reversal mechanism: a
-// malicious claimer could otherwise permanently lock the real host out of
-// claiming their venue. This resets an unclaimed-listing back to unclaimed.
-// Only works on venues that have NO active bookings.
+// ── Reset a venue ownership assignment (admin-only recovery) ────────────────
+// Normal claim requests never assign ownership. An administrator approves a
+// request only after reviewing an external evidence/case record. This recovery
+// action is reserved for correcting an already-assigned, mistaken ownership
+// mapping; it must not be used to bypass the claim-review queue.
+// It only proceeds when no active booking would be orphaned.
 const ResetClaimSchema = z.object({
   venueId: z.string().trim().min(1).max(120),
 });
