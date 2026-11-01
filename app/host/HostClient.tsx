@@ -106,7 +106,6 @@ function HostAcquisitionPortal() {
   const [claimSearchError, setClaimSearchError] = useState("");
   const [claimSearchSubmitted, setClaimSearchSubmitted] = useState(false);
   const claimSearchController = useRef<AbortController | null>(null);
-  const [claimAuthorityRelationship, setClaimAuthorityRelationship] = useState("owner");
   const [claimDeclarationAccepted, setClaimDeclarationAccepted] = useState(false);
 
   // CLOUDINARY UPLOAD STATE
@@ -269,7 +268,7 @@ function HostAcquisitionPortal() {
       try {
         const requestForm = new FormData();
         requestForm.set("venueId", claimId);
-        requestForm.set("authorityRelationship", claimAuthorityRelationship);
+        requestForm.set("authorityRelationship", "owner");
         if (claimDeclarationAccepted) requestForm.set("declarationAccepted", "on");
         const response = await submitVenueClaimRequest(requestForm);
         if (!response.success) throw new Error(response.error || "Claim request could not be submitted.");
@@ -613,20 +612,12 @@ function HostAcquisitionPortal() {
                         </p>
                       </div>
 
-                      <div>
-                        <label htmlFor="claim-authority-relationship" className="mb-2 block text-xs font-black uppercase tracking-widest text-slate-500">
-                          Your relationship to this property
-                        </label>
-                        <select
-                          id="claim-authority-relationship"
-                          value={claimAuthorityRelationship}
-                          onChange={(event) => setClaimAuthorityRelationship(event.target.value)}
-                          className="min-h-12 w-full rounded-xl border-2 border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-900 outline-none focus:border-[#0A4D92]"
-                        >
-                          <option value="owner">I am the property owner</option>
-                          <option value="authorized_representative">I am an authorized representative</option>
-                          <option value="property_manager">I manage this property</option>
-                        </select>
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <p className="text-xs font-black uppercase tracking-widest text-slate-500">Claimant role</p>
+                        <p className="mt-2 text-sm font-bold text-slate-900">Legal property owner</p>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                          This workflow assigns owner-level control, so only the legal property owner can submit an ownership claim. Authorized representatives and property managers must contact support for a separately reviewed delegation arrangement.
+                        </p>
                       </div>
 
                       <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -640,7 +631,7 @@ function HostAcquisitionPortal() {
                             className="mt-1 h-4 w-4 shrink-0 accent-[#0A4D92]"
                           />
                           <span>
-                            I confirm that I am the property owner, an authorized representative, or the property manager with authority to act for this property, and I can provide suitable evidence for independent review. I understand this request does not transfer ownership, provide host access, or publish the listing.
+                            I confirm that I am the legal property owner of this property and can provide suitable independent evidence of ownership for review. I understand this request does not transfer ownership, provide host access, or publish the listing.
                           </span>
                         </label>
                       </div>
