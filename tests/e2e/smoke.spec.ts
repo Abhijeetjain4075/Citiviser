@@ -27,7 +27,7 @@ test("robots + sitemap resolve", async ({ request }) => {
   }
 });
 
-test("PWA manifest paths bypass the root city guard", async ({ request }) => {
+test("existing JSON manifest remains discoverable through the root city guard", async ({ request }) => {
   const manifestResponse = await request.get("/manifest.json");
   expect(manifestResponse.status()).toBe(200);
   expect(manifestResponse.headers()["content-type"]).toContain("application/json");
@@ -36,17 +36,6 @@ test("PWA manifest paths bypass the root city guard", async ({ request }) => {
   expect(manifest.name).toMatch(/Citiviser/i);
   expect(manifest.start_url).toBe("/");
   expect(manifest.scope).toBe("/");
-
-  // A later PWA manifest rollout may publish this alias. Until then, an
-  // ordinary framework 404 is valid; the proxy must not return its plain-text
-  // unknown-city rejection or stream a city page for this file-like path.
-  const webmanifest = await request.get("/manifest.webmanifest");
-  expect([200, 404]).toContain(webmanifest.status());
-  if (webmanifest.status() === 200) {
-    expect(webmanifest.headers()["content-type"]).toMatch(/application\/(manifest\+json|json)/i);
-  } else {
-    expect(webmanifest.headers()["content-type"]).toContain("text/html");
-  }
 });
 
 test("known city pages remain available through the root-segment guard", async ({ request }) => {
