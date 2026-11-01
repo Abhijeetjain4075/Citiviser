@@ -91,7 +91,14 @@ function HostAcquisitionPortal() {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
   }, [formOpen]);
-  useEscapeKey(formOpen, () => setFormOpen(false));
+  useEscapeKey(formOpen, () => {
+    setFormOpen(false);
+    if (isClaimMode) {
+      setIsClaimMode(false);
+      setClaimRequestNote("");
+      router.replace("/host");
+    }
+  });
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ venueId: string; kind: "listing" | "claim" } | null>(null);
   const [error, setError] = useState("");
