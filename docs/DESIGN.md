@@ -262,7 +262,7 @@ graph LR
 
 **Decision:**
 - Keep public guest endpoints closed to ownerless inventory.
-- Provide verified-email-only, per-account/per-IP rate-limited host search and a minimal private claim-context endpoint. Claim requests have separate per-account/per-IP budgets.
+- Provide verified-email-only, per-account/per-IP rate-limited host search and a minimal private claim-context endpoint. Claim requests have separate per-account/per-IP budgets. The shared limiter stores versioned SHA-256 key digests, redacts driver failures, and treats missing/malformed `RETURNING` data as a storage failure.
 - Treat a claim as a request, not an ownership mutation. Record request and administrator decision as separate append-only moderation events.
 - Require administrator review with a separately retained evidence/case reference and persist the explicit evidence-review attestation in both moderation and audit records. Before approval, re-read Supabase Auth and require a still-verified email that matches the canonical profile. Approval assigns the verified Supabase UID, clears legacy phone/UPI values, keeps the venue pending for publication review, and synchronizes host role through trusted server-side Auth. New host listing creation also requires verified email.
 - Use a consistent parent-first row-lock order: venue → dependent lead/booking rows. New lead creation, quote submission, UTR submission, claim approval and admin ownership recovery follow the same order.
