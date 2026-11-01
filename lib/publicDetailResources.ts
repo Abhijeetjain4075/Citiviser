@@ -1,6 +1,11 @@
 import { getBlogBySlug } from "@/db/repo/blogs";
 import { getVenueBySlug } from "@/db/repo/venues";
 
+type BlogRow = NonNullable<Awaited<ReturnType<typeof getBlogBySlug>>>;
+type VenueRow = NonNullable<Awaited<ReturnType<typeof getVenueBySlug>>>;
+type BlogLookup = (slug: string) => Promise<BlogRow | null>;
+type VenueLookup = (slug: string) => Promise<VenueRow | null>;
+
 /**
  * Resolve a blog article for an unauthenticated public detail route.
  *
@@ -9,7 +14,7 @@ import { getVenueBySlug } from "@/db/repo/venues";
  */
 export async function getPublicBlogBySlug(
   slug: string,
-  lookup: typeof getBlogBySlug = getBlogBySlug,
+  lookup: BlogLookup = getBlogBySlug,
 ) {
   const blog = await lookup(slug);
   if (!blog || blog.status !== "published" || blog.deletedAt) return null;
@@ -23,7 +28,7 @@ export async function getPublicBlogBySlug(
  */
 export async function getPublicVenueBySlug(
   slug: string,
-  lookup: typeof getVenueBySlug = getVenueBySlug,
+  lookup: VenueLookup = getVenueBySlug,
 ) {
   const venue = await lookup(slug);
   if (
