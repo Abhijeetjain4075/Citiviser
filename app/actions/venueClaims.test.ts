@@ -215,6 +215,28 @@ describe("secure venue claim request workflow", () => {
     expect(insertValues).not.toHaveBeenCalled();
   });
 
+  it("applies both account and IP budgets before creating a claim request", async () => {
+    mocks.checkRateLimit
+      .mockResolvedValueOnce({ allowed: true, remaining: 2, resetAt: Date.now() + 60_000, backendUnavailable: false })
+      .mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now() + 60_000, backendUnavailable: false });
+
+    const result = await submitVenueClaimRequest(requestForm());
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/claim-request limit/i);
+    expect(mocks.checkRateLimit).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      key: "venue:claim-request:user:host-123",
+      max: 3,
+      failClosed: true,
+    }));
+    expect(mocks.checkRateLimit).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      key: "venue:claim-request:ip:203.0.113.10",
+      max: 12,
+      failClosed: true,
+    }));
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
   it("fails closed when the distributed request limiter is unavailable", async () => {
     mocks.checkRateLimit.mockResolvedValue({
       allowed: false, remaining: 0, resetAt: Date.now() + 60_000, backendUnavailable: true,
