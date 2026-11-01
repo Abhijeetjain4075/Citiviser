@@ -97,6 +97,34 @@ describe("promoteHostRole", () => {
     expect(db.set).not.toHaveBeenCalled();
   });
 
+  it("requires the live Auth email to match before host promotion", async () => {
+    const db = setup();
+
+    await expect(promoteHostRole("supabase-host-123", false, "different@example.test"))
+      .rejects.toThrow(/Host access could not be synchronized/);
+    expect(db.updateUserById).not.toHaveBeenCalled();
+    expect(db.set).not.toHaveBeenCalled();
+  });
+
+  it("requires a live email verification timestamp before host promotion", async () => {
+    const db = setup();
+    const supabase = mocks.getSupabaseServer();
+    supabase.auth.admin.getUserById.mockResolvedValue({
+      data: { user: {
+        id: "supabase-host-123",
+        email: "host@example.test",
+        email_confirmed_at: null,
+        app_metadata: { role: "customer", customFlag: "preserve" },
+      } },
+      error: null,
+    });
+
+    await expect(promoteHostRole("supabase-host-123", false, "host@example.test"))
+      .rejects.toThrow(/Host access could not be synchronized/);
+    expect(db.updateUserById).not.toHaveBeenCalled();
+    expect(db.set).not.toHaveBeenCalled();
+  });
+
   it("blocks when updating Supabase app_metadata fails", async () => {
     const db = setup({ authUpdateError: true });
 
