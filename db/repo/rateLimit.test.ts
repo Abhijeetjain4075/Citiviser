@@ -41,6 +41,51 @@ describe("checkRateLimit", () => {
     expect(JSON.stringify(values)).not.toContain("203.0.113.10");
   });
 
+  it("does not let a best-effort cleanup initialization failure bypass the primary limiter", async () => {
+    vi.mocked(Math.random).mockReturnValue(0);
+    const tag = makeTag([{ count: 1, reset_ms: Date.now() + 60_000 }]);
+    mocks.getSql
+      .mockImplementationOnce(() => {
+        throw new Error("private cleanup connection details");
+      })
+      .mockReturnValue(tag);
+
+    const result = await checkRateLimit({
+      key: "enhance:account:host-123",
+      max: 20,
+      windowMs: 60_000,
+      failClosed: true,
+    });
+
+    expect(result.allowed).toBe(true);
+    expect(result.backendUnavailable).toBe(false);
+    expect(mocks.getSql).toHaveBeenCalledTimes(2);
+    const logs = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(logs).not.toContain("private cleanup connection details");
+  });
+
+  it("returns the fail-closed fallback when primary client initialization throws synchronously", async () => {
+    mocks.getSql.mockImplementation(() => {
+      throw new Error("private primary connection details");
+    });
+
+    const result = await checkRateLimit({
+      key: "enhance:account:host-123",
+      max: 20,
+      windowMs: 60_000,
+      failClosed: true,
+    });
+
+    expect(result).toMatchObject({
+      allowed: false,
+      remaining: 0,
+      backendUnavailable: true,
+    });
+    const logs = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(logs).not.toContain("host-123");
+    expect(logs).not.toContain("private primary connection details");
+  });
+
   it("fails closed when the database returns no RETURNING row", async () => {
     mocks.getSql.mockReturnValue(makeTag([]));
 
