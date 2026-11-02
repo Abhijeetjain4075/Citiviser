@@ -16,7 +16,7 @@ vi.mock("@/lib/rateLimit", () => ({
   getClientIP: mocks.getClientIP,
 }));
 
-import { GET, PATCH } from "./route";
+import { PATCH } from "./route";
 
 const host = { uid: "host-123", email: "host@example.test" };
 const venueId = "venue-123";
