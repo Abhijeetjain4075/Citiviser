@@ -1,5 +1,5 @@
 "use client";
-import { useState }    from "react";
+import { Suspense, useState } from "react";
 import { useAuth }     from "@/components/AuthProvider";
 import { submitBlog }  from "@/app/actions/blog";
 import LoginModal      from "@/components/LoginModal";
@@ -45,7 +45,7 @@ export default function WriteBlogClient() {
 
   return (
     <>
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
       <div className="bg-gradient-to-br from-navy to-blue rounded-3xl p-10 text-center">
         <h2 className="font-display font-black text-3xl text-white mb-3">Share Your Knowledge</h2>
         <p className="text-slate-300 mb-6 max-w-xl mx-auto text-sm">Write about venues, events, weddings or travel in India. AI may assist with an initial content review; it cannot verify factual accuracy.</p>
