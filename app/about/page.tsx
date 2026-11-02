@@ -2,6 +2,7 @@
 // ARCHITECTURE: Server-Side Rendering, SEO Schema Injection
 
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import * as RankEngine from "@/lib/rankEngine";
 import Footer from "@/components/Footer";
 import AboutClient from "./AboutClient";
@@ -59,8 +60,11 @@ export default function AboutPage() {
         </div>
       </div>
 
-      {/* Audience tabs & Interactive CTA Split (Client Component Hand-off) */}
-      <AboutClient />
+      {/* AboutClient contains URL search-parameter hooks through LoginModal;
+          isolate the client subtree so static page generation can prerender the shell. */}
+      <Suspense fallback={<div className="py-12 text-center text-sm text-[#6a6a6a]" role="status">Loading interactive information…</div>}>
+        <AboutClient />
+      </Suspense>
 
       {/* Company Overview: keep the story focused on Citiviser, not the founder's personal life. */}
       <section className="border-t border-[#dddddd] py-16 px-5">

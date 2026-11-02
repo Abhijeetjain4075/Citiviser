@@ -5,7 +5,7 @@
  * Guest-to-host transfers are checked by the host; Citiviser does not process payments.
  */
 
-import { useState }                          from "react";
+import { Suspense, useState }               from "react";
 import Link                                  from "next/link";
 import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
@@ -127,7 +127,7 @@ export default function HostBookingsPage() {
 
   if (needsLogin) return (
     <>
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
       <div className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4">
         <div className="text-center max-w-md mx-auto p-8 bg-white rounded-[2rem] shadow-xl border border-slate-100">
           <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -148,7 +148,7 @@ export default function HostBookingsPage() {
   );
     return (
     <main className="min-h-screen bg-slate-50/50 pb-20">
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
 
       {/* ── 1. BOOKING DETAIL MODAL (The Ledger Inspector) ── */}
       {activeBooking && (

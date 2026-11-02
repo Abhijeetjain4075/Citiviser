@@ -6,7 +6,9 @@ import { getBaseUrl } from "@/lib/site";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { getVenueBySlug, listVenueReviews } from "@/db/repo/venues";
+import { listVenueReviews } from "@/db/repo/venues";
+import { getPublicVenueBySlug } from "@/lib/publicDetailResources";
+import { cache } from "react";
 import type { Venue, Review } from "@/types";
 import { AMENITY_ICONS, formatINR } from "@/lib/utils";
 import { MapPin, Users, Star, ShieldCheck, CheckCircle2, ChevronRight } from "lucide-react";
@@ -25,20 +27,12 @@ export const viewport: Viewport = {
 };
 
 // ── 1. BULLETPROOF DATA ACQUISITION ─────────────────────────────────────────
-async function getVenue(slug: string): Promise<Venue | null> {
-  try {
-    const row = await getVenueBySlug(slug);
-    if (!row) return null;
-    // Prod reality: scraped rows are often status=published with no owner
-    // yet. Render anything published/unclaimed; bookability is decided
-    // separately (canBook) so claim pages never offer orphan bookings.
-    if (row.status !== "published" && row.status !== "unclaimed") return null;
-    return row as unknown as Venue;
-  } catch (e) {
-    console.error("Venue Fetch Error:", e);
-    return null;
-  }
-}
+const getVenue = cache(async (slug: string): Promise<Venue | null> => {
+  // Metadata and page rendering share this request-scoped lookup. Database
+  // failures propagate; only genuinely unavailable/non-public rows return null.
+  const row = await getPublicVenueBySlug(slug);
+  return row ? (row as unknown as Venue) : null;
+});
 
 async function getReviews(venueId: string): Promise<Review[]> {
   try {

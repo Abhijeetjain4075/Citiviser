@@ -3,7 +3,7 @@
 // app/guest/page.tsx
 // ARCHITECTURE: Digital Ticket Vault, Strict Schema Sync, Zero Layout Shift
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { useRealtimeBookings } from "@/hooks/useRealtime";
@@ -98,7 +98,7 @@ export default function GuestPage() {
 
   if (needsLogin) return (
     <>
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
       {cancelToast}
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center bg-white p-10 rounded-[2rem] border border-slate-200 shadow-sm max-w-md w-full mx-4">
@@ -116,7 +116,7 @@ export default function GuestPage() {
   );
               return (
     <>
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
 
       {/* 🛑 SECURE CANCELLATION MODAL */}
       {confirmCancelId && (

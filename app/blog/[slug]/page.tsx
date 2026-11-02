@@ -10,7 +10,8 @@ import { notFound }      from "next/navigation";
 import Image             from "next/image";
 import Link              from "next/link";
 import { cache }         from "react";
-import { getBlogBySlug, listPublishedBlogs, incrementBlogViews } from "@/db/repo/blogs";
+import { listPublishedBlogs, incrementBlogViews } from "@/db/repo/blogs";
+import { getPublicBlogBySlug } from "@/lib/publicDetailResources";
 import type { Blog }     from "@/types";
 import ReactMarkdown     from "react-markdown";
 import remarkGfm         from "remark-gfm";
@@ -120,17 +121,18 @@ function extractTOC(body: string) {
 }
 // ── SECURE DATA FETCHING (Memoized via cache) ────────────────────────────────
 const getBlog = cache(async (slug: string): Promise<ExtendedBlog | null> => {
-  try {
-    const data = await getBlogBySlug(slug);
-    if (!data) return null;
-    return {
-      ...data,
-      id: data.id,
-      publishedAt: getSafeDate(data.publishedAt || data.createdAt),
-      updatedAt: getSafeDate(data.updatedAt || data.createdAt),
-coverImage: resolveCover(data.coverImage, (data as any).category, data.slug),
-    } as unknown as ExtendedBlog;
-  } catch { return null; }
+  // poka-yoke: public detail routes can only resolve published, non-deleted
+  // articles. Database failures intentionally propagate instead of becoming
+  // a plausible "not found" result.
+  const data = await getPublicBlogBySlug(slug);
+  if (!data) return null;
+  return {
+    ...data,
+    id: data.id,
+    publishedAt: getSafeDate(data.publishedAt || data.createdAt),
+    updatedAt: getSafeDate(data.updatedAt || data.createdAt),
+    coverImage: resolveCover(data.coverImage, (data as any).category, data.slug),
+  } as unknown as ExtendedBlog;
 });
 
 const getRelatedPosts = cache(async (category: string, currentId: string): Promise<Blog[]> => {
@@ -152,12 +154,9 @@ const getPrevNextBlogs = cache(async (blog: ExtendedBlog): Promise<{ prev: Blog 
 interface Props { params: Promise<{ slug: string }> }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  try {
-    return await buildBlogMetadata({ params });
-  } catch (err) {
-    console.error("[blog/[slug] metadata] fallback after error:", err);
-    return { title: "Citiviser Journal", robots: { index: false, follow: false } };
-  }
+  // Let data-source failures reach the route error boundary. Only an actual
+  // missing/unpublished/deleted record receives the not-found metadata below.
+  return buildBlogMetadata({ params });
 }
 
 async function buildBlogMetadata({ params }: Props): Promise<Metadata> {
