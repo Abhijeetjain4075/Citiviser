@@ -106,7 +106,7 @@ describe("PATCH /api/host/listings", () => {
   it("rejects oversized bodies before database access", async () => {
     const response = await PATCH(request({
       id: venueId,
-      images: ["https://images.example.test/" + "x".repeat(16_500)],
+      images: ["https://images.unsplash.com/" + "x".repeat(16_500)],
     }));
 
     expect(response.status).toBe(413);
@@ -114,7 +114,7 @@ describe("PATCH /api/host/listings", () => {
   });
 
   it("rejects invalid image URLs, excessive image counts and unknown fields", async () => {
-    const invalidUrl = await PATCH(request({ id: venueId, images: ["http://images.example.test/a.png"] }));
+    const invalidUrl = await PATCH(request({ id: venueId, images: ["http://images.unsplash.com/a.png"] }));
     expect(invalidUrl.status).toBe(400);
 
     const unapprovedHost = await PATCH(request({
@@ -125,7 +125,7 @@ describe("PATCH /api/host/listings", () => {
 
     const tooMany = await PATCH(request({
       id: venueId,
-      images: Array.from({ length: 13 }, (_, i) => `https://images.example.test/${i}.png`),
+      images: Array.from({ length: 13 }, (_, i) => `https://images.unsplash.com/${i}.png`),
     }));
     expect(tooMany.status).toBe(400);
 
@@ -144,8 +144,8 @@ describe("PATCH /api/host/listings", () => {
 
     const response = await PATCH(request({
       id: venueId,
-      images: ["https://images.example.test/cover.png"],
-      coverImage: "https://images.example.test/cover.png",
+      images: ["https://images.unsplash.com/cover.png"],
+      coverImage: "https://images.unsplash.com/cover.png",
     }));
 
     expect(response.status).toBe(200);
@@ -153,8 +153,8 @@ describe("PATCH /api/host/listings", () => {
     expect(state.db.select).not.toHaveBeenCalled();
     expect(state.update).toHaveBeenCalledTimes(1);
     expect(state.set).toHaveBeenCalledWith(expect.objectContaining({
-      images: ["https://images.example.test/cover.png"],
-      coverImage: "https://images.example.test/cover.png",
+      images: ["https://images.unsplash.com/cover.png"],
+      coverImage: "https://images.unsplash.com/cover.png",
     }));
 
     const query = new PgDialect().sqlToQuery(state.where.mock.calls[0][0]);
