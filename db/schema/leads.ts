@@ -66,6 +66,10 @@ export const leads = pgTable(
     ownerIdx:  index("leads_owner_idx").on(t.ownerUid, t.status, t.createdAt.desc()),
     guestIdx:  index("leads_guest_idx").on(t.guestUid, t.status, t.createdAt.desc()),
     expiresIdx: index("leads_expires_idx").on(t.expiresAt),
+    // Matches the admin queue's soft-delete filter and stable keyset order.
+    adminQueueIdx: index("leads_admin_queue_idx")
+      .on(t.createdAt.desc(), t.id.desc())
+      .where(sql`${t.deletedAt} IS NULL`),
   })
 );
 
