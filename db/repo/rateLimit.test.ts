@@ -42,7 +42,7 @@ describe("checkRateLimit", () => {
   });
 
   it("does not let a best-effort cleanup initialization failure bypass the primary limiter", async () => {
-    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.mocked(Math.random).mockReturnValue(0);
     const tag = makeTag([{ count: 1, reset_ms: Date.now() + 60_000 }]);
     mocks.getSql
       .mockImplementationOnce(() => {
