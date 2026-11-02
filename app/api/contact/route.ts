@@ -1,13 +1,5 @@
-// app/api/contact/route.ts — Contact form email handler via Resend
-// FIX P0-3: Raw user input was interpolated directly into HTML email template
-//           (name, email, subject, message) with zero sanitization.
-//           An attacker could inject <script> tags or <img onerror=...> payloads.
-//           All fields are now HTML-escaped before use.
-// FIX P0-3: Added IP-based rate limiting (5 requests per 15 minutes per IP).
-// FIX P2-7: Removed hardcoded citiviser@gmail.com fallback. If ADMIN_EMAIL env
-//           var is unset, the route returns 500 so misconfiguration is caught at
-//           deployment time rather than silently mailing a baked-in address.
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
@@ -15,9 +7,27 @@ import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// ── HTML escaper — prevents XSS in email bodies ───────────────────────────────
-function escapeHtml(str: string): string {
-  return str
+const MAX_BODY_BYTES = 16 * 1024;
+const RATE_LIMIT = 5;
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const PRIVATE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
+
+const ContactSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  email: z.string().trim().email().max(254),
+  subject: z.string().trim().max(200).optional().default(""),
+  message: z.string().trim().min(1).max(5_000),
+}).strict();
+
+function jsonError(error: string, status: number, headers: HeadersInit = {}) {
+  return NextResponse.json(
+    { error },
+    { status, headers: { ...PRIVATE_HEADERS, ...headers } },
+  );
+}
+
+function escapeHtml(value: string): string {
+  return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -26,108 +36,102 @@ function escapeHtml(str: string): string {
 }
 
 export async function POST(req: NextRequest) {
-  // ── 1. Distributed rate limiting (5 requests per 15 minutes per IP) ──
-  // Distributed Postgres-backed limiter; the counter is shared across Vercel instances.
   const ip = getClientIP(req);
-  const rl = await checkRateLimit({ key: `contact:${ip}`, max: 5, failClosed: true, windowMs: 15 * 60 * 1000 });
-  const rateLimitResponse = rateLimitFailureResponse([rl], {
-    limited: "Too many requests. Please wait 15 minutes before trying again.",
-    unavailable: "Contact protection is temporarily unavailable. Please try again shortly.",
+  const limit = await checkRateLimit({
+    key: `contact:ip:${ip}`,
+    max: RATE_LIMIT,
+    windowMs: RATE_WINDOW_MS,
+    failClosed: true,
+  });
+
+  const rateLimitResponse = rateLimitFailureResponse([limit], {
+    limited: "Too many requests. Please wait before trying again.",
+    unavailable: "The contact service is temporarily unavailable. Please retry shortly.",
   });
   if (rateLimitResponse) return rateLimitResponse;
 
+  const bounded = await readJsonWithinLimit(req, MAX_BODY_BYTES);
+  if (!bounded.ok) {
+    return jsonError(
+      bounded.status === 413 ? "Request body is too large." : "Invalid JSON body.",
+      bounded.status,
+    );
+  }
+
+  const parsed = ContactSchema.safeParse(bounded.value);
+  if (!parsed.success) {
+    return jsonError(
+      parsed.error.issues[0]?.message ?? "Please check your contact details.",
+      400,
+    );
+  }
+
+  // Require a configured sender rather than silently using Resend's
+  // onboarding sender. This makes sender-domain readiness explicit.
+  const adminEmail = process.env.ADMIN_EMAIL;
+  const resendKey = process.env.RESEND_API_KEY;
+  const emailFrom = process.env.EMAIL_FROM;
+  if (!adminEmail || !resendKey || !emailFrom) {
+    console.error("[contact] delivery configuration is incomplete.", {
+      adminEmailConfigured: Boolean(adminEmail),
+      resendKeyConfigured: Boolean(resendKey),
+      emailFromConfigured: Boolean(emailFrom),
+    });
+    return jsonError(
+      "Our contact service is temporarily unavailable. Please try again later.",
+      503,
+      { "Retry-After": "30" },
+    );
+  }
+
+  const { name, email, subject, message } = parsed.data;
+  const safeName = escapeHtml(name);
+  const safeEmail = escapeHtml(email);
+  const safeSubject = escapeHtml(subject);
+  const safeMessage = escapeHtml(message).replace(/\r?\n/g, "<br/>");
+
   try {
-    const parsedBody = await readJsonWithinLimit(req, 64 * 1024);
-    if (!parsedBody.ok) {
-      return NextResponse.json({ error: "Invalid or oversized request body." }, { status: parsedBody.status });
-    }
-    if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
-      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
-    }
-    const { name, email, subject, message } = parsedBody.value as Record<string, unknown>;
-
-    // ── 2. Validation ──
-    if (!name || !email || !message) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
-    }
-
-    if (typeof email !== "string" || typeof name !== "string" || (subject !== undefined && subject !== null && typeof subject !== "string") || typeof message !== "string") {
-      return NextResponse.json({ error: "Invalid field types" }, { status: 400 });
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
-    }
-
-    // Sanitise lengths to prevent abuse
-    const safeName    = String(name).slice(0, 100);
-    const safeEmail   = String(email).slice(0, 200);
-    const safeSubject = String(subject || "").slice(0, 200);
-    const safeMessage = String(message).slice(0, 5000);
-
-    // ── 3. Config check ──
-    const RESEND_KEY  = process.env.RESEND_API_KEY;
-    const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
-
-    // Fail loudly if ADMIN_EMAIL is not set — but give the user an honest,
-    // actionable message instead of a bare "Service misconfigured" 500.
-    // (ADMIN_EMAIL is now provisioned on Vercel; this is defense-in-depth.)
-    if (!ADMIN_EMAIL) {
-      console.error("ADMIN_EMAIL env var is not set — contact form cannot deliver.");
-      return NextResponse.json(
-        { error: "Our inbox is temporarily unreachable. Please email us directly at citiviser@gmail.com." },
-        { status: 503 }
-      );
-    }
-
-    if (!RESEND_KEY) {
-      console.error("RESEND_API_KEY is not configured — contact form cannot deliver.");
-      return NextResponse.json(
-        { error: "Our contact service is temporarily unavailable. Please email us directly at citiviser@gmail.com." },
-        { status: 503 }
-      );
-    }
-
-    // ── 4. FIX P0-3: Escape ALL user inputs before HTML interpolation ──
-    const eName    = escapeHtml(safeName);
-    const eEmail   = escapeHtml(safeEmail);
-    const eSubject = escapeHtml(safeSubject);
-    const eMessage = escapeHtml(safeMessage).replace(/\n/g, "<br/>");
-
-    const res = await fetch("https://api.resend.com/emails", {
-      method:  "POST",
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
       headers: {
-        "Authorization": `Bearer ${RESEND_KEY}`,
-        "Content-Type":  "application/json",
+        Authorization: `Bearer ${resendKey}`,
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from:    process.env.EMAIL_FROM || "Citiviser <onboarding@resend.dev>",
-        to:      [ADMIN_EMAIL],
-        replyTo: safeEmail,
-        subject: `[Contact] ${eSubject || "Website Enquiry"} — ${eName}`,
+        from: emailFrom,
+        to: [adminEmail],
+        reply_to: email,
+        subject: `[Contact] ${subject || "Website Enquiry"} — ${name}`,
         html: `
           <h2>New Contact Form Submission</h2>
-          <p><strong>Name:</strong> ${eName}</p>
-          <p><strong>Email:</strong> ${eEmail}</p>
-          <p><strong>Subject:</strong> ${eSubject || "Not specified"}</p>
+          <p><strong>Name:</strong> ${safeName}</p>
+          <p><strong>Email:</strong> ${safeEmail}</p>
+          <p><strong>Subject:</strong> ${safeSubject || "Not specified"}</p>
           <hr />
-          <p>${eMessage}</p>
-          <hr />
-          <p style="color:#999;font-size:12px;">Sent from IP: ${escapeHtml(ip)}</p>
+          <p>${safeMessage}</p>
         `,
       }),
+      signal: AbortSignal.timeout(10_000),
+      cache: "no-store",
     });
 
-    if (!res.ok) {
-      const err = await res.json();
-      console.error("Resend error:", err);
-      return NextResponse.json({ error: "Email failed" }, { status: 500 });
+    if (!response.ok) {
+      console.warn("[contact] email provider rejected request.", { status: response.status });
+      return jsonError("Your message could not be delivered. Please try again later.", 502);
     }
 
-    return NextResponse.json({ ok: true });
-  } catch (err: unknown) {
-    console.error("Contact API error:", err);
-    return NextResponse.json({ error: "Server error" }, { status: 500 });
+    return NextResponse.json(
+      { ok: true },
+      { headers: PRIVATE_HEADERS },
+    );
+  } catch (error) {
+    console.warn("[contact] email provider request failed.", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return jsonError(
+      "Our contact service is temporarily unavailable. Please try again later.",
+      503,
+      { "Retry-After": "30" },
+    );
   }
 }
