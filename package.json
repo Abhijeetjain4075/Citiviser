@@ -32,7 +32,7 @@
     "cheerio": "1.2.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
-    "dotenv": "^17.4.2",
+    "dotenv": "^18.0.9",
     "drizzle-orm": "^0.45.4",
     "groq-sdk": "^0.15.0",
     "ipaddr.js": "2.5.0",
