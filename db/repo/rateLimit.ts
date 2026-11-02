@@ -32,6 +32,12 @@ export interface RateLimitResult {
  * One round-trip, fully race-safe, no hot loop in JS. Beats the
  * Firestore read-modify-write pattern in both latency and cost.
  */
+function logCleanupFailure(error: unknown): void {
+  console.warn("[rateLimit] cleanup failed.", {
+    errorName: error instanceof Error ? error.name : "UnknownError",
+  });
+}
+
 export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitResult> {
   const now      = Date.now();
   const resetAt  = now + opts.windowMs;
@@ -45,12 +51,15 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
   // (probabilistic, so no request pays a consistent cleanup tax) with a
   // hard 24h grace after expiry so in-flight windows stay observable.
   if (Math.random() < 0.01) {
-    getSql()`DELETE FROM rate_limits WHERE reset_at < now() - interval '24 hours'`
-      .catch((error) => {
-        console.warn("[rateLimit] cleanup failed.", {
-          errorName: error instanceof Error ? error.name : "UnknownError",
-        });
-      });
+    // Cleanup is best-effort and must never bypass the primary limiter's
+    // configured fail-open/fail-closed result. getSql() can throw
+    // synchronously during client initialization, before a Promise exists.
+    try {
+      void getSql()`DELETE FROM rate_limits WHERE reset_at < now() - interval '24 hours'`
+        .catch(logCleanupFailure);
+    } catch (error) {
+      logCleanupFailure(error);
+    }
   }
 
   try {
