@@ -13,6 +13,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
+import { getBaseUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -25,11 +26,9 @@ export async function GET(request: NextRequest) {
   const code     = url.searchParams.get("code");
   const flowId   = url.searchParams.get("sb_flow_id");
   const next     = safeNext(url.searchParams.get("next"));
-  // Never derive the post-auth origin from the incoming hostname. OAuth can
-  // arrive on a Vercel deployment hostname; Citiviser's canonical origin is
-  // always the production site URL.
-  const configuredOrigin = (process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app").replace(/\/$/, "");
-  const origin   = configuredOrigin;
+  // Never derive the post-auth origin from the incoming hostname. Use the
+  // same validated deployment origin as protected-route redirects and metadata.
+  const origin = getBaseUrl();
   const redirect = new URL("/auth/complete", origin);
   redirect.searchParams.set("next", next);
   const response = NextResponse.redirect(redirect);

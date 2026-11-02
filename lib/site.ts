@@ -1,12 +1,66 @@
-// lib/site.ts — single canonical base-URL source.
-// Accepts any of the three historic env names (BASE/SITE/APP) to heal the
-// split-brain where sitemap/feed used BASE_URL while venues/robots used SITE_URL
-// and email used APP_URL. Set only one in Vercel; all three fall back to prod.
-export function getBaseUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_BASE_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "https://citiviser.vercel.app"
-  );
+// lib/site.ts — validated canonical origin for metadata, OAuth and redirects.
+// The configured origin is trusted deployment configuration, never a request Host header.
+
+type SiteEnvironment = {
+  NEXT_PUBLIC_BASE_URL?: string;
+  NEXT_PUBLIC_SITE_URL?: string;
+  NEXT_PUBLIC_APP_URL?: string;
+  VERCEL_PROJECT_PRODUCTION_URL?: string;
+  NODE_ENV?: string;
+};
+
+function normalizeOrigin(value: string, label: string, production: boolean): string {
+  const trimmed = value.trim();
+  if (!trimmed) throw new Error("[site] " + label + " is empty.");
+
+  const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)
+    ? trimmed
+    : "https://" + trimmed;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    throw new Error("[site] " + label + " must be a valid absolute URL or hostname.");
+  }
+
+  if (!["https:", "http:"].includes(parsed.protocol)) {
+    throw new Error("[site] " + label + " must use HTTPS (HTTP is allowed only for local development).");
+  }
+  if (production && parsed.protocol !== "https:") {
+    throw new Error("[site] " + label + " must use HTTPS in production.");
+  }
+  if (!parsed.hostname || parsed.username || parsed.password) {
+    throw new Error("[site] " + label + " must not contain credentials and must include a hostname.");
+  }
+  if (parsed.search || parsed.hash || (parsed.pathname !== "" && parsed.pathname !== "/")) {
+    throw new Error("[site] " + label + " must be an origin only; query strings, fragments and paths are not allowed.");
+  }
+
+  return parsed.origin;
+}
+
+export function getBaseUrl(env: SiteEnvironment = process.env): string {
+  const production = env.NODE_ENV === "production";
+  const configured =
+    env.NEXT_PUBLIC_BASE_URL?.trim() ||
+    env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    env.NEXT_PUBLIC_APP_URL?.trim();
+
+  if (configured) return normalizeOrigin(configured, "canonical site URL", production);
+
+  // Vercel supplies this system environment variable to deployed functions.
+  if (env.VERCEL_PROJECT_PRODUCTION_URL?.trim()) {
+    return normalizeOrigin(
+      env.VERCEL_PROJECT_PRODUCTION_URL,
+      "VERCEL_PROJECT_PRODUCTION_URL",
+      true,
+    );
+  }
+
+  // Preserve the historic production domain as a safe migration fallback.
+  // Local development must never redirect to a production domain by default.
+  return production
+    ? "https://citiviser.vercel.app"
+    : "http://localhost:3000";
 }
