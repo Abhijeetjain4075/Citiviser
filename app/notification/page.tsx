@@ -3,7 +3,7 @@
 // Real-time via useRealtimeNotifications (Supabase Realtime when enabled, polling fallback).
 // Users can mark individual or all notifications as read.
 
-import { useState }                     from "react";
+import { Suspense, useState }            from "react";
 import Link                             from "next/link";
 import { Bell, ArrowLeft, CheckCheck }  from "lucide-react";
 import { useAuth }                      from "@/components/AuthProvider";
@@ -98,7 +98,7 @@ export default function NotificationsPage() {
 
   if (!authLoading && !user) return (
     <>
-      <LoginModal open={true} onClose={() => setShowLogin(false)} />
+      <Suspense fallback={null}><LoginModal open={true} onClose={() => setShowLogin(false)} /></Suspense>
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <p className="text-5xl mb-4">🔒</p>
@@ -117,7 +117,7 @@ export default function NotificationsPage() {
 
   return (
     <>
-      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
 
       <div className="min-h-screen bg-slate-50">
         {/* Header */}
