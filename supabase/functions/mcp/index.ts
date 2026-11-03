@@ -588,8 +588,7 @@ const handleWithOAuthPipeline = pipeline(
 
       return handler.fetch(request);
     },
-  ),
-);
+  );
 
 // The request-size guard and tools/list inspector must wrap the entire
 // Supabase middleware pipeline. Middleware may clone/consume a request before
