@@ -146,7 +146,10 @@ Deno.serve(
             }),
             _meta: {
               // Backwards-compatible mirror for clients that only read tool _meta.
-              securitySchemes: [{ type: "oauth2", scopes: ["openid", "offline_access"] }],
+              securitySchemes: [{
+                type: "oauth2",
+                scopes: ["openid", "offline_access"],
+              }],
             },
             annotations: {
               readOnlyHint: true,
@@ -282,7 +285,10 @@ Deno.serve(
               }),
             }),
             _meta: {
-              securitySchemes: [{ type: "oauth2", scopes: ["openid", "offline_access"] }],
+              securitySchemes: [{
+                type: "oauth2",
+                scopes: ["openid", "offline_access"],
+              }],
             },
             annotations: {
               readOnlyHint: true,
@@ -378,7 +384,10 @@ Deno.serve(
               message: z.string(),
             }),
             _meta: {
-              securitySchemes: [{ type: "oauth2", scopes: ["openid", "offline_access"] }],
+              securitySchemes: [{
+                type: "oauth2",
+                scopes: ["openid", "offline_access"],
+              }],
             },
             annotations: {
               readOnlyHint: true,
@@ -514,7 +523,10 @@ Deno.serve(
               })),
             }),
             _meta: {
-              securitySchemes: [{ type: "oauth2", scopes: ["openid", "offline_access"] }],
+              securitySchemes: [{
+                type: "oauth2",
+                scopes: ["openid", "offline_access"],
+              }],
             },
             annotations: {
               readOnlyHint: true,
