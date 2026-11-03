@@ -6,6 +6,7 @@ import {
   hasRequiredMcpOAuthScopes,
   isAllowedMcpOAuthScopeRequest,
   isSafeOAuthRedirectUrl,
+  normalizeOAuthGrant,
   parseRequestedOAuthScopes,
   sanitizeOAuthClientName,
 } from "./oauthConsent";
@@ -118,5 +119,54 @@ describe("sanitizeOAuthClientName", () => {
     expect(sanitizeOAuthClientName("x".repeat(150))).toHaveLength(120);
     expect(sanitizeOAuthClientName(null)).toBe("Unknown application");
     expect(sanitizeOAuthClientName("\u202E")).toBe("Unknown application");
+  });
+});
+
+describe("normalizeOAuthGrant", () => {
+  it("normalizes the pinned Supabase Auth 2.118.0 nested client shape", () => {
+    expect(normalizeOAuthGrant({
+      client: {
+        id: "client-123",
+        name: "Citiviser Test Client",
+        uri: "https://example.test",
+        logo_uri: "https://example.test/logo.png",
+      },
+      scopes: ["openid", "offline_access"],
+      granted_at: "2026-11-03T10:00:00.000Z",
+    })).toEqual({
+      id: "client-123",
+      client_id: "client-123",
+      client_name: "Citiviser Test Client",
+      scopes: ["openid", "offline_access"],
+      created_at: "2026-11-03T10:00:00.000Z",
+      updated_at: undefined,
+    });
+  });
+
+  it("supports flattened rows without trusting malformed client labels", () => {
+    expect(normalizeOAuthGrant({
+      id: "grant-123",
+      client_id: "client-456",
+      client_name: "Trusted\u202EApp",
+      scopes: ["openid", "offline_access", 12, "email"],
+      created_at: "2026-11-02T10:00:00.000Z",
+      updated_at: "2026-11-03T10:00:00.000Z",
+    })).toEqual({
+      id: "grant-123",
+      client_id: "client-456",
+      client_name: "TrustedApp",
+      scopes: ["openid", "offline_access", "email"],
+      created_at: "2026-11-02T10:00:00.000Z",
+      updated_at: "2026-11-03T10:00:00.000Z",
+    });
+  });
+
+  it("rejects invalid rows and bounds the scope list", () => {
+    expect(normalizeOAuthGrant(null)).toBeNull();
+    expect(normalizeOAuthGrant({ client: { name: "Missing ID" } })).toBeNull();
+    expect(normalizeOAuthGrant({
+      client: { id: "client-789", name: "Long scopes" },
+      scopes: Array.from({ length: 40 }, (_, index) => "scope-" + index),
+    })?.scopes).toHaveLength(32);
   });
 });

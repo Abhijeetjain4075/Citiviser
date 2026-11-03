@@ -3,35 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
-import { sanitizeOAuthClientName } from "@/lib/oauthConsent";
+import {
+  normalizeOAuthGrant,
+  type OAuthGrantView,
+} from "@/lib/oauthConsent";
 
-type OAuthGrant = {
-  id: string;
-  client_id: string;
-  client_name: string;
-  scopes: string[];
-  created_at: string;
-  updated_at?: string;
-};
+type OAuthGrant = OAuthGrantView;
 
-function asGrant(value: unknown): OAuthGrant | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const row = value as Record<string, unknown>;
-  if (typeof row.client_id !== "string" || !row.client_id.trim()) return null;
-  const scopes = Array.isArray(row.scopes)
-    ? row.scopes.filter((scope): scope is string => typeof scope === "string").slice(0, 32)
-    : [];
-  return {
-    id: typeof row.id === "string" ? row.id : row.client_id,
-    client_id: row.client_id,
-    client_name: typeof row.client_name === "string" && row.client_name.trim()
-      ? sanitizeOAuthClientName(row.client_name)
-      : "Unknown application",
-    scopes,
-    created_at: typeof row.created_at === "string" ? row.created_at : "",
-    updated_at: typeof row.updated_at === "string" ? row.updated_at : undefined,
-  };
-}
+const asGrant = normalizeOAuthGrant;
 
 function displayDate(value: string): string {
   if (!value) return "Date unavailable";
@@ -96,7 +75,7 @@ export default function OAuthConnectionsClient() {
         return;
       }
 
-      const { data, error: grantsError } = await supabase.auth.oauth.getUserGrants();
+      const { data, error: grantsError } = await supabase.auth.oauth.listGrants();
       if (grantsError) throw grantsError;
 
       const after = await supabase.auth.getUser();
@@ -111,12 +90,7 @@ export default function OAuthConnectionsClient() {
         return;
       }
 
-      const rows = Array.isArray(data)
-        ? data
-        : data && typeof data === "object" &&
-            Array.isArray((data as { grants?: unknown }).grants)
-        ? (data as { grants: unknown[] }).grants
-        : [];
+      const rows = Array.isArray(data) ? data : [];
 
       setGrantLoad({
         userId: requestUserId,
@@ -171,7 +145,9 @@ export default function OAuthConnectionsClient() {
         throw new Error("The signed-in Citiviser account changed.");
       }
 
-      const { error: revokeError } = await supabase.auth.oauth.revokeGrant(clientId);
+      const { error: revokeError } = await supabase.auth.oauth.revokeGrant({
+        clientId,
+      });
       if (revokeError) throw revokeError;
 
       const after = await supabase.auth.getUser();

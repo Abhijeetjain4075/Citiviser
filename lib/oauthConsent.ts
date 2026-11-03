@@ -25,6 +25,55 @@ export function parseRequestedOAuthScopes(value: unknown): string[] {
   return [...new Set(scopes)];
 }
 
+export type OAuthGrantView = {
+  id: string;
+  client_id: string;
+  client_name: string;
+  scopes: string[];
+  created_at: string;
+  updated_at?: string;
+};
+
+export function normalizeOAuthGrant(value: unknown): OAuthGrantView | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+
+  const row = value as Record<string, unknown>;
+  const client =
+    row.client && typeof row.client === "object" && !Array.isArray(row.client)
+      ? row.client as Record<string, unknown>
+      : null;
+  const clientId = typeof row.client_id === "string" && row.client_id.trim()
+    ? row.client_id.trim()
+    : typeof client?.id === "string" && client.id.trim()
+    ? client.id.trim()
+    : null;
+  if (!clientId) return null;
+
+  const clientName = typeof row.client_name === "string"
+    ? row.client_name
+    : typeof client?.name === "string"
+    ? client.name
+    : null;
+  const scopes = Array.isArray(row.scopes)
+    ? row.scopes.filter((scope): scope is string => typeof scope === "string").slice(0, 32)
+    : [];
+
+  return {
+    id: typeof row.id === "string" && row.id.trim() ? row.id : clientId,
+    client_id: clientId,
+    client_name: clientName
+      ? sanitizeOAuthClientName(clientName)
+      : "Unknown application",
+    scopes,
+    created_at: typeof row.created_at === "string"
+      ? row.created_at
+      : typeof row.granted_at === "string"
+      ? row.granted_at
+      : "",
+    updated_at: typeof row.updated_at === "string" ? row.updated_at : undefined,
+  };
+}
+
 export function sanitizeOAuthClientName(value: unknown): string {
   if (typeof value !== "string") return "Unknown application";
 
