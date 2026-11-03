@@ -9,6 +9,7 @@ import {
   displayRawOAuthScopeRequest,
   isAllowedMcpOAuthScopeRequest,
   isAllowedOAuthConsentApproval,
+  isOAuthRedirectResponseForRegisteredUri,
   isSafeOAuthRedirectUrl,
   parseRequestedOAuthScopes,
   sanitizeOAuthClientName,
@@ -237,8 +238,14 @@ export default function OAuthConsentClient({
         return;
       }
 
-      if (!isSafeOAuthRedirectUrl(result.data.redirect_url, process.env.NODE_ENV !== "production")) {
-        setState({ status: "error", message: "The authorization server completed your decision but returned an unsafe callback. Citiviser did not navigate to it. Review Connected Applications from the account that made this decision before retrying." });
+      if (
+        !isOAuthRedirectResponseForRegisteredUri(
+          result.data.redirect_url,
+          state.details.redirect_uri,
+          process.env.NODE_ENV !== "production",
+        )
+      ) {
+        setState({ status: "error", message: "The authorization server returned a callback that does not match the registered destination shown in this request. Citiviser did not navigate to it. Review Connected Applications from the account that made this decision before retrying." });
         setBusy(false);
         return;
       }
