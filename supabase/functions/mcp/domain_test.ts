@@ -5,9 +5,9 @@ import {
   isValidDateOnly,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
+  type OwnInquiryRow,
   toMcpInquiries,
   toPublicVenue,
-  type OwnInquiryRow,
 } from "./domain.ts";
 import { assert, assertEquals, assertFalse } from "@std/assert";
 
