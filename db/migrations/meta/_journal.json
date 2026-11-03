@@ -71,6 +71,13 @@
       "when": 1793684140000,
       "tag": "0009_restore_relational_integrity_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793726000000,
+      "tag": "0010_revoke_unneeded_postgrest_privileges",
+      "breakpoints": true
     }
   ]
 }
