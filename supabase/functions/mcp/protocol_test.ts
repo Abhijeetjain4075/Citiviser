@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import {
   addTopLevelSecuritySchemes,
+  dispatchWithOpenAIToolSecuritySchemes,
   transformToolsListBody,
 } from "./protocol.ts";
 
@@ -142,7 +143,7 @@ Deno.test("dispatch preserves tools/list metadata when MCP handler consumes the 
       await handlerRequest.json();
       handlerConsumedBody = handlerRequest.bodyUsed;
       return new Response(
-        `event: message\\ndata: ${JSON.stringify(originalResponse)}\\n\\n`,
+        `event: message\ndata: ${JSON.stringify(originalResponse)}\n\n`,
         { headers: { "content-type": "text/event-stream" } },
       );
     },
@@ -150,7 +151,7 @@ Deno.test("dispatch preserves tools/list metadata when MCP handler consumes the 
 
   assert(handlerConsumedBody);
   const text = await response.text();
-  const dataLine = text.split("\\n").find((line) => line.startsWith("data:"));
+  const dataLine = text.split("\n").find((line) => line.startsWith("data:"));
   assert(dataLine);
   const parsed = JSON.parse(dataLine.slice(5));
   assertEquals(parsed.result.tools[0].securitySchemes, schemes);
