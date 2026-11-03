@@ -1,6 +1,6 @@
 # Citiviser MCP for ChatGPT — implementation RFC
 
-**Status:** Read-only MCP transport is reachable in Production (3 November 2026); the hardened source and OAuth consent app are still review-branch work. Booking/write tools remain blocked pending identity, backup/restore, verified inventory, Stay integrity and transactional notification prerequisites.
+**Status:** Hardened read-only MCP source is merged to main; Supabase MCP Edge Function is reported ACTIVE version 3. OAuth consent/grant UI source is in the integration branch pending reconciled CI and Vercel deployment validation. Booking/write tools remain blocked pending identity, backup/restore, verified inventory, Stay integrity and transactional notification prerequisites.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
 **Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (live version 2; not yet a release-ready ChatGPT connection)
 
@@ -125,7 +125,7 @@ Fresh read-only Production aggregates: 90 venues; 89 published/non-deleted; zero
 4. **Stay date integrity (#86):** date-range overlap is not yet consistent across all app, AI, and database paths.
 5. **Durable notifications (#28):** an inquiry must not appear complete to a guest while host delivery silently fails.
 6. **Verified inventory (#42):** the public catalogue currently has no verified, host-owned bookable listings. The MCP must return an honest empty result until onboarding produces real, approved inventory.
-7. **OAuth integration:** Production OAuth discovery, an ES256 JWKS key, protected-resource metadata and a reachable MCP endpoint are present. Discovery does not currently advertise DCR or CIMD; plain PKCE is also advertised alongside S256. PR #99 adds consent and connected-app routes but they are not deployed on Production main. No ChatGPT authorization-code, token, refresh or revocation round-trip has been completed.
+7. **OAuth integration:** Production OAuth discovery, an ES256 JWKS key, protected-resource metadata and a reachable MCP endpoint are present. Discovery does not currently advertise DCR or CIMD; plain PKCE is also advertised alongside S256. The OAuth consent and connected-app routes are included in the integration candidate; confirm the latest Vercel production deployment before treating them as live. No ChatGPT authorization-code, token, refresh or revocation round-trip has been completed.
 
 ## Verification before release
 
@@ -168,3 +168,15 @@ The transformer has dedicated tests for JSON and SSE payloads, malformed frames,
 - PR #99 uses the pinned @supabase/auth-js 2.118.0 contract (oauth.listGrants() and oauth.revokeGrant({ clientId })) and normalizes nested client/granted_at data. Approve/Deny pass skipBrowserRedirect=true, then validate the returned redirect before navigating. Consent and grant confirmation state are bound to the authenticated user.
 - The current Supabase discovery response has no registration_endpoint and no client_id_metadata_document_supported; code_challenge_methods_supported includes both S256 and plain. DCR remains a dashboard prerequisite if ChatGPT's selected auth mechanism requires it. Do not enable unrestricted registration without the consent, redirect and grant-revocation path being deployed and verified.
 - No production Edge Function deployment, OAuth dashboard change, database migration, RLS/grant change, secret change, Storage change or Vercel deployment was made during this source-hardening pass.
+
+
+## OAuth consent and grant-management review update — 3 November 2026
+
+- Scope approval remains fail-closed: malformed, unsupported, oversized and partial scope requests cannot be approved.
+- The original registered `redirect_uri` is validated before the Approve call. The returned `redirect_url` is validated again before browser navigation. Deny remains available when the callback is unsafe.
+- Approve and Deny pass `skipBrowserRedirect: true` to the pinned Supabase Auth SDK.
+- The pinned `@supabase/auth-js 2.118.0` revoke helper reads the current session internally. To eliminate a cross-tab account-switch race, the connections page captures and verifies the confirming user's access token and sends the documented `DELETE /auth/v1/user/oauth/grants?client_id=...` request using that immutable bearer token.
+- Revocation uses the public Supabase project URL and publishable/anon key from Next.js public environment variables, not protected SDK instance properties or the service-role key.
+- Revoke confirmation is tied to user ID, client ID and the auth-context session object. A successful revoke followed by a failed session refresh is reported as a stale UI state rather than silently continuing to display a connected grant.
+- Unit tests cover callback approval policy, exact revocation route, method, public API key, captured bearer token, insecure URL rejection and Auth error handling.
+- Current OAuth source head before main reconciliation: `34c1f718f42e10cc24f4e86c2ce4988969592753`. CI was re-run after the protected-property TypeScript correction; final reconciled head must pass checks before merge.
