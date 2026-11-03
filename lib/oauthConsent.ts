@@ -42,3 +42,13 @@ export function isSafeOAuthRedirectUrl(
     return false;
   }
 }
+
+const REQUIRED_MCP_SCOPES = ["openid", "offline_access"] as const;
+
+export function hasRequiredMcpOAuthScopes(scopes: readonly string[]): boolean {
+  return REQUIRED_MCP_SCOPES.every((required) => scopes.includes(required));
+}
+
+export function hasOnlySupportedMcpOAuthScopes(scopes: readonly string[]): boolean {
+  return scopes.every((scope) => REQUIRED_MCP_SCOPES.includes(scope as typeof REQUIRED_MCP_SCOPES[number]));
+}
