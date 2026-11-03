@@ -41,7 +41,7 @@ BEGIN
 
   -- Supabase Auth inserts client_id into the trusted access-token claims for
   -- OAuth Server tokens. Do not rely on user_metadata or caller-supplied input.
-  client_id := pg_catalog.nullif(pg_catalog.btrim(token_claims ->> 'client_id'), '');
+  client_id := NULLIF(pg_catalog.btrim(token_claims ->> 'client_id'), '');
   IF client_id IS NULL THEN
     RETURN pg_catalog.jsonb_build_object('claims', token_claims);
   END IF;
