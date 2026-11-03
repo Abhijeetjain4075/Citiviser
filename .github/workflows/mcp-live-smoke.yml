@@ -1,0 +1,41 @@
+name: MCP live production smoke
+
+on:
+  pull_request:
+    paths:
+      - "scripts/mcp_live_smoke.py"
+      - ".github/workflows/mcp-live-smoke.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/mcp/**"
+      - "scripts/mcp_live_smoke.py"
+      - ".github/workflows/mcp-live-smoke.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "31 */6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: citiviser-mcp-live-smoke
+  cancel-in-progress: true
+
+jobs:
+  live-smoke:
+    name: Read-only live MCP protocol smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Run read-only production protocol checks
+        env:
+          MCP_URL: https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp
+          MCP_ORIGIN: https://chatgpt.com
+          AUTH_DISCOVERY_URL: https://ckdcdelruphylesnmwjv.supabase.co/.well-known/oauth-authorization-server/auth/v1
+        run: python3 scripts/mcp_live_smoke.py
