@@ -1,0 +1,63 @@
+name: MCP Edge Function
+
+on:
+  pull_request:
+    paths:
+      - "supabase/config.toml"
+      - "supabase/functions/mcp/**"
+      - ".github/workflows/mcp-edge.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/config.toml"
+      - "supabase/functions/mcp/**"
+      - ".github/workflows/mcp-edge.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-edge-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate Citiviser MCP Edge Function
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: supabase/functions/mcp
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: "2.9.8"
+          cache: true
+
+      - name: Resolve and lock exact Deno dependency graph
+        run: deno cache --lock=deno.lock --lock-write index.ts domain.ts domain_test.ts
+
+      - name: Format
+        run: deno fmt --check index.ts domain.ts domain_test.ts
+
+      - name: Lint
+        run: deno lint index.ts domain.ts domain_test.ts
+
+      - name: Type check
+        run: deno check index.ts domain.ts domain_test.ts
+
+      - name: Unit tests
+        run: deno test --allow-read domain_test.ts
+
+      - name: Upload generated Deno lockfile
+        if: always() && hashFiles('supabase/functions/mcp/deno.lock') != ''
+        uses: actions/upload-artifact@cf430e030dd5b5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: citiviser-mcp-deno-lock
+          path: supabase/functions/mcp/deno.lock
+          if-no-files-found: warn
+          retention-days: 14
