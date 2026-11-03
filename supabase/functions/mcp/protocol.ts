@@ -118,3 +118,19 @@ export async function addOpenAIToolSecuritySchemes(
     headers,
   });
 }
+
+
+/**
+ * Clone the JSON-RPC request before dispatching it to the MCP handler.
+ * The handler consumes the request body; inspecting that same Request after
+ * dispatch makes Request.clone() throw and silently skips ChatGPT's required
+ * top-level tools/list securitySchemes compatibility transform.
+ */
+export async function dispatchWithOpenAIToolSecuritySchemes(
+  request: Request,
+  dispatch: (request: Request) => Promise<Response>,
+): Promise<Response> {
+  const compatibilityRequest = request.clone();
+  const response = await dispatch(request);
+  return addOpenAIToolSecuritySchemes(compatibilityRequest, response);
+}
