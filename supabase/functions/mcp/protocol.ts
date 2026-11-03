@@ -241,7 +241,9 @@ function transformSseResponse(response: Response): Response {
           const line = hasCarriageReturn ? rawLine.slice(0, -1) : rawLine;
           const transformed = transformSseDataLine(line);
           controller.enqueue(
-            encoder.encode(transformed + (hasCarriageReturn ? "\r" : "") + "\n"),
+            encoder.encode(
+              transformed + (hasCarriageReturn ? "\r" : "") + "\n",
+            ),
           );
           pending = pending.slice(newline + 1);
           newline = pending.indexOf("\n");
@@ -262,7 +264,9 @@ function transformSseResponse(response: Response): Response {
           return;
         }
         pending += tail;
-        if (pending) controller.enqueue(encoder.encode(transformSseDataLine(pending)));
+        if (pending) {
+          controller.enqueue(encoder.encode(transformSseDataLine(pending)));
+        }
       },
     }),
   );
