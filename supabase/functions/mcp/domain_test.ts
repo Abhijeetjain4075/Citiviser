@@ -1,8 +1,8 @@
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
-  isWithinMaxPriceINR,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
+  isWithinMaxPriceINR,
   matchesGuestCapacity,
   toPublicVenue,
 } from "./domain.ts";
