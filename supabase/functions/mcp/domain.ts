@@ -170,7 +170,6 @@ export function matchesGuestCapacity(
   return guestCount >= min && (max === null || guestCount <= max);
 }
 
-
 export type OwnInquiryRow = {
   id: string;
   venue_id: string;
