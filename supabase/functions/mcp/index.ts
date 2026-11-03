@@ -27,6 +27,8 @@ const PUBLIC_VENUE_COLUMNS = [
   "description",
   "short_desc",
   "cancellation_policy",
+  // Internal-only ownership key; removed by toPublicVenue before tool output.
+  "owner_uid",
 ].join(",");
 
 const CATEGORY_VALUES = [
@@ -137,7 +139,35 @@ Deno.serve(
               const { data, error } = await query;
               if (error || !data) return toolError("Venue search is temporarily unavailable.");
 
-              let rows = data as unknown as PublicVenueRow[];
+              const ownerIds = [
+                ...new Set(
+                  (data as unknown as PublicVenueRow[])
+                    .map((row) => row.owner_uid)
+                    .filter((ownerId): ownerId is string =>
+                      typeof ownerId === "string" && ownerId.trim().length > 0
+                    ),
+                ),
+              ];
+              if (ownerIds.length === 0) {
+                const output = { venues: [], totalReturned: 0, truncated: false };
+                return textResult(output, JSON.stringify(output));
+              }
+
+              const { data: owners, error: ownersError } = await getAdminClient()
+                .from("users")
+                .select("id")
+                .in("id", ownerIds)
+                .eq("role", "host")
+                .eq("is_host", true)
+                .is("deleted_at", null);
+              if (ownersError || !owners) {
+                return toolError("Venue ownership could not be verified.");
+              }
+
+              const activeHostIds = new Set(owners.map((owner) => owner.id));
+              let rows = (data as unknown as PublicVenueRow[]).filter(
+                (row) => row.owner_uid !== null && activeHostIds.has(row.owner_uid),
+              );
               if (guestCount !== undefined) {
                 rows = rows.filter((row) => matchesGuestCapacity(row, guestCount));
               }
@@ -213,7 +243,24 @@ Deno.serve(
                 .maybeSingle();
 
               if (error || !data) return toolError("Published listing not found.");
-              const venue = toPublicVenue(data as unknown as PublicVenueRow);
+              const internalVenue = data as unknown as PublicVenueRow;
+              if (!internalVenue.owner_uid) {
+                return toolError("Published listing not found.");
+              }
+
+              const { data: owner, error: ownerError } = await getAdminClient()
+                .from("users")
+                .select("id")
+                .eq("id", internalVenue.owner_uid)
+                .eq("role", "host")
+                .eq("is_host", true)
+                .is("deleted_at", null)
+                .maybeSingle();
+              if (ownerError || !owner) {
+                return toolError("Published listing not found.");
+              }
+
+              const venue = toPublicVenue(internalVenue);
               const output = {
                 venue: {
                   id: venue.id,
@@ -276,7 +323,7 @@ Deno.serve(
               // no direct SELECT grant on the venues table in the production Data API.
               const { data: venue, error: venueError } = await getAdminClient()
                 .from("venues")
-                .select("id, listing_type")
+                .select("id, listing_type, owner_uid")
                 .eq("id", venueId)
                 .eq("status", "published")
                 .eq("verified", true)
@@ -285,6 +332,21 @@ Deno.serve(
                 .maybeSingle();
 
               if (venueError || !venue) return toolError("Published listing not found.");
+              if (!venue.owner_uid) {
+                return toolError("Published listing not found.");
+              }
+              const { data: owner, error: ownerError } = await getAdminClient()
+                .from("users")
+                .select("id")
+                .eq("id", venue.owner_uid)
+                .eq("role", "host")
+                .eq("is_host", true)
+                .is("deleted_at", null)
+                .maybeSingle();
+              if (ownerError || !owner) {
+                return toolError("Published listing not found.");
+              }
+
               const checkedAt = new Date().toISOString();
 
               if (venue.listing_type !== "Venue") {
