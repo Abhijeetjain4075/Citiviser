@@ -3,6 +3,7 @@ import {
   describeOAuthScope,
   hasOnlySupportedMcpOAuthScopes,
   hasRequiredMcpOAuthScopes,
+  isAllowedMcpOAuthScopeRequest,
   isSafeOAuthRedirectUrl,
   parseRequestedOAuthScopes,
 } from "./oauthConsent";
@@ -68,5 +69,22 @@ describe("MCP OAuth scope policy", () => {
     expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access"])).toBe(true);
     expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access", "email"])).toBe(false);
     expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access", "profile"])).toBe(false);
+  });
+});
+
+
+
+describe("isAllowedMcpOAuthScopeRequest", () => {
+  it("accepts exactly the required, tested MCP scopes", () => {
+    expect(isAllowedMcpOAuthScopeRequest("openid offline_access")).toBe(true);
+    expect(isAllowedMcpOAuthScopeRequest("offline_access openid openid")).toBe(true);
+  });
+
+  it("fails closed for extra, malformed, missing, empty or oversized scope requests", () => {
+    expect(isAllowedMcpOAuthScopeRequest("openid offline_access email")).toBe(false);
+    expect(isAllowedMcpOAuthScopeRequest("openid bad/scope offline_access")).toBe(false);
+    expect(isAllowedMcpOAuthScopeRequest("openid")).toBe(false);
+    expect(isAllowedMcpOAuthScopeRequest("")).toBe(false);
+    expect(isAllowedMcpOAuthScopeRequest("x".repeat(2049))).toBe(false);
   });
 });
