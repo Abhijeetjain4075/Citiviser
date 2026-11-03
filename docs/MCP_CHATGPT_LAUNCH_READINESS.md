@@ -60,6 +60,18 @@ Then verify with a real OAuth flow that:
 2. A normal browser Supabase session without `client_id` does not gain the MCP URI.
 3. The MCP resource server accepts the OAuth token and rejects ordinary browser tokens.
 
+### Supabase OAuth Server dashboard sequence (do only after release gates)
+
+1. **Authentication → URL Configuration:** confirm the Site URL is the actual canonical production origin that serves Citiviser's consent page. The configured OAuth authorization path is combined with this Site URL.
+2. **Authentication → OAuth Server:** enable the OAuth 2.1 server, then set Authorization Path to `/oauth/consent`. This makes Supabase redirect the user to Citiviser's reviewed consent UI.
+3. Enable **Dynamic Client Registration** only after PR #99 is deployed and its consent/revocation flow is verified. Supabase documents that DCR permits any MCP client to register, so keep user approval mandatory and monitor/revoke unexpected clients.
+4. **Authentication → Hooks → Custom Access Token:** select `public.citiviser_custom_access_token_hook`.
+5. Re-fetch the OAuth discovery document. It must now advertise a `registration_endpoint` and continue to advertise `S256` and `offline_access`. If it does not, stop; do not ask ChatGPT to connect.
+6. Start a ChatGPT connection on an eligible workspace and use the exact callback URI displayed by ChatGPT. The current discovery does not advertise issuer-response support, so OpenAI documents a callback-ID-specific redirect of the form `https://chatgpt.com/connector/oauth/{callback_id}`. Do not guess a callback ID or use a broad wildcard as a substitute for the exact callback.
+7. Complete a disposable/test-account PKCE flow and prove the OAuth token audience, refresh rotation, access revocation and direct PostgREST denial before allowing real users.
+
+Supabase currently documents DCR as an optional OAuth Server setting under Authentication → OAuth Server. Do not enable it against Production ahead of the ordered database migrations and backup/restore proof.
+
 ## ChatGPT plan and connection steps
 
 The current OpenAI Help Center documents full custom MCP support for ChatGPT Business and Enterprise/Edu workspaces on web; Pro can connect custom MCP servers with read/fetch permissions only. The documented connection flow is not available on the Free plan, which is the current account tier for this user.
