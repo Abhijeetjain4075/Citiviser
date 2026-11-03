@@ -1,0 +1,353 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
+import { getSupabaseBrowser } from "@/lib/supabase/client";
+import {
+  describeOAuthScope,
+  isSafeOAuthRedirectUrl,
+  parseRequestedOAuthScopes,
+} from "@/lib/oauthConsent";
+
+type OAuthClientInfo = {
+  name?: unknown;
+  client_id?: unknown;
+  logo_uri?: unknown;
+};
+
+type OAuthAuthorizationDetails = {
+  authorization_id?: unknown;
+  redirect_url?: unknown;
+  client?: OAuthClientInfo;
+  redirect_uri?: unknown;
+  scope?: unknown;
+};
+
+type ConsentState =
+  | { status: "loading" }
+  | { status: "details"; details: OAuthAuthorizationDetails }
+  | { status: "error"; message: string }
+  | { status: "redirecting" };
+
+function safeClientName(value: unknown): string {
+  if (typeof value !== "string") return "Unknown application";
+  const normalized = value.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return normalized.slice(0, 120) || "Unknown application";
+}
+
+function safeRedirectLabel(value: unknown): string {
+  if (typeof value !== "string" || value.length > 4096) return "Not provided";
+  try {
+    const url = new URL(value);
+    if (!url.hostname || url.username || url.password) return "Invalid redirect address";
+    return url.origin + url.pathname;
+  } catch {
+    return "Invalid redirect address";
+  }
+}
+
+function ConsentCard({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-10 flex items-center justify-center">
+      <section className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
+        {children}
+      </section>
+    </main>
+  );
+}
+
+export default function OAuthConsentClient({
+  authorizationId,
+}: {
+  authorizationId: string | null;
+}) {
+  const { user, loading: authLoading, configured, loginGoogle, loginEmail } = useAuth();
+  const supabase = useMemo(() => getSupabaseBrowser(), []);
+  const loadedFor = useRef<string | null>(null);
+  const [state, setState] = useState<ConsentState>({ status: "loading" });
+  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+  const [emailSent, setEmailSent] = useState(false);
+
+  const consentPath = useMemo(() => {
+    if (!authorizationId) return "/oauth/consent";
+    const params = new URLSearchParams({ authorization_id: authorizationId });
+    return `/oauth/consent?${params.toString()}`;
+  }, [authorizationId]);
+
+  useEffect(() => {
+    if (!authorizationId || authorizationId.length > 128) {
+      setState({ status: "error", message: "This authorization request is missing or invalid. Return to the application that opened Citiviser and try again." });
+      return;
+    }
+    if (authLoading || !user || !supabase) return;
+    if (loadedFor.current === authorizationId) return;
+    loadedFor.current = authorizationId;
+
+    let cancelled = false;
+    setState({ status: "loading" });
+
+    (async () => {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (cancelled) return;
+      if (userError || !userData.user || userData.user.id !== user.id) {
+        setState({ status: "error", message: "Your Citiviser session could not be verified. Sign in again to review this request." });
+        return;
+      }
+
+      const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+      if (cancelled) return;
+      if (error || !data) {
+        setState({ status: "error", message: "This connection request is invalid, expired, or no longer available. Return to the requesting application and reconnect." });
+        return;
+      }
+
+      const details = data as unknown as OAuthAuthorizationDetails;
+      if (!("authorization_id" in details)) {
+        const redirectUrl = details.redirect_url;
+        if (!isSafeOAuthRedirectUrl(redirectUrl, process.env.NODE_ENV !== "production")) {
+          setState({ status: "error", message: "The authorization server returned an invalid client redirect. This connection has been stopped for your safety." });
+          return;
+        }
+        setState({ status: "redirecting" });
+        window.location.replace(redirectUrl);
+        return;
+      }
+
+      setState({ status: "details", details });
+    })().catch(() => {
+      if (!cancelled) {
+        setState({ status: "error", message: "Citiviser could not load the authorization details. No access has been approved." });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authorizationId, authLoading, user, supabase]);
+
+  const requestedScopes = state.status === "details"
+    ? parseRequestedOAuthScopes(state.details.scope)
+    : [];
+
+  async function signInWithGoogle() {
+    if (!configured || busy) return;
+    setBusy(true);
+    try {
+      await loginGoogle(consentPath);
+    } catch {
+      setState({ status: "error", message: "Google sign-in could not be started. Try the email sign-in option instead." });
+      setBusy(false);
+    }
+  }
+
+  async function signInWithEmail(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!configured || busy || !email.trim()) return;
+    setBusy(true);
+    try {
+      await loginEmail(email.trim(), { next: consentPath });
+      setEmailSent(true);
+      setBusy(false);
+    } catch {
+      setState({ status: "error", message: "Citiviser could not send a sign-in link. Check the address and try again." });
+      setBusy(false);
+    }
+  }
+
+  async function decide(decision: "approve" | "deny") {
+    if (!authorizationId || !supabase || busy || state.status !== "details") return;
+    setBusy(true);
+    try {
+      const result = decision === "approve"
+        ? await supabase.auth.oauth.approveAuthorization(authorizationId)
+        : await supabase.auth.oauth.denyAuthorization(authorizationId);
+
+      if (result.error || !result.data?.redirect_url) {
+        setState({ status: "error", message: "Citiviser could not complete your decision. No new access has been granted. Return to the requesting application and try again." });
+        setBusy(false);
+        return;
+      }
+
+      if (!isSafeOAuthRedirectUrl(result.data.redirect_url, process.env.NODE_ENV !== "production")) {
+        setState({ status: "error", message: "The authorization server returned an invalid client redirect. The connection has been stopped for your safety." });
+        setBusy(false);
+        return;
+      }
+
+      setState({ status: "redirecting" });
+      window.location.assign(result.data.redirect_url);
+    } catch {
+      setState({ status: "error", message: "Citiviser could not complete this authorization request. No new access has been approved." });
+      setBusy(false);
+    }
+  }
+
+  if (authLoading) {
+    return (
+      <ConsentCard>
+        <p className="text-sm font-semibold text-slate-600">Checking your Citiviser session…</p>
+      </ConsentCard>
+    );
+  }
+
+  if (!user) {
+    return (
+      <ConsentCard>
+        <div className="mb-6">
+          <p className="text-xs font-bold uppercase tracking-widest text-[#F26B21]">Citiviser secure connection</p>
+          <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-900">Sign in to review access</h1>
+          <p className="mt-3 text-sm leading-6 text-slate-600">
+            The requesting application cannot access your Citiviser account until you sign in and explicitly approve the connection.
+          </p>
+        </div>
+
+        {!configured && (
+          <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Sign-in is temporarily unavailable on this deployment.
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={signInWithGoogle}
+          disabled={!configured || busy}
+          className="w-full rounded-xl bg-[#0A4D92] px-5 py-3 font-bold text-white disabled:opacity-50"
+        >
+          {busy ? "Opening secure sign-in…" : "Continue with Google"}
+        </button>
+
+        <div className="my-5 flex items-center gap-3">
+          <span className="h-px flex-1 bg-slate-200" />
+          <span className="text-xs font-bold uppercase tracking-widest text-slate-400">or email link</span>
+          <span className="h-px flex-1 bg-slate-200" />
+        </div>
+
+        <form onSubmit={signInWithEmail} className="space-y-3">
+          <label htmlFor="oauth-email" className="block text-sm font-semibold text-slate-700">Email address</label>
+          <input
+            id="oauth-email"
+            type="email"
+            autoComplete="email"
+            required
+            maxLength={254}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-900 outline-none focus:border-[#0A4D92]"
+            placeholder="you@example.com"
+          />
+          <button
+            type="submit"
+            disabled={!configured || busy}
+            className="w-full rounded-xl border border-slate-300 px-5 py-3 font-bold text-slate-800 disabled:opacity-50"
+          >
+            Send secure sign-in link
+          </button>
+        </form>
+
+        {emailSent && (
+          <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+            Check your inbox. The sign-in link will return you to this permission review.
+          </p>
+        )}
+        <p className="mt-6 text-xs leading-5 text-slate-500">
+          Signing in does not approve the connection. You will be shown the application and requested permissions before any access is granted.
+        </p>
+      </ConsentCard>
+    );
+  }
+
+  if (state.status === "loading" || state.status === "redirecting") {
+    return (
+      <ConsentCard>
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-[#0A4D92]" aria-hidden="true" />
+        <h1 className="mt-5 text-xl font-bold text-slate-900">
+          {state.status === "redirecting" ? "Returning to the requesting application…" : "Loading permission details…"}
+        </h1>
+        <p className="mt-2 text-sm text-slate-600">No new permission is granted until you approve it.</p>
+      </ConsentCard>
+    );
+  }
+
+  if (state.status === "error") {
+    return (
+      <ConsentCard>
+        <p className="text-xs font-bold uppercase tracking-widest text-rose-600">Connection stopped</p>
+        <h1 className="mt-2 text-2xl font-black text-slate-900">Unable to review this request</h1>
+        <p role="alert" className="mt-3 text-sm leading-6 text-slate-600">{state.message}</p>
+        <a href="/" className="mt-6 inline-flex rounded-xl bg-[#0A4D92] px-5 py-3 font-bold text-white">Return to Citiviser</a>
+      </ConsentCard>
+    );
+  }
+
+  const clientName = safeClientName(state.details.client?.name);
+  const redirectLabel = safeRedirectLabel(state.details.redirect_uri);
+
+  return (
+    <ConsentCard>
+      <p className="text-xs font-bold uppercase tracking-widest text-[#F26B21]">Citiviser secure connection</p>
+      <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-900">Review application access</h1>
+      <p className="mt-3 text-sm leading-6 text-slate-600">
+        This application is requesting permission to use your Citiviser account. Review the client and permissions before approving.
+      </p>
+
+      <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Requesting application</p>
+        <p className="mt-2 break-words text-lg font-bold text-slate-900">{clientName}</p>
+        <p className="mt-2 break-all text-xs text-slate-500">Redirect destination: {redirectLabel}</p>
+      </div>
+
+      <section className="mt-6">
+        <h2 className="text-sm font-bold text-slate-900">Permissions requested</h2>
+        {requestedScopes.length > 0 ? (
+          <ul className="mt-3 space-y-3">
+            {requestedScopes.map((scope) => (
+              <li key={scope} className="rounded-xl border border-slate-200 p-4">
+                <p className="text-sm font-bold text-slate-900">{scope}</p>
+                <p className="mt-1 text-sm leading-5 text-slate-600">{describeOAuthScope(scope)}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            No recognized permissions were provided. Do not approve this request until its scope is clarified.
+          </p>
+        )}
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-blue-100 bg-blue-50 p-5">
+        <h2 className="text-sm font-bold text-slate-900">What this Citiviser connection can do now</h2>
+        <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-5 text-slate-700">
+          <li>Search published, verified, host-owned venues and stays.</li>
+          <li>Read public listing details and event-date booking-record snapshots.</li>
+          <li>Read only the inquiries associated with your signed-in Citiviser account.</li>
+        </ul>
+        <p className="mt-3 text-sm font-bold text-slate-800">
+          This release cannot create a booking, send an inquiry, initiate payment, submit a UTR, or confirm a reservation.
+        </p>
+      </section>
+
+      <div className="mt-7 grid gap-3 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => decide("deny")}
+          disabled={busy}
+          className="rounded-xl border border-slate-300 px-5 py-3 font-bold text-slate-800 disabled:opacity-50"
+        >
+          {busy ? "Processing…" : "Deny access"}
+        </button>
+        <button
+          type="button"
+          onClick={() => decide("approve")}
+          disabled={busy || requestedScopes.length === 0}
+          className="rounded-xl bg-[#0A4D92] px-5 py-3 font-bold text-white disabled:opacity-50"
+        >
+          {busy ? "Processing…" : "Approve connection"}
+        </button>
+      </div>
+      <p className="mt-5 text-xs leading-5 text-slate-500">
+        You can deny this request. Do not approve if you do not recognize the application or disagree with the permissions. You can revoke connected applications from the account settings provided by Supabase Auth once that management interface is configured.
+      </p>
+    </ConsentCard>
+  );
+}
