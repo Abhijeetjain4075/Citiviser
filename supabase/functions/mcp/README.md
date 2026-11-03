@@ -24,6 +24,9 @@ No tool returns host phone/email, UPI IDs, owner UID, private evidence, unverifi
 - OAuth 2.1 through Supabase Auth.
 - `withOAuthProtectedResource()` publishes the protected-resource discovery response and HTTP authentication challenge.
 - `withSupabase({ auth: "user" })` verifies and scopes every request to the signed-in user.
+- Production deliberately denies direct `anon`/`authenticated` SELECT on `venues`; the handler lazily uses `ctx.supabaseAdmin` only for strict public-field projections of `status='published' AND verified=true AND deleted_at IS NULL AND owner_uid IS NOT NULL` listings and date-level booking aggregates. This is an Edge Function-only capability and is never exposed to ChatGPT.
+- `get_my_inquiries` uses only `ctx.supabase` and `guest_uid = auth.uid()` so RLS remains the enforcement boundary for user-owned records.
+- `@supabase/server` reads the new-key maps `SUPABASE_SECRET_KEYS` and `SUPABASE_JWKS` injected into the Edge Runtime; do not add legacy service-role JWT strings to source, client settings or tool schemas.
 - Production intentionally denies direct `anon`/`authenticated` SELECT on `venues`; therefore the Edge Function uses the platform-provided `SUPABASE_SERVICE_ROLE_KEY` only inside the server for strictly projected, `status='published' AND verified=true AND deleted_at IS NULL AND owner_uid IS NOT NULL` inventory reads and aggregate availability checks. It never returns the credential or accepts it from a client.
 - `get_my_inquiries` does **not** use the service-role client: it queries `leads` through the caller-scoped client with `guest_uid = auth.uid()`, and Production RLS restricts that result to the caller's own rows.
 - `supabase/config.toml` sets `verify_jwt = false` only for this function because the middleware must handle unauthenticated OAuth discovery. Do not remove the application-level OAuth middleware.
