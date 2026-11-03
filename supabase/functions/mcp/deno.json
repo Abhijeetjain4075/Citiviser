@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true
+  },
+  "imports": {
+    "@modelcontextprotocol/server": "npm:@modelcontextprotocol/server@2.4.0",
+    "@supabase/middleware": "npm:@supabase/middleware@1",
+    "@supabase/server": "npm:@supabase/server@1",
+    "zod": "npm:zod@4.3.6"
+  },
+  "tasks": {
+    "check": "deno check index.ts domain.ts",
+    "test": "deno test domain_test.ts",
+    "fmt:check": "deno fmt --check index.ts domain.ts domain_test.ts",
+    "lint": "deno lint index.ts domain.ts domain_test.ts"
+  }
+}
