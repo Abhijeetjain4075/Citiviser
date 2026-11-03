@@ -167,3 +167,13 @@ The engineering branch now adds:
 These are application code changes, not proof of a working ChatGPT connection. The PR must pass full CI and be merged/deployed before use. Supabase Production must then be configured with the authorization path `/oauth/consent` and one supported client-registration mechanism. The observed Production metadata has no `registration_endpoint` and no `client_id_metadata_document_supported`; the dashboard's registration configuration has not been changed. No actual ChatGPT client authorization, token issuance, refresh, or revoke test has been run.
 
 The app's read-only MCP tool list still does not create a booking request. Booking-write release is separately blocked by identity mapping, transaction/idempotency, notification, backup/restore, verified inventory and Stay date-range requirements.
+
+
+## OAuth consent and grant-management review update — 3 November 2026
+
+- Scope approval remains fail-closed: malformed, unsupported, oversized and partial scope requests cannot be approved.
+- The original registered `redirect_uri` is validated before the Approve call. The returned `redirect_url` is validated again before browser navigation. Deny remains available when the callback is unsafe.
+- Approve and Deny pass `skipBrowserRedirect: true` to the pinned Supabase Auth SDK.
+- The pinned `@supabase/auth-js 2.118.0` `revokeGrant({clientId})` implementation reads the current session internally. To eliminate a cross-tab account-switch race, the connections page now captures and verifies the confirming user's access token and sends the documented `DELETE /auth/v1/user/oauth/grants?client_id=...` request using that immutable bearer token.
+- Revoke confirmation is tied to user ID, client ID and an opaque auth-session generation key. A successful revoke followed by a failed session refresh is reported as a stale/uncertain UI state rather than silently continuing to display a connected grant.
+- Unit tests cover safe callback policy and exact revocation route, method, API key, captured bearer token, insecure URL rejection and Auth error handling.
