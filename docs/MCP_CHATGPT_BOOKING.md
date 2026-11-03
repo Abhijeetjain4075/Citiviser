@@ -151,3 +151,19 @@ The SDK version pinned for this branch is `@modelcontextprotocol/server@2.4.0`. 
 - retains the HTTP RFC 9728 metadata document and `WWW-Authenticate` behavior from `withOAuthProtectedResource()`.
 
 The transformer has dedicated tests for JSON and SSE payloads, malformed frames, and leaving unrelated tool-call responses unchanged. These tests do not substitute for MCP Inspector or a live ChatGPT linking test.
+
+
+## Consent and grant-management implementation — PR #99
+
+The engineering branch now adds:
+
+- `/oauth/consent`: signed-in user verification, OAuth authorization request details, visible client/redirect/scopes, explicit Approve/Deny, and redirect handling via the Supabase Auth result.
+- Login continuity: Google sign-in and email-link sign-in preserve the original `authorization_id` and return to the consent screen.
+- Scope allowlist: only the read-only MCP scope set `openid offline_access` is approvable. Missing, malformed, or additional scopes fail closed.
+- `/settings/connections`: uses `getUserGrants()` to display current-user grants and `revokeGrant(client_id)` to invalidate a selected app's sessions and refresh tokens, with explicit confirmation.
+- Unit tests for scope parsing, unsupported/malformed scopes, and safe HTTPS/localhost redirect validation.
+- Account-menu links to the connected-applications page on mobile and desktop.
+
+These are application code changes, not proof of a working ChatGPT connection. The PR must pass full CI and be merged/deployed before use. Supabase Production must then be configured with the authorization path `/oauth/consent` and one supported client-registration mechanism. The observed Production metadata has no `registration_endpoint` and no `client_id_metadata_document_supported`; the dashboard's registration configuration has not been changed. No actual ChatGPT client authorization, token issuance, refresh, or revoke test has been run.
+
+The app's read-only MCP tool list still does not create a booking request. Booking-write release is separately blocked by identity mapping, transaction/idempotency, notification, backup/restore, verified inventory and Stay date-range requirements.
