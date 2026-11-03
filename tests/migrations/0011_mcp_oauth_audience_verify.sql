@@ -89,6 +89,23 @@ BEGIN
     RAISE EXCEPTION 'Regular token refresh must not gain MCP resource audience';
   END IF;
 
+  -- Missing authentication_method is not evidence of an OAuth Server token.
+  -- Even a client_id-shaped claim must not gain the MCP audience without it.
+  result := public.citiviser_custom_access_token_hook(
+    '{
+      "claims": {
+        "sub": "00000000-0000-4000-8000-000000000007",
+        "role": "authenticated",
+        "aud": "authenticated",
+        "client_id": "unclassified-client-fixture"
+      }
+    }'::jsonb
+  );
+  claims := result -> 'claims';
+  IF claims -> 'aud' <> '"authenticated"'::jsonb THEN
+    RAISE EXCEPTION 'Missing authentication_method must not gain MCP audience';
+  END IF;
+
   -- Social/OIDC provider sign-in is not Supabase's OAuth Server client flow.
   -- A similarly named metadata claim must not gain this MCP resource.
   result := public.citiviser_custom_access_token_hook(
