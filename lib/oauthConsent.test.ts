@@ -5,9 +5,11 @@ import {
   hasOnlySupportedMcpOAuthScopes,
   hasRequiredMcpOAuthScopes,
   isAllowedMcpOAuthScopeRequest,
+  isAllowedOAuthConsentApproval,
   isSafeOAuthRedirectUrl,
   normalizeOAuthGrant,
   parseRequestedOAuthScopes,
+  revokeOAuthGrantWithAccessToken,
   sanitizeOAuthClientName,
 } from "./oauthConsent";
 
@@ -168,5 +170,92 @@ describe("normalizeOAuthGrant", () => {
       client: { id: "client-789", name: "Long scopes" },
       scopes: Array.from({ length: 40 }, (_, index) => "scope-" + index),
     })?.scopes).toHaveLength(32);
+  });
+});
+
+describe("isAllowedOAuthConsentApproval", () => {
+  it("requires the exact read-only scopes and a safe callback before approval", () => {
+    expect(isAllowedOAuthConsentApproval(
+      "openid offline_access",
+      "https://chatgpt.com/connector/callback",
+    )).toBe(true);
+    expect(isAllowedOAuthConsentApproval(
+      "openid offline_access",
+      "http://attacker.example/callback",
+      true,
+    )).toBe(false);
+    expect(isAllowedOAuthConsentApproval(
+      "openid offline_access email",
+      "https://chatgpt.com/connector/callback",
+    )).toBe(false);
+    expect(isAllowedOAuthConsentApproval(
+      "openid offline_access",
+      "http://localhost:3000/callback",
+      true,
+    )).toBe(true);
+    expect(isAllowedOAuthConsentApproval(
+      "openid offline_access",
+      "http://localhost:3000/callback",
+      false,
+    )).toBe(false);
+  });
+});
+
+describe("revokeOAuthGrantWithAccessToken", () => {
+  it("sends the captured user's bearer token to the Supabase Auth revocation route", async () => {
+    let requestedUrl = "";
+    let requestedInit: RequestInit | undefined;
+    const fetchImpl: typeof fetch = async (input, init) => {
+      requestedUrl = String(input);
+      requestedInit = init;
+      return new Response(null, { status: 204 });
+    };
+
+    await revokeOAuthGrantWithAccessToken(
+      "https://project-ref.supabase.co",
+      "sb_publishable_test_key",
+      "access-token-for-confirming-user",
+      "client-id-123",
+      fetchImpl,
+    );
+
+    const headers = new Headers(requestedInit?.headers);
+    expect(requestedUrl).toBe(
+      "https://project-ref.supabase.co/auth/v1/user/oauth/grants?client_id=client-id-123",
+    );
+    expect(requestedInit?.method).toBe("DELETE");
+    expect(headers.get("apikey")).toBe("sb_publishable_test_key");
+    expect(headers.get("authorization")).toBe(
+      "Bearer access-token-for-confirming-user",
+    );
+  });
+
+  it("rejects unsafe project URLs and malformed client identifiers", async () => {
+    await expect(revokeOAuthGrantWithAccessToken(
+      "http://attacker.example",
+      "key",
+      "token",
+      "client",
+    )).rejects.toThrow("HTTPS");
+
+    await expect(revokeOAuthGrantWithAccessToken(
+      "https://project-ref.supabase.co",
+      "key",
+      "token",
+      " ",
+    )).rejects.toThrow("client identifier");
+  });
+
+  it("reports Auth failures without exposing bearer tokens", async () => {
+    const fetchImpl: typeof fetch = async () =>
+      new Response("unauthorized", { status: 401 });
+
+    await expect(revokeOAuthGrantWithAccessToken(
+      "https://project-ref.supabase.co",
+      "sb_publishable_test_key",
+      "secret-bearer-token",
+      "client-id-123",
+      fetchImpl,
+    )).rejects.toThrow("could not revoke");
   });
 });
