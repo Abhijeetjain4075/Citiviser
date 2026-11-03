@@ -255,7 +255,9 @@ function transformSseResponse(response: Response): Response {
             );
             const remainder = pending.slice(newline + 1);
             for (
-              let offset = 0; offset < remainder.length; offset += 64 * 1024
+              let offset = 0;
+              offset < remainder.length;
+              offset += 64 * 1024
             ) {
               controller.enqueue(
                 encoder.encode(remainder.slice(offset, offset + 64 * 1024)),
