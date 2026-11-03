@@ -91,3 +91,24 @@ curl -sS -X POST \
 ```
 
 A protected call without OAuth should return the MCP `mcp/www_authenticate` challenge. Never bypass it with a service-role key.
+
+
+## Migration sequence reconciliation — release blocker
+
+The current mainline journal ends at `0009_restore_relational_integrity_constraints`. This PR assigns `0010_revoke_unneeded_postgrest_privileges` and `0011_bind_mcp_oauth_resource_audience`.
+
+A separate, unfinished Stay date-range worktree already contains an untracked `0010_stay_range_booking_integrity.sql`. The remote `mavis` branch also has its own divergent sequence (`0010_stay_range_booking_integrity`, `0011_revoke_unneeded_postgrest_privileges`, `0012_restore_relational_integrity_constraints`, `0013_require_verified_venues_for_publication`, `0014_private_host_authority_evidence`). The Mavis branch is substantially diverged from main and must not be merged wholesale.
+
+Canonical sequence proposed for a controlled mainline reconciliation:
+- `0008_admin_lead_queue_index`
+- `0009_restore_relational_integrity_constraints`
+- `0010_revoke_unneeded_postgrest_privileges` (this PR)
+- `0011_bind_mcp_oauth_resource_audience` (this PR)
+- `0012_stay_range_booking_integrity` (after the local Stay work is reviewed and rebased without discarding its uncommitted files)
+- `0013_require_verified_venues_for_publication` (selectively reviewed from Mavis)
+- `0014_private_host_authority_evidence` (selectively reviewed from Mavis, only after malware scanning and cleanup are implemented)
+- Any separately approved content/editorial migrations receive later, conflict-free sequence numbers after reviewing their exact effects.
+
+Mavis `0012_restore_relational_integrity_constraints` duplicates the mainline 0009 relationship repair and must not be applied a second time. Mavis `0011_revoke_unneeded_postgrest_privileges` overlaps this PR's migration 0010; do not import both. Mavis `0008_content_integrity_fixes` and `0009_financial_and_verification_copy` are content-mutating SQL and require a separate reversible editorial change review and production snapshot/approval before applying.
+
+The local Termux Stay working tree was not reset, cleaned, checked out, or modified by this PR. Its existing modifications and untracked tests are user work and must be preserved during the later rebase.
