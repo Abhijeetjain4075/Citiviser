@@ -98,6 +98,9 @@ Deno.serve(
               totalReturned: z.number().int(),
               truncated: z.boolean(),
             }),
+            _meta: {
+              securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
+            },
             annotations: {
               readOnlyHint: true,
               destructiveHint: false,
@@ -181,6 +184,9 @@ Deno.serve(
                 url: z.string(),
               }),
             }),
+            _meta: {
+              securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
+            },
             annotations: {
               readOnlyHint: true,
               destructiveHint: false,
@@ -246,6 +252,9 @@ Deno.serve(
               checkedAt: z.string(),
               message: z.string(),
             }),
+            _meta: {
+              securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
+            },
             annotations: {
               readOnlyHint: true,
               destructiveHint: false,
@@ -339,6 +348,9 @@ Deno.serve(
                 createdAt: z.string(),
               })),
             }),
+            _meta: {
+              securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
+            },
             annotations: {
               readOnlyHint: true,
               destructiveHint: false,
