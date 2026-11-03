@@ -1,7 +1,6 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { pipeline } from "@supabase/middleware";
 import { withOAuthProtectedResource, withSupabase } from "@supabase/server";
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
   isFutureOrTodayInKolkata,
@@ -61,17 +60,13 @@ function toolError(message: string) {
 Deno.serve(
   pipeline(
     [withOAuthProtectedResource(), withSupabase({ auth: "user" })],
-    (_req, { supabase, supabaseAdmin }) => {
+    (_req, context) => {
       // A new server and handler per request; Edge Functions are stateless.
-      // The user-scoped client is retained for the caller's own inquiry rows.
-      // A server-only read client is required for the deliberately private
-      // venue catalog: Production denies browser-role SELECT on venues.
-      let publicReadClient: ReturnType<typeof createPublicReadClient> | null = null;
-      try {
-        publicReadClient = createPublicReadClient();
-      } catch {
-        // Read-only public inventory tools fail closed when the server secret is absent.
-      }
+      // User-owned inquiry reads stay on the caller's RLS-scoped client.
+      // Admin reads are acquired lazily, only inside the narrow catalog and
+      // aggregate-availability handlers that cannot use the restricted Data API.
+      const { supabase } = context;
+      const getAdminClient = () => context.supabaseAdmin;
 
       const handler = createMcpHandler(() => {
         const server = new McpServer({ name: "citiviser", version: "0.1.0" });
@@ -81,7 +76,7 @@ Deno.serve(
           {
             title: "Search Citiviser venues and stays",
             description:
-              "Find currently published, host-owned Citiviser event venues and stays. Results contain public listing details only. No booking or inquiry is created.",
+              "Find only published, admin-verified, host-owned Citiviser event venues and stays. Results contain public listing details only. No booking or inquiry is created.",
             inputSchema: z.object({
               city: z.string().trim().min(1).max(80).optional(),
               category: z.enum(CATEGORY_VALUES).optional(),
@@ -116,10 +111,11 @@ Deno.serve(
               // here only because the request was authenticated by withSupabase,
               // the query hard-filters published + owned + non-deleted listings,
               // and the selected columns are an explicit public allowlist.
-              let query = supabaseAdmin
+              let query = getAdminClient()
                 .from("venues")
                 .select(PUBLIC_VENUE_COLUMNS)
                 .eq("status", "published")
+                .eq("verified", true)
                 .is("deleted_at", null)
                 .not("owner_uid", "is", null)
                 .order("created_at", { ascending: false })
@@ -163,7 +159,7 @@ Deno.serve(
           {
             title: "Get Citiviser listing details",
             description:
-              "Retrieve public details for one currently published, host-owned Citiviser listing. Private owner contact, UPI and evidence fields are never returned.",
+              "Retrieve public details for one currently published, admin-verified, host-owned Citiviser listing. Private owner contact, UPI and evidence fields are never returned.",
             inputSchema: z.object({
               venueId: z.string().trim().min(1).max(120),
             }).strict(),
@@ -195,11 +191,12 @@ Deno.serve(
             try {
               // See search_venues: this is a server-side, public-field projection
               // following a verified user token, never an exposed admin capability.
-              const { data, error } = await supabaseAdmin
+              const { data, error } = await getAdminClient()
                 .from("venues")
                 .select(PUBLIC_VENUE_COLUMNS)
                 .eq("id", venueId)
                 .eq("status", "published")
+                .eq("verified", true)
                 .is("deleted_at", null)
                 .not("owner_uid", "is", null)
                 .maybeSingle();
@@ -263,7 +260,7 @@ Deno.serve(
 
               // Use the server-side client for a verified venue lookup; users have
               // no direct SELECT grant on the venues table in the production Data API.
-              const { data: venue, error: venueError } = await supabaseAdmin
+              const { data: venue, error: venueError } = await getAdminClient()
                 .from("venues")
                 .select("id, listing_type")
                 .eq("id", venueId)
@@ -291,7 +288,7 @@ Deno.serve(
               // guest or host under bookings_select_party and could falsely report
               // availability. Count matching records server-side and disclose only
               // the boolean aggregate; never return booking rows or identifiers.
-              const { count, error } = await supabaseAdmin
+              const { count, error } = await getAdminClient()
                 .from("bookings")
                 .select("id", { count: "exact", head: true })
                 .eq("venue_id", venueId)
