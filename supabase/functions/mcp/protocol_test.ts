@@ -363,10 +363,14 @@ Deno.test("tools/list SSE responses stream before the server closes the connecti
   const reader = transformed.body?.getReader();
   assert(reader);
 
-  const first = await reader.read();
-  assertEquals(first.done, false);
-  const output = new TextDecoder().decode(first.value);
-  const dataLine = output.split("\n").find((line) => line.startsWith("data:"));
+  let output = "";
+  let dataLine: string | undefined;
+  for (let index = 0; index < 4 && !dataLine; index += 1) {
+    const chunk = await reader.read();
+    assertEquals(chunk.done, false);
+    output += new TextDecoder().decode(chunk.value);
+    dataLine = output.split("\n").find((line) => line.startsWith("data:"));
+  }
   assert(dataLine);
   const parsed = JSON.parse(dataLine.slice(5));
   assertEquals(parsed.result.tools[0].securitySchemes, schemes);
