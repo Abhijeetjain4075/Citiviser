@@ -48,13 +48,18 @@ function transformSseDataLine(line: string): string {
   try {
     const parsed: unknown = JSON.parse(json);
     const transformed = addTopLevelSecuritySchemes(parsed);
-    return transformed.changed ? "data: " + JSON.stringify(transformed.value) : line;
+    return transformed.changed
+      ? "data: " + JSON.stringify(transformed.value)
+      : line;
   } catch {
     return line;
   }
 }
 
-export function transformToolsListBody(body: string, contentType: string): string {
+export function transformToolsListBody(
+  body: string,
+  contentType: string,
+): string {
   if (contentType.toLowerCase().includes("text/event-stream")) {
     return body.split(/\r?\n/).map(transformSseDataLine).join("\n");
   }
