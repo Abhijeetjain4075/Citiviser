@@ -39,18 +39,18 @@ jobs:
           cache: true
 
       - name: Verify the committed, exact Deno dependency graph
-        run: deno cache --frozen index.ts domain.ts domain_test.ts
+        run: deno cache --frozen index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
 
       - name: Normalize formatting in the isolated runner
         run: |
-          deno fmt index.ts domain.ts domain_test.ts
-          deno fmt --check index.ts domain.ts domain_test.ts
+          deno fmt index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
+          deno fmt --check index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
 
       - name: Lint
-        run: deno lint index.ts domain.ts domain_test.ts
+        run: deno lint index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
 
       - name: Type check
-        run: deno check --frozen index.ts domain.ts domain_test.ts
+        run: deno check --frozen index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
 
       - name: Unit tests
         run: deno test --frozen domain_test.ts
