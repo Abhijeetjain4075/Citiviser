@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { pipeline } from "@supabase/middleware";
 import { withOAuthProtectedResource, withSupabase } from "@supabase/server";
+import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
   isFutureOrTodayInKolkata,
@@ -62,6 +63,16 @@ Deno.serve(
     [withOAuthProtectedResource(), withSupabase({ auth: "user" })],
     (_req, { supabase, supabaseAdmin }) => {
       // A new server and handler per request; Edge Functions are stateless.
+      // The user-scoped client is retained for the caller's own inquiry rows.
+      // A server-only read client is required for the deliberately private
+      // venue catalog: Production denies browser-role SELECT on venues.
+      let publicReadClient: ReturnType<typeof createPublicReadClient> | null = null;
+      try {
+        publicReadClient = createPublicReadClient();
+      } catch {
+        // Read-only public inventory tools fail closed when the server secret is absent.
+      }
+
       const handler = createMcpHandler(() => {
         const server = new McpServer({ name: "citiviser", version: "0.1.0" });
 
