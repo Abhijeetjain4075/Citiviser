@@ -532,7 +532,7 @@ Deno.test("normal MCP responses include CORS headers while preserving auth chall
           id: 22,
           result: {
             _meta: {
-              "mcp/www_authenticate": ["Bearer resource_metadata=\\"https://example.test/meta\\""],
+              "mcp/www_authenticate": ["Bearer resource_metadata=https://example.test/meta"],
             },
             isError: true,
           },
