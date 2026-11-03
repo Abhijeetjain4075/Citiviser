@@ -17,8 +17,14 @@ Deno.test("date-only validation rejects impossible calendar dates", () => {
 Deno.test("India local date boundary is applied using Asia/Kolkata", () => {
   const beforeIndiaMidnight = new Date("2026-11-02T18:29:59.000Z");
   const atIndiaMidnight = new Date("2026-11-02T18:30:00.000Z");
-  assertEquals(isFutureOrTodayInKolkata("2026-11-02", beforeIndiaMidnight), true);
-  assertEquals(isFutureOrTodayInKolkata("2026-11-03", beforeIndiaMidnight), true);
+  assertEquals(
+    isFutureOrTodayInKolkata("2026-11-02", beforeIndiaMidnight),
+    true,
+  );
+  assertEquals(
+    isFutureOrTodayInKolkata("2026-11-03", beforeIndiaMidnight),
+    true,
+  );
   assertEquals(isFutureOrTodayInKolkata("2026-11-02", atIndiaMidnight), false);
   assertEquals(isFutureOrTodayInKolkata("2026-11-03", atIndiaMidnight), true);
 });
@@ -59,7 +65,10 @@ Deno.test("public projection never returns host contact, UPI, or ownership field
   assertEquals(publicVenue.name, "Sample Venue");
   assertEquals(publicVenue.priceINR, 25000);
   assertEquals(publicVenue.images.length, 1);
-  assertEquals(publicVenue.url, "https://citiviser.vercel.app/venues/sample-venue");
+  assertEquals(
+    publicVenue.url,
+    "https://citiviser.vercel.app/venues/sample-venue",
+  );
   assertFalse("ownerUid" in publicVenue);
   assertFalse("ownerPhone" in publicVenue);
   assertFalse("hostUpiId" in publicVenue);
