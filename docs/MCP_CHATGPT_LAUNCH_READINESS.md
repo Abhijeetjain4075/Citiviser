@@ -62,7 +62,7 @@ Then verify with a real OAuth flow that:
 
 ## ChatGPT plan and connection steps
 
-The current OpenAI Help Center documents custom MCP server connections for ChatGPT Business and Enterprise/Edu workspaces on web. The documented custom-server flow is not available on the Free plan.
+The current OpenAI Help Center documents full custom MCP support for ChatGPT Business and Enterprise/Edu workspaces on web; Pro can connect custom MCP servers with read/fetch permissions only. The documented connection flow is not available on the Free plan, which is the current account tier for this user.
 
 After PR #99 and PR #103 are merged/deployed, migrations and backup/restore gates pass, the Auth hook is activated, and DCR or a vetted pre-registered ChatGPT client is configured:
 
