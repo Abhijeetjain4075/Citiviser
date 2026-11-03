@@ -1,0 +1,75 @@
+import {
+  isFutureOrTodayInKolkata,
+  isValidDateOnly,
+  matchesGuestCapacity,
+  toPublicVenue,
+} from "./domain.ts";
+import { assert, assertEquals, assertFalse } from "@std/assert";
+
+Deno.test("date-only validation rejects impossible calendar dates", () => {
+  assert(isValidDateOnly("2028-02-29"));
+  assertFalse(isValidDateOnly("2027-02-29"));
+  assertFalse(isValidDateOnly("2026-13-01"));
+  assertFalse(isValidDateOnly("2026-04-31"));
+  assertFalse(isValidDateOnly("2026-01-01T00:00:00Z"));
+});
+
+Deno.test("India local date boundary is applied using Asia/Kolkata", () => {
+  const beforeIndiaMidnight = new Date("2026-11-02T18:29:59.000Z");
+  const atIndiaMidnight = new Date("2026-11-02T18:30:00.000Z");
+  assertEquals(
+    isFutureOrTodayInKolkata("2026-11-02", beforeIndiaMidnight),
+    true,
+  );
+  assertEquals(
+    isFutureOrTodayInKolkata("2026-11-03", beforeIndiaMidnight),
+    true,
+  );
+  assertEquals(isFutureOrTodayInKolkata("2026-11-02", atIndiaMidnight), false);
+  assertEquals(isFutureOrTodayInKolkata("2026-11-03", atIndiaMidnight), true);
+});
+
+Deno.test("guest capacity filter honours inclusive minimum and maximum", () => {
+  const venue = { min_guest_capacity: 50, max_guest_capacity: 200 };
+  assert(matchesGuestCapacity(venue, 50));
+  assert(matchesGuestCapacity(venue, 200));
+  assertFalse(matchesGuestCapacity(venue, 49));
+  assertFalse(matchesGuestCapacity(venue, 201));
+});
+
+Deno.test("public projection never returns host contact, UPI, or ownership fields", () => {
+  const publicVenue = toPublicVenue({
+    id: "venue-1",
+    slug: "sample-venue",
+    property_name: "Sample Venue",
+    property_type: "Banquet Hall",
+    listing_type: "Venue",
+    city: "Delhi",
+    state: "Delhi",
+    price: "25000.00",
+    price_unit: "per_event",
+    min_guest_capacity: 50,
+    max_guest_capacity: 200,
+    cover_image: "https://res.cloudinary.com/example/image/upload/venue.jpg",
+    images: [
+      "https://res.cloudinary.com/example/image/upload/venue.jpg",
+      "http://insecure.example/image.jpg",
+      "javascript:alert(1)",
+    ],
+    amenities: ["Parking", "WiFi"],
+    description: "A sample venue",
+    short_desc: "Sample",
+    cancellation_policy: "Moderate",
+    owner_uid: null,
+  });
+  assertEquals(publicVenue.name, "Sample Venue");
+  assertEquals(publicVenue.priceINR, 25000);
+  assertEquals(publicVenue.images.length, 1);
+  assertEquals(
+    publicVenue.url,
+    "https://citiviser.vercel.app/venues/sample-venue",
+  );
+  assertFalse("ownerUid" in publicVenue);
+  assertFalse("ownerPhone" in publicVenue);
+  assertFalse("hostUpiId" in publicVenue);
+});

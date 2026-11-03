@@ -1,0 +1,6 @@
+# Citiviser Supabase Edge Functions configuration.
+# The MCP function disables the platform JWT gate only so OAuth protected-resource
+# discovery can run. The function itself verifies every request through the
+# Supabase OAuth resource-server middleware before any tool handler is called.
+[functions.mcp]
+verify_jwt = false
