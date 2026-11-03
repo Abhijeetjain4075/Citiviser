@@ -38,13 +38,11 @@ jobs:
           deno-version: "2.9.8"
           cache: true
 
-      - name: Resolve and lock exact Deno dependency graph
-        run: deno install --lockfile-only
+      - name: Verify the committed, exact Deno dependency graph
+        run: deno cache --frozen index.ts domain.ts domain_test.ts
 
-      - name: Format (temporary bootstrap)
-        run: |
-          deno fmt index.ts domain.ts domain_test.ts
-          deno fmt --check index.ts domain.ts domain_test.ts
+      - name: Format
+        run: deno fmt --check index.ts domain.ts domain_test.ts
 
       - name: Lint
         run: deno lint index.ts domain.ts domain_test.ts
