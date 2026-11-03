@@ -171,78 +171,113 @@ const handleWithOAuthPipeline = pipeline(
               );
             }
 
-            // The production Data API deliberately denies direct venue SELECT
-            // to anon/authenticated roles. This server-side admin client is safe
-            // here only after the user token was verified, and this query is
-            // constrained to published, verified, owned listings and an
-            // explicit public-field allowlist.
-            let query = admin
-              .from("venues")
-              .select(PUBLIC_VENUE_COLUMNS)
-              .eq("status", "published")
-              .eq("verified", true)
-              .is("deleted_at", null)
-              .not("owner_uid", "is", null)
-              .order("created_at", { ascending: false })
-              .limit(100);
+            // The Data API intentionally denies direct venue reads to browser roles.
+            // The verified caller is established above before this narrow admin read.
+            // Search is paginated in deterministic order. Budget and capacity filters
+            // run before the public result limit so older matching venues are not
+            // hidden by a fixed first-page cap.
+            const PAGE_SIZE = 100;
+            const MAX_CANDIDATE_SCAN = 1000;
+            const matchingVenues: ReturnType<typeof toPublicVenue>[] = [];
+            let offset = 0;
+            let exhausted = false;
+            let truncated = false;
 
-            if (city) query = query.eq("city", city);
-            if (category) query = query.eq("property_type", category);
-            if (listingType) query = query.eq("listing_type", listingType);
-            const { data, error } = await query;
-            if (error || !data) {
-              return toolError("Venue search is temporarily unavailable.");
+            while (!exhausted && offset < MAX_CANDIDATE_SCAN) {
+              const end = offset + PAGE_SIZE - 1;
+              let query = admin
+                .from("venues")
+                .select(PUBLIC_VENUE_COLUMNS)
+                .eq("status", "published")
+                .eq("verified", true)
+                .is("deleted_at", null)
+                .not("owner_uid", "is", null)
+                .order("created_at", { ascending: false })
+                .order("id", { ascending: false })
+                .range(offset, end);
+
+              if (city) query = query.eq("city", city);
+              if (category) query = query.eq("property_type", category);
+              if (listingType) query = query.eq("listing_type", listingType);
+
+              const { data, error } = await query;
+              if (error || !data) {
+                return toolError("Venue search is temporarily unavailable.");
+              }
+
+              if (data.length === 0) {
+                exhausted = true;
+                break;
+              }
+
+              offset += data.length;
+              exhausted = data.length < PAGE_SIZE;
+
+              let rows = data as unknown as PublicVenueRow[];
+              if (guestCount !== undefined) {
+                rows = rows.filter((row) =>
+                  matchesGuestCapacity(row, guestCount)
+                );
+              }
+              // Production stores venues.price as text. Parse it numerically
+              // rather than comparing text lexicographically.
+              if (maxPriceINR !== undefined) {
+                rows = rows.filter((row) =>
+                  isWithinMaxPriceINR(row.price, maxPriceINR)
+                );
+              }
+
+              const ownerIds = [
+                ...new Set(
+                  rows
+                    .map((row) => row.owner_uid)
+                    .filter((ownerId): ownerId is string =>
+                      typeof ownerId === "string" && ownerId.trim().length > 0
+                    ),
+                ),
+              ];
+
+              if (ownerIds.length > 0) {
+                const { data: owners, error: ownersError } = await admin
+                  .from("users")
+                  .select("id")
+                  .in("id", ownerIds)
+                  .eq("role", "host")
+                  .eq("is_host", true)
+                  .is("deleted_at", null);
+
+                if (ownersError || !owners) {
+                  return toolError("Venue ownership could not be verified.");
+                }
+
+                const activeHostIds = new Set(owners.map((owner) => owner.id));
+                for (const row of rows) {
+                  if (
+                    row.owner_uid === null ||
+                    !activeHostIds.has(row.owner_uid)
+                  ) continue;
+
+                  matchingVenues.push(toPublicVenue(row));
+                  // Read one extra match to determine whether the result was
+                  // actually truncated, without returning more than the limit.
+                  if (matchingVenues.length > limit) {
+                    truncated = true;
+                    break;
+                  }
+                }
+              }
+
+              if (truncated) break;
             }
 
-            const ownerIds = [
-              ...new Set(
-                (data as unknown as PublicVenueRow[])
-                  .map((row) => row.owner_uid)
-                  .filter((ownerId): ownerId is string =>
-                    typeof ownerId === "string" && ownerId.trim().length > 0
-                  ),
-              ),
-            ];
-            if (ownerIds.length === 0) {
-              const output = {
-                venues: [],
-                totalReturned: 0,
-                truncated: false,
-              };
-              return textResult(output, JSON.stringify(output));
+            // The scan cap keeps work bounded if the catalogue grows. When the
+            // cap is reached before the filtered candidate set is exhausted,
+            // disclose that additional results may have been omitted.
+            if (!exhausted && offset >= MAX_CANDIDATE_SCAN) {
+              truncated = true;
             }
 
-            const { data: owners, error: ownersError } = await admin
-              .from("users")
-              .select("id")
-              .in("id", ownerIds)
-              .eq("role", "host")
-              .eq("is_host", true)
-              .is("deleted_at", null);
-            if (ownersError || !owners) {
-              return toolError("Venue ownership could not be verified.");
-            }
-
-            const activeHostIds = new Set(owners.map((owner) => owner.id));
-            let rows = (data as unknown as PublicVenueRow[]).filter(
-              (row) =>
-                row.owner_uid !== null && activeHostIds.has(row.owner_uid),
-            );
-            if (guestCount !== undefined) {
-              rows = rows.filter((row) =>
-                matchesGuestCapacity(row, guestCount)
-              );
-            }
-            // Production stores venues.price as text. Applying PostgREST
-            // .lte() would compare text lexicographically (e.g. "10000" and
-            // "900"), so apply the budget predicate to normalized numeric
-            // values instead.
-            if (maxPriceINR !== undefined) {
-              rows = rows.filter((row) =>
-                isWithinMaxPriceINR(row.price, maxPriceINR)
-              );
-            }
-            const venues = rows.slice(0, limit).map(toPublicVenue);
+            const venues = matchingVenues.slice(0, limit);
             const output = {
               venues: venues.map((venue) => ({
                 id: venue.id,
@@ -254,7 +289,7 @@ const handleWithOAuthPipeline = pipeline(
                 url: venue.url,
               })),
               totalReturned: venues.length,
-              truncated: data.length === 100 || rows.length > limit,
+              truncated,
             };
             return textResult(output, JSON.stringify(output));
           } catch {
