@@ -1,5 +1,6 @@
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
+  CITIVISER_MCP_RESOURCE_URI,
   hasOAuthClientIdClaim,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
@@ -171,4 +172,11 @@ Deno.test("MCP inquiry projection returns only the fixed caller-safe field allow
   assertFalse("message" in inquiry);
   assertFalse("ownerUid" in inquiry);
   assertFalse("guestUid" in inquiry);
+});
+
+Deno.test("MCP resource audience URI is the exact deployed protected resource", () => {
+  assertEquals(
+    CITIVISER_MCP_RESOURCE_URI,
+    "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp",
+  );
 });
