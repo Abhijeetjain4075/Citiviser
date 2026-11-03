@@ -151,12 +151,18 @@ export function isAllowedOAuthConsentApproval(
 }
 
 export async function revokeOAuthGrantWithAccessToken(
-  supabaseUrl: string,
-  publishableKey: string,
   accessToken: string,
   clientId: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
+  // These public values are intentionally read through direct env access so
+  // Next.js inlines them into the browser bundle. Never use the service role.
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const publishableKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    "";
+
   if (!publishableKey.trim() || !accessToken.trim()) {
     throw new Error("OAuth revocation credentials are unavailable.");
   }
