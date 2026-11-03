@@ -2,6 +2,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { pipeline } from "@supabase/middleware";
 import { createSupabaseContext, withOAuthProtectedResource } from "@supabase/server";
 import { z } from "zod";
+import { addOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   isFutureOrTodayInKolkata,
   matchesGuestCapacity,
@@ -63,6 +64,13 @@ function authRequired(resourceMetadataUrl: string) {
   };
 }
 
+function toolError(message: string) {
+  return {
+    isError: true,
+    content: [{ type: "text" as const, text: message }],
+  };
+}
+
 function authUnavailable() {
   return toolError("Citiviser authentication is temporarily unavailable.");
 }
@@ -70,7 +78,7 @@ function authUnavailable() {
 Deno.serve(
   pipeline(
     [withOAuthProtectedResource()],
-    async (request, _resourceContext) => {
+    async (request, resourceContext) => {
       // Resolve auth inside the request so tools/list can be discovered before
       // account linking. Every data tool then returns MCP's tool-level OAuth
       // challenge when the token is missing/invalid; the HTTP middleware also
@@ -79,12 +87,10 @@ Deno.serve(
       const userContext = authResult.data;
       const authError = authResult.error;
 
-      // Supabase derives this protected-resource route from the function slug.
-      const resourceUrl = new URL(request.url);
-      resourceUrl.pathname = `${resourceUrl.pathname.replace(/\/$/, "")}/oauth-protected-resource`;
-      resourceUrl.search = "";
-      resourceUrl.hash = "";
-      const resourceMetadataUrl = resourceUrl.toString();
+      // Use the exact URL resolved by Supabase's RFC 9728 middleware so the
+      // tool-level challenge points to the same document as the HTTP challenge.
+      const resourceMetadataUrl =
+        resourceContext.oauthProtectedResource.resourceMetadataUrl;
 
       const requireUser = () => {
         if (userContext) return null;
@@ -379,7 +385,7 @@ Deno.serve(
               if (!venue.owner_uid) {
                 return toolError("Published listing not found.");
               }
-              const { data: owner, error: ownerError } = await getAdminClient()
+              const { data: owner, error: ownerError } = await admin
                 .from("users")
                 .select("id")
                 .eq("id", venue.owner_uid)
@@ -508,7 +514,8 @@ Deno.serve(
         return server;
       });
 
-      return handler.fetch(_req);
+      const response = await handler.fetch(request);
+      return addOpenAIToolSecuritySchemes(request, response);
     },
   ),
 );
