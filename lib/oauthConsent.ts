@@ -9,15 +9,20 @@ const SCOPE_DESCRIPTIONS: Record<string, string> = {
 };
 
 export function parseRequestedOAuthScopes(value: unknown): string[] {
-  if (typeof value !== "string" || value.length > 2048) return [];
-  const scopes = value.trim().split(/\s+/).filter(Boolean);
-  const unique = new Set<string>();
-  for (const scope of scopes) {
-    if (!SCOPE_TOKEN.test(scope)) continue;
-    unique.add(scope);
-    if (unique.size >= 32) break;
+  if (typeof value !== "string" || value.length === 0 || value.length > 2048) {
+    return [];
   }
-  return [...unique];
+
+  const scopes = value.trim().split(/\s+/).filter(Boolean);
+  if (
+    scopes.length === 0 ||
+    scopes.length > 32 ||
+    scopes.some((scope) => !SCOPE_TOKEN.test(scope))
+  ) {
+    return [];
+  }
+
+  return [...new Set(scopes)];
 }
 
 export function describeOAuthScope(scope: string): string {
@@ -54,11 +59,7 @@ export function hasOnlySupportedMcpOAuthScopes(scopes: readonly string[]): boole
 }
 
 export function isAllowedMcpOAuthScopeRequest(value: unknown): boolean {
-  if (typeof value !== "string" || value.length > 2048) return false;
-  const requested = value.trim().split(/\s+/).filter(Boolean);
-  if (requested.length === 0 || requested.length > 32) return false;
-  if (requested.some((scope) => !SCOPE_TOKEN.test(scope))) return false;
-  const unique = new Set(requested);
-  return REQUIRED_MCP_SCOPES.every((scope) => unique.has(scope)) &&
-    [...unique].every((scope) => REQUIRED_MCP_SCOPES.includes(scope as typeof REQUIRED_MCP_SCOPES[number]));
+  const requested = parseRequestedOAuthScopes(value);
+  return requested.length === REQUIRED_MCP_SCOPES.length &&
+    REQUIRED_MCP_SCOPES.every((scope) => requested.includes(scope));
 }

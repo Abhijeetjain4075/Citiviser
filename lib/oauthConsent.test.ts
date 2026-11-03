@@ -16,15 +16,15 @@ describe("parseRequestedOAuthScopes", () => {
     ]);
   });
 
-  it("rejects malformed, oversized and non-string input", () => {
+  it("rejects malformed, oversized and non-string input as a whole", () => {
     expect(parseRequestedOAuthScopes(null)).toEqual([]);
-    expect(parseRequestedOAuthScopes("email bad/scope")).toEqual(["email"]);
+    expect(parseRequestedOAuthScopes("email bad/scope")).toEqual([]);
     expect(parseRequestedOAuthScopes("x".repeat(2049))).toEqual([]);
   });
 
-  it("bounds the number of displayed scopes", () => {
+  it("rejects rather than truncates a scope list that exceeds the limit", () => {
     const scopes = Array.from({ length: 40 }, (_, i) => `scope_${i}`).join(" ");
-    expect(parseRequestedOAuthScopes(scopes)).toHaveLength(32);
+    expect(parseRequestedOAuthScopes(scopes)).toEqual([]);
   });
 });
 
@@ -71,7 +71,6 @@ describe("MCP OAuth scope policy", () => {
     expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access", "profile"])).toBe(false);
   });
 });
-
 
 
 describe("isAllowedMcpOAuthScopeRequest", () => {

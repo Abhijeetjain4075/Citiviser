@@ -1,12 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import {
   describeOAuthScope,
-  hasOnlySupportedMcpOAuthScopes,
-  hasRequiredMcpOAuthScopes,
   isAllowedMcpOAuthScopeRequest,
   isSafeOAuthRedirectUrl,
   parseRequestedOAuthScopes,
@@ -133,12 +132,9 @@ export default function OAuthConsentClient({
   const requestedScopes = state.status === "details"
     ? parseRequestedOAuthScopes(state.details.scope)
     : [];
-  const requiredScopesPresent = hasRequiredMcpOAuthScopes(requestedScopes);
-  const scopeSetSupported = hasOnlySupportedMcpOAuthScopes(requestedScopes);
-  const approvalAllowed = requestedScopes.length > 0 &&
-    requiredScopesPresent && scopeSetSupported &&
-    state.status === "details" &&
+  const scopeRequestAllowed = state.status === "details" &&
     isAllowedMcpOAuthScopeRequest(state.details.scope);
+  const approvalAllowed = scopeRequestAllowed;
 
   async function signInWithGoogle() {
     if (!configured || busy) return;
@@ -285,7 +281,7 @@ export default function OAuthConsentClient({
         <p className="text-xs font-bold uppercase tracking-widest text-rose-600">Connection stopped</p>
         <h1 className="mt-2 text-2xl font-black text-slate-900">Unable to review this request</h1>
         <p role="alert" className="mt-3 text-sm leading-6 text-slate-600">{state.message}</p>
-        <a href="/" className="mt-6 inline-flex rounded-xl bg-[#0A4D92] px-5 py-3 font-bold text-white">Return to Citiviser</a>
+        <Link href="/" className="mt-6 inline-flex rounded-xl bg-[#0A4D92] px-5 py-3 font-bold text-white">Return to Citiviser</Link>
       </ConsentCard>
     );
   }
@@ -337,14 +333,9 @@ export default function OAuthConsentClient({
         </p>
       </section>
 
-      {!requiredScopesPresent && (
+      {state.status === "details" && !scopeRequestAllowed && (
         <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          This client did not request both required permissions (openid and offline_access). Approval is disabled because the connection could not be kept within the tested Citiviser MCP OAuth contract.
-        </p>
-      )}
-      {!scopeSetSupported && (
-        <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          This client requested additional permissions outside the current read-only MCP contract. Approval is disabled until those permissions have been reviewed and explicitly supported.
+          The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this read-only MCP contract. Approval is disabled. Start a new connection using exactly openid and offline_access.
         </p>
       )}
       <div className="mt-7 grid gap-3 sm:grid-cols-2">
@@ -365,9 +356,9 @@ export default function OAuthConsentClient({
           {busy ? "Processing…" : "Approve connection"}
         </button>
       </div>
-      <a href="/settings/connections" className="mt-5 inline-flex text-sm font-semibold text-[#0A4D92] underline underline-offset-4">Manage connected applications</a>
+      <Link href="/settings/connections" className="mt-5 inline-flex text-sm font-semibold text-[#0A4D92] underline underline-offset-4">Manage connected applications</Link>
       <p className="mt-5 text-xs leading-5 text-slate-500">
-        You can deny this request. Do not approve if you do not recognize the application or disagree with the permissions. After connecting, you can review and revoke this application's access from Citiviser's Connected applications page.
+        You can deny this request. Do not approve if you do not recognize the application or disagree with the permissions. After connecting, you can review and revoke this application&apos;s access from Citiviser&apos;s Connected applications page.
       </p>
     </ConsentCard>
   );

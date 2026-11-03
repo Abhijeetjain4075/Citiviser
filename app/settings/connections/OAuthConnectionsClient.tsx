@@ -184,7 +184,7 @@ export default function OAuthConnectionsClient() {
                       <div className="shrink-0 sm:text-right">
                         {confirmClientId === grant.client_id ? (
                           <div className="space-y-2">
-                            <p className="max-w-52 text-xs leading-5 text-rose-700">Revoke this application's access? Its refresh tokens and active sessions will be invalidated.</p>
+                            <p className="max-w-52 text-xs leading-5 text-rose-700">Revoke this application&apos;s access? Its refresh tokens and active sessions will be invalidated.</p>
                             <div className="flex gap-2 sm:justify-end">
                               <button type="button" onClick={() => setConfirmClientId(null)} disabled={busyClientId !== null} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">Keep</button>
                               <button type="button" onClick={() => void revoke(grant.client_id)} disabled={busyClientId !== null} className="rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
