@@ -107,3 +107,81 @@ Deno.test("malformed and unrelated SSE frames are left unchanged", () => {
   const body = "event: ping\ndata: not-json\n\n";
   assertEquals(transformToolsListBody(body, "text/event-stream"), body);
 });
+
+
+Deno.test("dispatch preserves tools/list metadata when MCP handler consumes the request body", async () => {
+  const payload = {
+    jsonrpc: "2.0",
+    id: 12,
+    method: "tools/list",
+    params: {},
+  };
+  const request = new Request("https://citiviser.example/functions/v1/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify(payload),
+  });
+  const originalResponse = {
+    jsonrpc: "2.0",
+    id: 12,
+    result: {
+      tools: [{
+        name: "search_venues",
+        _meta: { securitySchemes: schemes },
+      }],
+    },
+  };
+
+  let handlerConsumedBody = false;
+  const response = await dispatchWithOpenAIToolSecuritySchemes(
+    request,
+    async (handlerRequest) => {
+      await handlerRequest.json();
+      handlerConsumedBody = handlerRequest.bodyUsed;
+      return new Response(
+        `event: message\\ndata: ${JSON.stringify(originalResponse)}\\n\\n`,
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  );
+
+  assert(handlerConsumedBody);
+  const text = await response.text();
+  const dataLine = text.split("\\n").find((line) => line.startsWith("data:"));
+  assert(dataLine);
+  const parsed = JSON.parse(dataLine.slice(5));
+  assertEquals(parsed.result.tools[0].securitySchemes, schemes);
+});
+
+Deno.test("dispatch leaves non-tools/list requests unchanged after body consumption", async () => {
+  const request = new Request("https://citiviser.example/functions/v1/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 13,
+      method: "tools/call",
+      params: { name: "search_venues", arguments: {} },
+    }),
+  });
+  const payload = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 13,
+    result: { content: [{ type: "text", text: "unauthorized" }] },
+  });
+
+  const response = await dispatchWithOpenAIToolSecuritySchemes(
+    request,
+    async (handlerRequest) => {
+      await handlerRequest.json();
+      return new Response(payload, {
+        headers: { "content-type": "application/json" },
+      });
+    },
+  );
+
+  assertEquals(await response.text(), payload);
+});
