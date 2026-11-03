@@ -1,5 +1,22 @@
 export const CITIVISER_BASE_URL = "https://citiviser.vercel.app";
 
+export const ACTIVE_EVENT_BOOKING_STATUSES = [
+  "slot_locked",
+  "utr_submitted",
+  "confirmed",
+] as const;
+
+export function isWithinMaxPriceINR(
+  value: string | number | null,
+  maxPriceINR: number,
+): boolean {
+  if (!Number.isFinite(maxPriceINR) || maxPriceINR <= 0 || value === null) {
+    return false;
+  }
+  const price = Number(value);
+  return Number.isFinite(price) && price > 0 && price <= maxPriceINR;
+}
+
 export type PublicVenueRow = {
   id: string;
   slug: string;
