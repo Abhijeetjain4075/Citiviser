@@ -1,8 +1,8 @@
 # Citiviser MCP for ChatGPT — implementation RFC
 
-**Status:** Architecture approved for engineering work; not deployed; booking tools are blocked pending identity, data-recovery and transaction prerequisites.  
+**Status:** Read-only MCP transport is reachable in Production (3 November 2026); the hardened source and OAuth consent app are still review-branch work. Booking/write tools remain blocked pending identity, backup/restore, verified inventory, Stay integrity and transactional notification prerequisites.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
-**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (reserved design only; does not exist yet)
+**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (live version 2; not yet a release-ready ChatGPT connection)
 
 ## Product contract
 
@@ -17,7 +17,7 @@ A successful `create_booking_request` is **not a reservation or payment**. The e
 5. Guest submits the UTR on Citiviser.
 6. Host verifies the transfer against the host's bank statement and confirms the booking.
 
-The first MCP release must not accept UTRs, initiate or claim to verify a payment, confirm/cancel/refund a booking, or imply that availability is guaranteed by the host.
+The first MCP release must not accept UTRs, initiate or claim to verify a payment, confirm/cancel/refund a booking, or imply that availability is guaranteed by the host. The deployed Production version currently exposes only four read-only tools and has no booking-request action.
 
 ## Runtime architecture
 
@@ -79,7 +79,7 @@ The MCP server must call one canonical database function used by the website and
 Production requirements:
 
 - Supabase OAuth 2.1 authorization-server discovery is already live at `https://ckdcdelruphylesnmwjv.supabase.co/.well-known/oauth-authorization-server/auth/v1` (read-only check, 2026-11-03). It advertises Authorization Code + refresh-token grants and the `offline_access` scope.
-- The live JWKS endpoint currently publishes an ES256/P-256 verification key. This is encouraging but is not yet proof that the exact access tokens issued to MCP clients use that key. Complete a real authorization-code flow, inspect the access-token header/claims, verify issuer/resource/audience/expiry/scope, and test rotation before accepting tokens. The authenticated MCP helper requires asymmetric signing and rejects HS256.
+- The live JWKS endpoint publishes an ES256/P-256 verification key. This is not proof that the exact MCP access tokens have been issued and verified. Complete a real authorization-code flow, inspect the access-token header/claims, verify issuer/resource/audience/expiry/client_id, and test refresh rotation before accepting tokens. PR #101 adds explicit issuer, audience and OAuth client_id checks in source; the deployed version 2 has not yet received this change.
 - Authorization Code + PKCE S256, no implicit flow, no password grant, exact redirect URI allowlist.
 - Echo the requested `resource` through authorization and token exchange and ensure the access token is valid for this MCP resource.
 - Refresh tokens must be issued, rotated and revoked correctly; verify discovery advertises the needed offline/refresh support.
@@ -104,10 +104,18 @@ Read-only checks against the current Supabase Production project found:
 - The JWKS document currently publishes one public ES256 P-256 verification key (key ID observed in the read-only response; no private key material is exposed).
 - `code_challenge_methods_supported` advertises both `S256` and `plain`; the MCP integration must use PKCE S256 and reject weaker client configurations where the authorization server permits enforcement.
 - The metadata response did **not** advertise a `registration_endpoint`. Dynamic client registration must therefore be treated as unavailable/unverified until enabled and observed in discovery.
-- Supabase currently reports no deployed Edge Functions. A request to the planned `/functions/v1/mcp` endpoint returned `NOT_FOUND`, confirming that no Citiviser MCP endpoint is live today.
+- The Supabase management API currently reports an ACTIVE mcp Edge Function, version 2. Read-only POST requests to initialize and tools/list returned HTTP 200 on 3 November 2026. This proves transport reachability only, not ChatGPT OAuth compatibility or release readiness.
 - No live access token was issued or inspected during this audit. A published ES256 JWKS key is evidence of a verifier key, not end-to-end proof of token issuer/audience behavior.
 
-This changes the OAuth status from “authorization server not observed” to **“OAuth discovery present; MCP OAuth integration incomplete and unverified.”** No OAuth settings, JWT signing keys or secrets were changed.
+The current status is **“OAuth discovery present and MCP transport reachable; client registration, consent deployment, ChatGPT authorization, refresh and revocation remain incomplete and unverified.”** No OAuth settings, JWT signing keys or secrets were changed.
+
+## Live Production state — verified 3 November 2026
+
+The Supabase management API reports mcp ACTIVE, version 2, with gateway verify_jwt=false. The public endpoint accepts MCP initialize and tools/list requests (HTTP 200, SSE). It lists four read-only tools and no booking action.
+
+A live tools/list check found securitySchemes only in _meta, not at the top level on any tool. A live OPTIONS preflight returned HTTP 405 without CORS headers. Anonymous tool invocation correctly returned the MCP mcp/www_authenticate challenge. The currently deployed version 2 source predates PR #101's strict OAuth client_id verification, CORS preflight and protocol size/streaming fixes. Treat the deployed endpoint as reachable but not ready for ChatGPT release.
+
+Fresh read-only Production aggregates: 90 venues; 89 published/non-deleted; zero published+verified+owned; zero active-host-eligible listings; zero non-deleted bookings; two non-deleted leads; 12 public profiles; one distinct non-null Supabase UID; 11 profile ID/UID mismatches.
 
 ## Current blockers — must be resolved first
 
@@ -117,7 +125,7 @@ This changes the OAuth status from “authorization server not observed” to **
 4. **Stay date integrity (#86):** date-range overlap is not yet consistent across all app, AI, and database paths.
 5. **Durable notifications (#28):** an inquiry must not appear complete to a guest while host delivery silently fails.
 6. **Verified inventory (#42):** the public catalogue currently has no verified, host-owned bookable listings. The MCP must return an honest empty result until onboarding produces real, approved inventory.
-7. **OAuth integration:** Production OAuth discovery and an ES256 JWKS key are present, but the MCP endpoint does not exist, the live metadata does not advertise DCR, the protected-resource metadata is not deployed, and no complete authorization/token/refresh/revocation flow or resource-audience check has been tested.
+7. **OAuth integration:** Production OAuth discovery, an ES256 JWKS key, protected-resource metadata and a reachable MCP endpoint are present. Discovery does not currently advertise DCR or CIMD; plain PKCE is also advertised alongside S256. PR #99 adds consent and connected-app routes but they are not deployed on Production main. No ChatGPT authorization-code, token, refresh or revocation round-trip has been completed.
 
 ## Verification before release
 
@@ -147,7 +155,16 @@ The SDK version pinned for this branch is `@modelcontextprotocol/server@2.4.0`. 
 
 - declares `_meta.securitySchemes` per tool (SDK-supported compatibility metadata);
 - transforms only `tools/list` JSON/SSE responses to expose the same schemes at the required top-level descriptor field;
-- uses `createSupabaseContext` after the protected-resource middleware so discovery/tool listing can occur before linking, then returns a per-tool `mcp/www_authenticate` error result if the user is unauthenticated;
+- uses createSupabaseContext after protected-resource middleware so discovery/tool listing can occur before linking; the PR #101 release candidate validates the exact Auth issuer, aud=authenticated and bounded OAuth client_id claim before any data tool runs, then emits the per-tool mcp/www_authenticate challenge when authentication is absent or not an OAuth grant;
 - retains the HTTP RFC 9728 metadata document and `WWW-Authenticate` behavior from `withOAuthProtectedResource()`.
 
 The transformer has dedicated tests for JSON and SSE payloads, malformed frames, and leaving unrelated tool-call responses unchanged. These tests do not substitute for MCP Inspector or a live ChatGPT linking test.
+
+
+## Current release candidate evidence — 3 November 2026
+
+- PR #101 MCP transport hardening: GitHub application CI and the dedicated Deno Edge Function workflow both passed on commit cf712541461c17eda47ce57fed573ecebe4a54d0. It includes bounded request inspection, tee-stream cancellation, streamed SSE line limits, Unicode-safe pass-through, CORS OPTIONS, exposed protocol headers, top-level securitySchemes, and a strict OAuth client claim gate. It is still an open draft PR and is not deployed.
+- PR #99 OAuth consent and connected-applications UI: GitHub application CI, disposable PostgreSQL migration-contract tests, the dedicated Deno workflow, unit tests, lint, TypeScript, production build, Playwright browser smoke tests, and dependency audit gates passed on commit b68a478bff1a8c678197f6aae8e03efc242b749d. It remains open and is not deployed.
+- PR #99 uses the pinned @supabase/auth-js 2.118.0 contract (oauth.listGrants() and oauth.revokeGrant({ clientId })) and normalizes nested client/granted_at data. Approve/Deny pass skipBrowserRedirect=true, then validate the returned redirect before navigating. Consent and grant confirmation state are bound to the authenticated user.
+- The current Supabase discovery response has no registration_endpoint and no client_id_metadata_document_supported; code_challenge_methods_supported includes both S256 and plain. DCR remains a dashboard prerequisite if ChatGPT's selected auth mechanism requires it. Do not enable unrestricted registration without the consent, redirect and grant-revocation path being deployed and verified.
+- No production Edge Function deployment, OAuth dashboard change, database migration, RLS/grant change, secret change, Storage change or Vercel deployment was made during this source-hardening pass.
