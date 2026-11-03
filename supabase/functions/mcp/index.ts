@@ -138,7 +138,6 @@ Deno.serve(
               totalReturned: z.number().int(),
               truncated: z.boolean(),
             }),
-            securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
             _meta: {
               // Backwards-compatible mirror for clients that only read tool _meta.
               securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
