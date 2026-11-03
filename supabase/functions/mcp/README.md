@@ -43,7 +43,7 @@ deno task check
 deno task test
 ```
 
-Before deployment, add and commit the generated `deno.lock` file, pin/verify all transitive dependencies, and pass MCP Inspector plus OAuth tests for consent, PKCE S256, token issuer/resource/audience/expiry/scope, refresh, and revocation.
+The exact `deno.lock` file is committed and CI uses frozen dependency verification. Before deployment, pass MCP Inspector plus OAuth tests for consent, PKCE S256, token issuer/resource/audience/expiry/scope, refresh, and revocation.
 
 ## Release blockers
 
