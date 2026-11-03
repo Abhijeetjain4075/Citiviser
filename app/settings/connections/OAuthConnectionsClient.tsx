@@ -35,7 +35,10 @@ export default function OAuthConnectionsClient() {
   }>({ userId: null, status: "idle", grants: [], error: null });
   const grantRequestVersion = useRef(0);
   const [busyClientId, setBusyClientId] = useState<string | null>(null);
-  const [confirmClientId, setConfirmClientId] = useState<string | null>(null);
+  const [confirmGrant, setConfirmGrant] = useState<{
+    userId: string;
+    clientId: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [emailSent, setEmailSent] = useState(false);
@@ -152,11 +155,11 @@ export default function OAuthConnectionsClient() {
 
       const after = await supabase.auth.getUser();
       if (after.error || after.data.user?.id !== requestUserId) {
-        setConfirmClientId(null);
+        setConfirmGrant(null);
         return;
       }
 
-      setConfirmClientId(null);
+      setConfirmGrant(null);
       await loadGrants();
     } catch {
       setError("Citiviser could not revoke this connection. Please retry; the previous authorization may still be active.");
@@ -248,18 +251,22 @@ export default function OAuthConnectionsClient() {
                         </div>
                       </div>
                       <div className="shrink-0 sm:text-right">
-                        {confirmClientId === grant.client_id ? (
+                        {confirmGrant?.userId === userId &&
+                        confirmGrant.clientId === grant.client_id ? (
                           <div className="space-y-2">
                             <p className="max-w-52 text-xs leading-5 text-rose-700">Revoke this application&apos;s access? Its refresh tokens and active sessions will be invalidated.</p>
                             <div className="flex gap-2 sm:justify-end">
-                              <button type="button" onClick={() => setConfirmClientId(null)} disabled={busyClientId !== null} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">Keep</button>
+                              <button type="button" onClick={() => setConfirmGrant(null)} disabled={busyClientId !== null} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">Keep</button>
                               <button type="button" onClick={() => void revoke(grant.client_id)} disabled={busyClientId !== null} className="rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
                                 {busyClientId === grant.client_id ? "Revoking…" : "Confirm revoke"}
                               </button>
                             </div>
                           </div>
                         ) : (
-                          <button type="button" onClick={() => setConfirmClientId(grant.client_id)} disabled={busyClientId !== null} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 disabled:opacity-50">Revoke access</button>
+                          <button type="button" onClick={() => userId && setConfirmGrant({
+                            userId,
+                            clientId: grant.client_id,
+                          })} disabled={busyClientId !== null} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 disabled:opacity-50">Revoke access</button>
                         )}
                       </div>
                     </div>

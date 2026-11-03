@@ -25,6 +25,10 @@ type OAuthAuthorizationDetails = {
   client?: OAuthClientInfo;
   redirect_uri?: unknown;
   scope?: unknown;
+  user?: {
+    id?: unknown;
+    email?: unknown;
+  };
 };
 
 type ConsentState =
@@ -80,8 +84,9 @@ export default function OAuthConsentClient({
       return;
     }
     if (authLoading || !userId || !supabase) return;
-    if (loadedFor.current === authorizationId) return;
-    loadedFor.current = authorizationId;
+    const loadKey = authorizationId + ":" + userId;
+    if (loadedFor.current === loadKey) return;
+    loadedFor.current = loadKey;
 
     let cancelled = false;
     setState({ status: "loading" });
@@ -110,6 +115,17 @@ export default function OAuthConsentClient({
         }
         setState({ status: "redirecting" });
         window.location.replace(redirectUrl);
+        return;
+      }
+
+      if (
+        typeof details.user?.id !== "string" ||
+        details.user.id !== userId
+      ) {
+        setState({
+          status: "error",
+          message: "This authorization request belongs to a different Citiviser account. Sign in with the account that started the connection, then retry.",
+        });
         return;
       }
 
@@ -158,12 +174,39 @@ export default function OAuthConsentClient({
   }
 
   async function decide(decision: "approve" | "deny") {
-    if (!authorizationId || !supabase || busy || state.status !== "details") return;
+    if (!authorizationId || !supabase || !userId || busy || state.status !== "details") return;
+    const expectedUserId = state.details.user?.id;
+    if (typeof expectedUserId !== "string" || expectedUserId !== userId) {
+      setState({
+        status: "error",
+        message: "Your signed-in Citiviser account no longer matches this authorization request. No decision was submitted.",
+      });
+      return;
+    }
+
     setBusy(true);
     try {
+      const { data: currentUser, error: currentUserError } = await supabase.auth.getUser();
+      if (currentUserError || currentUser.user?.id !== expectedUserId) {
+        setState({
+          status: "error",
+          message: "Your Citiviser session changed. Sign in again with the account that started this request.",
+        });
+        setBusy(false);
+        return;
+      }
+
+      // Supabase Auth 2.118.0 redirects automatically unless this flag is set.
+      // Always receive the URL first, validate it, and only then navigate.
       const result = decision === "approve"
-        ? await supabase.auth.oauth.approveAuthorization(authorizationId)
-        : await supabase.auth.oauth.denyAuthorization(authorizationId);
+        ? await supabase.auth.oauth.approveAuthorization(
+          authorizationId,
+          { skipBrowserRedirect: true },
+        )
+        : await supabase.auth.oauth.denyAuthorization(
+          authorizationId,
+          { skipBrowserRedirect: true },
+        );
 
       if (result.error || !result.data?.redirect_url) {
         setState({ status: "error", message: "Citiviser could not complete your decision. No new access has been granted. Return to the requesting application and try again." });
@@ -173,6 +216,16 @@ export default function OAuthConsentClient({
 
       if (!isSafeOAuthRedirectUrl(result.data.redirect_url, process.env.NODE_ENV !== "production")) {
         setState({ status: "error", message: "The authorization server returned an invalid client redirect. The connection has been stopped for your safety." });
+        setBusy(false);
+        return;
+      }
+
+      const { data: finalUser, error: finalUserError } = await supabase.auth.getUser();
+      if (finalUserError || finalUser.user?.id !== expectedUserId) {
+        setState({
+          status: "error",
+          message: "Your Citiviser account changed while completing this request. The redirect was stopped.",
+        });
         setBusy(false);
         return;
       }
