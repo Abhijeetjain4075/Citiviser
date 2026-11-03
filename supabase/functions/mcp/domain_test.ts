@@ -81,9 +81,15 @@ Deno.test("active booking states match the database uniqueness contract", () => 
     ACTIVE_EVENT_BOOKING_STATUSES,
     ["slot_locked", "utr_submitted", "confirmed"],
   );
-  assertFalse((ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("completed"));
-  assertFalse((ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("cancelled"));
-  assertFalse((ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("refunded"));
+  assertFalse(
+    (ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("completed"),
+  );
+  assertFalse(
+    (ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("cancelled"),
+  );
+  assertFalse(
+    (ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("refunded"),
+  );
 });
 
 Deno.test("maximum price filtering compares numeric INR values, not text ordering", () => {

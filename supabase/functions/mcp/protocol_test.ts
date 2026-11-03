@@ -187,7 +187,6 @@ Deno.test("dispatch leaves non-tools/list requests unchanged after body consumpt
   assertEquals(await response.text(), payload);
 });
 
-
 Deno.test("outer dispatcher captures tools/list before middleware consumes the request", async () => {
   const payload = {
     jsonrpc: "2.0",
@@ -286,7 +285,6 @@ Deno.test("oversized requests are rejected before the middleware pipeline runs",
     "*",
   );
 });
-
 
 Deno.test("request inspector captures valid JSON-RPC methods without consuming the original", async () => {
   const payload = {
