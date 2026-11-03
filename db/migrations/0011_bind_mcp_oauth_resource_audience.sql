@@ -42,7 +42,7 @@ BEGIN
   -- Only Supabase's own OAuth Server flow may receive the MCP audience.
   -- Do not add it to Google/social provider tokens, browser sessions, or other
   -- authentication methods even if similarly named metadata is present.
-  IF event ->> 'authentication_method' IS DISTINCT FROM 'oauth' THEN
+  IF event ->> 'authentication_method' NOT IN ('oauth', 'token_refresh') THEN
     RETURN pg_catalog.jsonb_build_object('claims', token_claims);
   END IF;
 
