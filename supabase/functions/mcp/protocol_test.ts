@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import {
+  addOpenAIToolSecuritySchemes,
   addTopLevelSecuritySchemes,
   dispatchWithOpenAIToolSecuritySchemes,
   inspectJsonRpcRequest,
@@ -333,3 +334,65 @@ Deno.test("request inspector leaves GET and bodyless requests alone", async () =
   assertEquals(optionsInspection.method, null);
   assertEquals(optionsInspection.tooLarge, false);
 });
+
+Deno.test("tools/list SSE responses stream before the server closes the connection", async () => {
+  const payload = {
+    jsonrpc: "2.0",
+    id: 18,
+    result: {
+      tools: [{
+        name: "search_venues",
+        _meta: { securitySchemes: schemes },
+      }],
+    },
+  };
+  const source = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(
+        new TextEncoder().encode(
+          "event: message\ndata: " + JSON.stringify(payload) + "\n\n",
+        ),
+      );
+      // Deliberately keep the source stream open to model long-lived SSE.
+    },
+  });
+  const response = new Response(source, {
+    headers: { "content-type": "text/event-stream" },
+  });
+  const transformed = await addOpenAIToolSecuritySchemes(response);
+  const reader = transformed.body?.getReader();
+  assert(reader);
+
+  const first = await reader.read();
+  assertEquals(first.done, false);
+  const output = new TextDecoder().decode(first.value);
+  const dataLine = output.split("\n").find((line) => line.startsWith("data:"));
+  assert(dataLine);
+  const parsed = JSON.parse(dataLine.slice(5));
+  assertEquals(parsed.result.tools[0].securitySchemes, schemes);
+  await reader.cancel();
+});
+
+Deno.test(
+  "oversized JSON tools/list responses are returned without rewriting",
+  async () => {
+    const payload = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 19,
+      result: {
+        tools: [{
+          name: "search_venues",
+          _meta: { securitySchemes: schemes },
+        }],
+      },
+    });
+    const response = new Response(payload, {
+      headers: {
+        "content-type": "application/json",
+        "content-length": String(1_000_001),
+      },
+    });
+    const result = await addOpenAIToolSecuritySchemes(response);
+    assertEquals(result, response);
+  },
+);
