@@ -5,6 +5,8 @@ import { useAuth } from "@/components/AuthProvider";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import {
   describeOAuthScope,
+  hasOnlySupportedMcpOAuthScopes,
+  hasRequiredMcpOAuthScopes,
   isSafeOAuthRedirectUrl,
   parseRequestedOAuthScopes,
 } from "@/lib/oauthConsent";
@@ -129,6 +131,10 @@ export default function OAuthConsentClient({
   const requestedScopes = state.status === "details"
     ? parseRequestedOAuthScopes(state.details.scope)
     : [];
+  const requiredScopesPresent = hasRequiredMcpOAuthScopes(requestedScopes);
+  const scopeSetSupported = hasOnlySupportedMcpOAuthScopes(requestedScopes);
+  const approvalAllowed = requestedScopes.length > 0 &&
+    requiredScopesPresent && scopeSetSupported;
 
   async function signInWithGoogle() {
     if (!configured || busy) return;
@@ -327,6 +333,16 @@ export default function OAuthConsentClient({
         </p>
       </section>
 
+      {!requiredScopesPresent && (
+        <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          This client did not request both required permissions (openid and offline_access). Approval is disabled because the connection could not be kept within the tested Citiviser MCP OAuth contract.
+        </p>
+      )}
+      {!scopeSetSupported && (
+        <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          This client requested additional permissions outside the current read-only MCP contract. Approval is disabled until those permissions have been reviewed and explicitly supported.
+        </p>
+      )}
       <div className="mt-7 grid gap-3 sm:grid-cols-2">
         <button
           type="button"
@@ -339,14 +355,15 @@ export default function OAuthConsentClient({
         <button
           type="button"
           onClick={() => decide("approve")}
-          disabled={busy || requestedScopes.length === 0}
+          disabled={busy || !approvalAllowed}
           className="rounded-xl bg-[#0A4D92] px-5 py-3 font-bold text-white disabled:opacity-50"
         >
           {busy ? "Processing…" : "Approve connection"}
         </button>
       </div>
+      <a href="/settings/connections" className="mt-5 inline-flex text-sm font-semibold text-[#0A4D92] underline underline-offset-4">Manage connected applications</a>
       <p className="mt-5 text-xs leading-5 text-slate-500">
-        You can deny this request. Do not approve if you do not recognize the application or disagree with the permissions. You can revoke connected applications from the account settings provided by Supabase Auth once that management interface is configured.
+        You can deny this request. Do not approve if you do not recognize the application or disagree with the permissions. After connecting, you can review and revoke this application's access from Citiviser's Connected applications page.
       </p>
     </ConsentCard>
   );
