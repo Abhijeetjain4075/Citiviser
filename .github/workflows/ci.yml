@@ -144,7 +144,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-      - name: Execute and verify security/index migrations twice on disposable PostgreSQL 17
+      - name: Execute and verify grant, index and relational migrations on disposable PostgreSQL 17
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_contract
         run: |
@@ -155,3 +155,20 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0008_admin_lead_queue_index.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0008_admin_lead_queue_index.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0007_0008_verify.sql
+
+          # Orphan data must abort 0009 before any DDL runs.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0009_relational_integrity_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.venue_reviews (id, venue_id) VALUES ('orphan-preflight', 'missing-venue')"
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0009_restore_relational_integrity_constraints.sql > "$RUNNER_TEMP/0009-orphan-preflight.log" 2>&1; then
+            echo "::error::Migration 0009 accepted orphan venue references."
+            cat "$RUNNER_TEMP/0009-orphan-preflight.log"
+            exit 1
+          fi
+          grep -q "orphan rows referencing" "$RUNNER_TEMP/0009-orphan-preflight.log"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DELETE FROM public.venue_reviews WHERE id = 'orphan-preflight'"
+
+          # Run successful migration twice to prove safe replay.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0009_restore_relational_integrity_constraints.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0009_restore_relational_integrity_constraints.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0009_relational_integrity_verify.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0009_relational_integrity_behavior.sql

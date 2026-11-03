@@ -48,8 +48,8 @@ export const users = pgTable(
     deletedAt:    timestamp("deleted_at",  { withTimezone: true }),
     schemaVersion: integer("schema_version").notNull().default(2),
 
-    // Supabase Auth (set by lib/supabase/mirror.ts on first sign-in,
-    // or backfilled by scripts/invite-users-to-supabase.ts)
+    // Supabase Auth linkage retained for a reviewed one-to-one identity
+    // crosswalk. Never backfill by email equality; see the identity runbook.
     supabaseUid:  text("supabase_uid"),
     firebaseUid:  text("firebase_uid"),
     lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
