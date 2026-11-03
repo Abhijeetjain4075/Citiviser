@@ -4,7 +4,7 @@ import {
   matchesGuestCapacity,
   toPublicVenue,
 } from "./domain.ts";
-import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertFalse } from "@std/assert";
 
 Deno.test("date-only validation rejects impossible calendar dates", () => {
   assert(isValidDateOnly("2028-02-29"));
