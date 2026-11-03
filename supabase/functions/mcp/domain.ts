@@ -6,6 +6,14 @@ export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "confirmed",
 ] as const;
 
+export function hasOAuthClientIdClaim(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const clientId = (value as Record<string, unknown>).client_id;
+  return typeof clientId === "string" &&
+    clientId.trim().length > 0 &&
+    clientId.length <= 255;
+}
+
 export function isWithinMaxPriceINR(
   value: string | number | null,
   maxPriceINR: number,

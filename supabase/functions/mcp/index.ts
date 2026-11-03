@@ -8,6 +8,7 @@ import { z } from "zod";
 import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
+  hasOAuthClientIdClaim,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
@@ -90,9 +91,18 @@ const handleWithOAuthPipeline = pipeline(
     // account linking. Every data tool then returns MCP's tool-level OAuth
     // challenge when the token is missing/invalid; the HTTP middleware also
     // publishes RFC 9728 metadata and enriches any HTTP 401 response.
-    const authResult = await createSupabaseContext(request, { auth: "user" });
+    const authResult = await createSupabaseContext(request, {
+      auth: "user",
+      issuer: "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1",
+      audience: "authenticated",
+    });
     const userContext = authResult.data;
     const authError = authResult.error;
+    // A normal Citiviser website session JWT also has aud=authenticated.
+    // MCP is an OAuth connection, so require Supabase's OAuth client_id claim
+    // as well; otherwise a browser session token could call MCP tools without
+    // an approved ChatGPT/app grant.
+    const hasOAuthClient = hasOAuthClientIdClaim(userContext?.jwtClaims);
 
     // Use the exact URL resolved by Supabase's RFC 9728 middleware so the
     // tool-level challenge points to the same document as the HTTP challenge.
@@ -100,8 +110,8 @@ const handleWithOAuthPipeline = pipeline(
       resourceContext.oauthProtectedResource.resourceMetadataUrl;
 
     const requireUser = () => {
-      if (userContext) return null;
-      return authError?.status === 401
+      if (userContext && hasOAuthClient) return null;
+      return authError?.status === 401 || (userContext && !hasOAuthClient)
         ? authRequired(resourceMetadataUrl)
         : authUnavailable();
     };

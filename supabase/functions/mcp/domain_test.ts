@@ -1,5 +1,6 @@
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
+  hasOAuthClientIdClaim,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
   isWithinMaxPriceINR,
@@ -99,4 +100,14 @@ Deno.test("maximum price filtering compares numeric INR values, not text orderin
   assertFalse(isWithinMaxPriceINR("not-a-price", 15000));
   assertFalse(isWithinMaxPriceINR(null, 15000));
   assertFalse(isWithinMaxPriceINR("100", 0));
+});
+
+Deno.test("OAuth MCP authorization requires a bounded client_id claim", () => {
+  assert(hasOAuthClientIdClaim({ client_id: "chatgpt-client-123" }));
+  assertFalse(hasOAuthClientIdClaim(null));
+  assertFalse(hasOAuthClientIdClaim({}));
+  assertFalse(hasOAuthClientIdClaim({ client_id: "" }));
+  assertFalse(hasOAuthClientIdClaim({ client_id: "   " }));
+  assertFalse(hasOAuthClientIdClaim({ client_id: 123 }));
+  assertFalse(hasOAuthClientIdClaim({ client_id: "x".repeat(256) }));
 });

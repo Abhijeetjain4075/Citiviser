@@ -477,7 +477,6 @@ Deno.test("streamed request rejection cancels both cloned upload branches", asyn
   assertEquals(sourceCancelled, true);
 });
 
-
 Deno.test("OPTIONS preflight returns safe MCP CORS metadata without invoking OAuth middleware", async () => {
   const request = new Request("https://citiviser.example/functions/v1/mcp", {
     method: "OPTIONS",
@@ -551,7 +550,6 @@ Deno.test("normal MCP responses include CORS headers while preserving auth chall
   );
   assert((await response.text()).includes("mcp/www_authenticate"));
 });
-
 
 Deno.test(
   "oversized SSE passthrough preserves UTF-8 surrogate pairs at chunk boundaries",

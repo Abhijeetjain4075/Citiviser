@@ -260,10 +260,10 @@ function transformSseResponse(response: Response): Response {
               if (end < remainder.length) {
                 const lastCodeUnit = remainder.charCodeAt(end - 1);
                 const nextCodeUnit = remainder.charCodeAt(end);
-                const endsWithHighSurrogate =
-                  lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff;
-                const startsWithLowSurrogate =
-                  nextCodeUnit >= 0xdc00 && nextCodeUnit <= 0xdfff;
+                const endsWithHighSurrogate = lastCodeUnit >= 0xd800 &&
+                  lastCodeUnit <= 0xdbff;
+                const startsWithLowSurrogate = nextCodeUnit >= 0xdc00 &&
+                  nextCodeUnit <= 0xdfff;
                 if (endsWithHighSurrogate && startsWithLowSurrogate) {
                   end -= 1;
                 }
