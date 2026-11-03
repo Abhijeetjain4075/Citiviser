@@ -194,8 +194,6 @@ export default function OAuthConnectionsClient() {
       }
 
       await revokeOAuthGrantWithAccessToken(
-        supabase.supabaseUrl,
-        supabase.supabaseKey,
         session.access_token,
         clientId,
       );
