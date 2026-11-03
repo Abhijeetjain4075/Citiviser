@@ -64,6 +64,7 @@ export default function OAuthConsentClient({
   authorizationId: string | null;
 }) {
   const { user, loading: authLoading, configured, loginGoogle, loginEmail } = useAuth();
+  const userId = user?.id ?? null;
   const supabase = useMemo(() => getSupabaseBrowser(), []);
   const loadedFor = useRef<string | null>(null);
   const [state, setState] = useState<ConsentState>({ status: "loading" });
@@ -82,7 +83,7 @@ export default function OAuthConsentClient({
       setState({ status: "error", message: "This authorization request is missing or invalid. Return to the application that opened Citiviser and try again." });
       return;
     }
-    if (authLoading || !user || !supabase) return;
+    if (authLoading || !userId || !supabase) return;
     if (loadedFor.current === authorizationId) return;
     loadedFor.current = authorizationId;
 
@@ -92,7 +93,7 @@ export default function OAuthConsentClient({
     (async () => {
       const { data: userData, error: userError } = await supabase.auth.getUser();
       if (cancelled) return;
-      if (userError || !userData.user || userData.user.id !== user.id) {
+      if (userError || !userData.user || userData.user.id !== userId) {
         setState({ status: "error", message: "Your Citiviser session could not be verified. Sign in again to review this request." });
         return;
       }
@@ -126,7 +127,7 @@ export default function OAuthConsentClient({
     return () => {
       cancelled = true;
     };
-  }, [authorizationId, authLoading, user, supabase]);
+  }, [authorizationId, authLoading, userId, supabase]);
 
   const requestedScopes = state.status === "details"
     ? parseRequestedOAuthScopes(state.details.scope)
