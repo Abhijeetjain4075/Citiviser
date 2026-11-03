@@ -144,7 +144,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-      - name: Execute and verify grant, relational, and PostgREST least-privilege migrations on disposable PostgreSQL 17
+      - name: Execute and verify grant, relational, and PostgREST least-privilege and MCP OAuth audience migrations on disposable PostgreSQL 17
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_contract
         run: |
@@ -182,3 +182,11 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0010_postgrest_privileges_verify.sql
+
+          # Bind Supabase OAuth access tokens to the exact Citiviser MCP
+          # resource. The custom hook runs only for trusted OAuth client_id
+          # claims and is private to supabase_auth_admin.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0011_mcp_oauth_audience_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_bind_mcp_oauth_resource_audience.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_bind_mcp_oauth_resource_audience.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0011_mcp_oauth_audience_verify.sql
