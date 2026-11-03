@@ -211,13 +211,26 @@ describe("revokeOAuthGrantWithAccessToken", () => {
       return new Response(null, { status: 204 });
     };
 
-    await revokeOAuthGrantWithAccessToken(
-      "https://project-ref.supabase.co",
-      "sb_publishable_test_key",
-      "access-token-for-confirming-user",
-      "client-id-123",
-      fetchImpl,
-    );
+    const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const originalPublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    const originalAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://project-ref.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test_key";
+
+    try {
+      await revokeOAuthGrantWithAccessToken(
+        "access-token-for-confirming-user",
+        "client-id-123",
+        fetchImpl,
+      );
+    } finally {
+      if (originalUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      else process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+      if (originalPublishableKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+      else process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = originalPublishableKey;
+      if (originalAnonKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnonKey;
+    }
 
     const headers = new Headers(requestedInit?.headers);
     expect(requestedUrl).toBe(
@@ -231,31 +244,55 @@ describe("revokeOAuthGrantWithAccessToken", () => {
   });
 
   it("rejects unsafe project URLs and malformed client identifiers", async () => {
-    await expect(revokeOAuthGrantWithAccessToken(
-      "http://attacker.example",
-      "key",
-      "token",
-      "client",
-    )).rejects.toThrow("HTTPS");
+    const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const originalPublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    const originalAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "key";
 
-    await expect(revokeOAuthGrantWithAccessToken(
-      "https://project-ref.supabase.co",
-      "key",
-      "token",
-      " ",
-    )).rejects.toThrow("client identifier");
+    try {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = "http://attacker.example";
+      await expect(revokeOAuthGrantWithAccessToken(
+        "token",
+        "client",
+      )).rejects.toThrow("HTTPS");
+
+      process.env.NEXT_PUBLIC_SUPABASE_URL = "https://project-ref.supabase.co";
+      await expect(revokeOAuthGrantWithAccessToken(
+        "token",
+        " ",
+      )).rejects.toThrow("client identifier");
+    } finally {
+      if (originalUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      else process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+      if (originalPublishableKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+      else process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = originalPublishableKey;
+      if (originalAnonKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnonKey;
+    }
   });
 
   it("reports Auth failures without exposing bearer tokens", async () => {
     const fetchImpl: typeof fetch = async () =>
       new Response("unauthorized", { status: 401 });
 
-    await expect(revokeOAuthGrantWithAccessToken(
-      "https://project-ref.supabase.co",
-      "sb_publishable_test_key",
-      "secret-bearer-token",
-      "client-id-123",
-      fetchImpl,
-    )).rejects.toThrow("could not revoke");
+    const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const originalPublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    const originalAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://project-ref.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test_key";
+    try {
+      await expect(revokeOAuthGrantWithAccessToken(
+        "secret-bearer-token",
+        "client-id-123",
+        fetchImpl,
+      )).rejects.toThrow("could not revoke");
+    } finally {
+      if (originalUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      else process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
+      if (originalPublishableKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+      else process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = originalPublishableKey;
+      if (originalAnonKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnonKey;
+    }
   });
 });
