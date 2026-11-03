@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import {
+  describeOAuthScope,
+  isSafeOAuthRedirectUrl,
+  parseRequestedOAuthScopes,
+} from "./oauthConsent";
+
+describe("parseRequestedOAuthScopes", () => {
+  it("parses, validates and deduplicates a scope list", () => {
+    expect(parseRequestedOAuthScopes("openid offline_access openid")).toEqual([
+      "openid",
+      "offline_access",
+    ]);
+  });
+
+  it("rejects malformed, oversized and non-string input", () => {
+    expect(parseRequestedOAuthScopes(null)).toEqual([]);
+    expect(parseRequestedOAuthScopes("email bad/scope")).toEqual(["email"]);
+    expect(parseRequestedOAuthScopes("x".repeat(2049))).toEqual([]);
+  });
+
+  it("bounds the number of displayed scopes", () => {
+    const scopes = Array.from({ length: 40 }, (_, i) => `scope_${i}`).join(" ");
+    expect(parseRequestedOAuthScopes(scopes)).toHaveLength(32);
+  });
+});
+
+describe("describeOAuthScope", () => {
+  it("explains the scopes used by Citiviser MCP", () => {
+    expect(describeOAuthScope("openid")).toContain("Citiviser account");
+    expect(describeOAuthScope("offline_access")).toContain("renew its access token");
+  });
+
+  it("does not hide unknown scopes", () => {
+    expect(describeOAuthScope("custom_permission")).toContain("Additional permission");
+  });
+});
+
+describe("isSafeOAuthRedirectUrl", () => {
+  it("allows HTTPS client callbacks", () => {
+    expect(isSafeOAuthRedirectUrl("https://chatgpt.com/connector/callback?code=abc")).toBe(true);
+  });
+
+  it("rejects insecure remote redirects, credentials, and script schemes", () => {
+    expect(isSafeOAuthRedirectUrl("http://attacker.example/callback", true)).toBe(false);
+    expect(isSafeOAuthRedirectUrl("https://user:password@example.com/callback")).toBe(false);
+    expect(isSafeOAuthRedirectUrl("javascript:alert(1)")).toBe(false);
+  });
+
+  it("allows localhost HTTP only for explicit local development", () => {
+    expect(isSafeOAuthRedirectUrl("http://localhost:3000/callback", true)).toBe(true);
+    expect(isSafeOAuthRedirectUrl("http://localhost:3000/callback", false)).toBe(false);
+    expect(isSafeOAuthRedirectUrl("http://127.0.0.1:8080/callback", true)).toBe(true);
+  });
+});
