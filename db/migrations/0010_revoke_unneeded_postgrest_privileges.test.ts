@@ -78,12 +78,16 @@ describe("0010 direct PostgREST data-plane lockdown", () => {
   });
 
   it("is registered after migration 0009", () => {
-    expect(journal.entries.at(-1)).toMatchObject({
+    const migrationIndex = journal.entries.findIndex(
+      (entry) => entry.tag === "0010_revoke_unneeded_postgrest_privileges",
+    );
+    expect(migrationIndex).toBe(10);
+    expect(journal.entries[migrationIndex]).toMatchObject({
       idx: 10,
       tag: "0010_revoke_unneeded_postgrest_privileges",
       when: 1793726000000,
     });
-    expect(journal.entries.at(-2)).toMatchObject({
+    expect(journal.entries[migrationIndex - 1]).toMatchObject({
       idx: 9,
       tag: "0009_restore_relational_integrity_constraints",
     });
