@@ -139,7 +139,9 @@ Deno.test("MCP inquiry projection returns only the fixed caller-safe field allow
 
   const result = toMcpInquiries([row]);
   assertEquals(result.inquiries.length, 1);
-  assertEquals(result.inquiries[0], {
+  const inquiry = result.inquiries[0];
+  assert(inquiry);
+  assertEquals(inquiry, {
     id: "lead-123",
     venueId: "venue-456",
     eventDate: "2027-04-12",
@@ -151,7 +153,7 @@ Deno.test("MCP inquiry projection returns only the fixed caller-safe field allow
     createdAt: "2026-11-03T10:00:00.000Z",
   });
   assertEquals(
-    Object.keys(result.inquiries[0]).sort(),
+    Object.keys(inquiry).sort(),
     [
       "createdAt",
       "eventDate",
@@ -164,9 +166,9 @@ Deno.test("MCP inquiry projection returns only the fixed caller-safe field allow
       "venueId",
     ].sort(),
   );
-  assertFalse("guestEmail" in result.inquiries[0]);
-  assertFalse("guestPhone" in result.inquiries[0]);
-  assertFalse("message" in result.inquiries[0]);
-  assertFalse("ownerUid" in result.inquiries[0]);
-  assertFalse("guestUid" in result.inquiries[0]);
+  assertFalse("guestEmail" in inquiry);
+  assertFalse("guestPhone" in inquiry);
+  assertFalse("message" in inquiry);
+  assertFalse("ownerUid" in inquiry);
+  assertFalse("guestUid" in inquiry);
 });
