@@ -114,7 +114,6 @@ Deno.test("OAuth MCP authorization requires a bounded client_id claim", () => {
   assertFalse(hasOAuthClientIdClaim({ client_id: "x".repeat(256) }));
 });
 
-
 Deno.test("MCP inquiry projection returns only the fixed caller-safe field allowlist", () => {
   const row = {
     id: "lead-123",
