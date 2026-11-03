@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   describeOAuthScope,
+  hasOnlySupportedMcpOAuthScopes,
+  hasRequiredMcpOAuthScopes,
   isSafeOAuthRedirectUrl,
   parseRequestedOAuthScopes,
 } from "./oauthConsent";
@@ -51,5 +53,20 @@ describe("isSafeOAuthRedirectUrl", () => {
     expect(isSafeOAuthRedirectUrl("http://localhost:3000/callback", true)).toBe(true);
     expect(isSafeOAuthRedirectUrl("http://localhost:3000/callback", false)).toBe(false);
     expect(isSafeOAuthRedirectUrl("http://127.0.0.1:8080/callback", true)).toBe(true);
+  });
+});
+
+
+describe("MCP OAuth scope policy", () => {
+  it("requires OpenID identity and offline refresh support", () => {
+    expect(hasRequiredMcpOAuthScopes(["openid", "offline_access"])).toBe(true);
+    expect(hasRequiredMcpOAuthScopes(["openid"])).toBe(false);
+    expect(hasRequiredMcpOAuthScopes(["offline_access"])).toBe(false);
+  });
+
+  it("fails closed for additional scopes outside the read-only MCP contract", () => {
+    expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access"])).toBe(true);
+    expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access", "email"])).toBe(false);
+    expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access", "profile"])).toBe(false);
   });
 });
