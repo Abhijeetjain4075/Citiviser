@@ -401,7 +401,6 @@ Deno.test(
   },
 );
 
-
 Deno.test("complete oversized SSE data lines bypass JSON parsing and rewriting", async () => {
   const payload = {
     jsonrpc: "2.0",
@@ -414,8 +413,7 @@ Deno.test("complete oversized SSE data lines bypass JSON parsing and rewriting",
       }],
     },
   };
-  const original =
-    "data: " + JSON.stringify(payload) + "\n\n";
+  const original = "data: " + JSON.stringify(payload) + "\n\n";
   const response = new Response(original, {
     headers: { "content-type": "text/event-stream" },
   });
