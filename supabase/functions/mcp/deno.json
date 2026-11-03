@@ -13,9 +13,9 @@
     "@supabase/supabase-js": "npm:@supabase/supabase-js@2.118.0"
   },
   "tasks": {
-    "check": "deno check --frozen index.ts domain.ts domain_test.ts",
-    "test": "deno test --frozen domain_test.ts",
-    "fmt:check": "deno fmt --check index.ts domain.ts domain_test.ts",
-    "lint": "deno lint index.ts domain.ts domain_test.ts"
+    "check": "deno check --frozen index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts",
+    "test": "deno test --frozen domain_test.ts protocol_test.ts",
+    "fmt:check": "deno fmt --check index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts",
+    "lint": "deno lint index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts"
   }
 }
