@@ -1,6 +1,6 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { pipeline } from "@supabase/middleware";
-import { withOAuthProtectedResource, withSupabase } from "@supabase/server";
+import { createSupabaseContext, withOAuthProtectedResource } from "@supabase/server";
 import { z } from "zod";
 import {
   isFutureOrTodayInKolkata,
@@ -51,24 +51,53 @@ function textResult<T>(data: T, summary: string) {
   };
 }
 
-function toolError(message: string) {
+function authRequired(resourceMetadataUrl: string) {
   return {
     isError: true,
-    content: [{ type: "text" as const, text: message }],
+    content: [{ type: "text" as const, text: "Sign in to Citiviser to use this tool." }],
+    _meta: {
+      "mcp/www_authenticate": [
+        `Bearer resource_metadata="${resourceMetadataUrl}", error="invalid_token", error_description="Citiviser sign-in is required."`,
+      ],
+    },
   };
 }
 
+function authUnavailable() {
+  return toolError("Citiviser authentication is temporarily unavailable.");
+}
 
 Deno.serve(
   pipeline(
-    [withOAuthProtectedResource(), withSupabase({ auth: "user" })],
-    (_req, context) => {
+    [withOAuthProtectedResource()],
+    async (request, _resourceContext) => {
+      // Resolve auth inside the request so tools/list can be discovered before
+      // account linking. Every data tool then returns MCP's tool-level OAuth
+      // challenge when the token is missing/invalid; the HTTP middleware also
+      // publishes RFC 9728 metadata and enriches any HTTP 401 response.
+      const authResult = await createSupabaseContext(request, { auth: "user" });
+      const userContext = authResult.data;
+      const authError = authResult.error;
+
+      // Supabase derives this protected-resource route from the function slug.
+      const resourceUrl = new URL(request.url);
+      resourceUrl.pathname = `${resourceUrl.pathname.replace(/\/$/, "")}/oauth-protected-resource`;
+      resourceUrl.search = "";
+      resourceUrl.hash = "";
+      const resourceMetadataUrl = resourceUrl.toString();
+
+      const requireUser = () => {
+        if (userContext) return null;
+        return authError?.status === 401
+          ? authRequired(resourceMetadataUrl)
+          : authUnavailable();
+      };
+
       // A new server and handler per request; Edge Functions are stateless.
       // User-owned inquiry reads stay on the caller's RLS-scoped client.
       // Admin reads are acquired lazily, only inside the narrow catalog and
       // aggregate-availability handlers that cannot use the restricted Data API.
-      const { supabase } = context;
-      const getAdminClient = () => context.supabaseAdmin;
+      const getAdminClient = () => userContext?.supabaseAdmin;
 
       const handler = createMcpHandler(() => {
         const server = new McpServer({
@@ -103,7 +132,9 @@ Deno.serve(
               totalReturned: z.number().int(),
               truncated: z.boolean(),
             }),
+            securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
             _meta: {
+              // Backwards-compatible mirror for clients that only read tool _meta.
               securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
             },
             annotations: {
@@ -114,12 +145,17 @@ Deno.serve(
           },
           async ({ city, category, listingType, maxPriceINR, guestCount, limit }) => {
             try {
+              const authFailure = requireUser();
+              if (authFailure) return authFailure;
+              const admin = getAdminClient();
+              if (!admin) return toolError("Verified venue search is temporarily unavailable.");
+
               // The production Data API deliberately denies direct venue SELECT
               // to anon/authenticated roles. This server-side admin client is safe
-              // here only because the request was authenticated by withSupabase,
-              // the query hard-filters published + owned + non-deleted listings,
-              // and the selected columns are an explicit public allowlist.
-              let query = getAdminClient()
+              // here only after the user token was verified, and this query is
+              // constrained to published, verified, owned listings and an
+              // explicit public-field allowlist.
+              let query = admin
                 .from("venues")
                 .select(PUBLIC_VENUE_COLUMNS)
                 .eq("status", "published")
@@ -151,7 +187,7 @@ Deno.serve(
                 return textResult(output, JSON.stringify(output));
               }
 
-              const { data: owners, error: ownersError } = await getAdminClient()
+              const { data: owners, error: ownersError } = await admin
                 .from("users")
                 .select("id")
                 .in("id", ownerIds)
@@ -228,9 +264,14 @@ Deno.serve(
           },
           async ({ venueId }) => {
             try {
+              const authFailure = requireUser();
+              if (authFailure) return authFailure;
+              const admin = getAdminClient();
+              if (!admin) return toolError("Verified listing details are temporarily unavailable.");
+
               // See search_venues: this is a server-side, public-field projection
               // following a verified user token, never an exposed admin capability.
-              const { data, error } = await getAdminClient()
+              const { data, error } = await admin
                 .from("venues")
                 .select(PUBLIC_VENUE_COLUMNS)
                 .eq("id", venueId)
@@ -246,7 +287,7 @@ Deno.serve(
                 return toolError("Published listing not found.");
               }
 
-              const { data: owner, error: ownerError } = await getAdminClient()
+              const { data: owner, error: ownerError } = await admin
                 .from("users")
                 .select("id")
                 .eq("id", internalVenue.owner_uid)
@@ -317,9 +358,14 @@ Deno.serve(
                 return toolError("Choose a valid date that is today or later in India time.");
               }
 
+              const authFailure = requireUser();
+              if (authFailure) return authFailure;
+              const admin = getAdminClient();
+              if (!admin) return toolError("Availability check is temporarily unavailable.");
+
               // Use the server-side client for a verified venue lookup; users have
               // no direct SELECT grant on the venues table in the production Data API.
-              const { data: venue, error: venueError } = await getAdminClient()
+              const { data: venue, error: venueError } = await admin
                 .from("venues")
                 .select("id, listing_type, owner_uid")
                 .eq("id", venueId)
@@ -363,7 +409,7 @@ Deno.serve(
               // guest or host under bookings_select_party and could falsely report
               // availability. Count matching records server-side and disclose only
               // the boolean aggregate; never return booking rows or identifiers.
-              const { count, error } = await getAdminClient()
+              const { count, error } = await admin
                 .from("bookings")
                 .select("id", { count: "exact", head: true })
                 .eq("venue_id", venueId)
@@ -424,10 +470,12 @@ Deno.serve(
           },
           async ({ limit }) => {
             try {
-              const { data: authData, error: authError } = await supabase.auth.getUser();
-              if (authError || !authData.user) return toolError("Sign in to Citiviser to view your inquiries.");
+              const authFailure = requireUser();
+              if (authFailure) return authFailure;
+              const { data: authData, error: userError } = await userContext!.supabase.auth.getUser();
+              if (userError || !authData.user) return authRequired(resourceMetadataUrl);
 
-              const { data, error } = await supabase
+              const { data, error } = await userContext!.supabase
                 .from("leads")
                 .select("id,venue_id,event_date,guest_count,event_type,status,host_quote_amount,expires_at,created_at")
                 .eq("guest_uid", authData.user.id)
