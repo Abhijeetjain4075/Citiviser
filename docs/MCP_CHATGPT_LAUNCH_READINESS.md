@@ -112,3 +112,36 @@ Canonical sequence proposed for a controlled mainline reconciliation:
 Mavis `0012_restore_relational_integrity_constraints` duplicates the mainline 0009 relationship repair and must not be applied a second time. Mavis `0011_revoke_unneeded_postgrest_privileges` overlaps this PR's migration 0010; do not import both. Mavis `0008_content_integrity_fixes` and `0009_financial_and_verification_copy` are content-mutating SQL and require a separate reversible editorial change review and production snapshot/approval before applying.
 
 The local Termux Stay working tree was not reset, cleaned, checked out, or modified by this PR. Its existing modifications and untracked tests are user work and must be preserved during the later rebase.
+
+
+## Live Production data-readiness snapshot — 3 November 2026
+
+A metadata-only SQL verification was run against Production. No customer, venue or transaction rows were retrieved; only aggregate counts and catalog metadata were read.
+
+| Area | Live aggregate | Release implication |
+|---|---:|---|
+| User profiles | 12 rows; all have a non-null Supabase UID | Not sufficient for identity mapping |
+| Supabase UIDs | 1 distinct UID shared by all 12 profiles; one duplicate group of 12 | **P0 identity blocker**; 11 profile IDs differ from the mapped UID |
+| Published listings | 89 | All 89 have no owner and `verified=false` |
+| Pending listings | 1 | Not publicly searchable/bookable |
+| Bookings | 0 | No booking lifecycle has been exercised in Production |
+| Leads/inquiries | 2 | Insufficient end-to-end evidence |
+| UTR ledger | 0 | No UTR/payment workflow evidence |
+| Public tables | 14, all RLS-enabled | RLS is enabled, but not a substitute for constraints/grants |
+| Foreign keys | 0 | Missing relational integrity |
+| Check constraints | 0 | Missing database-enforced domain invariants |
+| Unique constraints | 0 (primary keys are not counted here) | Missing declared uniqueness guarantees |
+| Production migration ledger | Ends at 0007 | Mainline migrations 0008 onward are source-only |
+
+Because MCP catalogue tools intentionally require `status='published'`, `verified=true`, a non-null owner and an active host profile, the current catalogue has **zero eligible listings**. The live MCP is protocol-reachable but cannot presently return a real verified, host-owned inventory result from Production.
+
+Do not repair identity by assigning one shared UID to every profile, by email-only matching, or by guessing old Firebase identities. Use a reviewed immutable identity crosswalk based on verified Auth accounts, then resolve duplicate/mismatched mappings explicitly. Do not assign the ownerless listings to a user or mark them verified just to populate the MCP. Genuine host authority and evidence review must precede publication.
+
+Do not enable booking writes until:
+1. identity mapping is repaired and uniquely constrained;
+2. eligible venue/stay inventory is genuinely owned and verified;
+3. migrations 0008–0011 are reconciled, staged, backed up and applied in order;
+4. database foreign keys, unique/check constraints and concurrency tests pass;
+5. Stay check-in/check-out overlap semantics are enforced end-to-end;
+6. direct PostgREST grants are removed and actual OAuth tokens are tested against REST/GraphQL/storage paths;
+7. end-to-end inquiry → quote → direct payment disclosure → UTR → host verification → confirmation has repeatable tests and user-facing evidence.
