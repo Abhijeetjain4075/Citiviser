@@ -18,6 +18,7 @@ export type PublicVenueRow = {
   description: string | null;
   short_desc: string | null;
   cancellation_policy: string | null;
+  owner_uid: string | null;
 };
 
 export type PublicVenue = {
