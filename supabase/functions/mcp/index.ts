@@ -1,13 +1,16 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { pipeline } from "@supabase/middleware";
-import { createSupabaseContext, withOAuthProtectedResource } from "@supabase/server";
+import {
+  createSupabaseContext,
+  withOAuthProtectedResource,
+} from "@supabase/server";
 import { z } from "zod";
 import { addOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   isFutureOrTodayInKolkata,
   matchesGuestCapacity,
-  toPublicVenue,
   type PublicVenueRow,
+  toPublicVenue,
 } from "./domain.ts";
 
 const PUBLIC_VENUE_COLUMNS = [
@@ -55,7 +58,10 @@ function textResult<T>(data: T, summary: string) {
 function authRequired(resourceMetadataUrl: string) {
   return {
     isError: true,
-    content: [{ type: "text" as const, text: "Sign in to Citiviser to use this tool." }],
+    content: [{
+      type: "text" as const,
+      text: "Sign in to Citiviser to use this tool.",
+    }],
     _meta: {
       "mcp/www_authenticate": [
         `Bearer resource_metadata="${resourceMetadataUrl}", error="invalid_token", error_description="Citiviser sign-in is required."`,
@@ -148,12 +154,18 @@ Deno.serve(
               openWorldHint: false,
             },
           },
-          async ({ city, category, listingType, maxPriceINR, guestCount, limit }) => {
+          async (
+            { city, category, listingType, maxPriceINR, guestCount, limit },
+          ) => {
             try {
               const authFailure = requireUser();
               if (authFailure) return authFailure;
               const admin = getAdminClient();
-              if (!admin) return toolError("Verified venue search is temporarily unavailable.");
+              if (!admin) {
+                return toolError(
+                  "Verified venue search is temporarily unavailable.",
+                );
+              }
 
               // The production Data API deliberately denies direct venue SELECT
               // to anon/authenticated roles. This server-side admin client is safe
@@ -173,10 +185,14 @@ Deno.serve(
               if (city) query = query.eq("city", city);
               if (category) query = query.eq("property_type", category);
               if (listingType) query = query.eq("listing_type", listingType);
-              if (maxPriceINR !== undefined) query = query.lte("price", maxPriceINR);
+              if (maxPriceINR !== undefined) {
+                query = query.lte("price", maxPriceINR);
+              }
 
               const { data, error } = await query;
-              if (error || !data) return toolError("Venue search is temporarily unavailable.");
+              if (error || !data) {
+                return toolError("Venue search is temporarily unavailable.");
+              }
 
               const ownerIds = [
                 ...new Set(
@@ -188,7 +204,11 @@ Deno.serve(
                 ),
               ];
               if (ownerIds.length === 0) {
-                const output = { venues: [], totalReturned: 0, truncated: false };
+                const output = {
+                  venues: [],
+                  totalReturned: 0,
+                  truncated: false,
+                };
                 return textResult(output, JSON.stringify(output));
               }
 
@@ -205,10 +225,13 @@ Deno.serve(
 
               const activeHostIds = new Set(owners.map((owner) => owner.id));
               let rows = (data as unknown as PublicVenueRow[]).filter(
-                (row) => row.owner_uid !== null && activeHostIds.has(row.owner_uid),
+                (row) =>
+                  row.owner_uid !== null && activeHostIds.has(row.owner_uid),
               );
               if (guestCount !== undefined) {
-                rows = rows.filter((row) => matchesGuestCapacity(row, guestCount));
+                rows = rows.filter((row) =>
+                  matchesGuestCapacity(row, guestCount)
+                );
               }
               const venues = rows.slice(0, limit).map(toPublicVenue);
               const output = {
@@ -272,7 +295,11 @@ Deno.serve(
               const authFailure = requireUser();
               if (authFailure) return authFailure;
               const admin = getAdminClient();
-              if (!admin) return toolError("Verified listing details are temporarily unavailable.");
+              if (!admin) {
+                return toolError(
+                  "Verified listing details are temporarily unavailable.",
+                );
+              }
 
               // See search_venues: this is a server-side, public-field projection
               // following a verified user token, never an exposed admin capability.
@@ -286,7 +313,9 @@ Deno.serve(
                 .not("owner_uid", "is", null)
                 .maybeSingle();
 
-              if (error || !data) return toolError("Published listing not found.");
+              if (error || !data) {
+                return toolError("Published listing not found.");
+              }
               const internalVenue = data as unknown as PublicVenueRow;
               if (!internalVenue.owner_uid) {
                 return toolError("Published listing not found.");
@@ -360,13 +389,19 @@ Deno.serve(
           async ({ venueId, eventDate }) => {
             try {
               if (!isFutureOrTodayInKolkata(eventDate)) {
-                return toolError("Choose a valid date that is today or later in India time.");
+                return toolError(
+                  "Choose a valid date that is today or later in India time.",
+                );
               }
 
               const authFailure = requireUser();
               if (authFailure) return authFailure;
               const admin = getAdminClient();
-              if (!admin) return toolError("Availability check is temporarily unavailable.");
+              if (!admin) {
+                return toolError(
+                  "Availability check is temporarily unavailable.",
+                );
+              }
 
               // Use the server-side client for a verified venue lookup; users have
               // no direct SELECT grant on the venues table in the production Data API.
@@ -380,7 +415,9 @@ Deno.serve(
                 .not("owner_uid", "is", null)
                 .maybeSingle();
 
-              if (venueError || !venue) return toolError("Published listing not found.");
+              if (venueError || !venue) {
+                return toolError("Published listing not found.");
+              }
               if (!venue.owner_uid) {
                 return toolError("Published listing not found.");
               }
@@ -405,7 +442,8 @@ Deno.serve(
                   activeBookingRecorded: null,
                   eventDate,
                   checkedAt,
-                  message: "Date availability for this listing type is not currently supported by Citiviser MCP. Stay date-range checks are disabled until the shared half-open interval booking rules are verified.",
+                  message:
+                    "Date availability for this listing type is not currently supported by Citiviser MCP. Stay date-range checks are disabled until the shared half-open interval booking rules are verified.",
                 };
                 return textResult(output, JSON.stringify(output));
               }
@@ -419,10 +457,19 @@ Deno.serve(
                 .select("id", { count: "exact", head: true })
                 .eq("venue_id", venueId)
                 .eq("event_date", eventDate)
-                .in("status", ["slot_locked", "utr_submitted", "confirmed", "completed"])
+                .in("status", [
+                  "slot_locked",
+                  "utr_submitted",
+                  "confirmed",
+                  "completed",
+                ])
                 .is("deleted_at", null);
 
-              if (error || count === null) return toolError("Availability check is temporarily unavailable.");
+              if (error || count === null) {
+                return toolError(
+                  "Availability check is temporarily unavailable.",
+                );
+              }
 
               const activeBookingRecorded = count > 0;
               const output = {
@@ -437,7 +484,9 @@ Deno.serve(
               };
               return textResult(output, JSON.stringify(output));
             } catch {
-              return toolError("Availability check is temporarily unavailable.");
+              return toolError(
+                "Availability check is temporarily unavailable.",
+              );
             }
           },
         );
@@ -477,18 +526,25 @@ Deno.serve(
             try {
               const authFailure = requireUser();
               if (authFailure) return authFailure;
-              const { data: authData, error: userError } = await userContext!.supabase.auth.getUser();
-              if (userError || !authData.user) return authRequired(resourceMetadataUrl);
+              const { data: authData, error: userError } = await userContext!
+                .supabase.auth.getUser();
+              if (userError || !authData.user) {
+                return authRequired(resourceMetadataUrl);
+              }
 
               const { data, error } = await userContext!.supabase
                 .from("leads")
-                .select("id,venue_id,event_date,guest_count,event_type,status,host_quote_amount,expires_at,created_at")
+                .select(
+                  "id,venue_id,event_date,guest_count,event_type,status,host_quote_amount,expires_at,created_at",
+                )
                 .eq("guest_uid", authData.user.id)
                 .is("deleted_at", null)
                 .order("created_at", { ascending: false })
                 .limit(limit);
 
-              if (error || !data) return toolError("Your inquiries are temporarily unavailable.");
+              if (error || !data) {
+                return toolError("Your inquiries are temporarily unavailable.");
+              }
 
               const output = {
                 inquiries: data.map((row) => ({
@@ -498,8 +554,12 @@ Deno.serve(
                   guestCount: Number(row.guest_count),
                   eventType: String(row.event_type),
                   status: String(row.status),
-                  quoteAmountINR: row.host_quote_amount === null ? null : Number(row.host_quote_amount),
-                  expiresAt: row.expires_at === null ? null : String(row.expires_at),
+                  quoteAmountINR: row.host_quote_amount === null
+                    ? null
+                    : Number(row.host_quote_amount),
+                  expiresAt: row.expires_at === null
+                    ? null
+                    : String(row.expires_at),
                   createdAt: String(row.created_at),
                 })),
               };
