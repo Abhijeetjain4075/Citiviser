@@ -354,6 +354,33 @@ export async function addOpenAIToolSecuritySchemes(
   });
 }
 
+const MCP_CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+  "access-control-allow-headers":
+    "authorization, apikey, content-type, accept, x-client-info, x-supabase-api-version, mcp-session-id, mcp-protocol-version, last-event-id",
+  "access-control-expose-headers":
+    "WWW-Authenticate, MCP-Session-Id, MCP-Protocol-Version",
+  "access-control-max-age": "600",
+};
+
+function withMcpCorsHeaders(response: Response): Response {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(MCP_CORS_HEADERS)) {
+    headers.set(name, value);
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function mcpPreflightResponse(): Response {
+  return withMcpCorsHeaders(new Response(null, { status: 204 }));
+}
+
 function requestTooLargeResponse(): Response {
   return new Response(
     JSON.stringify({
@@ -388,11 +415,19 @@ export async function dispatchWithOpenAIToolSecuritySchemes(
   request: Request,
   dispatch: (request: Request) => Promise<Response>,
 ): Promise<Response> {
+  // Handle browser preflight before OAuth middleware; this endpoint uses bearer
+  // headers, not cookies, so wildcard origin does not grant credentialed access.
+  if (request.method === "OPTIONS") return mcpPreflightResponse();
+
   const inspection = await inspectJsonRpcRequest(request);
-  if (inspection.tooLarge) return requestTooLargeResponse();
+  if (inspection.tooLarge) {
+    return withMcpCorsHeaders(requestTooLargeResponse());
+  }
 
   const response = await dispatch(request);
-  if (inspection.method !== "tools/list") return response;
+  const compatibleResponse = inspection.method === "tools/list"
+    ? await addOpenAIToolSecuritySchemes(response)
+    : response;
 
-  return addOpenAIToolSecuritySchemes(response);
+  return withMcpCorsHeaders(compatibleResponse);
 }

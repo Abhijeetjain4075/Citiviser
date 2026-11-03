@@ -476,3 +476,76 @@ Deno.test("streamed request rejection cancels both cloned upload branches", asyn
   await new Promise((resolve) => setTimeout(resolve, 0));
   assertEquals(sourceCancelled, true);
 });
+
+
+Deno.test("OPTIONS preflight returns safe MCP CORS metadata without invoking OAuth middleware", async () => {
+  const request = new Request("https://citiviser.example/functions/v1/mcp", {
+    method: "OPTIONS",
+    headers: {
+      origin: "https://chatgpt.com",
+      "access-control-request-method": "POST",
+      "access-control-request-headers":
+        "authorization,content-type,mcp-session-id,mcp-protocol-version",
+    },
+  });
+  let dispatched = false;
+  const response = await dispatchWithOpenAIToolSecuritySchemes(
+    request,
+    () => {
+      dispatched = true;
+      return Promise.resolve(new Response("unexpected"));
+    },
+  );
+
+  assertEquals(response.status, 204);
+  assertEquals(dispatched, false);
+  assertEquals(response.headers.get("access-control-allow-origin"), "*");
+  assertEquals(
+    response.headers.get("access-control-allow-methods"),
+    "GET, POST, DELETE, OPTIONS",
+  );
+  assertEquals(
+    response.headers.get("access-control-expose-headers"),
+    "WWW-Authenticate, MCP-Session-Id, MCP-Protocol-Version",
+  );
+  assertEquals(await response.text(), "");
+});
+
+Deno.test("normal MCP responses include CORS headers while preserving auth challenges", async () => {
+  const request = new Request("https://citiviser.example/functions/v1/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 22,
+      method: "tools/call",
+      params: { name: "get_my_inquiries", arguments: {} },
+    }),
+  });
+  const response = await dispatchWithOpenAIToolSecuritySchemes(
+    request,
+    async (handlerRequest) => {
+      await handlerRequest.json();
+      return new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 22,
+          result: {
+            _meta: {
+              "mcp/www_authenticate": ["Bearer resource_metadata=\\"https://example.test/meta\\""],
+            },
+            isError: true,
+          },
+        }),
+        { headers: { "content-type": "application/json" } },
+      );
+    },
+  );
+
+  assertEquals(response.headers.get("access-control-allow-origin"), "*");
+  assertEquals(
+    response.headers.get("access-control-expose-headers"),
+    "WWW-Authenticate, MCP-Session-Id, MCP-Protocol-Version",
+  );
+  assert((await response.text()).includes("mcp/www_authenticate"));
+});
