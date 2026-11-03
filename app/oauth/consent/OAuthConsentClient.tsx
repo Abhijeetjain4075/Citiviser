@@ -7,6 +7,7 @@ import {
   describeOAuthScope,
   hasOnlySupportedMcpOAuthScopes,
   hasRequiredMcpOAuthScopes,
+  isAllowedMcpOAuthScopeRequest,
   isSafeOAuthRedirectUrl,
   parseRequestedOAuthScopes,
 } from "@/lib/oauthConsent";
@@ -135,7 +136,9 @@ export default function OAuthConsentClient({
   const requiredScopesPresent = hasRequiredMcpOAuthScopes(requestedScopes);
   const scopeSetSupported = hasOnlySupportedMcpOAuthScopes(requestedScopes);
   const approvalAllowed = requestedScopes.length > 0 &&
-    requiredScopesPresent && scopeSetSupported;
+    requiredScopesPresent && scopeSetSupported &&
+    state.status === "details" &&
+    isAllowedMcpOAuthScopeRequest(state.details.scope);
 
   async function signInWithGoogle() {
     if (!configured || busy) return;
