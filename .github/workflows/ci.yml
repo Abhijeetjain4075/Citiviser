@@ -144,7 +144,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-      - name: Execute and verify grant, index and relational migrations on disposable PostgreSQL 17
+      - name: Execute and verify grant, relational, and PostgREST least-privilege migrations on disposable PostgreSQL 17
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_contract
         run: |
@@ -172,3 +172,13 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0009_restore_relational_integrity_constraints.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0009_relational_integrity_verify.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0009_relational_integrity_behavior.sql
+
+          # Recreate the production Data API grant exposure (including
+          # explicit column ACLs, views, sequences and RPC execution).
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0010_postgrest_privileges_fixture.sql
+
+          # Lock down the complete public-schema Data API surface, and prove
+          # the migration is repeat-safe.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0010_postgrest_privileges_verify.sql
