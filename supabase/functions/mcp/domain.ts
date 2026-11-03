@@ -43,7 +43,12 @@ export type PublicVenue = {
 
 function safeText(value: unknown, maxLength: number): string {
   if (typeof value !== "string") return "";
-  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, maxLength);
+  // poka-yoke: remove control characters without using a permissive regex.
+  const withoutControls = Array.from(value).filter((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return !(codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f));
+  }).join("");
+  return withoutControls.trim().slice(0, maxLength);
 }
 
 function safeHttpsUrl(value: unknown): string | null {
