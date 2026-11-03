@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { sanitizeOAuthClientName } from "@/lib/oauthConsent";
 
 type OAuthGrant = {
   id: string;
@@ -24,7 +25,7 @@ function asGrant(value: unknown): OAuthGrant | null {
     id: typeof row.id === "string" ? row.id : row.client_id,
     client_id: row.client_id,
     client_name: typeof row.client_name === "string" && row.client_name.trim()
-      ? row.client_name.trim().slice(0, 120)
+      ? sanitizeOAuthClientName(row.client_name)
       : "Unknown application",
     scopes,
     created_at: typeof row.created_at === "string" ? row.created_at : "",
@@ -47,8 +48,13 @@ export default function OAuthConnectionsClient() {
   const userId = user?.id ?? null;
   const userEmail = user?.email ?? null;
   const supabase = useMemo(() => getSupabaseBrowser(), []);
-  const [grants, setGrants] = useState<OAuthGrant[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [grantLoad, setGrantLoad] = useState<{
+    userId: string | null;
+    status: "idle" | "loading" | "loaded" | "error";
+    grants: OAuthGrant[];
+    error: string | null;
+  }>({ userId: null, status: "idle", grants: [], error: null });
+  const grantRequestVersion = useRef(0);
   const [busyClientId, setBusyClientId] = useState<string | null>(null);
   const [confirmClientId, setConfirmClientId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,40 +62,124 @@ export default function OAuthConnectionsClient() {
   const [emailSent, setEmailSent] = useState(false);
 
   const loadGrants = useCallback(async () => {
-    if (!supabase || !userId) {
-      setGrants([]);
-      setLoading(false);
+    const requestUserId = userId;
+    const requestVersion = ++grantRequestVersion.current;
+
+    if (!supabase || !requestUserId) {
+      setGrantLoad({
+        userId: requestUserId,
+        status: "idle",
+        grants: [],
+        error: null,
+      });
       return;
     }
-    setLoading(true);
-    setError(null);
+
+    setGrantLoad({
+      userId: requestUserId,
+      status: "loading",
+      grants: [],
+      error: null,
+    });
+
     try {
+      const before = await supabase.auth.getUser();
+      if (before.error || before.data.user?.id !== requestUserId) {
+        if (requestVersion === grantRequestVersion.current) {
+          setGrantLoad({
+            userId: requestUserId,
+            status: "error",
+            grants: [],
+            error: "Your Citiviser session changed. Sign in again to review connected applications.",
+          });
+        }
+        return;
+      }
+
       const { data, error: grantsError } = await supabase.auth.oauth.getUserGrants();
       if (grantsError) throw grantsError;
+
+      const after = await supabase.auth.getUser();
+      if (requestVersion !== grantRequestVersion.current) return;
+      if (after.error || after.data.user?.id !== requestUserId) {
+        setGrantLoad({
+          userId: requestUserId,
+          status: "error",
+          grants: [],
+          error: "Your Citiviser session changed. Sign in again to review connected applications.",
+        });
+        return;
+      }
+
       const rows = Array.isArray(data)
         ? data
-        : data && typeof data === "object" && Array.isArray((data as { grants?: unknown }).grants)
-          ? (data as { grants: unknown[] }).grants
-          : [];
-      setGrants(rows.map(asGrant).filter((grant): grant is OAuthGrant => grant !== null));
+        : data && typeof data === "object" &&
+            Array.isArray((data as { grants?: unknown }).grants)
+        ? (data as { grants: unknown[] }).grants
+        : [];
+
+      setGrantLoad({
+        userId: requestUserId,
+        status: "loaded",
+        grants: rows.map(asGrant).filter((grant): grant is OAuthGrant =>
+          grant !== null
+        ),
+        error: null,
+      });
     } catch {
-      setError("Citiviser could not load your connected applications. Please try again.");
-    } finally {
-      setLoading(false);
+      if (requestVersion === grantRequestVersion.current) {
+        setGrantLoad({
+          userId: requestUserId,
+          status: "error",
+          grants: [],
+          error:
+            "Citiviser could not load your connected applications. Please try again.",
+        });
+      }
     }
   }, [supabase, userId]);
 
   useEffect(() => {
     void loadGrants();
+    return () => {
+      grantRequestVersion.current += 1;
+    };
   }, [loadGrants]);
 
+  const currentGrantLoad = grantLoad.userId === userId
+    ? grantLoad
+    : {
+      userId,
+      status: userId ? "loading" as const : "idle" as const,
+      grants: [],
+      error: null,
+    };
+  const grants = currentGrantLoad.grants;
+  const loading = authLoading ||
+    currentGrantLoad.status === "loading" ||
+    (Boolean(userId) && currentGrantLoad.status === "idle");
+  const visibleError = currentGrantLoad.error ?? error;
+
   async function revoke(clientId: string) {
-    if (!supabase || !user || busyClientId) return;
+    const requestUserId = userId;
+    if (!supabase || !requestUserId || busyClientId) return;
     setBusyClientId(clientId);
     setError(null);
     try {
+      const before = await supabase.auth.getUser();
+      if (before.error || before.data.user?.id !== requestUserId) {
+        throw new Error("The signed-in Citiviser account changed.");
+      }
+
       const { error: revokeError } = await supabase.auth.oauth.revokeGrant(clientId);
       if (revokeError) throw revokeError;
+
+      const after = await supabase.auth.getUser();
+      if (after.error || after.data.user?.id !== requestUserId) {
+        setConfirmClientId(null);
+        return;
+      }
+
       setConfirmClientId(null);
       await loadGrants();
     } catch {
@@ -204,7 +294,7 @@ export default function OAuthConnectionsClient() {
           </div>
         )}
 
-        {error && <p role="alert" className="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}
+        {visibleError && <p role="alert" className="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{visibleError}</p>}
         <p className="mt-8 border-t border-slate-200 pt-5 text-xs leading-5 text-slate-500">
           Citiviser never displays access tokens or refresh tokens here. Revoke only applications you no longer trust or use.
         </p>

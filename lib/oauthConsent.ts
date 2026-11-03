@@ -25,6 +25,17 @@ export function parseRequestedOAuthScopes(value: unknown): string[] {
   return [...new Set(scopes)];
 }
 
+export function sanitizeOAuthClientName(value: unknown): string {
+  if (typeof value !== "string") return "Unknown application";
+
+  const normalized = value
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, "")
+    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .trim();
+
+  return normalized.slice(0, 120) || "Unknown application";
+}
+
 export function displayRawOAuthScopeRequest(value: unknown): string {
   if (typeof value !== "string") {
     return "[Invalid non-string scope value]";

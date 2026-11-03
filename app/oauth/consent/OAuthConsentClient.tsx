@@ -10,6 +10,7 @@ import {
   isAllowedMcpOAuthScopeRequest,
   isSafeOAuthRedirectUrl,
   parseRequestedOAuthScopes,
+  sanitizeOAuthClientName,
 } from "@/lib/oauthConsent";
 
 type OAuthClientInfo = {
@@ -31,12 +32,6 @@ type ConsentState =
   | { status: "details"; details: OAuthAuthorizationDetails }
   | { status: "error"; message: string }
   | { status: "redirecting" };
-
-function safeClientName(value: unknown): string {
-  if (typeof value !== "string") return "Unknown application";
-  const normalized = value.replace(/[\u0000-\u001f\u007f]/g, "").trim();
-  return normalized.slice(0, 120) || "Unknown application";
-}
 
 function safeRedirectLabel(value: unknown): string {
   if (typeof value !== "string" || value.length > 4096) return "Not provided";
@@ -287,7 +282,7 @@ export default function OAuthConsentClient({
     );
   }
 
-  const clientName = safeClientName(state.details.client?.name);
+  const clientName = sanitizeOAuthClientName(state.details.client?.name);
   const redirectLabel = safeRedirectLabel(state.details.redirect_uri);
 
   return (

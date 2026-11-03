@@ -7,6 +7,7 @@ import {
   isAllowedMcpOAuthScopeRequest,
   isSafeOAuthRedirectUrl,
   parseRequestedOAuthScopes,
+  sanitizeOAuthClientName,
 } from "./oauthConsent";
 
 describe("parseRequestedOAuthScopes", () => {
@@ -102,5 +103,20 @@ describe("displayRawOAuthScopeRequest", () => {
       .toContain("Display truncated at 2048 characters");
     expect(displayRawOAuthScopeRequest(null))
       .toBe("[Invalid non-string scope value]");
+  });
+});
+
+describe("sanitizeOAuthClientName", () => {
+  it("removes bidirectional overrides and invisible control characters", () => {
+    expect(sanitizeOAuthClientName("Citi\u202Evis\u2066er"))
+      .toBe("Citiviser");
+    expect(sanitizeOAuthClientName("trusted\u0000 app"))
+      .toBe("trusted app");
+  });
+
+  it("bounds untrusted client labels and handles invalid values", () => {
+    expect(sanitizeOAuthClientName("x".repeat(150))).toHaveLength(120);
+    expect(sanitizeOAuthClientName(null)).toBe("Unknown application");
+    expect(sanitizeOAuthClientName("\u202E")).toBe("Unknown application");
   });
 });
