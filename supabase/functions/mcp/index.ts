@@ -8,6 +8,7 @@ import { z } from "zod";
 import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
+  CITIVISER_MCP_RESOURCE_URI,
   hasOAuthClientIdClaim,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
@@ -95,7 +96,7 @@ const handleWithOAuthPipeline = pipeline(
     const authResult = await createSupabaseContext(request, {
       auth: "user",
       issuer: "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1",
-      audience: "authenticated",
+      audience: CITIVISER_MCP_RESOURCE_URI,
     });
     const userContext = authResult.data;
     const authError = authResult.error;
