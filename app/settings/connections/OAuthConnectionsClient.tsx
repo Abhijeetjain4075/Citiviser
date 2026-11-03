@@ -153,7 +153,7 @@ export default function OAuthConnectionsClient() {
           <div className="mt-8">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-slate-900">Signed in as {user.email ?? "your Citiviser account"}</p>
+                <p className="text-sm font-semibold text-slate-900">Signed in as {userEmail ?? "your Citiviser account"}</p>
                 <p className="mt-1 text-xs text-slate-500">Only grants issued to this account are shown.</p>
               </div>
               <button type="button" onClick={() => void loadGrants()} disabled={loading || busyClientId !== null} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50">Refresh</button>
