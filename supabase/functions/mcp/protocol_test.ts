@@ -23,7 +23,11 @@ Deno.test("tools/list mirrors OAuth security schemes to the top-level descriptor
   const transformed = addTopLevelSecuritySchemes(input);
   assert(transformed.changed);
   const value = transformed.value as typeof input & {
-    result: { tools: Array<{ securitySchemes?: typeof schemes; _meta: { custom: string } }> };
+    result: {
+      tools: Array<
+        { securitySchemes?: typeof schemes; _meta: { custom: string } }
+      >;
+    };
   };
   const firstTool = value.result.tools[0];
   assert(firstTool);
@@ -66,10 +70,15 @@ Deno.test("JSON tools/list response receives the top-level security scheme", () 
     jsonrpc: "2.0",
     id: 10,
     result: {
-      tools: [{ name: "get_my_inquiries", _meta: { securitySchemes: schemes } }],
+      tools: [{
+        name: "get_my_inquiries",
+        _meta: { securitySchemes: schemes },
+      }],
     },
   });
-  const transformed = JSON.parse(transformToolsListBody(body, "application/json"));
+  const transformed = JSON.parse(
+    transformToolsListBody(body, "application/json"),
+  );
   assertEquals(transformed.result.tools[0].securitySchemes, schemes);
 });
 
@@ -78,12 +87,17 @@ Deno.test("SSE tools/list response receives the top-level security scheme", () =
     jsonrpc: "2.0",
     id: 11,
     result: {
-      tools: [{ name: "get_my_inquiries", _meta: { securitySchemes: schemes } }],
+      tools: [{
+        name: "get_my_inquiries",
+        _meta: { securitySchemes: schemes },
+      }],
     },
   };
   const body = `event: message\ndata: ${JSON.stringify(payload)}\n\n`;
   const transformed = transformToolsListBody(body, "text/event-stream");
-  const dataLine = transformed.split("\n").find((line) => line.startsWith("data:"));
+  const dataLine = transformed.split("\n").find((line) =>
+    line.startsWith("data:")
+  );
   assert(dataLine);
   const parsed = JSON.parse(dataLine.slice(5));
   assertEquals(parsed.result.tools[0].securitySchemes, schemes);
