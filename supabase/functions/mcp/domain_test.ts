@@ -1,6 +1,9 @@
 import {
+  ACTIVE_EVENT_BOOKING_STATUSES,
+  hasOAuthClientIdClaim,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
+  isWithinMaxPriceINR,
   matchesGuestCapacity,
   toPublicVenue,
 } from "./domain.ts";
@@ -72,4 +75,39 @@ Deno.test("public projection never returns host contact, UPI, or ownership field
   assertFalse("ownerUid" in publicVenue);
   assertFalse("ownerPhone" in publicVenue);
   assertFalse("hostUpiId" in publicVenue);
+});
+
+Deno.test("active booking states match the database uniqueness contract", () => {
+  assertEquals(
+    ACTIVE_EVENT_BOOKING_STATUSES,
+    ["slot_locked", "utr_submitted", "confirmed"],
+  );
+  assertFalse(
+    (ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("completed"),
+  );
+  assertFalse(
+    (ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("cancelled"),
+  );
+  assertFalse(
+    (ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("refunded"),
+  );
+});
+
+Deno.test("maximum price filtering compares numeric INR values, not text ordering", () => {
+  assert(isWithinMaxPriceINR("10000.00", 15000));
+  assert(isWithinMaxPriceINR(999, 1000));
+  assertFalse(isWithinMaxPriceINR("10000.00", 9000));
+  assertFalse(isWithinMaxPriceINR("not-a-price", 15000));
+  assertFalse(isWithinMaxPriceINR(null, 15000));
+  assertFalse(isWithinMaxPriceINR("100", 0));
+});
+
+Deno.test("OAuth MCP authorization requires a bounded client_id claim", () => {
+  assert(hasOAuthClientIdClaim({ client_id: "chatgpt-client-123" }));
+  assertFalse(hasOAuthClientIdClaim(null));
+  assertFalse(hasOAuthClientIdClaim({}));
+  assertFalse(hasOAuthClientIdClaim({ client_id: "" }));
+  assertFalse(hasOAuthClientIdClaim({ client_id: "   " }));
+  assertFalse(hasOAuthClientIdClaim({ client_id: 123 }));
+  assertFalse(hasOAuthClientIdClaim({ client_id: "x".repeat(256) }));
 });
