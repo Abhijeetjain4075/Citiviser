@@ -52,6 +52,24 @@ BEGIN
     RAISE EXCEPTION 'Non-OAuth session unexpectedly gained a client_id';
   END IF;
 
+  -- Social/OIDC provider sign-in is not Supabase's OAuth Server client flow.
+  -- A similarly named metadata claim must not gain this MCP resource.
+  result := public.citiviser_custom_access_token_hook(
+    '{
+      "authentication_method": "oauth_provider/authorization_code",
+      "claims": {
+        "sub": "00000000-0000-4000-8000-000000000004",
+        "role": "authenticated",
+        "aud": "authenticated",
+        "client_id": "provider-metadata-not-server-oauth"
+      }
+    }'::jsonb
+  );
+  claims := result -> 'claims';
+  IF claims -> 'aud' <> '"authenticated"'::jsonb THEN
+    RAISE EXCEPTION 'Social OAuth provider session must not gain MCP audience';
+  END IF;
+
   -- Native RFC 8707 support may already include the resource. The hook must
   -- not duplicate it when that upstream implementation is introduced.
   result := public.citiviser_custom_access_token_hook(
