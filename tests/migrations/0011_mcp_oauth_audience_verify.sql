@@ -52,6 +52,43 @@ BEGIN
     RAISE EXCEPTION 'Non-OAuth session unexpectedly gained a client_id';
   END IF;
 
+  -- OAuth access-token refreshes must retain the resource audience.
+  -- Supabase identifies issuance as token_refresh but preserves client_id.
+  result := public.citiviser_custom_access_token_hook(
+    '{
+      "authentication_method": "token_refresh",
+      "claims": {
+        "sub": "00000000-0000-4000-8000-000000000005",
+        "role": "authenticated",
+        "aud": "authenticated",
+        "client_id": "chatgpt-client-fixture"
+      }
+    }'::jsonb
+  );
+  claims := result -> 'claims';
+  IF claims -> 'aud' <> pg_catalog.jsonb_build_array(
+    'authenticated',
+    resource_uri
+  ) THEN
+    RAISE EXCEPTION 'OAuth token refresh lost MCP resource audience: %', claims -> 'aud';
+  END IF;
+
+  -- A non-OAuth refresh with no client_id must remain unchanged.
+  result := public.citiviser_custom_access_token_hook(
+    '{
+      "authentication_method": "token_refresh",
+      "claims": {
+        "sub": "00000000-0000-4000-8000-000000000006",
+        "role": "authenticated",
+        "aud": "authenticated"
+      }
+    }'::jsonb
+  );
+  claims := result -> 'claims';
+  IF claims -> 'aud' <> '"authenticated"'::jsonb THEN
+    RAISE EXCEPTION 'Regular token refresh must not gain MCP resource audience';
+  END IF;
+
   -- Social/OIDC provider sign-in is not Supabase's OAuth Server client flow.
   -- A similarly named metadata claim must not gain this MCP resource.
   result := public.citiviser_custom_access_token_hook(
