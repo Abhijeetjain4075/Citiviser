@@ -39,8 +39,15 @@ BEGIN
     RAISE EXCEPTION 'Citiviser access-token hook requires an object-valued claims field';
   END IF;
 
-  -- Supabase Auth inserts client_id into the trusted access-token claims for
-  -- OAuth Server tokens. Do not rely on user_metadata or caller-supplied input.
+  -- Only Supabase's own OAuth Server flow may receive the MCP audience.
+  -- Do not add it to Google/social provider tokens, browser sessions, or other
+  -- authentication methods even if similarly named metadata is present.
+  IF event ->> 'authentication_method' IS DISTINCT FROM 'oauth' THEN
+    RETURN pg_catalog.jsonb_build_object('claims', token_claims);
+  END IF;
+
+  -- Supabase Auth inserts client_id into trusted top-level access-token
+  -- claims for OAuth Server tokens. Never use user_metadata or input fields.
   client_id := NULLIF(pg_catalog.btrim(token_claims ->> 'client_id'), '');
   IF client_id IS NULL THEN
     RETURN pg_catalog.jsonb_build_object('claims', token_claims);
