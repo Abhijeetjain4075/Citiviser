@@ -169,3 +169,63 @@ export function matchesGuestCapacity(
   const max = venue.max_guest_capacity;
   return guestCount >= min && (max === null || guestCount <= max);
 }
+
+
+export type OwnInquiryRow = {
+  id: string;
+  venue_id: string;
+  event_date: string;
+  guest_count: number;
+  event_type: string;
+  status: string;
+  host_quote_amount: string | null;
+  expires_at: string | null;
+  created_at: string;
+};
+
+export type McpInquiry = {
+  id: string;
+  venueId: string;
+  eventDate: string;
+  guestCount: number;
+  eventType: string;
+  status: string;
+  quoteAmountINR: number | null;
+  expiresAt: string | null;
+  createdAt: string;
+};
+
+/**
+ * Map only the caller-owned inquiry fields that the MCP contract permits.
+ * The source query must already be filtered by the verified auth user ID.
+ * Extra columns returned by Postgres are intentionally impossible to copy
+ * through this projection.
+ */
+export function toMcpInquiries(rows: readonly OwnInquiryRow[]): {
+  inquiries: McpInquiry[];
+} {
+  return {
+    inquiries: rows.map((row) => {
+      const quote = row.host_quote_amount === null
+        ? null
+        : Number(row.host_quote_amount);
+      return {
+        id: safeText(row.id, 120),
+        venueId: safeText(row.venue_id, 120),
+        eventDate: safeText(row.event_date, 10),
+        guestCount: Number.isInteger(row.guest_count) && row.guest_count > 0
+          ? row.guest_count
+          : 0,
+        eventType: safeText(row.event_type, 60),
+        status: safeText(row.status, 40),
+        quoteAmountINR: quote !== null && Number.isFinite(quote) && quote > 0
+          ? quote
+          : null,
+        expiresAt: row.expires_at === null
+          ? null
+          : safeText(row.expires_at, 64) || null,
+        createdAt: safeText(row.created_at, 64),
+      };
+    }),
+  };
+}
