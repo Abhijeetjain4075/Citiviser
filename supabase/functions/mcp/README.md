@@ -1,6 +1,6 @@
 # Citiviser MCP Edge Function
 
-This is the first **read-only** MCP release for ChatGPT and other compatible clients. It is not deployed to Production.
+This is the first **read-only** MCP release for ChatGPT and other compatible clients. The Supabase Production project now reports an ACTIVE `mcp` Edge Function (version 1). The source compatibility fix in PR #97 is not yet deployed.
 
 ## Endpoint
 
@@ -21,7 +21,7 @@ An availability result describes only an active booking-row snapshot. It is not 
 
 ## Authentication and ChatGPT compatibility
 
-- `withOAuthProtectedResource()` is the first and only pipeline middleware. It publishes RFC 9728 protected-resource metadata at `{MCP endpoint}/oauth-protected-resource` and adds the HTTP `WWW-Authenticate` challenge to HTTP 401 responses.
+- `withOAuthProtectedResource()` is the first and only pipeline middleware. It publishes protected-resource metadata at `{MCP endpoint}/oauth-protected-resource`; the live endpoint was verified to return the `resource` URL and Supabase Auth authorization-server URL.
 - `createSupabaseContext(request, { auth: "user" })` verifies each request. `tools/list` remains discoverable before account linking; each data tool fails closed and emits ChatGPT's tool-level `_meta["mcp/www_authenticate"]` challenge when the user token is missing or invalid.
 - The official MCP SDK v2.4.0 currently accepts arbitrary tool metadata in `_meta` but does not expose OpenAI's `securitySchemes` extension as a typed `registerTool` option. Each tool declares `_meta.securitySchemes`; `protocol.ts` mirrors that exact value into the top-level tool descriptor in `tools/list` responses for ChatGPT. The adapter only touches `tools/list` JSON/SSE payloads and leaves other MCP responses unchanged.
 - `get_my_inquiries` uses only `context.supabase` (RLS-scoped) and the Auth user's ID. It does not query as admin.
@@ -44,7 +44,7 @@ CI uses Deno 2.9.8, a committed frozen lockfile, formatting, lint, type checks, 
 
 ## Production blockers
 
-1. Supabase Production authorization-server metadata currently advertises neither DCR registration endpoint nor CIMD support. One supported registration mechanism must be configured before ChatGPT can link.
+1. Supabase Production authorization-server discovery currently advertises refresh tokens and `offline_access`, but the observed metadata has no `registration_endpoint` and no `client_id_metadata_document_supported` flag. A supported client-registration method (DCR, CIMD, or a tested pre-registered ChatGPT client) and an explicit consent/revocation flow must be configured before ChatGPT can link. The current app tree has no `/oauth/consent` or `/api/oauth/decision` route.
 2. Issue #23 identity crosswalk is ambiguous (12 profiles, one distinct Supabase UID, one duplicate group, 11 mismatches). Do not enable any write action until it is reconciled with a reviewed one-to-one mapping.
 3. Issue #26/#87: reconcile migration 0007 vs source history, effective grants and constraints; create encrypted off-site DB + Cloudinary asset backup and prove an isolated restore first.
 4. Issue #28: durable inquiry notification/outbox semantics must be implemented before a booking-request action is offered.
