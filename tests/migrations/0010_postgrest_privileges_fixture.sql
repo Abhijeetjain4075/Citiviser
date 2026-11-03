@@ -1,6 +1,10 @@
 -- Disposable PostgreSQL 17 fixture for migration 0010.
 -- The 0007/0009 contract fixtures have already created the core tables/roles.
 
+-- Align the disposable lead fixture with the production Drizzle schema.
+ALTER TABLE public.leads
+  ADD COLUMN IF NOT EXISTS guest_email text;
+
 -- Explicitly recreate the broad grants observed in Production, including
 -- table-level, column-level, view, sequence, function and future-object ACLs.
 CREATE TABLE public.oauth_data_api_probe (
