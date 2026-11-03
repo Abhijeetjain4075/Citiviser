@@ -165,6 +165,42 @@ BEGIN
 END
 $verify$;
 
+-- GraphQL's public entry point remains executable, but SECURITY INVOKER must
+-- not inherit table access after migration 0010 revokes the authenticated role.
+DO $graphql_grant$
+BEGIN
+  IF NOT has_function_privilege(
+    'authenticated',
+    'graphql_public.oauth_data_api_probe()',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'GraphQL invoker fixture is not executable by authenticated';
+  END IF;
+
+  IF (
+    SELECT prosecdef
+      FROM pg_proc
+     WHERE oid = 'graphql_public.oauth_data_api_probe()'::regprocedure
+  ) THEN
+    RAISE EXCEPTION 'GraphQL probe must remain SECURITY INVOKER';
+  END IF;
+END
+$graphql_grant$;
+
+SET ROLE authenticated;
+DO $graphql_access$
+BEGIN
+  BEGIN
+    PERFORM graphql_public.oauth_data_api_probe();
+    RAISE EXCEPTION 'GraphQL invoker unexpectedly read public business data';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+END
+$graphql_access$;
+RESET ROLE;
+
 -- Test future postgres-owned objects: the new object defaults must not
 -- recreate browser-role access after the migration.
 CREATE TABLE public.oauth_data_api_future_table (
