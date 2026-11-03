@@ -5,7 +5,7 @@ import {
   withOAuthProtectedResource,
 } from "@supabase/server";
 import { z } from "zod";
-import { addOpenAIToolSecuritySchemes } from "./protocol.ts";
+import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   isFutureOrTodayInKolkata,
   matchesGuestCapacity,
@@ -146,7 +146,10 @@ Deno.serve(
             }),
             _meta: {
               // Backwards-compatible mirror for clients that only read tool _meta.
-              securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
+              securitySchemes: [{
+                type: "oauth2",
+                scopes: ["openid", "offline_access"],
+              }],
             },
             annotations: {
               readOnlyHint: true,
@@ -282,7 +285,10 @@ Deno.serve(
               }),
             }),
             _meta: {
-              securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
+              securitySchemes: [{
+                type: "oauth2",
+                scopes: ["openid", "offline_access"],
+              }],
             },
             annotations: {
               readOnlyHint: true,
@@ -378,7 +384,10 @@ Deno.serve(
               message: z.string(),
             }),
             _meta: {
-              securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
+              securitySchemes: [{
+                type: "oauth2",
+                scopes: ["openid", "offline_access"],
+              }],
             },
             annotations: {
               readOnlyHint: true,
@@ -514,7 +523,10 @@ Deno.serve(
               })),
             }),
             _meta: {
-              securitySchemes: [{ type: "oauth2", scopes: ["openid"] }],
+              securitySchemes: [{
+                type: "oauth2",
+                scopes: ["openid", "offline_access"],
+              }],
             },
             annotations: {
               readOnlyHint: true,
@@ -573,8 +585,10 @@ Deno.serve(
         return server;
       });
 
-      const response = await handler.fetch(request);
-      return addOpenAIToolSecuritySchemes(request, response);
+      return dispatchWithOpenAIToolSecuritySchemes(
+        request,
+        (mcpRequest) => handler.fetch(mcpRequest),
+      );
     },
   ),
 );
