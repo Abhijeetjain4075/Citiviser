@@ -44,6 +44,8 @@ function displayDate(value: string): string {
 
 export default function OAuthConnectionsClient() {
   const { user, loading: authLoading, configured, loginGoogle, loginEmail } = useAuth();
+  const userId = user?.id ?? null;
+  const userEmail = user?.email ?? null;
   const supabase = useMemo(() => getSupabaseBrowser(), []);
   const [grants, setGrants] = useState<OAuthGrant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +56,7 @@ export default function OAuthConnectionsClient() {
   const [emailSent, setEmailSent] = useState(false);
 
   const loadGrants = useCallback(async () => {
-    if (!supabase || !user) {
+    if (!supabase || !userId) {
       setGrants([]);
       setLoading(false);
       return;
@@ -75,7 +77,7 @@ export default function OAuthConnectionsClient() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, user]);
+  }, [supabase, userId]);
 
   useEffect(() => {
     void loadGrants();
