@@ -5,7 +5,7 @@ import {
   transformToolsListBody,
 } from "./protocol.ts";
 
-const schemes = [{ type: "oauth2", scopes: ["openid"] }];
+const schemes = [{ type: "oauth2", scopes: ["openid", "offline_access"] }];
 
 Deno.test("tools/list mirrors OAuth security schemes to the top-level descriptor", () => {
   const input = {
