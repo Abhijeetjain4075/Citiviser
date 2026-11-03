@@ -265,6 +265,7 @@ Deno.serve(
                 .select("id, listing_type")
                 .eq("id", venueId)
                 .eq("status", "published")
+                .eq("verified", true)
                 .is("deleted_at", null)
                 .not("owner_uid", "is", null)
                 .maybeSingle();
