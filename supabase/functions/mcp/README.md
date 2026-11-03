@@ -10,20 +10,22 @@ The URL is reserved for this implementation. It does not exist in Production unt
 
 ## Tools in this stage
 
-- `search_venues`: published, owned listings with a strict public projection.
-- `get_venue_details`: public details for one published, owned listing.
+- `search_venues`: only published, admin-verified, host-owned listings with a strict public projection.
+- `get_venue_details`: public details for one published, admin-verified, host-owned listing.
 - `check_availability`: event-venue date-level snapshot only. Stay date-range availability is explicitly unsupported.
 - `get_my_inquiries`: OAuth-scoped list of the current user's own inquiry records.
 
 There is deliberately **no write-capable booking tool** in this stage. The production profile crosswalk is currently ambiguous, verified inventory is empty, and the Stay date-range booking rules are not consistent across the application. A separate, reviewed transaction/RPC is required before enabling `create_booking_request`.
 
-No tool returns host phone/email, UPI IDs, owner UID, private evidence, or unpublished inventory. An availability response is a database snapshot, never a host guarantee. No tool can submit a UTR, initiate payment, or confirm/cancel/refund a booking.
+No tool returns host phone/email, UPI IDs, owner UID, private evidence, unverified listings, or unpublished inventory. An availability response is a database snapshot, never a host guarantee. No tool can submit a UTR, initiate payment, or confirm/cancel/refund a booking.
 
 ## Authentication model
 
 - OAuth 2.1 through Supabase Auth.
 - `withOAuthProtectedResource()` publishes the protected-resource discovery response and HTTP authentication challenge.
 - `withSupabase({ auth: "user" })` verifies and scopes every request to the signed-in user.
+- Production intentionally denies direct `anon`/`authenticated` SELECT on `venues`; therefore the Edge Function uses the platform-provided `SUPABASE_SERVICE_ROLE_KEY` only inside the server for strictly projected, `status='published' AND verified=true AND deleted_at IS NULL AND owner_uid IS NOT NULL` inventory reads and aggregate availability checks. It never returns the credential or accepts it from a client.
+- `get_my_inquiries` does **not** use the service-role client: it queries `leads` through the caller-scoped client with `guest_uid = auth.uid()`, and Production RLS restricts that result to the caller's own rows.
 - `supabase/config.toml` sets `verify_jwt = false` only for this function because the middleware must handle unauthenticated OAuth discovery. Do not remove the application-level OAuth middleware.
 - Per-tool `securitySchemes` declare the required OAuth scope; annotations are all read-only.
 
