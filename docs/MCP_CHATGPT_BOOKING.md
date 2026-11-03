@@ -78,14 +78,14 @@ The MCP server must call one canonical database function used by the website and
 
 Production requirements:
 
-- Enable Supabase OAuth 2.1 Server deliberately; it is beta as of this RFC.
-- Move Auth JWT signing to an asymmetric ES256 or RS256 key and verify through the JWKS endpoint. The Supabase authenticated-MCP guide requires asymmetric signing for its helper; do not assume legacy HS256 is accepted.
+- Supabase OAuth 2.1 authorization-server discovery is already live at `https://ckdcdelruphylesnmwjv.supabase.co/.well-known/oauth-authorization-server/auth/v1` (read-only check, 2026-11-03). It advertises Authorization Code + refresh-token grants and the `offline_access` scope.
+- The live JWKS endpoint currently publishes an ES256/P-256 verification key. This is encouraging but is not yet proof that the exact access tokens issued to MCP clients use that key. Complete a real authorization-code flow, inspect the access-token header/claims, verify issuer/resource/audience/expiry/scope, and test rotation before accepting tokens. The authenticated MCP helper requires asymmetric signing and rejects HS256.
 - Authorization Code + PKCE S256, no implicit flow, no password grant, exact redirect URI allowlist.
 - Echo the requested `resource` through authorization and token exchange and ensure the access token is valid for this MCP resource.
 - Refresh tokens must be issued, rotated and revoked correctly; verify discovery advertises the needed offline/refresh support.
 - Host the RFC 9728 protected-resource metadata at the Edge Function and return the expected `WWW-Authenticate` challenge on unauthenticated requests.
 - A consent screen must identify the OAuth client, show the scopes/data/actions being requested, permit denial, and provide a way to revoke grants.
-- Dynamic client registration is a risk boundary. Enable only after client review, redirect validation, consent and grant revocation are tested. Monitor and revoke suspicious clients.
+- Dynamic client registration is a risk boundary. The live authorization-server metadata snapshot did not include a `registration_endpoint`, so DCR is not currently confirmed as advertised. Check the Supabase OAuth Server dashboard setting and metadata after configuration; alternatively evaluate pre-registered client support. Do not enable unrestricted DCR until client redirect validation, consent and grant revocation are tested. Monitor and revoke suspicious clients.
 
 Official implementation guidance:
 - https://supabase.com/docs/guides/ai-tools/byo-mcp
@@ -93,6 +93,21 @@ Official implementation guidance:
 - https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication
 - https://developers.openai.com/plugins/build/auth
 - https://developers.openai.com/plugins/build/mcp-server
+
+
+## Live OAuth discovery evidence (2026-11-03)
+
+Read-only checks against the current Supabase Production project found:
+
+- Authorization-server metadata responds at `/.well-known/oauth-authorization-server/auth/v1`.
+- Metadata advertises `authorization_code` and `refresh_token` grants, `offline_access`, and a JWKS URI.
+- The JWKS document currently publishes one public ES256 P-256 verification key (key ID observed in the read-only response; no private key material is exposed).
+- `code_challenge_methods_supported` advertises both `S256` and `plain`; the MCP integration must use PKCE S256 and reject weaker client configurations where the authorization server permits enforcement.
+- The metadata response did **not** advertise a `registration_endpoint`. Dynamic client registration must therefore be treated as unavailable/unverified until enabled and observed in discovery.
+- Supabase currently reports no deployed Edge Functions. A request to the planned `/functions/v1/mcp` endpoint returned `NOT_FOUND`, confirming that no Citiviser MCP endpoint is live today.
+- No live access token was issued or inspected during this audit. A published ES256 JWKS key is evidence of a verifier key, not end-to-end proof of token issuer/audience behavior.
+
+This changes the OAuth status from “authorization server not observed” to **“OAuth discovery present; MCP OAuth integration incomplete and unverified.”** No OAuth settings, JWT signing keys or secrets were changed.
 
 ## Current blockers — must be resolved first
 
@@ -102,7 +117,7 @@ Official implementation guidance:
 4. **Stay date integrity (#86):** date-range overlap is not yet consistent across all app, AI, and database paths.
 5. **Durable notifications (#28):** an inquiry must not appear complete to a guest while host delivery silently fails.
 6. **Verified inventory (#42):** the public catalogue currently has no verified, host-owned bookable listings. The MCP must return an honest empty result until onboarding produces real, approved inventory.
-7. **OAuth config:** the Production OAuth server, asymmetric signer, consent page, DCR policy, audience handling and refresh behavior are not yet verified.
+7. **OAuth integration:** Production OAuth discovery and an ES256 JWKS key are present, but the MCP endpoint does not exist, the live metadata does not advertise DCR, the protected-resource metadata is not deployed, and no complete authorization/token/refresh/revocation flow or resource-audience check has been tested.
 
 ## Verification before release
 
