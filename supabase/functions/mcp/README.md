@@ -53,3 +53,16 @@ CI uses Deno 2.9.8, a committed frozen lockfile, formatting, lint, type checks, 
 7. MCP read/write rate limits, idempotency, audit events, request body limits, timeouts, logging redaction, alerts, SLOs, rollback and consent/revocation must be tested before production.
 
 No Production Auth settings, OAuth registration, secrets, Edge Functions, DB schema, grants, RLS, customer records, Storage or Vercel deployments were changed.
+
+
+## Consent and revocation UI — PR #99
+
+The current engineering PR adds `/oauth/consent` and `/settings/connections`:
+- The consent page preserves `authorization_id` through Google/email-link sign-in and requires a verified user session.
+- It displays client, redirect destination and the exact requested scopes.
+- It allows only `openid offline_access` for the current read-only MCP contract; unknown, malformed, missing or additional scopes cannot be approved.
+- Approve and Deny are explicit; only the redirect URL returned by Supabase Auth is used.
+- The Connected Applications page lists the signed-in user's OAuth grants and revokes a client grant using Supabase Auth. No token values are displayed.
+- The account menu links to the Connected Applications page.
+
+PR #99 is not yet merged. The Supabase Production authorization path is not yet set to `/oauth/consent`; DCR/CIMD is not advertised by the live metadata. No live ChatGPT OAuth round-trip is claimed.
