@@ -109,7 +109,6 @@ Deno.test("malformed and unrelated SSE frames are left unchanged", () => {
   assertEquals(transformToolsListBody(body, "text/event-stream"), body);
 });
 
-
 Deno.test("dispatch preserves tools/list metadata when MCP handler consumes the request body", async () => {
   const payload = {
     jsonrpc: "2.0",
