@@ -254,14 +254,22 @@ function transformSseResponse(response: Response): Response {
               encoder.encode(rawLine + (hasCarriageReturn ? "\r" : "") + "\n"),
             );
             const remainder = pending.slice(newline + 1);
-            for (
-              let offset = 0;
-              offset < remainder.length;
-              offset += 64 * 1024
-            ) {
-              controller.enqueue(
-                encoder.encode(remainder.slice(offset, offset + 64 * 1024)),
-              );
+            let offset = 0;
+            while (offset < remainder.length) {
+              let end = Math.min(offset + 64 * 1024, remainder.length);
+              if (end < remainder.length) {
+                const lastCodeUnit = remainder.charCodeAt(end - 1);
+                const nextCodeUnit = remainder.charCodeAt(end);
+                const endsWithHighSurrogate =
+                  lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff;
+                const startsWithLowSurrogate =
+                  nextCodeUnit >= 0xdc00 && nextCodeUnit <= 0xdfff;
+                if (endsWithHighSurrogate && startsWithLowSurrogate) {
+                  end -= 1;
+                }
+              }
+              controller.enqueue(encoder.encode(remainder.slice(offset, end)));
+              offset = end;
             }
             pending = "";
             passthrough = true;

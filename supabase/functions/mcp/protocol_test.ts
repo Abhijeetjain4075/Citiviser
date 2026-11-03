@@ -532,7 +532,9 @@ Deno.test("normal MCP responses include CORS headers while preserving auth chall
           id: 22,
           result: {
             _meta: {
-              "mcp/www_authenticate": ["Bearer resource_metadata=https://example.test/meta"],
+              "mcp/www_authenticate": [
+                "Bearer resource_metadata=https://example.test/meta",
+              ],
             },
             isError: true,
           },
@@ -549,3 +551,19 @@ Deno.test("normal MCP responses include CORS headers while preserving auth chall
   );
   assert((await response.text()).includes("mcp/www_authenticate"));
 });
+
+
+Deno.test(
+  "oversized SSE passthrough preserves UTF-8 surrogate pairs at chunk boundaries",
+  async () => {
+    const oversizedLine = "data: " + "x".repeat(1_000_100);
+    const remainder = "x".repeat(64 * 1024 - 1) + "😀" + "tail";
+    const original = oversizedLine + "\n" + remainder + "\n";
+    const response = new Response(original, {
+      headers: { "content-type": "text/event-stream" },
+    });
+
+    const transformed = await addOpenAIToolSecuritySchemes(response);
+    assertEquals(await transformed.text(), original);
+  },
+);
