@@ -50,13 +50,13 @@ jobs:
         run: deno lint index.ts domain.ts domain_test.ts
 
       - name: Type check
-        run: deno check index.ts domain.ts domain_test.ts
+        run: deno check --frozen index.ts domain.ts domain_test.ts
 
       - name: Unit tests
-        run: deno test --allow-read domain_test.ts
+        run: deno test --frozen domain_test.ts
 
-      - name: Upload generated Deno lockfile
-        if: always() && hashFiles('supabase/functions/mcp/deno.lock') != ''
+      - name: Upload committed Deno lockfile as build evidence
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: citiviser-mcp-bootstrap-artifacts
