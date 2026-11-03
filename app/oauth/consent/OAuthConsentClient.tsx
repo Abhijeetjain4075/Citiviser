@@ -377,9 +377,15 @@ export default function OAuthConsentClient({
       </p>
 
       <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Requesting application</p>
+        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Client-provided application name (unverified)</p>
         <p className="mt-2 break-words text-lg font-bold text-slate-900">{clientName}</p>
-        <p className="mt-2 break-all text-xs text-slate-500">Redirect destination: {redirectLabel}</p>
+        <p className="mt-2 text-xs leading-5 text-amber-800">
+          OAuth clients supply their own display name during registration. Citiviser cannot verify that this name belongs to the organization or product it claims to represent. Do not rely on the name alone.
+        </p>
+        <p className="mt-3 break-all text-xs font-semibold text-slate-600">Registered redirect destination: {redirectLabel}</p>
+        <p className="mt-2 text-xs leading-5 text-slate-500">
+          Check the exact destination and approve only when you expected this connection. A matching HTTPS callback protects the redirect; it does not prove who operates the client.
+        </p>
       </div>
 
       <section className="mt-6">
