@@ -150,6 +150,39 @@ export function isAllowedOAuthConsentApproval(
     isSafeOAuthRedirectUrl(redirectUri, allowLocalhostHttp);
 }
 
+/**
+ * Validate the redirect returned after a consent decision against the exact
+ * registered callback shown to the user. Supabase returns the registered
+ * base URI with OAuth response query parameters appended.
+ */
+export function isOAuthRedirectResponseForRegisteredUri(
+  redirectUrl: unknown,
+  registeredRedirectUri: unknown,
+  allowLocalhostHttp = false,
+): redirectUrl is string {
+  if (
+    !isSafeOAuthRedirectUrl(redirectUrl, allowLocalhostHttp) ||
+    !isSafeOAuthRedirectUrl(registeredRedirectUri, allowLocalhostHttp)
+  ) {
+    return false;
+  }
+
+  try {
+    const actual = new URL(redirectUrl);
+    const registered = new URL(registeredRedirectUri);
+
+    return (
+      actual.origin === registered.origin &&
+      actual.pathname === registered.pathname &&
+      actual.hash.length === 0 &&
+      registered.search.length === 0 &&
+      registered.hash.length === 0
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function revokeOAuthGrantWithAccessToken(
   accessToken: string,
   clientId: string,
