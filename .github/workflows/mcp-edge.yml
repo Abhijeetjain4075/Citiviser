@@ -39,7 +39,7 @@ jobs:
           cache: true
 
       - name: Resolve and lock exact Deno dependency graph
-        run: deno cache --lock=deno.lock --lock-write index.ts domain.ts domain_test.ts
+        run: deno install --lockfile-only
 
       - name: Format
         run: deno fmt --check index.ts domain.ts domain_test.ts
