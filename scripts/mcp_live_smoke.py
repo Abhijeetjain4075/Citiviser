@@ -269,27 +269,42 @@ def main() -> int:
         "check_availability",
         "get_my_inquiries",
     }
-    check(expected_names.issubset(by_name), "MCP tools/list is missing one or more expected read-only tools")
+    check(
+        set(by_name) == expected_names,
+        "Unexpected MCP tool set: missing=" +
+        repr(sorted(expected_names - set(by_name))) +
+        ", added=" + repr(sorted(set(by_name) - expected_names)),
+    )
 
+    required_scopes = {"openid", "offline_access"}
     for name in sorted(expected_names):
         tool = by_name[name]
         schemes = tool.get("securitySchemes")
+        oauth_schemes = [
+            scheme for scheme in schemes
+            if isinstance(scheme, dict) and scheme.get("type") == "oauth2"
+        ] if isinstance(schemes, list) else []
         check(
-            isinstance(schemes, list) and any(
-                isinstance(scheme, dict) and scheme.get("type") == "oauth2"
-                for scheme in schemes
-            ),
+            bool(oauth_schemes),
             f"Tool {name} is missing top-level ChatGPT OAuth securitySchemes",
         )
         check(
-            not any(marker in name.lower() for marker in ("create", "book", "pay", "cancel", "refund")),
-            f"Unexpected write-capable tool name in read-only MCP release: {name}",
+            any(
+                required_scopes.issubset(set(scheme.get("scopes", [])))
+                for scheme in oauth_schemes
+                if isinstance(scheme.get("scopes"), list)
+            ),
+            f"Tool {name} does not declare the required OpenID/refresh scopes",
         )
-    write_like = [
-        name for name in by_name
-        if any(marker in name.lower() for marker in ("create_booking", "submit_payment", "confirm_booking", "cancel_booking", "refund_booking"))
-    ]
-    check(not write_like, "The first MCP release must remain read-only")
+        annotations = tool.get("annotations")
+        check(
+            isinstance(annotations, dict) and annotations.get("readOnlyHint") is True,
+            f"Tool {name} is not explicitly annotated read-only",
+        )
+        check(
+            annotations.get("destructiveHint") is False,
+            f"Tool {name} is not explicitly annotated non-destructive",
+        )
     print("PASS MCP tools/list: four expected tools with top-level OAuth securitySchemes")
 
     # This call deliberately has no Authorization header and should be denied
