@@ -6,6 +6,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import {
   describeOAuthScope,
+  displayRawOAuthScopeRequest,
   isAllowedMcpOAuthScopeRequest,
   isSafeOAuthRedirectUrl,
   parseRequestedOAuthScopes,
@@ -337,6 +338,16 @@ export default function OAuthConsentClient({
         <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this read-only MCP contract. Approval is disabled. Start a new connection using exactly openid and offline_access.
         </p>
+      )}
+      {state.status === "details" && !scopeRequestAllowed && (
+        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-amber-900">
+            Original permission request (approval blocked)
+          </h2>
+          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all text-xs leading-5 text-amber-950">
+            {displayRawOAuthScopeRequest(state.details.scope)}
+          </pre>
+        </div>
       )}
       <div className="mt-7 grid gap-3 sm:grid-cols-2">
         <button

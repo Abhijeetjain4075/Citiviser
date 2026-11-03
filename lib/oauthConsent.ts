@@ -25,6 +25,23 @@ export function parseRequestedOAuthScopes(value: unknown): string[] {
   return [...new Set(scopes)];
 }
 
+export function displayRawOAuthScopeRequest(value: unknown): string {
+  if (typeof value !== "string") {
+    return "[Invalid non-string scope value]";
+  }
+
+  const visible = value.slice(0, 2048).replace(
+    /[\u0000-\u001f\u007f]/g,
+    (character) =>
+      "\\u" + character.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+  if (value.length > 2048) {
+    return visible +
+      "\n[Display truncated at 2048 characters; the complete request is blocked.]";
+  }
+  return visible || "[Empty scope request]";
+}
+
 export function describeOAuthScope(scope: string): string {
   return SCOPE_DESCRIPTIONS[scope] ?? "Additional permission requested by this client. Review the client name and permission carefully.";
 }

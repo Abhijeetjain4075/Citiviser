@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   describeOAuthScope,
+  displayRawOAuthScopeRequest,
   hasOnlySupportedMcpOAuthScopes,
   hasRequiredMcpOAuthScopes,
   isAllowedMcpOAuthScopeRequest,
@@ -85,5 +86,21 @@ describe("isAllowedMcpOAuthScopeRequest", () => {
     expect(isAllowedMcpOAuthScopeRequest("openid")).toBe(false);
     expect(isAllowedMcpOAuthScopeRequest("")).toBe(false);
     expect(isAllowedMcpOAuthScopeRequest("x".repeat(2049))).toBe(false);
+  });
+});
+
+describe("displayRawOAuthScopeRequest", () => {
+  it("shows the original malformed scope request without silently dropping tokens", () => {
+    expect(displayRawOAuthScopeRequest("openid email bad/scope"))
+      .toBe("openid email bad/scope");
+  });
+
+  it("makes control characters visible and bounds oversized displays", () => {
+    expect(displayRawOAuthScopeRequest("openid\nadmin"))
+      .toBe("openid\\u000aadmin");
+    expect(displayRawOAuthScopeRequest("x".repeat(2049)))
+      .toContain("Display truncated at 2048 characters");
+    expect(displayRawOAuthScopeRequest(null))
+      .toBe("[Invalid non-string scope value]");
   });
 });
