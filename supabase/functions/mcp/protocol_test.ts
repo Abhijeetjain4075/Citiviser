@@ -272,9 +272,9 @@ Deno.test("oversized requests are rejected before the middleware pipeline runs",
   let dispatched = false;
   const response = await dispatchWithOpenAIToolSecuritySchemes(
     oversized,
-    async () => {
+    () => {
       dispatched = true;
-      return new Response("unexpected");
+      return Promise.resolve(new Response("unexpected"));
     },
   );
 
