@@ -1,0 +1,381 @@
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { pipeline } from "@supabase/middleware";
+import { withOAuthProtectedResource, withSupabase } from "@supabase/server";
+import { z } from "zod";
+import {
+  isFutureOrTodayInKolkata,
+  matchesGuestCapacity,
+  toPublicVenue,
+  type PublicVenueRow,
+} from "./domain.ts";
+
+const PUBLIC_VENUE_COLUMNS = [
+  "id",
+  "slug",
+  "property_name",
+  "property_type",
+  "listing_type",
+  "city",
+  "state",
+  "price",
+  "price_unit",
+  "min_guest_capacity",
+  "max_guest_capacity",
+  "cover_image",
+  "images",
+  "amenities",
+  "description",
+  "short_desc",
+  "cancellation_policy",
+].join(",");
+
+const CATEGORY_VALUES = [
+  "Banquet Hall",
+  "Farmhouse",
+  "Resort",
+  "Conference Room",
+  "Marriage Garden",
+  "Homestay",
+  "Rooftop",
+  "Lawn",
+  "Hotel",
+  "Other",
+] as const;
+
+const AUTH_SCHEME = [{ type: "oauth2" as const, scopes: ["openid"] }];
+
+function textResult<T>(data: T, summary: string) {
+  return {
+    structuredContent: data,
+    content: [{ type: "text" as const, text: summary }],
+  };
+}
+
+function toolError(message: string) {
+  return {
+    isError: true,
+    content: [{ type: "text" as const, text: message }],
+  };
+}
+
+function publicAvailabilityNote(available: boolean, checkedAt: string): string {
+  return available
+    ? `No active booking is recorded for this date as of ${checkedAt}. This is a database snapshot, not a host confirmation; ask the host to reconfirm before making travel or payment arrangements.`
+    : `An active booking record exists for this date as of ${checkedAt}. Contact the host for alternatives.`;
+}
+
+Deno.serve(
+  pipeline(
+    [withOAuthProtectedResource(), withSupabase({ auth: "user" })],
+    async (_req, { supabase }) => {
+      // A new server and handler per request; Edge Functions are stateless.
+      const handler = createMcpHandler(() => {
+        const server = new McpServer({
+          name: "citiviser",
+          version: "0.1.0",
+          instructions:
+            "Citiviser helps users discover event venues and stays. Current MCP tools are read-only: they do not create inquiries, accept payments, or confirm reservations. Always distinguish an availability snapshot from host confirmation. Stay date-range availability is not yet enabled.",
+        });
+
+        server.registerTool(
+          "search_venues",
+          {
+            title: "Search Citiviser venues and stays",
+            description:
+              "Find currently published, host-owned Citiviser event venues and stays. Results contain public listing details only. No booking or inquiry is created.",
+            inputSchema: z.object({
+              city: z.string().trim().min(1).max(80).optional(),
+              category: z.enum(CATEGORY_VALUES).optional(),
+              listingType: z.enum(["Venue", "Stay"]).optional(),
+              maxPriceINR: z.number().positive().max(100_000_000).optional(),
+              guestCount: z.number().int().min(1).max(100_000).optional(),
+              limit: z.number().int().min(1).max(20).default(10),
+            }).strict(),
+            outputSchema: z.object({
+              venues: z.array(z.object({
+                id: z.string(),
+                name: z.string(),
+                category: z.string(),
+                listingType: z.string(),
+                city: z.string().nullable(),
+                priceINR: z.number().nullable(),
+                url: z.string(),
+              })),
+              totalReturned: z.number().int(),
+              truncated: z.boolean(),
+            }),
+            securitySchemes: AUTH_SCHEME,
+            annotations: {
+              readOnlyHint: true,
+              destructiveHint: false,
+              openWorldHint: false,
+            },
+          },
+          async ({ city, category, listingType, maxPriceINR, guestCount, limit }) => {
+            try {
+              let query = supabase
+                .from("venues")
+                .select(PUBLIC_VENUE_COLUMNS)
+                .eq("status", "published")
+                .is("deleted_at", null)
+                .not("owner_uid", "is", null)
+                .order("created_at", { ascending: false })
+                .limit(100);
+
+              if (city) query = query.eq("city", city);
+              if (category) query = query.eq("property_type", category);
+              if (listingType) query = query.eq("listing_type", listingType);
+              if (maxPriceINR !== undefined) query = query.lte("price", maxPriceINR);
+
+              const { data, error } = await query;
+              if (error || !data) return toolError("Venue search is temporarily unavailable.");
+
+              let rows = data as unknown as PublicVenueRow[];
+              if (guestCount !== undefined) {
+                rows = rows.filter((row) => matchesGuestCapacity(row, guestCount));
+              }
+              const venues = rows.slice(0, limit).map(toPublicVenue);
+              const output = {
+                venues: venues.map((venue) => ({
+                  id: venue.id,
+                  name: venue.name,
+                  category: venue.category,
+                  listingType: venue.listingType,
+                  city: venue.city,
+                  priceINR: venue.priceINR,
+                  url: venue.url,
+                })),
+                totalReturned: venues.length,
+                truncated: data.length === 100 || rows.length > limit,
+              };
+              return textResult(output, JSON.stringify(output));
+            } catch {
+              return toolError("Venue search is temporarily unavailable.");
+            }
+          },
+        );
+
+        server.registerTool(
+          "get_venue_details",
+          {
+            title: "Get Citiviser listing details",
+            description:
+              "Retrieve public details for one currently published, host-owned Citiviser listing. Private owner contact, UPI and evidence fields are never returned.",
+            inputSchema: z.object({
+              venueId: z.string().trim().min(1).max(120),
+            }).strict(),
+            outputSchema: z.object({
+              venue: z.object({
+                id: z.string(),
+                name: z.string(),
+                category: z.string(),
+                listingType: z.string(),
+                city: z.string().nullable(),
+                state: z.string().nullable(),
+                priceINR: z.number().nullable(),
+                priceUnit: z.string().nullable(),
+                minGuestCapacity: z.number().nullable(),
+                maxGuestCapacity: z.number().nullable(),
+                amenities: z.array(z.string()),
+                description: z.string(),
+                cancellationPolicy: z.string().nullable(),
+                url: z.string(),
+              }),
+            }),
+            securitySchemes: AUTH_SCHEME,
+            annotations: {
+              readOnlyHint: true,
+              destructiveHint: false,
+              openWorldHint: false,
+            },
+          },
+          async ({ venueId }) => {
+            try {
+              const { data, error } = await supabase
+                .from("venues")
+                .select(PUBLIC_VENUE_COLUMNS)
+                .eq("id", venueId)
+                .eq("status", "published")
+                .is("deleted_at", null)
+                .not("owner_uid", "is", null)
+                .maybeSingle();
+
+              if (error || !data) return toolError("Published listing not found.");
+              const venue = toPublicVenue(data as unknown as PublicVenueRow);
+              const output = {
+                venue: {
+                  id: venue.id,
+                  name: venue.name,
+                  category: venue.category,
+                  listingType: venue.listingType,
+                  city: venue.city,
+                  state: venue.state,
+                  priceINR: venue.priceINR,
+                  priceUnit: venue.priceUnit,
+                  minGuestCapacity: venue.minGuestCapacity,
+                  maxGuestCapacity: venue.maxGuestCapacity,
+                  amenities: venue.amenities,
+                  description: venue.description,
+                  cancellationPolicy: venue.cancellationPolicy,
+                  url: venue.url,
+                },
+              };
+              return textResult(output, JSON.stringify(output));
+            } catch {
+              return toolError("Listing details are temporarily unavailable.");
+            }
+          },
+        );
+
+        server.registerTool(
+          "check_availability",
+          {
+            title: "Check event-venue date availability",
+            description:
+              "Check whether an active booking is recorded for a published event venue on a date. This is a date-level snapshot only, not a time-slot guarantee or host confirmation. Stay check-in/check-out range availability is not supported yet.",
+            inputSchema: z.object({
+              venueId: z.string().trim().min(1).max(120),
+              eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+            }).strict(),
+            outputSchema: z.object({
+              venueId: z.string(),
+              supported: z.boolean(),
+              available: z.boolean().nullable(),
+              eventDate: z.string(),
+              checkedAt: z.string(),
+              message: z.string(),
+            }),
+            securitySchemes: AUTH_SCHEME,
+            annotations: {
+              readOnlyHint: true,
+              destructiveHint: false,
+              openWorldHint: false,
+            },
+          },
+          async ({ venueId, eventDate }) => {
+            try {
+              if (!isFutureOrTodayInKolkata(eventDate)) {
+                return toolError("Choose a valid date that is today or later in India time.");
+              }
+
+              const { data: venue, error: venueError } = await supabase
+                .from("venues")
+                .select("id, listing_type")
+                .eq("id", venueId)
+                .eq("status", "published")
+                .is("deleted_at", null)
+                .not("owner_uid", "is", null)
+                .maybeSingle();
+
+              if (venueError || !venue) return toolError("Published listing not found.");
+              const checkedAt = new Date().toISOString();
+
+              if (venue.listing_type !== "Venue") {
+                const output = {
+                  venueId,
+                  supported: false,
+                  available: null,
+                  eventDate,
+                  checkedAt,
+                  message: "Date availability for this listing type is not currently supported by Citiviser MCP. Stay date-range checks are disabled until the shared half-open interval booking rules are verified.",
+                };
+                return textResult(output, JSON.stringify(output));
+              }
+
+              const { count, error } = await supabase
+                .from("bookings")
+                .select("id", { count: "exact", head: true })
+                .eq("venue_id", venueId)
+                .eq("event_date", eventDate)
+                .in("status", ["slot_locked", "utr_submitted", "confirmed", "completed"])
+                .is("deleted_at", null);
+
+              if (error || count === null) return toolError("Availability check is temporarily unavailable.");
+
+              const available = count === 0;
+              const output = {
+                venueId,
+                supported: true,
+                available,
+                eventDate,
+                checkedAt,
+                message: publicAvailabilityNote(available, checkedAt),
+              };
+              return textResult(output, JSON.stringify(output));
+            } catch {
+              return toolError("Availability check is temporarily unavailable.");
+            }
+          },
+        );
+
+        server.registerTool(
+          "get_my_inquiries",
+          {
+            title: "Get my Citiviser inquiries",
+            description:
+              "List the signed-in user's own inquiry and quote-request status. This never returns another user's inquiries or private host contact/payment information.",
+            inputSchema: z.object({
+              limit: z.number().int().min(1).max(25).default(10),
+            }).strict(),
+            outputSchema: z.object({
+              inquiries: z.array(z.object({
+                id: z.string(),
+                venueId: z.string(),
+                eventDate: z.string(),
+                guestCount: z.number(),
+                eventType: z.string(),
+                status: z.string(),
+                quoteAmountINR: z.number().nullable(),
+                expiresAt: z.string().nullable(),
+                createdAt: z.string(),
+              })),
+            }),
+            securitySchemes: AUTH_SCHEME,
+            annotations: {
+              readOnlyHint: true,
+              destructiveHint: false,
+              openWorldHint: false,
+            },
+          },
+          async ({ limit }) => {
+            try {
+              const { data: authData, error: authError } = await supabase.auth.getUser();
+              if (authError || !authData.user) return toolError("Sign in to Citiviser to view your inquiries.");
+
+              const { data, error } = await supabase
+                .from("leads")
+                .select("id,venue_id,event_date,guest_count,event_type,status,host_quote_amount,expires_at,created_at")
+                .eq("guest_uid", authData.user.id)
+                .is("deleted_at", null)
+                .order("created_at", { ascending: false })
+                .limit(limit);
+
+              if (error || !data) return toolError("Your inquiries are temporarily unavailable.");
+
+              const output = {
+                inquiries: data.map((row) => ({
+                  id: String(row.id),
+                  venueId: String(row.venue_id),
+                  eventDate: String(row.event_date),
+                  guestCount: Number(row.guest_count),
+                  eventType: String(row.event_type),
+                  status: String(row.status),
+                  quoteAmountINR: row.host_quote_amount === null ? null : Number(row.host_quote_amount),
+                  expiresAt: row.expires_at === null ? null : String(row.expires_at),
+                  createdAt: String(row.created_at),
+                })),
+              };
+              return textResult(output, JSON.stringify(output));
+            } catch {
+              return toolError("Your inquiries are temporarily unavailable.");
+            }
+          },
+        );
+
+        return server;
+      });
+
+      return handler.fetch(_req);
+    },
+  ),
+);
