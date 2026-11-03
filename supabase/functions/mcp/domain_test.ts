@@ -1,4 +1,6 @@
 import {
+  ACTIVE_EVENT_BOOKING_STATUSES,
+  isWithinMaxPriceINR,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
   matchesGuestCapacity,
@@ -72,4 +74,23 @@ Deno.test("public projection never returns host contact, UPI, or ownership field
   assertFalse("ownerUid" in publicVenue);
   assertFalse("ownerPhone" in publicVenue);
   assertFalse("hostUpiId" in publicVenue);
+});
+
+Deno.test("active booking states match the database uniqueness contract", () => {
+  assertEquals(
+    ACTIVE_EVENT_BOOKING_STATUSES,
+    ["slot_locked", "utr_submitted", "confirmed"],
+  );
+  assertFalse((ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("completed"));
+  assertFalse((ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("cancelled"));
+  assertFalse((ACTIVE_EVENT_BOOKING_STATUSES as readonly string[]).includes("refunded"));
+});
+
+Deno.test("maximum price filtering compares numeric INR values, not text ordering", () => {
+  assert(isWithinMaxPriceINR("10000.00", 15000));
+  assert(isWithinMaxPriceINR(999, 1000));
+  assertFalse(isWithinMaxPriceINR("10000.00", 9000));
+  assertFalse(isWithinMaxPriceINR("not-a-price", 15000));
+  assertFalse(isWithinMaxPriceINR(null, 15000));
+  assertFalse(isWithinMaxPriceINR("100", 0));
 });

@@ -1,5 +1,8 @@
 type JsonRecord = Record<string, unknown>;
 
+const MAX_MCP_REQUEST_BYTES = 64 * 1024;
+const MAX_TOOLS_LIST_RESPONSE_BYTES = 1_000_000;
+
 function asRecord(value: unknown): JsonRecord | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as JsonRecord
@@ -7,7 +10,88 @@ function asRecord(value: unknown): JsonRecord | null {
 }
 
 /**
- * MCP SDK v2.4 exposes arbitrary tool metadata through the _meta field.
+ * Inspect a bounded copy of a Streamable HTTP request before it enters
+ * Supabase middleware. The cloned stream is fully consumed here, so no
+ * unread tee branch is retained while the MCP handler performs work.
+ */
+export async function inspectJsonRpcRequest(
+  request: Request,
+  maxBytes = MAX_MCP_REQUEST_BYTES,
+): Promise<{ method: string | null; tooLarge: boolean }> {
+  if (request.method !== "POST" || !request.body) {
+    return { method: null, tooLarge: false };
+  }
+
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null) {
+    const declaredLength = Number(contentLength);
+    if (
+      Number.isFinite(declaredLength) &&
+      declaredLength >= 0 &&
+      declaredLength > maxBytes
+    ) {
+      return { method: null, tooLarge: true };
+    }
+  }
+
+  let reader: ReadableStreamDefaultReader<Uint8Array>;
+  try {
+    const body = request.clone().body;
+    if (!body) return { method: null, tooLarge: false };
+    reader = body.getReader();
+  } catch {
+    return { method: null, tooLarge: false };
+  }
+
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        // Do not await cancellation of one tee branch: its promise can remain
+        // pending until the untouched request branch is consumed downstream.
+        void reader.cancel().catch(() => {});
+        return { method: null, tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { method: null, tooLarge: false };
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // The stream may already have been cancelled after the size limit.
+    }
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    const method = asRecord(parsed)?.method;
+    return {
+      method: typeof method === "string" ? method : null,
+      tooLarge: false,
+    };
+  } catch {
+    return { method: null, tooLarge: false };
+  }
+}
+
+/**
+ * MCP SDK v2.4 exposes arbitrary tool metadata through _meta.
  * ChatGPT also consumes securitySchemes at the top level of each tools/list
  * descriptor. Mirror the registered scheme into that extension without
  * changing any other tools/list fields or tool-call payloads.
@@ -74,24 +158,12 @@ export function transformToolsListBody(
 }
 
 /**
- * Limit the compatibility transform to tools/list. Other MCP responses, HTTP
- * headers and transport behavior are left untouched. Only the small tool-list
- * response is buffered; Citiviser currently has four tools.
+ * Apply the compatibility extension only after the outer request wrapper has
+ * identified tools/list. The body is small and bounded by MCP tool count.
  */
 export async function addOpenAIToolSecuritySchemes(
-  request: Request,
   response: Response,
 ): Promise<Response> {
-  if (request.method !== "POST") return response;
-
-  let rpcRequest: unknown;
-  try {
-    rpcRequest = await request.clone().json();
-  } catch {
-    return response;
-  }
-  if (asRecord(rpcRequest)?.method !== "tools/list") return response;
-
   const contentType = response.headers.get("content-type") ?? "";
   if (
     !contentType.toLowerCase().includes("application/json") &&
@@ -101,7 +173,7 @@ export async function addOpenAIToolSecuritySchemes(
   }
 
   const body = await response.clone().text();
-  if (body.length > 1_000_000) return response;
+  if (body.length > MAX_TOOLS_LIST_RESPONSE_BYTES) return response;
 
   const transformed = transformToolsListBody(body, contentType);
   if (transformed === body) return response;
@@ -119,17 +191,45 @@ export async function addOpenAIToolSecuritySchemes(
   });
 }
 
+function requestTooLargeResponse(): Response {
+  return new Response(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: null,
+      error: {
+        code: -32600,
+        message: "MCP request body exceeds the 65536-byte limit.",
+      },
+    }),
+    {
+      status: 413,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "POST, OPTIONS",
+        "access-control-allow-headers":
+          "authorization, apikey, content-type, accept, x-client-info, x-supabase-api-version, mcp-session-id, mcp-protocol-version, last-event-id",
+      },
+    },
+  );
+}
+
 /**
- * Clone the JSON-RPC request before dispatching it to the MCP handler.
- * The handler consumes the request body; inspecting that same Request after
- * dispatch makes Request.clone() throw and silently skips ChatGPT's required
- * top-level tools/list securitySchemes compatibility transform.
+ * This wrapper must sit outside Supabase's middleware pipeline. The pipeline
+ * may inspect/consume a request body before the application handler runs.
+ * Read and fully consume a bounded clone first, then dispatch the untouched
+ * original request. Only tools/list responses get the ChatGPT transform.
  */
 export async function dispatchWithOpenAIToolSecuritySchemes(
   request: Request,
   dispatch: (request: Request) => Promise<Response>,
 ): Promise<Response> {
-  const compatibilityRequest = request.clone();
+  const inspection = await inspectJsonRpcRequest(request);
+  if (inspection.tooLarge) return requestTooLargeResponse();
+
   const response = await dispatch(request);
-  return addOpenAIToolSecuritySchemes(compatibilityRequest, response);
+  if (inspection.method !== "tools/list") return response;
+
+  return addOpenAIToolSecuritySchemes(response);
 }

@@ -7,7 +7,9 @@ import {
 import { z } from "zod";
 import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
+  ACTIVE_EVENT_BOOKING_STATUSES,
   isFutureOrTodayInKolkata,
+  isWithinMaxPriceINR,
   matchesGuestCapacity,
   type PublicVenueRow,
   toPublicVenue,
@@ -81,8 +83,7 @@ function authUnavailable() {
   return toolError("Citiviser authentication is temporarily unavailable.");
 }
 
-Deno.serve(
-  pipeline(
+const handleWithOAuthPipeline = pipeline(
     [withOAuthProtectedResource()],
     async (request, resourceContext) => {
       // Resolve auth inside the request so tools/list can be discovered before
@@ -188,10 +189,6 @@ Deno.serve(
               if (city) query = query.eq("city", city);
               if (category) query = query.eq("property_type", category);
               if (listingType) query = query.eq("listing_type", listingType);
-              if (maxPriceINR !== undefined) {
-                query = query.lte("price", maxPriceINR);
-              }
-
               const { data, error } = await query;
               if (error || !data) {
                 return toolError("Venue search is temporarily unavailable.");
@@ -234,6 +231,15 @@ Deno.serve(
               if (guestCount !== undefined) {
                 rows = rows.filter((row) =>
                   matchesGuestCapacity(row, guestCount)
+                );
+              }
+              // Production stores venues.price as text. Applying PostgREST
+              // .lte() would compare text lexicographically (e.g. "10000" and
+              // "900"), so apply the budget predicate to normalized numeric
+              // values instead.
+              if (maxPriceINR !== undefined) {
+                rows = rows.filter((row) =>
+                  isWithinMaxPriceINR(row.price, maxPriceINR)
                 );
               }
               const venues = rows.slice(0, limit).map(toPublicVenue);
@@ -466,12 +472,7 @@ Deno.serve(
                 .select("id", { count: "exact", head: true })
                 .eq("venue_id", venueId)
                 .eq("event_date", eventDate)
-                .in("status", [
-                  "slot_locked",
-                  "utr_submitted",
-                  "confirmed",
-                  "completed",
-                ])
+                .in("status", ACTIVE_EVENT_BOOKING_STATUSES)
                 .is("deleted_at", null);
 
               if (error || count === null) {
@@ -585,10 +586,17 @@ Deno.serve(
         return server;
       });
 
-      return dispatchWithOpenAIToolSecuritySchemes(
-        request,
-        (mcpRequest) => handler.fetch(mcpRequest),
-      );
+      return handler.fetch(request);
     },
   ),
+);
+
+// The request-size guard and tools/list inspector must wrap the entire
+// Supabase middleware pipeline. Middleware may clone/consume a request before
+// the downstream MCP callback; inspecting it there is too late.
+Deno.serve((request, info) =>
+  dispatchWithOpenAIToolSecuritySchemes(
+    request,
+    (mcpRequest) => handleWithOAuthPipeline(mcpRequest, info),
+  )
 );
