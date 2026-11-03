@@ -6,6 +6,7 @@ import {
   hasRequiredMcpOAuthScopes,
   isAllowedMcpOAuthScopeRequest,
   isAllowedOAuthConsentApproval,
+  isOAuthRedirectResponseForRegisteredUri,
   isSafeOAuthRedirectUrl,
   normalizeOAuthGrant,
   parseRequestedOAuthScopes,
@@ -294,5 +295,57 @@ describe("revokeOAuthGrantWithAccessToken", () => {
       if (originalAnonKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
       else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = originalAnonKey;
     }
+  });
+});
+
+
+describe("isOAuthRedirectResponseForRegisteredUri", () => {
+  const registered = "https://chatgpt.com/connector/callback";
+
+  it("allows the registered HTTPS callback with OAuth response parameters", () => {
+    expect(isOAuthRedirectResponseForRegisteredUri(
+      "https://chatgpt.com/connector/callback?code=one-time-code&state=csrf-state",
+      registered,
+    )).toBe(true);
+    expect(isOAuthRedirectResponseForRegisteredUri(
+      "https://chatgpt.com/connector/callback?error=access_denied&state=csrf-state",
+      registered,
+    )).toBe(true);
+  });
+
+  it("rejects a different HTTPS origin or callback path", () => {
+    expect(isOAuthRedirectResponseForRegisteredUri(
+      "https://attacker.example/connector/callback?code=one-time-code",
+      registered,
+    )).toBe(false);
+    expect(isOAuthRedirectResponseForRegisteredUri(
+      "https://chatgpt.com/other/callback?code=one-time-code",
+      registered,
+    )).toBe(false);
+  });
+
+  it("rejects fragments and redirects that downgrade registered HTTPS", () => {
+    expect(isOAuthRedirectResponseForRegisteredUri(
+      "https://chatgpt.com/connector/callback#access_token=secret",
+      registered,
+    )).toBe(false);
+    expect(isOAuthRedirectResponseForRegisteredUri(
+      "http://chatgpt.com/connector/callback?code=one-time-code",
+      registered,
+      true,
+    )).toBe(false);
+  });
+
+  it("supports explicit loopback callbacks only when local development is enabled", () => {
+    expect(isOAuthRedirectResponseForRegisteredUri(
+      "http://127.0.0.1:6274/callback?code=one-time-code&state=csrf-state",
+      "http://127.0.0.1:6274/callback",
+      true,
+    )).toBe(true);
+    expect(isOAuthRedirectResponseForRegisteredUri(
+      "http://127.0.0.1:6274/callback?code=one-time-code",
+      "http://127.0.0.1:6274/callback",
+      false,
+    )).toBe(false);
   });
 });
