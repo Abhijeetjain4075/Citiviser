@@ -67,7 +67,7 @@ function publicAvailabilityNote(available: boolean, checkedAt: string): string {
 Deno.serve(
   pipeline(
     [withOAuthProtectedResource(), withSupabase({ auth: "user" })],
-    async (_req, { supabase }) => {
+    async (_req, { supabase, supabaseAdmin }) => {
       // A new server and handler per request; Edge Functions are stateless.
       const handler = createMcpHandler(() => {
         const server = new McpServer({
@@ -113,7 +113,12 @@ Deno.serve(
           },
           async ({ city, category, listingType, maxPriceINR, guestCount, limit }) => {
             try {
-              let query = supabase
+              // The production Data API deliberately denies direct venue SELECT
+              // to anon/authenticated roles. This server-side admin client is safe
+              // here only because the request was authenticated by withSupabase,
+              // the query hard-filters published + owned + non-deleted listings,
+              // and the selected columns are an explicit public allowlist.
+              let query = supabaseAdmin
                 .from("venues")
                 .select(PUBLIC_VENUE_COLUMNS)
                 .eq("status", "published")
@@ -191,7 +196,9 @@ Deno.serve(
           },
           async ({ venueId }) => {
             try {
-              const { data, error } = await supabase
+              // See search_venues: this is a server-side, public-field projection
+              // following a verified user token, never an exposed admin capability.
+              const { data, error } = await supabaseAdmin
                 .from("venues")
                 .select(PUBLIC_VENUE_COLUMNS)
                 .eq("id", venueId)
@@ -258,7 +265,9 @@ Deno.serve(
                 return toolError("Choose a valid date that is today or later in India time.");
               }
 
-              const { data: venue, error: venueError } = await supabase
+              // Use the server-side client for a verified venue lookup; users have
+              // no direct SELECT grant on the venues table in the production Data API.
+              const { data: venue, error: venueError } = await supabaseAdmin
                 .from("venues")
                 .select("id, listing_type")
                 .eq("id", venueId)
@@ -282,7 +291,11 @@ Deno.serve(
                 return textResult(output, JSON.stringify(output));
               }
 
-              const { count, error } = await supabase
+              // A user-scoped query would only see bookings where this caller is
+              // guest or host under bookings_select_party and could falsely report
+              // availability. Count matching records server-side and disclose only
+              // the boolean aggregate; never return booking rows or identifiers.
+              const { count, error } = await supabaseAdmin
                 .from("bookings")
                 .select("id", { count: "exact", head: true })
                 .eq("venue_id", venueId)
