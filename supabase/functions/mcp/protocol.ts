@@ -119,7 +119,6 @@ export async function addOpenAIToolSecuritySchemes(
   });
 }
 
-
 /**
  * Clone the JSON-RPC request before dispatching it to the MCP handler.
  * The handler consumes the request body; inspecting that same Request after
