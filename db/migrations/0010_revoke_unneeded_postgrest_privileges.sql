@@ -58,9 +58,43 @@ BEGIN
 END
 $enable_public_rls$;
 
--- Revoke object access separately from row filtering. REVOKE on a table also
--- removes explicit column grants. Include PUBLIC because both browser roles
--- can inherit PUBLIC privileges.
+-- Column ACLs are separate from table ACLs. Revoke every explicit column
+-- privilege first, including grants on tables/views that were added after
+-- migration 0007. This is essential: a residual column SELECT would remain a
+-- direct PostgREST path even after the table-level ACL is removed.
+DO $revoke_column_acl$
+DECLARE
+  relation record;
+  column_list text;
+BEGIN
+  FOR relation IN
+    SELECT c.oid::regclass AS relation_oid
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relkind IN ('r', 'p', 'v', 'f')
+     ORDER BY c.relname
+  LOOP
+    SELECT string_agg(format('%I', a.attname), ', ' ORDER BY a.attnum)
+      INTO column_list
+      FROM pg_attribute a
+     WHERE a.attrelid = relation.relation_oid
+       AND a.attnum > 0
+       AND NOT a.attisdropped;
+
+    IF column_list IS NOT NULL THEN
+      EXECUTE format(
+        'REVOKE ALL (%s) ON TABLE %s FROM PUBLIC, anon, authenticated',
+        column_list,
+        relation.relation_oid
+      );
+    END IF;
+  END LOOP;
+END
+$revoke_column_acl$;
+
+-- Revoke object access separately from row filtering. Include PUBLIC because
+-- both browser roles can inherit PUBLIC privileges.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public
   FROM PUBLIC, anon, authenticated;
 
