@@ -30,6 +30,24 @@ AS $function$
   SELECT 'sensitive-probe';
 $function$;
 
+-- Model Supabase's separate GraphQL entry point. It remains executable to
+-- browser roles, but is SECURITY INVOKER and must lose access to the base
+-- public table when migration 0010 revokes direct privileges.
+CREATE SCHEMA graphql_public;
+GRANT USAGE ON SCHEMA graphql_public TO anon, authenticated;
+CREATE FUNCTION graphql_public.oauth_data_api_probe()
+RETURNS text
+LANGUAGE sql
+SECURITY INVOKER
+AS $function$
+  SELECT private_payload
+    FROM public.oauth_data_api_probe
+   ORDER BY id
+   LIMIT 1;
+$function$;
+GRANT EXECUTE ON FUNCTION graphql_public.oauth_data_api_probe()
+  TO anon, authenticated;
+
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public
   TO anon, authenticated;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public
