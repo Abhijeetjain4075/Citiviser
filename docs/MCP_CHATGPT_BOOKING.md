@@ -1,0 +1,126 @@
+# Citiviser MCP for ChatGPT — implementation RFC
+
+**Status:** Architecture approved for engineering work; not deployed; booking tools are blocked pending identity, data-recovery and transaction prerequisites.  
+**Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
+**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (reserved design only; does not exist yet)
+
+## Product contract
+
+Citiviser MCP lets a user connect Citiviser to an MCP-compatible assistant, discover host-owned public event venues and stays, inspect listing details, check a database availability snapshot, submit a booking/quote request, and track that request.
+
+A successful `create_booking_request` is **not a reservation or payment**. The existing business workflow remains:
+
+1. Guest sends a date-and-requirements inquiry.
+2. Host reviews the request and sends a quote.
+3. Guest reviews the amount, inclusions, expiry and terms.
+4. Guest pays the host directly using UPI.
+5. Guest submits the UTR on Citiviser.
+6. Host verifies the transfer against the host's bank statement and confirms the booking.
+
+The first MCP release must not accept UTRs, initiate or claim to verify a payment, confirm/cancel/refund a booking, or imply that availability is guaranteed by the host.
+
+## Runtime architecture
+
+Use the official Supabase Edge Function MCP deployment pattern:
+
+- Supabase Edge Function, stateless request handling, Streamable HTTP transport.
+- Official MCP TypeScript Server SDK v2, currently documented at `@modelcontextprotocol/server`.
+- Supabase Auth OAuth 2.1 as authorization server.
+- `@supabase/middleware` and `@supabase/server` for protected-resource discovery and verified, user-scoped Supabase access.
+- Next.js consent route hosted by Citiviser; explicit consent and revocation.
+- Postgres transaction/RPC for any booking-request mutation. No in-memory locks or idempotency.
+- No service-role key in ChatGPT, tool arguments, or returned content.
+
+This is preferable to creating a new independently hosted service. The official Supabase guide documents the same deployment pattern for ChatGPT and other MCP clients:
+https://supabase.com/docs/guides/ai-tools/byo-mcp
+
+## Initial tool contract
+
+| Tool | Auth | Side effect | Contract |
+|---|---|---|---|
+| `search_venues` | OAuth-linked user | Read only | Return only currently published, owned, non-deleted listings and explicit public fields |
+| `get_venue_details` | OAuth-linked user | Read only | No owner phone/email, UPI ID, owner UID, private metadata, or unverified evidence |
+| `check_availability` | OAuth-linked user | Read only | Aggregate result only; database snapshot, not host guarantee |
+| `create_booking_request` | OAuth required | Creates inquiry | Identity from token + unique reviewed profile mapping; transactional, idempotent, rate-limited; returns request ID/status and an absolute Citiviser URL |
+| `get_my_booking_requests` | OAuth required | Read only | Only requests belonging to the authenticated user; minimum fields |
+
+Every tool needs explicit schemas, user-facing titles/descriptions, accurate `securitySchemes`, and truthful read-only/destructive/open-world annotations. The server must enforce authorization independently of the model.
+
+## Booking mutation contract
+
+The request-creation RPC must:
+
+- Read authenticated identity from `auth.uid()`; do not accept a guest UID from the tool.
+- Resolve exactly one reviewed row in `public.users` via the authoritative Supabase UID crosswalk. Reject zero or multiple matches.
+- Lock the venue first, then validate that it is published, non-deleted, owned, and currently accepts inquiries.
+- Validate event date in India local time, capacity, listing type, and required booking fields.
+- Enforce account and network rate limits in shared storage; fail closed on limiter failure.
+- Accept a client-generated idempotency key and return the same request for a replay.
+- Insert the lead and the minimal audit/notification intent atomically.
+- Use a fixed search path, schema-qualified identifiers, a narrowly granted execute privilege, and a function body that always checks `auth.uid()`.
+- Never modify venue ownership, verification, pricing, UPI details, or booking status.
+- Preserve the app's parent-venue-first row lock order.
+- Return only request ID, current request status and a URL; no private host or guest information.
+
+## Availability contract
+
+For event venues, availability semantics must agree with the app's event date/slot model.
+
+For stays, dates are a half-open interval `[check_in, check_out)`. Two ranges overlap exactly when:
+
+`existing_check_in < requested_check_out AND existing_check_out > requested_check_in`
+
+Adjacent stays (where one checkout equals the next check-in) do not overlap. A missing checkout date must be handled under an explicitly reviewed legacy rule, not silently interpreted as an arbitrary duration.
+
+The MCP server must call one canonical database function used by the website and AI assistant. It must not create a second availability implementation that can drift.
+
+## OAuth and ChatGPT connection
+
+Production requirements:
+
+- Enable Supabase OAuth 2.1 Server deliberately; it is beta as of this RFC.
+- Move Auth JWT signing to an asymmetric ES256 or RS256 key and verify through the JWKS endpoint. The Supabase authenticated-MCP guide requires asymmetric signing for its helper; do not assume legacy HS256 is accepted.
+- Authorization Code + PKCE S256, no implicit flow, no password grant, exact redirect URI allowlist.
+- Echo the requested `resource` through authorization and token exchange and ensure the access token is valid for this MCP resource.
+- Refresh tokens must be issued, rotated and revoked correctly; verify discovery advertises the needed offline/refresh support.
+- Host the RFC 9728 protected-resource metadata at the Edge Function and return the expected `WWW-Authenticate` challenge on unauthenticated requests.
+- A consent screen must identify the OAuth client, show the scopes/data/actions being requested, permit denial, and provide a way to revoke grants.
+- Dynamic client registration is a risk boundary. Enable only after client review, redirect validation, consent and grant revocation are tested. Monitor and revoke suspicious clients.
+
+Official implementation guidance:
+- https://supabase.com/docs/guides/ai-tools/byo-mcp
+- https://supabase.com/docs/guides/auth/oauth-server
+- https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication
+- https://developers.openai.com/plugins/build/auth
+- https://developers.openai.com/plugins/build/mcp-server
+
+## Current blockers — must be resolved first
+
+1. **Identity crosswalk (#23):** live user profile mappings are ambiguous. Do not enable MCP writes until per-user mapping is unique, reviewed and tested.
+2. **Production recovery (#87):** the Supabase Free project does not provide the claimed daily PITR capability. External encrypted DB + asset backups and a successful isolated restore are prerequisites to any schema change.
+3. **Grants and migration history (#26):** Production is still at migration 0007; reconcile all source migrations and effective grants/RLS before adding an RPC or function.
+4. **Stay date integrity (#86):** date-range overlap is not yet consistent across all app, AI, and database paths.
+5. **Durable notifications (#28):** an inquiry must not appear complete to a guest while host delivery silently fails.
+6. **Verified inventory (#42):** the public catalogue currently has no verified, host-owned bookable listings. The MCP must return an honest empty result until onboarding produces real, approved inventory.
+7. **OAuth config:** the Production OAuth server, asymmetric signer, consent page, DCR policy, audience handling and refresh behavior are not yet verified.
+
+## Verification before release
+
+- MCP Inspector: initialize, tool list, schemas, every tool, malformed/oversized input, unsupported methods, concurrent stateless requests.
+- OAuth: discovery, client registration/CIMD, consent approve/deny, PKCE mismatch, redirect mismatch, wrong issuer/resource/audience, expired/not-yet-valid/revoked token, refresh rotation and grant revocation.
+- Authorization: anonymous cannot mutate/read private data; user A cannot read user B; caller-supplied IDs/roles are ignored; 0 or >1 profile matches fail closed.
+- Booking: same idempotency key returns same inquiry; concurrency and rate-limit tests; deleted/unpublished/ownerless venue rejection; capacity/date validation; lead is never called a confirmed booking.
+- Availability: event conflict, Stay one-night, same-day turnover, overlap/adjacent intervals, legacy null checkout handling, cancellation/deletion, concurrent requests.
+- Operations: no secrets/PII in logs, bounded request body and tool output, timeouts, rate limits, metrics, alert delivery, incident/runbook, rollback and feature flag.
+- ChatGPT: scan tools, complete OAuth, test natural-language direct and indirect requests, and publish only after human review.
+
+## ChatGPT availability caveat
+
+ChatGPT's custom MCP write-action support is plan/workspace dependent. Current OpenAI Help guidance says full MCP write/modify support is rolling out for Business, Enterprise and Edu; Pro is limited to read/fetch custom server permissions, and Free should not be assumed to support custom write-enabled apps. This is a platform restriction, not something Citiviser can override:
+https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
+
+Citiviser can still expose one standards-compliant endpoint for other MCP clients and eligible ChatGPT workspaces. Do not claim "any ChatGPT user can book" until OpenAI enables the required write-capable connection for that user's plan.
+
+## Release policy
+
+No production OAuth settings, JWT signing keys, database migrations/RPCs, RLS/grants, secrets, Edge Function deployments, Storage settings, customer records or Vercel configuration may be changed as part of this architecture-only change. Build and test in isolation, complete the prerequisites above, then use a feature-flagged staged rollout with explicit release approval.
