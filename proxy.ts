@@ -9,6 +9,7 @@ import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
 import { isKnownCityRouteSlug } from "@/lib/cityRouteAllowlist";
+import { getBaseUrl } from "@/lib/site";
 
 const applyTechnicalHeaders = (res: NextResponse) => {
   res.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
@@ -124,7 +125,7 @@ export async function proxy(req: NextRequest) {
   }
 
   function loginRedirect() {
-    const url = new URL("https://citiviser.vercel.app/");
+    const url = new URL("/", getBaseUrl());
     url.searchParams.set("auth", "required");
     url.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search);
     return redirectWithCookies(url);
