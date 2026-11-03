@@ -31,6 +31,9 @@ export async function inspectJsonRpcRequest(
       declaredLength >= 0 &&
       declaredLength > maxBytes
     ) {
+      // Rejecting the request must cancel the original upload stream as well;
+      // otherwise a large or never-ending body can continue consuming resources.
+      if (request.body) void request.body.cancel().catch(() => {});
       return { method: null, tooLarge: true };
     }
   }
@@ -55,9 +58,11 @@ export async function inspectJsonRpcRequest(
 
       totalBytes += value.byteLength;
       if (totalBytes > maxBytes) {
-        // Do not await cancellation of one tee branch: its promise can remain
-        // pending until the untouched request branch is consumed downstream.
-        void reader.cancel().catch(() => {});
+        // Request.clone() tees the upload. Cancel both tee branches; cancelling
+        // only the inspected branch can leave the original source pulling data.
+        const cancellations: Promise<unknown>[] = [reader.cancel()];
+        if (request.body) cancellations.push(request.body.cancel());
+        void Promise.allSettled(cancellations);
         return { method: null, tooLarge: true };
       }
       chunks.push(value);
@@ -239,6 +244,25 @@ function transformSseResponse(response: Response): Response {
           const rawLine = pending.slice(0, newline);
           const hasCarriageReturn = rawLine.endsWith("\r");
           const line = hasCarriageReturn ? rawLine.slice(0, -1) : rawLine;
+          // Enforce the limit even when an oversized line and LF arrive in the
+          // same upstream chunk. Never JSON.parse/re-serialize oversized lines.
+          if (
+            line.length > MAX_SSE_LINE_BYTES ||
+            encoder.encode(line).byteLength > MAX_SSE_LINE_BYTES
+          ) {
+            controller.enqueue(
+              encoder.encode(rawLine + (hasCarriageReturn ? "\r" : "") + "\n"),
+            );
+            const remainder = pending.slice(newline + 1);
+            for (let offset = 0; offset < remainder.length; offset += 64 * 1024) {
+              controller.enqueue(
+                encoder.encode(remainder.slice(offset, offset + 64 * 1024)),
+              );
+            }
+            pending = "";
+            passthrough = true;
+            return;
+          }
           const transformed = transformSseDataLine(line);
           controller.enqueue(
             encoder.encode(
@@ -251,7 +275,10 @@ function transformSseResponse(response: Response): Response {
 
         // A pathological single SSE line must not grow without bound. Once
         // encountered, pass the remainder of this stream through unchanged.
-        if (pending.length > MAX_SSE_LINE_BYTES) {
+        if (
+          pending.length > MAX_SSE_LINE_BYTES ||
+          encoder.encode(pending).byteLength > MAX_SSE_LINE_BYTES
+        ) {
           controller.enqueue(encoder.encode(pending));
           pending = "";
           passthrough = true;

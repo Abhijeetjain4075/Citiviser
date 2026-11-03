@@ -400,3 +400,81 @@ Deno.test(
     assertEquals(result, response);
   },
 );
+
+
+Deno.test("complete oversized SSE data lines bypass JSON parsing and rewriting", async () => {
+  const payload = {
+    jsonrpc: "2.0",
+    id: 20,
+    result: {
+      tools: [{
+        name: "search_venues",
+        _meta: { securitySchemes: schemes },
+        padding: "x".repeat(1_000_100),
+      }],
+    },
+  };
+  const original =
+    "data: " + JSON.stringify(payload) + "\n\n";
+  const response = new Response(original, {
+    headers: { "content-type": "text/event-stream" },
+  });
+  const transformed = await addOpenAIToolSecuritySchemes(response);
+  assertEquals(await transformed.text(), original);
+});
+
+Deno.test("content-length rejection cancels the original request body", async () => {
+  let sourceCancelled = false;
+  const source = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("{}"));
+    },
+    cancel() {
+      sourceCancelled = true;
+    },
+  });
+  const request = new Request("https://citiviser.example/functions/v1/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "content-length": String(70 * 1024),
+    },
+    body: source,
+  });
+
+  const inspection = await inspectJsonRpcRequest(request);
+  assertEquals(inspection.tooLarge, true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(sourceCancelled, true);
+});
+
+Deno.test("streamed request rejection cancels both cloned upload branches", async () => {
+  let sourceCancelled = false;
+  const source = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(
+        new TextEncoder().encode(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 21,
+            method: "tools/call",
+            params: { padding: "x".repeat(70 * 1024) },
+          }),
+        ),
+      );
+    },
+    cancel() {
+      sourceCancelled = true;
+    },
+  });
+  const request = new Request("https://citiviser.example/functions/v1/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: source,
+  });
+
+  const inspection = await inspectJsonRpcRequest(request);
+  assertEquals(inspection.tooLarge, true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(sourceCancelled, true);
+});
