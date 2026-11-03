@@ -54,6 +54,7 @@ Deno.test("public projection never returns host contact, UPI, or ownership field
     description: "A sample venue",
     short_desc: "Sample",
     cancellation_policy: "Moderate",
+    owner_uid: null,
   });
   assertEquals(publicVenue.name, "Sample Venue");
   assertEquals(publicVenue.priceINR, 25000);
