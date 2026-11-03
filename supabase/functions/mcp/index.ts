@@ -5,7 +5,7 @@ import {
   withOAuthProtectedResource,
 } from "@supabase/server";
 import { z } from "zod";
-import { addOpenAIToolSecuritySchemes } from "./protocol.ts";
+import { handleMcpWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   isFutureOrTodayInKolkata,
   matchesGuestCapacity,
@@ -573,8 +573,10 @@ Deno.serve(
         return server;
       });
 
-      const response = await handler.fetch(request);
-      return addOpenAIToolSecuritySchemes(request, response);
+      return handleMcpWithOpenAIToolSecuritySchemes(
+        request,
+        (handlerRequest) => handler.fetch(handlerRequest),
+      );
     },
   ),
 );

@@ -118,3 +118,18 @@ export async function addOpenAIToolSecuritySchemes(
     headers,
   });
 }
+
+
+/**
+ * Dispatch with a clone so the original request body remains readable by the
+ * ChatGPT compatibility transform after the MCP handler consumes its copy.
+ * Without this boundary device, the transform sees bodyUsed=true and silently
+ * leaves OAuth schemes only inside _meta.
+ */
+export async function handleMcpWithOpenAIToolSecuritySchemes(
+  request: Request,
+  handler: (request: Request) => Promise<Response>,
+): Promise<Response> {
+  const response = await handler(request.clone());
+  return addOpenAIToolSecuritySchemes(request, response);
+}
