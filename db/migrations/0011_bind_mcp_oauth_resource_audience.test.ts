@@ -42,8 +42,8 @@ describe("0011 resource-bound MCP OAuth audience", () => {
   });
 
   it("requires the token's MCP resource audience at the Edge Function", () => {
-    expect(domainSource).toContain(
-      'CITIVISER_MCP_RESOURCE_URI = "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp"',
+    expect(domainSource).toMatch(
+      /CITIVISER_MCP_RESOURCE_URI\s*=\s*"https:\/\/ckdcdelruphylesnmwjv\.supabase\.co\/functions\/v1\/mcp"/,
     );
     expect(indexSource).toContain("audience: CITIVISER_MCP_RESOURCE_URI");
   });
