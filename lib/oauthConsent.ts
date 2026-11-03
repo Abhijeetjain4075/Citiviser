@@ -140,3 +140,61 @@ export function isAllowedMcpOAuthScopeRequest(value: unknown): boolean {
   return requested.length === REQUIRED_MCP_SCOPES.length &&
     REQUIRED_MCP_SCOPES.every((scope) => requested.includes(scope));
 }
+
+export function isAllowedOAuthConsentApproval(
+  scopeValue: unknown,
+  redirectUri: unknown,
+  allowLocalhostHttp = false,
+): boolean {
+  return isAllowedMcpOAuthScopeRequest(scopeValue) &&
+    isSafeOAuthRedirectUrl(redirectUri, allowLocalhostHttp);
+}
+
+export async function revokeOAuthGrantWithAccessToken(
+  supabaseUrl: string,
+  publishableKey: string,
+  accessToken: string,
+  clientId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  if (!publishableKey.trim() || !accessToken.trim()) {
+    throw new Error("OAuth revocation credentials are unavailable.");
+  }
+  if (!clientId.trim() || clientId.length > 255) {
+    throw new Error("OAuth client identifier is invalid.");
+  }
+
+  let projectUrl: URL;
+  try {
+    projectUrl = new URL(supabaseUrl);
+  } catch {
+    throw new Error("Supabase project URL is invalid.");
+  }
+
+  const isLocalDevelopment = projectUrl.protocol === "http:" &&
+    ["localhost", "127.0.0.1", "[::1]", "::1"].includes(projectUrl.hostname);
+  if (
+    (projectUrl.protocol !== "https:" && !isLocalDevelopment) ||
+    projectUrl.username ||
+    projectUrl.password
+  ) {
+    throw new Error("Supabase project URL must use HTTPS.");
+  }
+
+  const endpoint = new URL("/auth/v1/user/oauth/grants", projectUrl.origin);
+  endpoint.searchParams.set("client_id", clientId);
+
+  const response = await fetchImpl(endpoint.toString(), {
+    method: "DELETE",
+    headers: {
+      apikey: publishableKey,
+      Authorization: "Bearer " + accessToken,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error("Supabase could not revoke the selected OAuth grant.");
+  }
+}
