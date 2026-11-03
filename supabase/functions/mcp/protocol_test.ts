@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import {
   addTopLevelSecuritySchemes,
+  handleMcpWithOpenAIToolSecuritySchemes,
   transformToolsListBody,
 } from "./protocol.ts";
 
@@ -106,4 +107,81 @@ Deno.test("SSE tools/list response receives the top-level security scheme", () =
 Deno.test("malformed and unrelated SSE frames are left unchanged", () => {
   const body = "event: ping\ndata: not-json\n\n";
   assertEquals(transformToolsListBody(body, "text/event-stream"), body);
+});
+
+
+Deno.test("handler body consumption does not suppress top-level security schemes", async () => {
+  const request = new Request("https://example.com/functions/v1/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 12,
+      method: "tools/list",
+      params: {},
+    }),
+  });
+  const payload = {
+    jsonrpc: "2.0",
+    id: 12,
+    result: {
+      tools: [{
+        name: "search_venues",
+        _meta: { securitySchemes: schemes },
+      }],
+    },
+  };
+
+  const response = await handleMcpWithOpenAIToolSecuritySchemes(
+    request,
+    async (handlerRequest) => {
+      await handlerRequest.json(); // The MCP handler consumes its own clone.
+      return new Response(
+        `event: message\\ndata: ${JSON.stringify(payload)}\\n\\n`,
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  );
+
+  assertEquals(request.bodyUsed, false);
+  const dataLine = (await response.text()).split("\\n").find((line) =>
+    line.startsWith("data:")
+  );
+  assert(dataLine);
+  const transformed = JSON.parse(dataLine.slice(5));
+  assertEquals(
+    transformed.result.tools[0].securitySchemes,
+    schemes,
+  );
+});
+
+Deno.test("non-tools/list handler responses are returned without body rewriting", async () => {
+  const request = new Request("https://example.com/functions/v1/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 13,
+      method: "tools/call",
+      params: { name: "get_my_inquiries", arguments: { limit: 2 } },
+    }),
+  });
+  const original = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 13,
+    result: { content: [{ type: "text", text: "denied" }] },
+  });
+
+  const response = await handleMcpWithOpenAIToolSecuritySchemes(
+    request,
+    async (handlerRequest) => {
+      await handlerRequest.json();
+      return new Response(original, {
+        headers: { "content-type": "application/json" },
+      });
+    },
+  );
+
+  assertEquals(await response.text(), original);
+  assertEquals(request.bodyUsed, false);
 });
