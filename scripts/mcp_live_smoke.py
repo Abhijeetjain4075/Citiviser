@@ -307,28 +307,33 @@ def main() -> int:
         )
     print("PASS MCP tools/list: four expected tools with top-level OAuth securitySchemes")
 
-    # This call deliberately has no Authorization header and should be denied
-    # before data access, with the standard MCP tool-level linking challenge.
-    unauthenticated_result, _ = rpc_call(
-        3,
-        "tools/call",
-        {
-            "name": "search_venues",
-            "arguments": {"city": "Delhi", "limit": 1},
-        },
-        protocol_version=protocol_version,
-        session_id=session_id,
-    )
-    challenge = (
-        unauthenticated_result.get("_meta", {}).get("mcp/www_authenticate")
-        if isinstance(unauthenticated_result.get("_meta"), dict)
-        else None
-    )
-    check(
-        unauthenticated_result.get("isError") is True and isinstance(challenge, list) and challenge,
-        "Anonymous search did not fail closed with the MCP OAuth challenge",
-    )
-    print("PASS anonymous tool call: denied with mcp/www_authenticate; no data read")
+    # Probe every exposed data tool without Authorization. Each call is
+    # intentionally read-only and must fail closed before user data is read.
+    anonymous_probes = [
+        ("search_venues", {"city": "Delhi", "limit": 1}),
+        ("get_venue_details", {"venueId": "live-smoke-nonexistent-venue"}),
+        ("check_availability", {
+            "venueId": "live-smoke-nonexistent-venue",
+            "eventDate": "2099-01-01",
+        }),
+        ("get_my_inquiries", {"limit": 1}),
+    ]
+    for offset, (tool_name, arguments) in enumerate(anonymous_probes, start=3):
+        result, _ = rpc_call(
+            offset,
+            "tools/call",
+            {"name": tool_name, "arguments": arguments},
+            protocol_version=protocol_version,
+            session_id=session_id,
+        )
+        meta = result.get("_meta")
+        challenge = meta.get("mcp/www_authenticate") if isinstance(meta, dict) else None
+        check(
+            result.get("isError") is True and isinstance(challenge, list) and challenge,
+            f"Anonymous {tool_name} did not fail closed with the MCP OAuth challenge",
+        )
+        print(f"PASS anonymous {tool_name}: denied with mcp/www_authenticate; no data read")
+
     print("PASS live MCP smoke complete (no user data, bookings, payments, or writes were accessed)")
     return 0
 
