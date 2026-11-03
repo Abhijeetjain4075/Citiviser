@@ -52,3 +52,13 @@ export function hasRequiredMcpOAuthScopes(scopes: readonly string[]): boolean {
 export function hasOnlySupportedMcpOAuthScopes(scopes: readonly string[]): boolean {
   return scopes.every((scope) => REQUIRED_MCP_SCOPES.includes(scope as typeof REQUIRED_MCP_SCOPES[number]));
 }
+
+export function isAllowedMcpOAuthScopeRequest(value: unknown): boolean {
+  if (typeof value !== "string" || value.length > 2048) return false;
+  const requested = value.trim().split(/\s+/).filter(Boolean);
+  if (requested.length === 0 || requested.length > 32) return false;
+  if (requested.some((scope) => !SCOPE_TOKEN.test(scope))) return false;
+  const unique = new Set(requested);
+  return REQUIRED_MCP_SCOPES.every((scope) => unique.has(scope)) &&
+    [...unique].every((scope) => REQUIRED_MCP_SCOPES.includes(scope as typeof REQUIRED_MCP_SCOPES[number]));
+}
