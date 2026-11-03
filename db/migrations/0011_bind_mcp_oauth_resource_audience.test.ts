@@ -26,6 +26,7 @@ describe("0011 resource-bound MCP OAuth audience", () => {
     expect(migrationSql).toContain("original_audience #>> '{}'");
     expect(migrationSql).toContain("jsonb_array_elements_text");
     expect(migrationSql).toContain("client_id");
+    expect(migrationSql).toContain("event ->> 'authentication_method' IS DISTINCT FROM 'oauth'");
   });
 
   it("leaves browser sessions without OAuth client_id unchanged", () => {
