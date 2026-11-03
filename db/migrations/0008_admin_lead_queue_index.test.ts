@@ -23,12 +23,17 @@ describe("admin lead queue index", () => {
     expect(schemaSource).toContain(".where(sql`${t.deletedAt} IS NULL`)");
   });
 
-  it("registers migration 0008 after the client-grant migration 0007", () => {
-    expect(journal.entries.at(-2)).toMatchObject({
+  it("registers migration 0008 immediately after client-grant migration 0007", () => {
+    // Do not assume 0008 remains the final journal entry as new migrations are added.
+    const migrationIndex = journal.entries.findIndex(
+      (entry) => entry.tag === "0008_admin_lead_queue_index",
+    );
+    expect(migrationIndex).toBeGreaterThan(0);
+    expect(journal.entries[migrationIndex - 1]).toMatchObject({
       idx: 7,
       tag: "0007_revoke_unsafe_client_grants",
     });
-    expect(journal.entries.at(-1)).toMatchObject({
+    expect(journal.entries[migrationIndex]).toMatchObject({
       idx: 8,
       tag: "0008_admin_lead_queue_index",
       when: 1793561600000,

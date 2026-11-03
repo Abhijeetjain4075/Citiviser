@@ -12,6 +12,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { users } from "./users";
+import { venues } from "./venues";
+import { bookings, leads } from "./leads";
 
 export const blogStatusEnum = pgEnum("blog_status", [
   "draft", "pending_review", "pending", "published", "rejected",
@@ -70,6 +72,8 @@ export const blogs = pgTable(
     slugIdx:     index("blogs_slug_idx").on(t.slug).where(sql`${t.deletedAt} IS NULL`),
     statusIdx:   index("blogs_status_idx").on(t.status, t.publishedAt.desc()),
     categoryIdx: index("blogs_category_idx").on(t.category, t.publishedAt.desc()),
+    verifiedByIdx: index("blogs_verified_by_idx").on(t.verifiedBy),
+    authorUidIdx: index("blogs_author_uid_idx").on(t.authorUid),
   })
 );
 
@@ -88,14 +92,16 @@ export const notifications = pgTable(
     title:   text("title").notNull(),
     message: text("message").notNull(),
     link:    text("link"),
-    venueId: text("venue_id"),
-    bookingId: text("booking_id"),
+    venueId: text("venue_id").references(() => venues.id, { onDelete: "set null" }),
+    bookingId: text("booking_id").references(() => bookings.id, { onDelete: "set null" }),
     read:    boolean("read").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({
     uidIdx:     index("notifications_uid_idx").on(t.uid, t.read, t.createdAt.desc()),
     uidAllIdx:  index("notifications_uid_all_idx").on(t.uid, t.createdAt.desc()),
+    venueIdx: index("notifications_venue_id_idx").on(t.venueId),
+    bookingIdx: index("notifications_booking_id_idx").on(t.bookingId),
   })
 );
 
@@ -110,7 +116,8 @@ export const errorLogs = pgTable(
     category:   text("category").default("general"),
     userAgent:  text("user_agent"),
     ip:         text("ip"),
-    userId:     text("user_id").references(() => users.id, { onDelete: "set null" }),
+    // Legacy operational log identity snapshots are retained until the existing orphan values expire/reconcile.
+    userId:     text("user_id"),
     extra:      jsonb("extra"),
     createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -160,13 +167,17 @@ export const pipelineRuns = pgTable("pipeline_runs", {
 //              never be reused by any guest on any booking.
 export const utrLedger = pgTable("utr_ledger", {
   utr:         text("utr").primaryKey(),
-  bookingId:   text("booking_id").notNull(),
-  leadId:      text("lead_id"),
-  guestUid:    text("guest_uid").notNull(),
+  bookingId:   text("booking_id").notNull().references(() => bookings.id, { onDelete: "restrict" }),
+  leadId:      text("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  guestUid:    text("guest_uid").notNull().references(() => users.id, { onDelete: "restrict" }),
   status:      text("status").notNull().default("held"),   // "held" | "rejected"
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:   timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => ({
+  bookingIdx: index("utr_ledger_booking_id_idx").on(t.bookingId),
+  leadIdx: index("utr_ledger_lead_id_idx").on(t.leadId),
+  guestIdx: index("utr_ledger_guest_uid_idx").on(t.guestUid),
+}));
 
 // Moderation logs — append-only audit trail for blog/venue/review decisions
 export const moderationLogs = pgTable("moderation_logs", {

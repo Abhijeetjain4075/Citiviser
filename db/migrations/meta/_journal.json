@@ -64,6 +64,13 @@
       "when": 1793561600000,
       "tag": "0008_admin_lead_queue_index",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793684140000,
+      "tag": "0009_restore_relational_integrity_constraints",
+      "breakpoints": true
     }
   ]
 }
