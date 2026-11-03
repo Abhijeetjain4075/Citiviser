@@ -41,8 +41,16 @@ jobs:
       - name: Verify the committed, exact Deno dependency graph
         run: deno cache --frozen index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
 
-      - name: Verify formatting without mutating the checkout
-        run: deno fmt --check index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
+      - name: Generate canonical formatting candidate
+        run: deno fmt index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
+
+      - name: Fail until canonical formatting is committed
+        run: |
+          if ! git diff --quiet -- supabase/functions/mcp; then
+            echo "::error::MCP sources are not in canonical Deno format. Commit the generated formatting candidate."
+            exit 1
+          fi
+          deno fmt --check index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
 
       - name: Lint
         run: deno lint index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
