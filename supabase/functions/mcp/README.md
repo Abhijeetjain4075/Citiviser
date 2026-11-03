@@ -1,40 +1,37 @@
 # Citiviser MCP Edge Function
 
-This function is the first, **read-only** implementation stage for ChatGPT and other MCP clients.
+This is the first **read-only** MCP release for ChatGPT and other compatible clients. It is not deployed to Production.
 
-## Endpoint (not deployed)
+## Endpoint
 
 `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`
 
-The URL is reserved for this implementation. It does not exist in Production until an approved deployment.
+Reserved endpoint only: the Supabase project currently has no deployed Edge Functions, so this URL is not live yet.
 
-## Tools in this stage
+## Tools
 
-- `search_venues`: only published, admin-verified, host-owned listings with a strict public projection.
-- `get_venue_details`: public details for one published, admin-verified, host-owned listing.
-- `check_availability`: event-venue date-level snapshot only. Stay date-range availability is explicitly unsupported.
-- `get_my_inquiries`: OAuth-scoped list of the current user's own inquiry records.
+- `search_venues`: published, admin-verified, active-host-owned event venues and stays; strict public projection only.
+- `get_venue_details`: public details for a published, verified listing whose owner is still an active host.
+- `check_availability`: date-level aggregate snapshot for event venues only. Stays are explicitly unsupported until canonical check-in/check-out overlap rules are deployed and tested.
+- `get_my_inquiries`: current user's own inquiries via their OAuth-scoped Supabase client and RLS.
 
-There is deliberately **no write-capable booking tool** in this stage. The production profile crosswalk is currently ambiguous, verified inventory is empty, and the Stay date-range booking rules are not consistent across the application. A separate, reviewed transaction/RPC is required before enabling `create_booking_request`.
+All four tools require OAuth. No write-capable booking action exists in this stage. The MCP server does not create an inquiry, quote, reservation, or payment. It cannot submit/verify a UTR or confirm, cancel, or refund a booking.
 
-No tool returns host phone/email, UPI IDs, owner UID, private evidence, unverified listings, or unpublished inventory. An availability response is a database snapshot, never a host guarantee. No tool can submit a UTR, initiate payment, or confirm/cancel/refund a booking.
+An availability result describes only an active booking-row snapshot. It is not a calendar lock, slot guarantee, quote, payment confirmation, or host confirmation. Pending inquiries may still conflict.
 
-## Authentication model
+## Authentication and ChatGPT compatibility
 
-- OAuth 2.1 through Supabase Auth.
-- `withOAuthProtectedResource()` publishes the protected-resource discovery response and HTTP authentication challenge.
-- `withSupabase({ auth: "user" })` verifies and scopes every request to the signed-in user.
-- Production deliberately denies direct `anon`/`authenticated` SELECT on `venues`; the handler lazily uses `ctx.supabaseAdmin` only for strict public-field projections of `status='published' AND verified=true AND deleted_at IS NULL AND owner_uid IS NOT NULL` listings and date-level booking aggregates. This is an Edge Function-only capability and is never exposed to ChatGPT.
-- `get_my_inquiries` uses only `ctx.supabase` and `guest_uid = auth.uid()` so RLS remains the enforcement boundary for user-owned records.
-- `@supabase/server` reads the new-key maps `SUPABASE_SECRET_KEYS` and `SUPABASE_JWKS` injected into the Edge Runtime; do not add legacy service-role JWT strings to source, client settings or tool schemas.
-- Production intentionally denies direct `anon`/`authenticated` SELECT on `venues`; therefore the Edge Function uses the platform-provided `SUPABASE_SERVICE_ROLE_KEY` only inside the server for strictly projected, `status='published' AND verified=true AND deleted_at IS NULL AND owner_uid IS NOT NULL` inventory reads and aggregate availability checks. It never returns the credential or accepts it from a client.
-- `get_my_inquiries` does **not** use the service-role client: it queries `leads` through the caller-scoped client with `guest_uid = auth.uid()`, and Production RLS restricts that result to the caller's own rows.
-- `supabase/config.toml` sets `verify_jwt = false` only for this function because the middleware must handle unauthenticated OAuth discovery. Do not remove the application-level OAuth middleware.
-- Per-tool `securitySchemes` declare the required OAuth scope; annotations are all read-only.
+- `withOAuthProtectedResource()` is the first and only pipeline middleware. It publishes RFC 9728 protected-resource metadata at `{MCP endpoint}/oauth-protected-resource` and adds the HTTP `WWW-Authenticate` challenge to HTTP 401 responses.
+- `createSupabaseContext(request, { auth: "user" })` verifies each request. `tools/list` remains discoverable before account linking; each data tool fails closed and emits ChatGPT's tool-level `_meta["mcp/www_authenticate"]` challenge when the user token is missing or invalid.
+- The official MCP SDK v2.4.0 currently accepts arbitrary tool metadata in `_meta` but does not expose OpenAI's `securitySchemes` extension as a typed `registerTool` option. Each tool declares `_meta.securitySchemes`; `protocol.ts` mirrors that exact value into the top-level tool descriptor in `tools/list` responses for ChatGPT. The adapter only touches `tools/list` JSON/SSE payloads and leaves other MCP responses unchanged.
+- `get_my_inquiries` uses only `context.supabase` (RLS-scoped) and the Auth user's ID. It does not query as admin.
+- Production denies direct browser-role SELECT on venue records. Only after verifying the user's token does the Edge Function use the server-only `supabaseAdmin` client for three narrow reads: public listing projection, active-host profile eligibility, and date-level booking aggregate. The client credential is never returned to the model or accepted as an argument.
+- Catalog results require `status='published'`, `verified=true`, `deleted_at IS NULL`, a non-null owner, and a matching active host profile (`role='host'`, `is_host=true`, not soft-deleted). Owner IDs, host contacts, UPI, and evidence URLs are never returned.
+- The `verify_jwt = false` Edge gateway setting is required for unauthenticated protected-resource discovery. It is not an anonymous data mode: application OAuth verification happens in `createSupabaseContext` and each tool checks it before touching data.
 
 ## Local verification
 
-Run the Deno tasks from this directory:
+From this directory run:
 
 ```sh
 deno task fmt:check
@@ -43,17 +40,16 @@ deno task check
 deno task test
 ```
 
-The exact `deno.lock` file is committed and CI uses frozen dependency verification. Before deployment, pass MCP Inspector plus OAuth tests for consent, PKCE S256, token issuer/resource/audience/expiry/scope, refresh, and revocation.
+CI uses Deno 2.9.8, a committed frozen lockfile, formatting, lint, type checks, and unit tests including the ChatGPT JSON/SSE metadata adapter. This still does not replace MCP Inspector, real OAuth, or ChatGPT end-to-end testing.
 
-## Release blockers
+## Production blockers
 
-This function must not be deployed until:
-1. Supabase Production identity crosswalk is repaired with a reviewed one-to-one map.
-2. The Production migration/ACL drift is reconciled and tested after an encrypted database plus media restore rehearsal.
-3. Stay overlap rules are canonical and concurrency-tested, or Stay remains excluded.
-4. Rate limiting is added for MCP reads and a shared transaction/idempotency mechanism for writes.
-5. OAuth DCR or CIMD is configured and tested; metadata must bind tokens to this resource using `resource`/audience.
-6. Verified host-owned inventory is available and truthful.
-7. Consent, grant revocation, monitoring, alerts and incident procedures are tested.
+1. Supabase Production authorization-server metadata currently advertises neither DCR registration endpoint nor CIMD support. One supported registration mechanism must be configured before ChatGPT can link.
+2. Issue #23 identity crosswalk is ambiguous (12 profiles, one distinct Supabase UID, one duplicate group, 11 mismatches). Do not enable any write action until it is reconciled with a reviewed one-to-one mapping.
+3. Issue #26/#87: reconcile migration 0007 vs source history, effective grants and constraints; create encrypted off-site DB + Cloudinary asset backup and prove an isolated restore first.
+4. Issue #28: durable inquiry notification/outbox semantics must be implemented before a booking-request action is offered.
+5. Issue #42: no published venue currently has an owner/verified active host. Search therefore returns an honest empty array.
+6. Issue #86: Stay date-range overlap and lock order must be canonical across website, AI, database and MCP.
+7. MCP read/write rate limits, idempotency, audit events, request body limits, timeouts, logging redaction, alerts, SLOs, rollback and consent/revocation must be tested before production.
 
-Do not paste Production secrets into this directory or commit them.
+No Production Auth settings, OAuth registration, secrets, Edge Functions, DB schema, grants, RLS, customer records, Storage or Vercel deployments were changed.
