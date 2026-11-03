@@ -139,3 +139,15 @@ Citiviser can still expose one standards-compliant endpoint for other MCP client
 ## Release policy
 
 No production OAuth settings, JWT signing keys, database migrations/RPCs, RLS/grants, secrets, Edge Function deployments, Storage settings, customer records or Vercel configuration may be changed as part of this architecture-only change. Build and test in isolation, complete the prerequisites above, then use a feature-flagged staged rollout with explicit release approval.
+
+
+## ChatGPT tool-level authentication implementation note — 3 November 2026
+
+The SDK version pinned for this branch is `@modelcontextprotocol/server@2.4.0`. Its `registerTool` type accepts arbitrary `_meta` but currently does not accept a root `securitySchemes` property as a typed config field. OpenAI's current plugin authentication contract requires per-tool `securitySchemes` in the tool descriptor and a runtime `_meta["mcp/www_authenticate"]` result for the linking UI. The implementation therefore:
+
+- declares `_meta.securitySchemes` per tool (SDK-supported compatibility metadata);
+- transforms only `tools/list` JSON/SSE responses to expose the same schemes at the required top-level descriptor field;
+- uses `createSupabaseContext` after the protected-resource middleware so discovery/tool listing can occur before linking, then returns a per-tool `mcp/www_authenticate` error result if the user is unauthenticated;
+- retains the HTTP RFC 9728 metadata document and `WWW-Authenticate` behavior from `withOAuthProtectedResource()`.
+
+The transformer has dedicated tests for JSON and SSE payloads, malformed frames, and leaving unrelated tool-call responses unchanged. These tests do not substitute for MCP Inspector or a live ChatGPT linking test.
