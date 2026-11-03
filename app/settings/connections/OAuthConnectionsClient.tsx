@@ -5,6 +5,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import {
   normalizeOAuthGrant,
+  revokeOAuthGrantWithAccessToken,
   type OAuthGrantView,
 } from "@/lib/oauthConsent";
 
@@ -23,10 +24,20 @@ function displayDate(value: string): string {
 }
 
 export default function OAuthConnectionsClient() {
-  const { user, loading: authLoading, configured, loginGoogle, loginEmail } = useAuth();
+  const {
+    user,
+    session: authSession,
+    loading: authLoading,
+    configured,
+    loginGoogle,
+    loginEmail,
+  } = useAuth();
   const userId = user?.id ?? null;
   const userEmail = user?.email ?? null;
   const supabase = useMemo(() => getSupabaseBrowser(), []);
+  // A fresh opaque key tracks auth-session object changes without copying
+  // access or refresh tokens into UI confirmation state.
+  const authSessionKey = useMemo(() => ({}), [authSession]);
   const [grantLoad, setGrantLoad] = useState<{
     userId: string | null;
     status: "idle" | "loading" | "loaded" | "error";
@@ -38,6 +49,7 @@ export default function OAuthConnectionsClient() {
   const [confirmGrant, setConfirmGrant] = useState<{
     userId: string;
     clientId: string;
+    sessionKey: object;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
@@ -137,32 +149,76 @@ export default function OAuthConnectionsClient() {
     (Boolean(userId) && currentGrantLoad.status === "idle");
   const visibleError = currentGrantLoad.error ?? error;
 
-  async function revoke(clientId: string) {
-    const requestUserId = userId;
-    if (!supabase || !requestUserId || busyClientId) return;
+  async function revoke(
+    clientId: string,
+    confirmedUserId: string,
+    confirmedSessionKey: object,
+  ) {
+    const requestUserId = confirmedUserId;
+    if (
+      !supabase ||
+      !requestUserId ||
+      userId !== requestUserId ||
+      !authSession ||
+      authSessionKey !== confirmedSessionKey ||
+      busyClientId ||
+      !confirmGrant ||
+      confirmGrant.userId !== requestUserId ||
+      confirmGrant.clientId !== clientId ||
+      confirmGrant.sessionKey !== authSessionKey
+    ) return;
+
     setBusyClientId(clientId);
     setError(null);
     try {
-      const before = await supabase.auth.getUser();
-      if (before.error || before.data.user?.id !== requestUserId) {
+      // Supabase Auth 2.118.0 revokeGrant() resolves the current session
+      // inside its own callback. A different browser tab can switch the
+      // shared session after getUser() but before the DELETE. Capture and
+      // verify the exact bearer token, then send the documented Auth request
+      // with that immutable token to bind the revoke to this account.
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
+      const session = sessionData.session;
+      if (
+        sessionError ||
+        !session ||
+        session.user.id !== requestUserId
+      ) {
         throw new Error("The signed-in Citiviser account changed.");
       }
 
-      const { error: revokeError } = await supabase.auth.oauth.revokeGrant({
-        clientId,
-      });
-      if (revokeError) throw revokeError;
+      const { data: verifiedUser, error: verifyError } =
+        await supabase.auth.getUser(session.access_token);
+      if (verifyError || verifiedUser.user?.id !== requestUserId) {
+        throw new Error("The confirming Citiviser account could not be verified.");
+      }
 
+      await revokeOAuthGrantWithAccessToken(
+        supabase.supabaseUrl,
+        supabase.supabaseKey,
+        session.access_token,
+        clientId,
+      );
+
+      // The DELETE succeeded for the captured user. If the shared session
+      // changes or verification fails, do not display stale connected grants.
       const after = await supabase.auth.getUser();
       if (after.error || after.data.user?.id !== requestUserId) {
         setConfirmGrant(null);
+        setGrantLoad({
+          userId: requestUserId,
+          status: "error",
+          grants: [],
+          error: "Access was revoked for the confirming account, but Citiviser could not refresh this view after the session changed. Reload to view the current account's connections.",
+        });
+        setError("The revocation succeeded for the confirming account. Your active Citiviser account changed or could not be verified; reload this page to view its connected applications.");
         return;
       }
 
       setConfirmGrant(null);
       await loadGrants();
     } catch {
-      setError("Citiviser could not revoke this connection. Please retry; the previous authorization may still be active.");
+      setError("Citiviser could not revoke this connection. The previous authorization may still be active; refresh the list and retry.");
     } finally {
       setBusyClientId(null);
     }
@@ -252,12 +308,22 @@ export default function OAuthConnectionsClient() {
                       </div>
                       <div className="shrink-0 sm:text-right">
                         {confirmGrant?.userId === userId &&
-                        confirmGrant.clientId === grant.client_id ? (
+                        confirmGrant.clientId === grant.client_id &&
+                        confirmGrant.sessionKey === authSessionKey ? (
                           <div className="space-y-2">
                             <p className="max-w-52 text-xs leading-5 text-rose-700">Revoke this application&apos;s access? Its refresh tokens and active sessions will be invalidated.</p>
                             <div className="flex gap-2 sm:justify-end">
                               <button type="button" onClick={() => setConfirmGrant(null)} disabled={busyClientId !== null} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">Keep</button>
-                              <button type="button" onClick={() => void revoke(grant.client_id)} disabled={busyClientId !== null} className="rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
+                              <button
+                                type="button"
+                                onClick={() => void revoke(
+                                  grant.client_id,
+                                  confirmGrant.userId,
+                                  confirmGrant.sessionKey,
+                                )}
+                                disabled={busyClientId !== null}
+                                className="rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                              >
                                 {busyClientId === grant.client_id ? "Revoking…" : "Confirm revoke"}
                               </button>
                             </div>
@@ -266,7 +332,8 @@ export default function OAuthConnectionsClient() {
                           <button type="button" onClick={() => userId && setConfirmGrant({
                             userId,
                             clientId: grant.client_id,
-                          })} disabled={busyClientId !== null} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 disabled:opacity-50">Revoke access</button>
+                            sessionKey: authSessionKey,
+                          })} disabled={busyClientId !== null || !authSession} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 disabled:opacity-50">Revoke access</button>
                         )}
                       </div>
                     </div>
