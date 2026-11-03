@@ -1,5 +1,6 @@
 export const CITIVISER_BASE_URL = "https://citiviser.vercel.app";
-export const CITIVISER_MCP_RESOURCE_URI = "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
+export const CITIVISER_MCP_RESOURCE_URI =
+  "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
 
 export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "slot_locked",
