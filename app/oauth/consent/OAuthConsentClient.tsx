@@ -8,6 +8,7 @@ import {
   describeOAuthScope,
   displayRawOAuthScopeRequest,
   isAllowedMcpOAuthScopeRequest,
+  isAllowedOAuthConsentApproval,
   isSafeOAuthRedirectUrl,
   parseRequestedOAuthScopes,
   sanitizeOAuthClientName,
@@ -69,6 +70,7 @@ export default function OAuthConsentClient({
   const loadedFor = useRef<string | null>(null);
   const [state, setState] = useState<ConsentState>({ status: "loading" });
   const [busy, setBusy] = useState(false);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [emailSent, setEmailSent] = useState(false);
 
@@ -146,7 +148,17 @@ export default function OAuthConsentClient({
     : [];
   const scopeRequestAllowed = state.status === "details" &&
     isAllowedMcpOAuthScopeRequest(state.details.scope);
-  const approvalAllowed = scopeRequestAllowed;
+  const redirectUriAllowed = state.status === "details" &&
+    isSafeOAuthRedirectUrl(
+      state.details.redirect_uri,
+      process.env.NODE_ENV !== "production",
+    );
+  const approvalAllowed = state.status === "details" &&
+    isAllowedOAuthConsentApproval(
+      state.details.scope,
+      state.details.redirect_uri,
+      process.env.NODE_ENV !== "production",
+    );
 
   async function signInWithGoogle() {
     if (!configured || busy) return;
@@ -175,6 +187,17 @@ export default function OAuthConsentClient({
 
   async function decide(decision: "approve" | "deny") {
     if (!authorizationId || !supabase || !userId || busy || state.status !== "details") return;
+    if (
+      decision === "approve" &&
+      !isAllowedOAuthConsentApproval(
+        state.details.scope,
+        state.details.redirect_uri,
+        process.env.NODE_ENV !== "production",
+      )
+    ) {
+      setDecisionError("The requested permissions or registered callback are not approved for this read-only connection. No consent decision was submitted. You may deny the request.");
+      return;
+    }
     const expectedUserId = state.details.user?.id;
     if (typeof expectedUserId !== "string" || expectedUserId !== userId) {
       setState({
@@ -215,7 +238,7 @@ export default function OAuthConsentClient({
       }
 
       if (!isSafeOAuthRedirectUrl(result.data.redirect_url, process.env.NODE_ENV !== "production")) {
-        setState({ status: "error", message: "The authorization server returned an invalid client redirect. The connection has been stopped for your safety." });
+        setState({ status: "error", message: "The authorization server completed your decision but returned an unsafe callback. Citiviser did not navigate to it. Review Connected Applications from the account that made this decision before retrying." });
         setBusy(false);
         return;
       }
@@ -224,7 +247,7 @@ export default function OAuthConsentClient({
       if (finalUserError || finalUser.user?.id !== expectedUserId) {
         setState({
           status: "error",
-          message: "Your Citiviser account changed while completing this request. The redirect was stopped.",
+          message: "Your account changed after Supabase processed the consent decision. Citiviser stopped the redirect; review Connected Applications from the original account and revoke the grant if it was approved.",
         });
         setBusy(false);
         return;
@@ -382,6 +405,16 @@ export default function OAuthConsentClient({
         </p>
       </section>
 
+      {state.status === "details" && !redirectUriAllowed && (
+        <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          The registered callback is not a safe HTTPS destination. Approval is disabled; you may deny this request. No consent decision has been submitted.
+        </p>
+      )}
+      {decisionError && (
+        <p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          {decisionError}
+        </p>
+      )}
       {state.status === "details" && !scopeRequestAllowed && (
         <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this read-only MCP contract. Approval is disabled. Start a new connection using exactly openid and offline_access.
