@@ -56,7 +56,9 @@ function safeHttpsUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return null;
+    if (
+      url.protocol !== "https:" || !url.hostname || url.username || url.password
+    ) return null;
     return url.toString();
   } catch {
     return null;
@@ -81,21 +83,26 @@ export function toPublicVenue(row: PublicVenueRow): PublicVenue {
     state: safeText(row.state, 80) || null,
     priceINR: Number.isFinite(price) && price > 0 ? price : null,
     priceUnit: safeText(row.price_unit, 30) || null,
-    minGuestCapacity:
-      Number.isInteger(row.min_guest_capacity) && (row.min_guest_capacity ?? 0) >= 0
-        ? row.min_guest_capacity
-        : null,
-    maxGuestCapacity:
-      Number.isInteger(row.max_guest_capacity) && (row.max_guest_capacity ?? 0) > 0
-        ? row.max_guest_capacity
-        : null,
+    minGuestCapacity: Number.isInteger(row.min_guest_capacity) &&
+        (row.min_guest_capacity ?? 0) >= 0
+      ? row.min_guest_capacity
+      : null,
+    maxGuestCapacity: Number.isInteger(row.max_guest_capacity) &&
+        (row.max_guest_capacity ?? 0) > 0
+      ? row.max_guest_capacity
+      : null,
     coverImage: safeHttpsUrl(row.cover_image),
-    images: (row.images ?? []).map(safeHttpsUrl).filter((url): url is string => url !== null).slice(0, 8),
-    amenities: (row.amenities ?? []).map((v) => safeText(v, 60)).filter(Boolean).slice(0, 30),
+    images: (row.images ?? []).map(safeHttpsUrl).filter((url): url is string =>
+      url !== null
+    ).slice(0, 8),
+    amenities: (row.amenities ?? []).map((v) => safeText(v, 60)).filter(Boolean)
+      .slice(0, 30),
     description: safeText(row.description, 1800),
     shortDescription: safeText(row.short_desc, 400),
     cancellationPolicy: safeText(row.cancellation_policy, 40) || null,
-    url: slug ? `${CITIVISER_BASE_URL}/venues/${encodeURIComponent(slug)}` : CITIVISER_BASE_URL,
+    url: slug
+      ? `${CITIVISER_BASE_URL}/venues/${encodeURIComponent(slug)}`
+      : CITIVISER_BASE_URL,
   };
 }
 
@@ -116,11 +123,16 @@ export function todayInKolkata(now = new Date()): string {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(now);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const values = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-export function isFutureOrTodayInKolkata(value: string, now = new Date()): boolean {
+export function isFutureOrTodayInKolkata(
+  value: string,
+  now = new Date(),
+): boolean {
   return isValidDateOnly(value) && value >= todayInKolkata(now);
 }
 
