@@ -1,0 +1,93 @@
+# Citiviser MCP — ChatGPT launch readiness and manual test (3 November 2026)
+
+## Production endpoint
+
+MCP endpoint:
+`https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`
+
+Protected-resource metadata:
+`https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp/oauth-protected-resource`
+
+Supabase OAuth discovery:
+`https://ckdcdelruphylesnmwjv.supabase.co/.well-known/oauth-authorization-server/auth/v1`
+
+## Live protocol test
+
+The live Termux smoke test verified:
+- MCP `initialize`: HTTP 200.
+- MCP `tools/list`: HTTP 200.
+- Four tools returned: `search_venues`, `get_venue_details`, `check_availability`, `get_my_inquiries`.
+- All four tools are marked read-only and advertise OAuth `openid` + `offline_access`.
+- Each protected tool returns an OAuth challenge when invoked without a user token.
+- No write-capable booking, inquiry, payment, UTR, confirmation, cancellation or refund tool is deployed.
+
+This proves protocol reachability and challenge behavior, not a completed ChatGPT OAuth connection.
+
+## Current OAuth blockers
+
+Live discovery advertises `S256` and `offline_access`, but does not advertise `registration_endpoint`, `client_id_metadata_document_supported`, or `authorization_response_iss_parameter_supported`. DCR is not enabled in Production.
+
+OpenAI's MCP OAuth requirements state:
+- ChatGPT sends a resource indicator during authorization and token exchange.
+- The access-token audience must identify the protected MCP resource.
+- `S256` must be advertised.
+- ChatGPT uses CIMD where supported, otherwise DCR; without issuer identification it uses a callback-ID-specific redirect URI.
+
+References:
+- https://developers.openai.com/plugins/build/auth
+- https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
+- https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication
+- https://supabase.com/docs/guides/auth/oauth-server/token-security
+
+Supabase Auth currently emits `aud=authenticated`. Upstream PR #2894, which implements RFC 8707 resource indicators, is open and not merged as of 3 November 2026: https://github.com/supabase/auth/pull/2894. Upstream PR #2895 for CIMD is also open and has an SSRF review finding; do not depend on it until that finding is resolved and the PR is merged: https://github.com/supabase/auth/pull/2895.
+
+## PR #103 resource-audience workaround
+
+PR #103 adds:
+- `public.citiviser_custom_access_token_hook(event jsonb)`, which appends the exact Citiviser MCP URI to the trusted OAuth token's `aud` only when a non-empty `client_id` claim is present.
+- The original `authenticated` audience remains first for compatibility.
+- The hook is invoker-only, uses an empty search path, performs no table reads, and is executable only by `supabase_auth_admin`.
+- The MCP Edge Function changes its expected audience to the exact MCP resource URI.
+- PostgreSQL 17 tests cover string and array audiences, preservation of normal browser sessions, no duplication, hook privileges, and repeat-safe migration replay.
+
+Production currently has zero registered OAuth clients. This is a single-resource workaround, not a general multi-resource OAuth server. Do not reuse the project OAuth server for unrelated resource servers without native RFC 8707 support or a per-client/resource allowlist.
+
+The SQL migration does not select the Auth hook in the dashboard. After migrations 0010–0011 are reviewed, backed up, staged and deployed, manually configure:
+**Supabase Dashboard → Authentication → Hooks → Custom Access Token → `public.citiviser_custom_access_token_hook`**.
+
+Then verify with a real OAuth flow that:
+1. The issued OAuth access token contains both `authenticated` and the exact MCP URI in `aud`, with `authenticated` first.
+2. A normal browser Supabase session without `client_id` does not gain the MCP URI.
+3. The MCP resource server accepts the OAuth token and rejects ordinary browser tokens.
+
+## ChatGPT plan and connection steps
+
+The current OpenAI Help Center documents custom MCP server connections for ChatGPT Business and Enterprise/Edu workspaces on web. The documented custom-server flow is not available on the Free plan.
+
+After PR #99 and PR #103 are merged/deployed, migrations and backup/restore gates pass, the Auth hook is activated, and DCR or a vetted pre-registered ChatGPT client is configured:
+
+1. Open ChatGPT on the web.
+2. Open Plugins / Apps and choose **Add custom MCP server** (the menu wording can vary by workspace).
+3. Enter the MCP endpoint URL above.
+4. Configure OAuth and scan/discover tools.
+5. Sign in to Citiviser. Check the client-provided application name (it is not independently verified), requested scopes and exact HTTPS callback before approving.
+6. Confirm the four read-only tools are discovered.
+7. Test venue search, listing details, and the event-date availability snapshot.
+8. Verify that no booking, inquiry, payment, UTR, or reservation-confirmation action is available.
+
+Do not enable DCR or offer the OAuth integration to users until consent/revocation UI is deployed, migration 0010 removes direct browser-role Data API grants, migration 0011 and the Auth hook are verified, and an end-to-end PKCE + refresh + revoke test passes.
+
+## Manual protocol smoke test available now
+
+Run from Termux; this tests only the public tool list and exposes no secret:
+
+```sh
+curl -sS -X POST \
+  'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'MCP-Protocol-Version: 2025-03-26' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+A protected call without OAuth should return the MCP `mcp/www_authenticate` challenge. Never bypass it with a service-role key.
