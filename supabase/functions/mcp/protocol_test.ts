@@ -25,8 +25,10 @@ Deno.test("tools/list mirrors OAuth security schemes to the top-level descriptor
   const value = transformed.value as typeof input & {
     result: { tools: Array<{ securitySchemes?: typeof schemes; _meta: { custom: string } }> };
   };
-  assertEquals(value.result.tools[0].securitySchemes, schemes);
-  assertEquals(value.result.tools[0]._meta.custom, "preserved");
+  const firstTool = value.result.tools[0];
+  assert(firstTool);
+  assertEquals(firstTool.securitySchemes, schemes);
+  assertEquals(firstTool._meta.custom, "preserved");
 });
 
 Deno.test("tools/list does not overwrite an explicit top-level security scheme", () => {
