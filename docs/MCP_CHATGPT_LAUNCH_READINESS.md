@@ -44,11 +44,12 @@ Supabase Auth currently emits `aud=authenticated`. Upstream PR #2894, which impl
 ## PR #103 resource-audience workaround
 
 PR #103 adds:
-- `public.citiviser_custom_access_token_hook(event jsonb)`, which appends the exact Citiviser MCP URI to the trusted OAuth token's `aud` only when a non-empty `client_id` claim is present.
+- `public.citiviser_mcp_oauth_client_allowlist`, closed by default. An operator must inspect and explicitly enable a registered OAuth client's ID for the exact Citiviser MCP resource; no OAuth client is trusted merely because it has a `client_id` claim.
+- `public.citiviser_custom_access_token_hook(event jsonb)`, which appends the MCP URI only when the client is explicitly enabled, the user has active consent with required identity/refresh scopes, and (on initial authorization-code issuance) the exact MCP resource is approved and unexpired. Refresh re-checks both the allowlist and active user consent.
 - The original `authenticated` audience remains first for compatibility.
-- The hook is invoker-only, uses an empty search path, performs no table reads, and is executable only by `supabase_auth_admin`.
+- The hook is invoker-only, uses an empty search path, reads only the OAuth client allowlist and Supabase Auth's OAuth authorization/consent catalog, and is executable only by `supabase_auth_admin`. Browser and application service roles cannot read or mutate the allowlist.
 - The MCP Edge Function changes its expected audience to the exact MCP resource URI.
-- PostgreSQL 17 tests cover string and array audiences, preservation of normal browser sessions, no duplication, hook privileges, and repeat-safe migration replay.
+- PostgreSQL 17 tests cover approved and unapproved clients, exact/wrong/missing resources, approved/pending/denied/expired authorization, wrong/missing user identity, active/revoked consent, refresh, audience preservation/no duplication, hook privileges, and repeat-safe migration replay.
 
 Production currently has zero registered OAuth clients. This is a single-resource workaround, not a general multi-resource OAuth server. Do not reuse the project OAuth server for unrelated resource servers without native RFC 8707 support or a per-client/resource allowlist.
 
