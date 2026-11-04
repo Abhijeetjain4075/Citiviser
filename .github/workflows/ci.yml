@@ -144,7 +144,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-      - name: Execute and verify grant, relational, and PostgREST least-privilege and MCP OAuth audience migrations on disposable PostgreSQL 17
+      - name: Execute and verify relational-integrity and PostgREST least-privilege migrations on disposable PostgreSQL 17
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_contract
         run: |
