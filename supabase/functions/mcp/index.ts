@@ -616,16 +616,13 @@ const handleWithOAuthPipeline = pipeline(
             // The production crosswalk is currently inconsistent, so refuse
             // the read rather than accidentally showing an unrelated profile's
             // inquiries or silently returning the wrong account's data.
-            // Query by the Auth UID alone, not by both UID and profile ID.
-            // The two-row cap is enough to detect global ambiguity: exactly
-            // one active mapping must exist, and that row's canonical profile
-            // ID must equal the verified Auth subject. This avoids hiding a
-            // duplicate supabase_uid behind an id-filtered maybeSingle().
+            // Query by the Auth UID alone and include soft-deleted rows.
+            // Filtering deleted rows out would hide a historical duplicate.
+            // The two-row cap proves the active UID crosswalk is unambiguous.
             const { data: profiles, error: profileError } = await admin
               .from("users")
-              .select("id,supabase_uid")
+              .select("id,supabase_uid,deleted_at")
               .eq("supabase_uid", authData.user.id)
-              .is("deleted_at", null)
               .limit(2);
 
             if (profileError) {
