@@ -2,6 +2,8 @@ import {
   ACTIVE_EVENT_BOOKING_STATUSES,
   CITIVISER_MCP_RESOURCE_URI,
   hasOAuthClientIdClaim,
+  isCanonicalAuthProfile,
+  supportsMcpAvailability,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
   isWithinMaxPriceINR,
@@ -179,4 +181,39 @@ Deno.test("MCP resource audience URI is the exact deployed protected resource", 
     CITIVISER_MCP_RESOURCE_URI,
     "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp",
   );
+});
+
+
+Deno.test("canonical profile resolution requires an exact Auth UID crosswalk", () => {
+  const authUid = "20000000-0000-4000-8000-000000000001";
+  assert(isCanonicalAuthProfile({
+    id: authUid,
+    supabase_uid: authUid,
+    email: "guest@example.com",
+  }, authUid));
+  assertFalse(isCanonicalAuthProfile(null, authUid));
+  assertFalse(isCanonicalAuthProfile(undefined, authUid));
+  assertFalse(isCanonicalAuthProfile({
+    id: "legacy-firebase-uid",
+    supabase_uid: authUid,
+  }, authUid));
+  assertFalse(isCanonicalAuthProfile({
+    id: authUid,
+    supabase_uid: "another-auth-uid",
+  }, authUid));
+  assertFalse(isCanonicalAuthProfile({
+    id: authUid,
+    supabase_uid: null,
+  }, authUid));
+  assertFalse(isCanonicalAuthProfile({
+    id: authUid,
+    supabase_uid: authUid,
+  }, ""));
+});
+
+Deno.test("MCP only advertises event-date availability for event venues", () => {
+  assert(supportsMcpAvailability("Venue"));
+  assertFalse(supportsMcpAvailability("Stay"));
+  assertFalse(supportsMcpAvailability("Unknown"));
+  assertFalse(supportsMcpAvailability(null));
 });
