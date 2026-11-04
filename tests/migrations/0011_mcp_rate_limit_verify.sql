@@ -7,12 +7,29 @@ DECLARE
   client_b constant text := repeat('d', 64);
   result record;
 BEGIN
-  -- User A / client A: two requests are allowed; the third exceeds the
-  -- per-user bucket, and a fourth remains denied without integer growth.
+  -- The first request claims the hourly cleanup sentinel and prunes expired
+  -- MCP buckets older than 24 hours before counting this request.
+  INSERT INTO public.rate_limits (key,count,reset_at,updated_at)
+  VALUES (
+    'mcp:v1:client:' || repeat('e',64),
+    9,
+    pg_catalog.now() - interval '25 hours',
+    pg_catalog.now()
+  );
+
   SELECT * INTO result
     FROM public.consume_citiviser_mcp_rate_limit(
       user_a, client_a, 2, 3, 60
     );
+  IF EXISTS (
+    SELECT 1 FROM public.rate_limits
+     WHERE key = 'mcp:v1:client:' || repeat('e',64)
+  ) THEN
+    RAISE EXCEPTION 'Hourly cleanup did not prune an MCP bucket expired for 24 hours';
+  END IF;
+
+  -- User A / client A: two requests are allowed; the third exceeds the
+  -- per-user bucket, and a fourth remains denied without integer growth.
   IF NOT result.allowed OR result.user_remaining <> 1
      OR result.client_remaining <> 2
   THEN
@@ -145,7 +162,8 @@ BEGIN
   END IF;
   IF NOT has_table_privilege('service_role','public.rate_limits','SELECT')
      OR NOT has_table_privilege('service_role','public.rate_limits','INSERT')
-     OR NOT has_table_privilege('service_role','public.rate_limits','UPDATE') THEN
+     OR NOT has_table_privilege('service_role','public.rate_limits','UPDATE')
+     OR NOT has_table_privilege('service_role','public.rate_limits','DELETE') THEN
     RAISE EXCEPTION 'service_role cannot atomically mutate rate-limit counters';
   END IF;
   IF (SELECT prosecdef FROM pg_proc WHERE oid =
