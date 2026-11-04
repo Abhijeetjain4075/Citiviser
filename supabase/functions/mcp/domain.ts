@@ -30,7 +30,9 @@ export function isCanonicalAuthProfile(
   const row = value[0];
   if (!row || typeof row !== "object" || Array.isArray(row)) return false;
   const profile = row as Record<string, unknown>;
-  return profile.id === authUserId && profile.supabase_uid === authUserId;
+  return profile.id === authUserId &&
+    profile.supabase_uid === authUserId &&
+    profile.deleted_at === null;
 }
 
 /**
