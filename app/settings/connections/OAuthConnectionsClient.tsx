@@ -253,7 +253,7 @@ export default function OAuthConnectionsClient() {
         <p className="text-xs font-bold uppercase tracking-widest text-[#F26B21]">Account security</p>
         <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-900">Connected applications</h1>
         <p className="mt-3 text-sm leading-6 text-slate-600">
-          Review third-party applications that have permission to access your Citiviser account. Revoking removes the grant's active sessions and refresh tokens. A previously issued access-token JWT may remain usable until its expiry, so revocation is not necessarily instantaneous for already-issued tokens.
+          Review third-party applications that have permission to access your Citiviser account. Revoking removes the grant&apos;s active sessions and refresh tokens. A previously issued access-token JWT may remain usable until its expiry, so revocation is not necessarily instantaneous for already-issued tokens.
         </p>
 
         {authLoading ? (
