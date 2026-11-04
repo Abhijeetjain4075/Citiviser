@@ -9,6 +9,7 @@ import {
   matchesGuestCapacity,
   MCP_PUBLIC_LISTING_TYPES,
   type OwnInquiryRow,
+  sha256Hex,
   supportsMcpAvailability,
   toMcpInquiries,
   toPublicVenue,
@@ -231,4 +232,17 @@ Deno.test("MCP only advertises event-date availability for event venues", () => 
   assertFalse(supportsMcpAvailability("Stay"));
   assertFalse(supportsMcpAvailability("Unknown"));
   assertFalse(supportsMcpAvailability(null));
+});
+
+
+Deno.test("MCP rate-limit identifiers are SHA-256 digests, not raw identities", async () => {
+  const digest = await sha256Hex("citiviser-mcp");
+  assertEquals(
+    digest,
+    "c8f8e6f71c99a0c7a9e9cc5be2c3baf8f750a9b0a6f8d95c6b458ba8c01d0e2e",
+  );
+  assertEquals(digest.length, 64);
+  assertEquals(await sha256Hex("citiviser-mcp"), digest);
+  assertFalse(digest.includes("citiviser-mcp"));
+  assertFalse(digest === await sha256Hex("citiviser-other"));
 });
