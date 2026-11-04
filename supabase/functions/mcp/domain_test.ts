@@ -184,31 +184,33 @@ Deno.test("MCP resource audience URI is the exact deployed protected resource", 
   );
 });
 
-Deno.test("canonical profile resolution requires an exact Auth UID crosswalk", () => {
+Deno.test("canonical profile resolution requires one globally unique active Auth UID mapping", () => {
   const authUid = "20000000-0000-4000-8000-000000000001";
-  assert(isCanonicalAuthProfile({
-    id: authUid,
-    supabase_uid: authUid,
-    email: "guest@example.com",
-  }, authUid));
+  const matching = { id: authUid, supabase_uid: authUid };
+  assert(isCanonicalAuthProfile([matching], authUid));
+
+  // No mapping, more than one mapping, or a duplicate UID attached to a
+  // different legacy profile must all fail closed.
+  assertFalse(isCanonicalAuthProfile([], authUid));
   assertFalse(isCanonicalAuthProfile(null, authUid));
   assertFalse(isCanonicalAuthProfile(undefined, authUid));
-  assertFalse(isCanonicalAuthProfile({
+  assertFalse(isCanonicalAuthProfile([matching, {
     id: "legacy-firebase-uid",
     supabase_uid: authUid,
-  }, authUid));
-  assertFalse(isCanonicalAuthProfile({
+  }], authUid));
+  assertFalse(isCanonicalAuthProfile([{
+    id: "legacy-firebase-uid",
+    supabase_uid: authUid,
+  }], authUid));
+  assertFalse(isCanonicalAuthProfile([{
     id: authUid,
     supabase_uid: "another-auth-uid",
-  }, authUid));
-  assertFalse(isCanonicalAuthProfile({
+  }], authUid));
+  assertFalse(isCanonicalAuthProfile([{
     id: authUid,
     supabase_uid: null,
-  }, authUid));
-  assertFalse(isCanonicalAuthProfile({
-    id: authUid,
-    supabase_uid: authUid,
-  }, ""));
+  }], authUid));
+  assertFalse(isCanonicalAuthProfile([matching], ""));
 });
 
 Deno.test("MCP listing details support both event venues and stays", () => {
