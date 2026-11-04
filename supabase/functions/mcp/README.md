@@ -13,7 +13,7 @@ Live endpoint: read-only HTTP smoke tests on 3 November 2026 returned HTTP 200 f
 - `search_venues`: published, admin-verified, active-host-owned event venues and stays; strict public projection only. Each result includes `availabilitySupported`; event venues are true, stays are false until date-range overlap rules are live.
 - `get_venue_details`: public details for a published, verified Venue or Stay listing whose owner is still an active host. Each result includes `availabilitySupported`; it is `false` for Stays because date-range availability is not implemented.
 - `check_availability`: date-level aggregate snapshot for event venues only. Stays are explicitly unsupported until canonical check-in/check-out overlap rules are deployed and tested.
-- `get_my_inquiries`: verifies the exact canonical identity relation `public.users.id = public.users.supabase_uid = auth.getUser().id` before reading leads by the canonical profile ID. Missing or mismatched identity fails closed.
+- `get_my_inquiries`: verifies the exact canonical identity relation `public.users.id = public.users.supabase_uid = auth.getUser().id`, with exactly one mapping across the full UID crosswalk including soft-deleted rows, before reading leads by the canonical profile ID. Missing, mismatched, deleted or duplicate mappings fail closed.
 
 All four tools require OAuth. No write-capable booking action exists in this stage. The MCP server does not create an inquiry, quote, reservation, or payment. It cannot submit/verify a UTR or confirm, cancel, or refund a booking.
 
