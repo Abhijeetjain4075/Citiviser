@@ -29,6 +29,7 @@ describe("0011 resource-bound MCP OAuth audience", () => {
     expect(migrationSql).toContain("authz.expires_at > pg_catalog.now()");
     expect(migrationSql).toContain("authz.response_type::text = 'code'");
     expect(migrationSql).toContain("authz.code_challenge_method::text = 's256'");
+    expect(migrationSql).toContain("NULLIF(pg_catalog.btrim(authz.code_challenge), '') IS NOT NULL");
     expect(migrationSql).toContain("authz.redirect_uri");
     expect(migrationSql).toContain("requested_scopes <@ consent_scopes");
     expect(migrationSql).toContain("ON CONFLICT (client_id) DO UPDATE");
