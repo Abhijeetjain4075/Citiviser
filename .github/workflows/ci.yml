@@ -183,10 +183,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0010_postgrest_privileges_verify.sql
 
-          # Bind Supabase OAuth access tokens to the exact Citiviser MCP
-          # resource. The custom hook requires an operator-enabled client,
-          # active user consent, and the exact approved MCP resource.
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0011_mcp_oauth_audience_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_bind_mcp_oauth_resource_audience.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_bind_mcp_oauth_resource_audience.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0011_mcp_oauth_audience_verify.sql
+          # OAuth resource/audience binding is intentionally not implemented
+          # with a project-level token hook. Supabase Auth must first provide
+          # native session-level RFC 8707 binding for code exchange and refresh.
+          # The MCP handler fails closed until the issued token has that exact aud.
