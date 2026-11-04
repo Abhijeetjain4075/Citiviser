@@ -39,7 +39,7 @@ References:
 - https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication
 - https://supabase.com/docs/guides/auth/oauth-server/token-security
 
-Supabase Auth currently emits `aud=authenticated`. Upstream PR #2894, which implements RFC 8707 resource indicators, is open and not merged as of 3 November 2026: https://github.com/supabase/auth/pull/2894. Upstream PR #2895 for CIMD is also open and has an SSRF review finding; do not depend on it until that finding is resolved and the PR is merged: https://github.com/supabase/auth/pull/2895.
+Supabase Auth currently emits `aud=authenticated`. The live database schema includes `auth.oauth_authorizations.resource`; the current upstream Supabase Auth PR #2894 states that the authorization endpoint already accepts, validates and stores the RFC 8707 `resource` parameter, but still issues the default audience. PR #103 reads that approved resource in the Custom Access Token Hook and adds the MCP URI to `aud`. PR #2894 remains open and additionally implements native session-level resource binding plus validation of resource in form-encoded token requests; its merge/release remains preferable before broad production rollout. Verify the deployed Auth behavior with a real DCR + PKCE flow rather than relying only on the catalog column. Upstream PR #2895 for CIMD is also open; DCR is the intended initial ChatGPT registration path, so do not depend on CIMD.
 
 ## PR #103 resource-audience binding (self-service client registration)
 
@@ -55,9 +55,9 @@ PR #103 replaces the previous operator-populated allowlist with an automatically
 
 ### Important upstream compatibility blocker
 
-Supabase Auth currently has an open upstream PR [#2894](https://github.com/supabase/auth/pull/2894) for RFC 8707 resource indicators (authorization/token `resource` parameter → access-token audience). The current production database has an `auth.oauth_authorizations.resource` column, but that alone does **not** prove the deployed Auth service actually persists ChatGPT's resource request. The hook intentionally fails closed if the exact MCP resource is absent from the approved authorization row. Do not merge/deploy and advertise ChatGPT sign-in as ready until the upstream feature is included in the deployed Auth service and a real authorization-code flow proves that the exact resource is stored.
+Supabase Auth currently has an open upstream PR [#2894](https://github.com/supabase/auth/pull/2894) for RFC 8707 resource indicators (authorization/token `resource` parameter → access-token audience). The current production database has an `auth.oauth_authorizations.resource` column. The upstream PR #2894 author describes the currently existing authorization endpoint as already validating and persisting this field; the PR adds native audience/session binding and token endpoint resource validation. PR #103's hook deliberately requires the exact MCP resource to be present in the approved authorization row. Before advertising ChatGPT sign-in, verify this behavior in the deployed project with DCR, S256 PKCE, an approved authorization, token exchange, and refresh; the database column alone is not end-to-end proof.
  
-Supabase Auth's upstream [#2895 CIMD support](https://github.com/supabase/auth/pull/2895) is also still open and has a security review concern. Do not depend on CIMD; prefer DCR once the currently deployed Auth release advertises it.
+Supabase Auth's upstream [#2895 CIMD support](https://github.com/supabase/auth/pull/2895) is still open. Citiviser should use DCR first; CIMD is optional and not required for this integration.
 Production currently has zero registered OAuth clients. This single-resource binding is intentionally not a general multi-resource OAuth server.
 
 The SQL migration does not select the Auth hook in the dashboard. After migrations 0010–0011 are reviewed, backed up, staged and deployed, manually configure:
