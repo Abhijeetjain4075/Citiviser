@@ -61,33 +61,36 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  -- One request per hour wins the cleanup sentinel. It prunes MCP counter
-  -- rows whose fixed windows expired more than 24 hours ago. The partial
-  -- reset_at index keeps this bounded; other requests skip the DELETE.
-  INSERT INTO public.rate_limits AS cleanup_window (
-    key,
-    count,
-    reset_at,
-    updated_at
-  )
-  VALUES (
-    'mcp:v1:cleanup',
-    1,
-    pg_catalog.now() + interval '1 hour',
-    pg_catalog.now()
-  )
-  ON CONFLICT (key) DO UPDATE
-    SET count = 1,
-        reset_at = pg_catalog.now() + interval '1 hour',
-        updated_at = pg_catalog.now()
-    WHERE cleanup_window.reset_at <= pg_catalog.now()
-  RETURNING cleanup_window.key INTO cleanup_sentinel;
+  -- Cleanup is opportunistic and must not serialize normal MCP traffic.
+  -- A non-blocking transaction advisory lock elects at most one concurrent
+  -- request to inspect/update the hourly sentinel. Contending requests skip
+  -- cleanup immediately instead of waiting on one globally hot counter row.
+  IF pg_catalog.pg_try_advisory_xact_lock(74113984620260411::bigint) THEN
+    INSERT INTO public.rate_limits AS cleanup_window (
+      key,
+      count,
+      reset_at,
+      updated_at
+    )
+    VALUES (
+      'mcp:v1:cleanup',
+      1,
+      pg_catalog.now() + interval '1 hour',
+      pg_catalog.now()
+    )
+    ON CONFLICT (key) DO UPDATE
+      SET count = 1,
+          reset_at = pg_catalog.now() + interval '1 hour',
+          updated_at = pg_catalog.now()
+      WHERE cleanup_window.reset_at <= pg_catalog.now()
+    RETURNING cleanup_window.key INTO cleanup_sentinel;
 
-  IF FOUND THEN
-    DELETE FROM public.rate_limits
-     WHERE key LIKE 'mcp:v1:%'
-       AND key <> 'mcp:v1:cleanup'
-       AND reset_at < pg_catalog.now() - interval '24 hours';
+    IF FOUND THEN
+      DELETE FROM public.rate_limits
+       WHERE key LIKE 'mcp:v1:%'
+         AND key <> 'mcp:v1:cleanup'
+         AND reset_at < pg_catalog.now() - interval '24 hours';
+    END IF;
   END IF;
 
   INSERT INTO public.rate_limits AS current_window (
