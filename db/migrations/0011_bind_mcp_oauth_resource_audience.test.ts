@@ -27,8 +27,8 @@ describe("0011 resource-bound MCP OAuth audience", () => {
     expect(migrationSql).toContain("approved_redirect_uris = registered_client.redirect_uris");
     expect(migrationSql).toContain("FROM auth.oauth_authorizations AS authz");
     expect(migrationSql).toContain("authz.status::text = 'approved'");
-    expect(migrationSql).toContain("authorization.resource = mcp_resource");
-    expect(migrationSql).toContain("authorization.expires_at > pg_catalog.now()");
+    expect(migrationSql).toContain("authz.resource = mcp_resource");
+    expect(migrationSql).toContain("authz.expires_at > pg_catalog.now()");
   });
 
   it("requires current user consent with identity and refresh scopes for every issuance", () => {
