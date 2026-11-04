@@ -7,6 +7,7 @@ import {
   isValidDateOnly,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
+  type OwnInquiryRow,
   supportsMcpAvailability,
   type OwnInquiryRow,
   toMcpInquiries,
