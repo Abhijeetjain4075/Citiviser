@@ -11,6 +11,8 @@ import {
   CITIVISER_MCP_RESOURCE_URI,
   hasOAuthClientIdClaim,
   isFutureOrTodayInKolkata,
+  isCanonicalAuthProfile,
+  supportsMcpAvailability,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
   type PublicVenueRow,
@@ -151,6 +153,7 @@ const handleWithOAuthPipeline = pipeline(
               name: z.string(),
               category: z.string(),
               listingType: z.string(),
+              availabilitySupported: z.boolean(),
               city: z.string().nullable(),
               priceINR: z.number().nullable(),
               url: z.string(),
@@ -297,6 +300,7 @@ const handleWithOAuthPipeline = pipeline(
                 name: venue.name,
                 category: venue.category,
                 listingType: venue.listingType,
+                availabilitySupported: supportsMcpAvailability(venue.listingType),
                 city: venue.city,
                 priceINR: venue.priceINR,
                 url: venue.url,
@@ -326,6 +330,7 @@ const handleWithOAuthPipeline = pipeline(
               name: z.string(),
               category: z.string(),
               listingType: z.string(),
+              availabilitySupported: z.boolean(),
               city: z.string().nullable(),
               state: z.string().nullable(),
               priceINR: z.number().nullable(),
@@ -367,6 +372,7 @@ const handleWithOAuthPipeline = pipeline(
               .from("venues")
               .select(PUBLIC_VENUE_COLUMNS)
               .eq("id", venueId)
+              .eq("listing_type", "Venue")
               .eq("status", "published")
               .eq("verified", true)
               .is("deleted_at", null)
@@ -400,6 +406,7 @@ const handleWithOAuthPipeline = pipeline(
                 name: venue.name,
                 category: venue.category,
                 listingType: venue.listingType,
+                availabilitySupported: supportsMcpAvailability(venue.listingType),
                 city: venue.city,
                 state: venue.state,
                 priceINR: venue.priceINR,
@@ -598,17 +605,35 @@ const handleWithOAuthPipeline = pipeline(
               return toolError("Your inquiries are temporarily unavailable.");
             }
 
-            // A Supabase OAuth access token is a normal authenticated-role
-            // token, not an MCP-only credential. Migration 0010 revokes direct
-            // public-schema Data API grants, so the trusted server reads only
-            // this caller's inquiries using the verified Auth user ID. Never
-            // accept a guest UID from tool arguments.
+            // public.leads.guest_uid references public.users.id, not an
+            // arbitrary OAuth claim. The canonical identity mirror requires
+            // public.users.id === public.users.supabase_uid === Auth user ID.
+            // The production crosswalk is currently inconsistent, so refuse
+            // the read rather than accidentally showing an unrelated profile's
+            // inquiries or silently returning the wrong account's data.
+            const { data: profile, error: profileError } = await admin
+              .from("users")
+              .select("id,supabase_uid")
+              .eq("id", authData.user.id)
+              .eq("supabase_uid", authData.user.id)
+              .is("deleted_at", null)
+              .maybeSingle();
+
+            if (profileError) {
+              return toolError("Your Citiviser profile could not be verified.");
+            }
+            if (!isCanonicalAuthProfile(profile, authData.user.id)) {
+              return toolError(
+                "Your Citiviser profile is not securely linked yet. Complete profile verification before retrieving inquiries.",
+              );
+            }
+
             const { data, error } = await admin
               .from("leads")
               .select(
                 "id,venue_id,event_date,guest_count,event_type,status,host_quote_amount,expires_at,created_at",
               )
-              .eq("guest_uid", authData.user.id)
+              .eq("guest_uid", profile.id)
               .is("deleted_at", null)
               .order("created_at", { ascending: false })
               .limit(limit);
