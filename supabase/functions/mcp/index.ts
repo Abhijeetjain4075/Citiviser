@@ -8,6 +8,7 @@ import { z } from "zod";
 import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
+  MCP_PUBLIC_LISTING_TYPES,
   CITIVISER_MCP_RESOURCE_URI,
   hasOAuthClientIdClaim,
   isCanonicalAuthProfile,
@@ -374,7 +375,7 @@ const handleWithOAuthPipeline = pipeline(
               .from("venues")
               .select(PUBLIC_VENUE_COLUMNS)
               .eq("id", venueId)
-              .eq("listing_type", "Venue")
+              .in("listing_type", [...MCP_PUBLIC_LISTING_TYPES])
               .eq("status", "published")
               .eq("verified", true)
               .is("deleted_at", null)
