@@ -14,6 +14,7 @@ import {
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
+  type PublicVenueRow,
   supportsMcpAvailability,
   type PublicVenueRow,
   toMcpInquiries,
