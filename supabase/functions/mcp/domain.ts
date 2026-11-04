@@ -17,13 +17,20 @@ export const ACTIVE_EVENT_BOOKING_STATUSES = [
  * to equal the verified Auth subject. Fail closed for absent or mismatched
  * legacy crosswalk rows.
  */
+/**
+ * Resolve Auth → application identity only when the complete active mapping
+ * lookup is unambiguous. The caller queries by supabase_uid with limit(2);
+ * two rows are sufficient to prove an ambiguous mapping and fail closed.
+ */
 export function isCanonicalAuthProfile(
   value: unknown,
   authUserId: string,
 ): boolean {
-  if (!authUserId || typeof value !== "object" || value === null) return false;
-  const row = value as Record<string, unknown>;
-  return row.id === authUserId && row.supabase_uid === authUserId;
+  if (!authUserId || !Array.isArray(value) || value.length !== 1) return false;
+  const row = value[0];
+  if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+  const profile = row as Record<string, unknown>;
+  return profile.id === authUserId && profile.supabase_uid === authUserId;
 }
 
 /**
