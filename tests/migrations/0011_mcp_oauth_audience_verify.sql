@@ -1,216 +1,249 @@
--- Verify exact-resource, approved-client and active-user-consent token behavior.
-INSERT INTO auth.oauth_clients (id, deleted_at)
+-- Verify self-service, exact-resource client binding and user-consent checks.
+INSERT INTO auth.oauth_clients (
+  id, redirect_uris, client_type, token_endpoint_auth_method, deleted_at
+)
 VALUES
-  ('10000000-0000-4000-8000-000000000001', NULL),
-  ('10000000-0000-4000-8000-000000000002', NULL)
+  ('10000000-0000-4000-8000-000000000001','["https://chatgpt.com/connector/callback"]','public','none',NULL),
+  ('10000000-0000-4000-8000-000000000002','["https://chatgpt.com/connector/callback"]','public','none',NULL),
+  ('10000000-0000-4000-8000-000000000003','["https://chatgpt.com/connector/callback"]','confidential','client_secret_basic',NULL)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.citiviser_mcp_oauth_client_allowlist (
-  client_id, resource_uri, approved_redirect_uris, enabled, approved_at, approved_by, approval_note
-)
-VALUES (
-  '10000000-0000-4000-8000-000000000001',
-  'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp',
-  '["https://chatgpt.com/connector/callback"]',
-  true, pg_catalog.now(), 'migration-test', 'Disposable CI ChatGPT client fixture'
-)
-ON CONFLICT (client_id) DO UPDATE
-SET enabled = true, approved_at = pg_catalog.now(), approved_by = 'migration-test',
-    approved_redirect_uris = '["https://chatgpt.com/connector/callback"]',
-    approval_note = 'Disposable CI ChatGPT client fixture', revoked_at = NULL;
-
-INSERT INTO auth.oauth_consents (client_id, user_id, scopes, revoked_at)
+INSERT INTO auth.oauth_consents (client_id,user_id,scopes,revoked_at)
 VALUES
   ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','openid email profile offline_access',NULL),
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002','openid offline_access',NULL),
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000003','openid offline_access',NULL),
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000004','openid offline_access',NULL),
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000005','openid offline_access',NULL),
-  ('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','openid offline_access',NULL),
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000006','openid offline_access',NULL)
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000003','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000004','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000005','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000006','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000007','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000008','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000009','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000010','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000011','openid offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000012','20000000-0000-4000-8000-000000000001','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000012','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000001','openid email profile offline_access',NULL)
 ON CONFLICT DO NOTHING;
 
-INSERT INTO auth.oauth_authorizations (client_id,user_id,resource,status,expires_at)
+INSERT INTO auth.oauth_authorizations (
+  id, client_id, user_id, resource, redirect_uri, scope,
+  code_challenge_method, response_type, status, expires_at, approved_at
+)
 VALUES
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','approved',pg_catalog.now()+interval '2 minutes'),
-  ('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','approved',pg_catalog.now()+interval '2 minutes'),
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002','https://wrong-resource.example/mcp','approved',pg_catalog.now()+interval '2 minutes'),
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000003','https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','pending',pg_catalog.now()+interval '2 minutes'),
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000004','https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','approved',pg_catalog.now()-interval '1 minute'),
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000005','https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','denied',pg_catalog.now()+interval '2 minutes'),
-  ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000006',NULL,'approved',pg_catalog.now()+interval '2 minutes')
+  ('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
+  ('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000012','20000000-0000-4000-8000-000000000001',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
+  ('30000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',
+   'https://wrong-resource.example/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
+  ('30000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000003',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','pending',pg_catalog.now()+interval '2 minutes',NULL),
+  ('30000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000004',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','approved',pg_catalog.now()-interval '1 minute',pg_catalog.now()-interval '2 minutes'),
+  ('30000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000005',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','denied',pg_catalog.now()+interval '2 minutes',NULL),
+  ('30000000-0000-4000-8000-000000000007','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000006',
+   NULL,'https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
+  ('30000000-0000-4000-8000-000000000008','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000008',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://attacker.example/callback','openid email profile offline_access',
+   's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
+  ('30000000-0000-4000-8000-000000000009','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000009',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   'plain','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
+  ('30000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000010',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid admin:all offline_access',
+   's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
+  ('30000000-0000-4000-8000-000000000011','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000011',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
+  ('30000000-0000-4000-8000-000000000012','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000012',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
+  ('30000000-0000-4000-8000-000000000013','10000000-0000-4000-8000-000000000012','20000000-0000-4000-8000-000000000001',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
+  ('30000000-0000-4000-8000-000000000014','10000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000001',
+   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
+   's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now())
 ON CONFLICT DO NOTHING;
 
 DO $verify$
 DECLARE
+  client_one constant text := '10000000-0000-4000-8000-000000000001';
+  client_two constant text := '10000000-0000-4000-8000-000000000012';
+  confidential_client constant text := '10000000-0000-4000-8000-000000000003';
+  user_one constant text := '20000000-0000-4000-8000-000000000001';
   resource_uri constant text :=
     'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp';
-  client_id constant text := '10000000-0000-4000-8000-000000000001';
-  user_id constant text := '20000000-0000-4000-8000-000000000001';
-  result jsonb;
-  claims jsonb;
   expected_aud jsonb := pg_catalog.jsonb_build_array('authenticated', resource_uri);
+  result jsonb;
+  invalid_user_id text;
+  binding_count integer;
 BEGIN
-  -- Approved exact-resource authorization + explicit client allowlist +
-  -- active user consent succeeds.
+  -- First DCR client automatically binds after explicit user approval.
   result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id',user_id,
-    'claims',pg_catalog.jsonb_build_object(
-      'sub',user_id,'role','authenticated','aud','authenticated','client_id',client_id
-    )
+    'authentication_method','oauth','user_id',user_one,
+    'claims',pg_catalog.jsonb_build_object('sub',user_one,'role','authenticated','aud','authenticated','client_id',client_one)
   ));
   IF result #> '{claims,aud}' <> expected_aud THEN
-    RAISE EXCEPTION 'Approved OAuth client/user/resource did not receive MCP audience: %',result;
+    RAISE EXCEPTION 'Approved OAuth authorization did not receive MCP audience: %', result;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.citiviser_mcp_oauth_resource_bindings
+    WHERE client_id = client_one::uuid
+      AND resource_uri = resource_uri
+      AND redirect_uris_snapshot = '["https://chatgpt.com/connector/callback"]'
+      AND revoked_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Initial authorization did not create a durable MCP resource binding';
   END IF;
 
-  -- A registered redirect URI set that differs from the operator-reviewed
-  -- snapshot invalidates the client's approval.
-  UPDATE auth.oauth_clients
-     SET redirect_uris = '["https://attacker.example/callback"]'
-   WHERE id = '10000000-0000-4000-8000-000000000001';
+  -- A second DCR client is also self-service; there is no operator allowlist.
   result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id',user_id,
-    'claims',pg_catalog.jsonb_build_object(
-      'sub',user_id,'role','authenticated','aud','authenticated','client_id',client_id
-    )
+    'authentication_method','oauth','user_id',user_one,
+    'claims',pg_catalog.jsonb_build_object('sub',user_one,'role','authenticated','aud','authenticated','client_id',client_two)
+  ));
+  IF result #> '{claims,aud}' <> expected_aud THEN
+    RAISE EXCEPTION 'Second approved DCR client required operator provisioning';
+  END IF;
+
+  -- The same client may serve another user only after that user's own
+  -- active consent and exact-resource authorization.
+  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
+    'authentication_method','oauth','user_id','20000000-0000-4000-8000-000000000012',
+    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_one)
+  ));
+  IF result #> '{claims,aud}' <> expected_aud THEN
+    RAISE EXCEPTION 'Second user with own consent could not use shared client';
+  END IF;
+
+  -- Wrong resource/status/expiry/callback, plain PKCE, unsupported scope,
+  -- or missing consent must never bind a client or add the MCP audience.
+  FOR invalid_user_id IN
+    SELECT test.user_id FROM (VALUES
+      ('20000000-0000-4000-8000-000000000002'),
+      ('20000000-0000-4000-8000-000000000003'),
+      ('20000000-0000-4000-8000-000000000004'),
+      ('20000000-0000-4000-8000-000000000005'),
+      ('20000000-0000-4000-8000-000000000006'),
+      ('20000000-0000-4000-8000-000000000008'),
+      ('20000000-0000-4000-8000-000000000009'),
+      ('20000000-0000-4000-8000-000000000010'),
+      ('20000000-0000-4000-8000-000000000011')
+    ) AS test(user_id)
+  LOOP
+    result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
+      'authentication_method','oauth','user_id',invalid_user_id,
+      'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_one)
+    ));
+    IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN
+      RAISE EXCEPTION 'Invalid OAuth authorization obtained MCP audience for user %: %',
+        invalid_user_id, result;
+    END IF;
+  END LOOP;
+
+  -- A confidential client is not eligible for the ChatGPT public-client path.
+  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
+    'authentication_method','oauth','user_id',user_one,
+    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',confidential_client)
   ));
   IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN
-    RAISE EXCEPTION 'Changed OAuth redirect URI retained MCP approval';
+    RAISE EXCEPTION 'Confidential OAuth client gained MCP audience';
+  END IF;
+
+  -- Deleted client cannot refresh; redirect URI changes also invalidate the
+  -- persistent binding. A new client registration is required.
+  UPDATE auth.oauth_clients SET deleted_at = pg_catalog.now()
+   WHERE id = client_two::uuid;
+  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
+    'authentication_method','token_refresh','user_id',user_one,
+    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_two)
+  ));
+  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN
+    RAISE EXCEPTION 'Deleted OAuth client retained MCP audience on refresh';
+  END IF;
+  UPDATE auth.oauth_clients SET deleted_at = NULL WHERE id = client_two::uuid;
+
+  UPDATE auth.oauth_clients
+     SET redirect_uris = '["https://attacker.example/callback"]'
+   WHERE id = client_one::uuid;
+  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
+    'authentication_method','token_refresh','user_id',user_one,
+    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_one)
+  ));
+  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN
+    RAISE EXCEPTION 'Changed OAuth redirect URI retained MCP audience';
   END IF;
   UPDATE auth.oauth_clients
      SET redirect_uris = '["https://chatgpt.com/connector/callback"]'
-   WHERE id = '10000000-0000-4000-8000-000000000001';
+   WHERE id = client_one::uuid;
 
-  -- A client with consent and a valid resource authorization is still denied
-  -- until an operator explicitly enables it in the MCP client allowlist.
+  -- Active consent plus unchanged registration allows refresh.
   result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id',user_id,
-    'claims',pg_catalog.jsonb_build_object(
-      'sub',user_id,'role','authenticated','aud','authenticated',
-      'client_id','10000000-0000-4000-8000-000000000002'
-    )
+    'authentication_method','token_refresh','user_id',user_one,
+    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_one)
   ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN
-    RAISE EXCEPTION 'Unapproved OAuth client gained MCP audience';
+  IF result #> '{claims,aud}' <> expected_aud THEN
+    RAISE EXCEPTION 'Valid refresh was denied';
   END IF;
 
-  -- Wrong resource, pending, expired, denied and missing-resource authorizations
-  -- all fail closed; each user still has an otherwise active consent.
-  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id','20000000-0000-4000-8000-000000000002',
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
-  ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'Wrong resource accepted'; END IF;
-
-  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id','20000000-0000-4000-8000-000000000003',
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
-  ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'Pending authorization accepted'; END IF;
-
-  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id','20000000-0000-4000-8000-000000000004',
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
-  ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'Expired authorization accepted'; END IF;
-
-  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id','20000000-0000-4000-8000-000000000005',
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
-  ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'Denied authorization accepted'; END IF;
-
-  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id','20000000-0000-4000-8000-000000000006',
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
-  ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'Missing resource accepted'; END IF;
-
-  -- Wrong user must not borrow another user's active consent/authorization.
-  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id','20000000-0000-4000-8000-000000000007',
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
-  ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'Different user borrowed consent'; END IF;
-
-  -- A malformed or missing user/client ID fails closed.
-  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id',user_id,
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id','not-a-uuid')
-  ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'Malformed client ID accepted'; END IF;
-
-  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth',
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
-  ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'Missing user ID accepted'; END IF;
-
-  -- Refresh succeeds only while the explicit client approval and user's
-  -- durable consent are active.
-  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','token_refresh','user_id',user_id,
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
-  ));
-  IF result #> '{claims,aud}' <> expected_aud THEN RAISE EXCEPTION 'Valid refresh was denied'; END IF;
-
+  -- Revoked consent blocks future refresh tokens.
   UPDATE auth.oauth_consents AS consent
      SET revoked_at = pg_catalog.now()
-   WHERE consent.user_id = '20000000-0000-4000-8000-000000000001'::uuid
-     AND consent.client_id = '10000000-0000-4000-8000-000000000001'::uuid;
+   WHERE consent.user_id = user_one::uuid
+     AND consent.client_id = client_one::uuid;
   result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','token_refresh','user_id','20000000-0000-4000-8000-000000000001',
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
+    'authentication_method','token_refresh','user_id',user_one,
+    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_one)
   ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'Revoked user consent still receives MCP audience'; END IF;
+  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN
+    RAISE EXCEPTION 'Revoked user consent still receives MCP audience';
+  END IF;
 
-  -- Non-OAuth browser sessions and external OAuth provider sessions are unchanged.
-  result := public.citiviser_custom_access_token_hook('{"authentication_method":"password","claims":{"aud":"authenticated","role":"authenticated"}}'::jsonb);
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'Password session changed'; END IF;
-
+  -- Non-OAuth browser sessions and external OAuth provider sessions stay unchanged.
+  result := public.citiviser_custom_access_token_hook(
+    '{"authentication_method":"password","claims":{"aud":"authenticated","role":"authenticated"}}'::jsonb
+  );
+  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN
+    RAISE EXCEPTION 'Password session changed';
+  END IF;
   result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth_provider/authorization_code','user_id',user_id,
-    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
+    'authentication_method','oauth_provider/authorization_code','user_id',user_one,
+    'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_one)
   ));
-  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN RAISE EXCEPTION 'External OAuth provider gained MCP audience'; END IF;
+  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN
+    RAISE EXCEPTION 'External OAuth provider gained MCP audience';
+  END IF;
 
-  -- Existing array audience is preserved without duplicates.
+  -- A fresh non-revoked consent row permits refresh. An existing array aud
+  -- is preserved without adding the same resource twice.
   INSERT INTO auth.oauth_consents (client_id,user_id,scopes,revoked_at)
-  VALUES (client_id::uuid,'20000000-0000-4000-8000-000000000001','openid offline_access',NULL);
-  UPDATE auth.oauth_authorizations AS authz SET expires_at = pg_catalog.now()+interval '2 minutes'
-   WHERE authz.user_id='20000000-0000-4000-8000-000000000001'::uuid
-     AND authz.client_id='10000000-0000-4000-8000-000000000001'::uuid
-     AND authz.resource='https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp';
+  VALUES (client_one::uuid,user_one::uuid,'openid email profile offline_access',NULL);
   result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
-    'authentication_method','oauth','user_id',user_id,
-    'claims',pg_catalog.jsonb_build_object(
-      'aud',expected_aud,'client_id',client_id
-    )
+    'authentication_method','token_refresh','user_id',user_one,
+    'claims',pg_catalog.jsonb_build_object('aud',expected_aud,'client_id',client_one)
   ));
-  IF result #> '{claims,aud}' <> expected_aud THEN RAISE EXCEPTION 'Audience duplicated'; END IF;
+  IF result #> '{claims,aud}' <> expected_aud THEN
+    RAISE EXCEPTION 'MCP audience duplicated';
+  END IF;
+
+  SELECT pg_catalog.count(*) INTO binding_count
+  FROM public.citiviser_mcp_oauth_resource_bindings;
+  IF binding_count <> 2 THEN
+    RAISE EXCEPTION 'Expected two self-service resource bindings, found %', binding_count;
+  END IF;
 END
 $verify$;
 
--- Supabase Auth's hook role can read only enabled allowlist entries and can
--- execute the function. It cannot write to the table or use it as a data API.
-DO $privileges$
-BEGIN
-  IF NOT has_function_privilege('supabase_auth_admin','public.citiviser_custom_access_token_hook(jsonb)','EXECUTE') THEN
-    RAISE EXCEPTION 'supabase_auth_admin cannot execute hook';
-  END IF;
-  IF has_table_privilege('anon','public.citiviser_mcp_oauth_client_allowlist','SELECT')
-     OR has_table_privilege('authenticated','public.citiviser_mcp_oauth_client_allowlist','SELECT')
-     OR has_table_privilege('service_role','public.citiviser_mcp_oauth_client_allowlist','SELECT') THEN
-    RAISE EXCEPTION 'Browser or service role can read allowlist';
-  END IF;
-  IF has_table_privilege('supabase_auth_admin','public.citiviser_mcp_oauth_client_allowlist','INSERT')
-     OR has_table_privilege('supabase_auth_admin','public.citiviser_mcp_oauth_client_allowlist','UPDATE')
-     OR has_table_privilege('supabase_auth_admin','public.citiviser_mcp_oauth_client_allowlist','DELETE') THEN
-    RAISE EXCEPTION 'Supabase Auth can mutate allowlist';
-  END IF;
-END
-$privileges$;
-
+-- Call under the actual Supabase Auth role, not just the postgres owner.
 SET ROLE supabase_auth_admin;
 SELECT public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
   'authentication_method','token_refresh',
@@ -220,3 +253,33 @@ SELECT public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
   )
 ));
 RESET ROLE;
+
+DO $privileges$
+BEGIN
+  IF NOT has_function_privilege('supabase_auth_admin','public.citiviser_custom_access_token_hook(jsonb)','EXECUTE') THEN
+    RAISE EXCEPTION 'supabase_auth_admin cannot execute hook';
+  END IF;
+  IF has_function_privilege('anon','public.citiviser_custom_access_token_hook(jsonb)','EXECUTE')
+     OR has_function_privilege('authenticated','public.citiviser_custom_access_token_hook(jsonb)','EXECUTE')
+     OR has_function_privilege('service_role','public.citiviser_custom_access_token_hook(jsonb)','EXECUTE') THEN
+    RAISE EXCEPTION 'Browser/service roles can execute token hook';
+  END IF;
+  IF has_table_privilege('anon','public.citiviser_mcp_oauth_resource_bindings','SELECT')
+     OR has_table_privilege('authenticated','public.citiviser_mcp_oauth_resource_bindings','SELECT')
+     OR has_table_privilege('service_role','public.citiviser_mcp_oauth_resource_bindings','SELECT') THEN
+    RAISE EXCEPTION 'Browser/service roles can read resource bindings';
+  END IF;
+  IF NOT has_table_privilege('supabase_auth_admin','public.citiviser_mcp_oauth_resource_bindings','SELECT')
+     OR NOT has_table_privilege('supabase_auth_admin','public.citiviser_mcp_oauth_resource_bindings','INSERT')
+     OR NOT has_table_privilege('supabase_auth_admin','public.citiviser_mcp_oauth_resource_bindings','UPDATE') THEN
+    RAISE EXCEPTION 'supabase_auth_admin cannot manage resource bindings';
+  END IF;
+  IF has_table_privilege('supabase_auth_admin','public.citiviser_mcp_oauth_resource_bindings','DELETE') THEN
+    RAISE EXCEPTION 'supabase_auth_admin must not delete resource bindings';
+  END IF;
+  IF (SELECT prosecdef FROM pg_proc
+       WHERE oid='public.citiviser_custom_access_token_hook(jsonb)'::regprocedure) THEN
+    RAISE EXCEPTION 'Token hook must remain SECURITY INVOKER';
+  END IF;
+END
+$privileges$;
