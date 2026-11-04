@@ -140,9 +140,7 @@ const handleWithOAuthPipeline = pipeline(
       const claims = userContext?.jwtClaims as
         | Record<string, unknown>
         | undefined;
-      const userId = typeof claims?.sub === "string"
-        ? claims.sub.trim()
-        : "";
+      const userId = typeof claims?.sub === "string" ? claims.sub.trim() : "";
       const clientId = typeof claims?.client_id === "string"
         ? claims.client_id.trim()
         : "";
