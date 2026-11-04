@@ -16,6 +16,7 @@ import {
   matchesGuestCapacity,
   MCP_PUBLIC_LISTING_TYPES,
   type PublicVenueRow,
+  sha256Hex,
   supportsMcpAvailability,
   toMcpInquiries,
   toPublicVenue,
@@ -128,6 +129,82 @@ const handleWithOAuthPipeline = pipeline(
     // 0010 and must never be the MCP authorization boundary.
     const getAdminClient = () => userContext?.supabaseAdmin;
 
+    // Per-user and shared per-OAuth-client limits are stored in PostgreSQL.
+    // Keys are SHA-256 digests only; raw Auth and client IDs never enter the
+    // rate_limits table. A failed/malformed counter response fails closed.
+    const enforceMcpRateLimit = async (
+      toolName: string,
+      userLimit: number,
+      clientLimit: number,
+    ) => {
+      const claims = userContext?.jwtClaims as
+        | Record<string, unknown>
+        | undefined;
+      const userId = typeof claims?.sub === "string"
+        ? claims.sub.trim()
+        : "";
+      const clientId = typeof claims?.client_id === "string"
+        ? claims.client_id.trim()
+        : "";
+      const admin = getAdminClient();
+
+      if (!userId || !clientId || !admin) {
+        return toolError(
+          "Citiviser rate limiting is temporarily unavailable. Please retry shortly.",
+        );
+      }
+
+      try {
+        const [userKeyHash, clientKeyHash] = await Promise.all([
+          sha256Hex(
+            `citiviser:mcp:v1:user:${toolName}:${userId}`,
+          ),
+          sha256Hex(
+            `citiviser:mcp:v1:client:${toolName}:${clientId}`,
+          ),
+        ]);
+        const { data, error } = await admin.rpc(
+          "consume_citiviser_mcp_rate_limit",
+          {
+            p_user_key_hash: userKeyHash,
+            p_client_key_hash: clientKeyHash,
+            p_user_limit: userLimit,
+            p_client_limit: clientLimit,
+            p_window_seconds: 60,
+          },
+        );
+
+        if (error || !Array.isArray(data) || data.length !== 1) {
+          return toolError(
+            "Citiviser rate limiting is temporarily unavailable. Please retry shortly.",
+          );
+        }
+        const result = data[0] as Record<string, unknown> | undefined;
+        if (
+          !result ||
+          typeof result.allowed !== "boolean" ||
+          !Number.isInteger(result.user_remaining) ||
+          !Number.isInteger(result.client_remaining) ||
+          typeof result.user_reset_at !== "string" ||
+          typeof result.client_reset_at !== "string"
+        ) {
+          return toolError(
+            "Citiviser rate limiting is temporarily unavailable. Please retry shortly.",
+          );
+        }
+        if (!result.allowed) {
+          return toolError(
+            "You've reached the request limit for this Citiviser action. Please wait for the current 60-second window to reset and try again.",
+          );
+        }
+        return null;
+      } catch {
+        return toolError(
+          "Citiviser rate limiting is temporarily unavailable. Please retry shortly.",
+        );
+      }
+    };
+
     const handler = createMcpHandler(() => {
       const server = new McpServer({
         name: "citiviser",
@@ -181,6 +258,12 @@ const handleWithOAuthPipeline = pipeline(
           try {
             const authFailure = requireUser();
             if (authFailure) return authFailure;
+            const rateLimitFailure = await enforceMcpRateLimit(
+              "search_venues",
+              20,
+              300,
+            );
+            if (rateLimitFailure) return rateLimitFailure;
             const admin = getAdminClient();
             if (!admin) {
               return toolError(
@@ -362,6 +445,12 @@ const handleWithOAuthPipeline = pipeline(
           try {
             const authFailure = requireUser();
             if (authFailure) return authFailure;
+            const rateLimitFailure = await enforceMcpRateLimit(
+              "get_venue_details",
+              40,
+              600,
+            );
+            if (rateLimitFailure) return rateLimitFailure;
             const admin = getAdminClient();
             if (!admin) {
               return toolError(
@@ -471,6 +560,12 @@ const handleWithOAuthPipeline = pipeline(
 
             const authFailure = requireUser();
             if (authFailure) return authFailure;
+            const rateLimitFailure = await enforceMcpRateLimit(
+              "check_availability",
+              20,
+              300,
+            );
+            if (rateLimitFailure) return rateLimitFailure;
             const admin = getAdminClient();
             if (!admin) {
               return toolError(
@@ -599,6 +694,12 @@ const handleWithOAuthPipeline = pipeline(
           try {
             const authFailure = requireUser();
             if (authFailure) return authFailure;
+            const rateLimitFailure = await enforceMcpRateLimit(
+              "get_my_inquiries",
+              10,
+              150,
+            );
+            if (rateLimitFailure) return rateLimitFailure;
             const { data: authData, error: userError } = await userContext!
               .supabase.auth.getUser();
             if (userError || !authData.user) {
