@@ -186,7 +186,11 @@ Deno.test("MCP resource audience URI is the exact deployed protected resource", 
 
 Deno.test("canonical profile resolution requires one globally unique active Auth UID mapping", () => {
   const authUid = "20000000-0000-4000-8000-000000000001";
-  const matching = { id: authUid, supabase_uid: authUid };
+  const matching = {
+    id: authUid,
+    supabase_uid: authUid,
+    deleted_at: null,
+  };
   assert(isCanonicalAuthProfile([matching], authUid));
 
   // No mapping, more than one mapping, or a duplicate UID attached to a
@@ -211,6 +215,11 @@ Deno.test("canonical profile resolution requires one globally unique active Auth
     supabase_uid: null,
   }], authUid));
   assertFalse(isCanonicalAuthProfile([matching], ""));
+  assertFalse(isCanonicalAuthProfile([{
+    id: authUid,
+    supabase_uid: authUid,
+    deleted_at: "2026-11-01T00:00:00Z",
+  }], authUid));
 });
 
 Deno.test("MCP listing details support both event venues and stays", () => {
