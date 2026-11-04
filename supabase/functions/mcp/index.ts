@@ -15,7 +15,6 @@ import {
   isWithinMaxPriceINR,
   matchesGuestCapacity,
   type PublicVenueRow,
-  type PublicVenueRow,
   supportsMcpAvailability,
   toMcpInquiries,
   toPublicVenue,
