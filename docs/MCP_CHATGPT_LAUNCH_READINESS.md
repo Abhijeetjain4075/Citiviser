@@ -242,3 +242,8 @@ Each future tool must have schema validation, caller/resource authorization, rat
 The MCP Edge Function continues to require the exact Citiviser resource URI in the signed access-token audience. It will reject the current default `aud=authenticated` token until native session-level RFC 8707 resource binding is available in the deployed Supabase Auth service (upstream [PR #2894](https://github.com/supabase/auth/pull/2894) remains open) or a separately reviewed OAuth provider is adopted. The `auth.oauth_authorizations.resource` column alone is not proof of resource-bound session tokens.
 
 The consolidated candidate retains migration 0010 only. Production still requires a full DCR/predefined-client + consent + S256 + code exchange + exact resource audience + refresh mismatch rejection + revocation round-trip before ChatGPT linking can be offered.
+
+
+## Revocation semantics
+
+Supabase grant revocation removes the grant's active sessions and refresh tokens. A previously issued signed JWT access token may continue working until its exp unless the resource server performs an explicit session/grant check. Citiviser MCP currently validates the JWT and exact resource audience but does not introspect the OAuth grant on every request; do not describe revocation as instantaneous for already-issued access tokens.
