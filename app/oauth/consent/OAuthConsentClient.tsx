@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import {
@@ -68,7 +68,6 @@ export default function OAuthConsentClient({
   const { user, loading: authLoading, configured, loginGoogle, loginEmail } = useAuth();
   const userId = user?.id ?? null;
   const supabase = useMemo(() => getSupabaseBrowser(), []);
-  const loadedFor = useRef<string | null>(null);
   const [state, setState] = useState<ConsentState>({ status: "loading" });
   const [busy, setBusy] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
@@ -87,10 +86,6 @@ export default function OAuthConsentClient({
       return;
     }
     if (authLoading || !userId || !supabase) return;
-    const loadKey = authorizationId + ":" + userId;
-    if (loadedFor.current === loadKey) return;
-    loadedFor.current = loadKey;
-
     let cancelled = false;
     setState({ status: "loading" });
 
