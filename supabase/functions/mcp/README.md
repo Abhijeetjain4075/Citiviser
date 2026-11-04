@@ -10,10 +10,10 @@ Live endpoint: read-only HTTP smoke tests on 3 November 2026 returned HTTP 200 f
 
 ## Tools
 
-- `search_venues`: published, admin-verified, active-host-owned event venues and stays; strict public projection only.
-- `get_venue_details`: public details for a published, verified listing whose owner is still an active host.
+- `search_venues`: published, admin-verified, active-host-owned event venues and stays; strict public projection only. Each result includes `availabilitySupported`; event venues are true, stays are false until date-range overlap rules are live.
+- `get_venue_details`: public details for a published, verified event venue whose owner is still an active host. Stay details are not returned through MCP until Stay date-range support is implemented.
 - `check_availability`: date-level aggregate snapshot for event venues only. Stays are explicitly unsupported until canonical check-in/check-out overlap rules are deployed and tested.
-- `get_my_inquiries`: current user's own inquiries via their OAuth-scoped Supabase client and RLS.
+- `get_my_inquiries`: verifies the exact canonical identity relation `public.users.id = public.users.supabase_uid = auth.getUser().id` before reading leads by the canonical profile ID. Missing or mismatched identity fails closed.
 
 All four tools require OAuth. No write-capable booking action exists in this stage. The MCP server does not create an inquiry, quote, reservation, or payment. It cannot submit/verify a UTR or confirm, cancel, or refund a booking.
 
@@ -114,3 +114,10 @@ See [MCP ChatGPT launch readiness and manual test](../../docs/MCP_CHATGPT_LAUNCH
 Migration 0011 no longer relies on a manual operator allowlist. On the first user-approved authorization-code exchange, the Auth hook checks the exact MCP resource on `auth.oauth_authorizations`, approved and unexpired status, exact registered callback, a real non-empty S256 code challenge, public-client token auth method `none`, supported scopes contained in active user consent, and a live client record. It then stores a private client→resource binding automatically. Every refresh re-checks the user's own consent and the immutable callback snapshot. A changed callback set or deleted client fails closed. The table is only readable/writable by `supabase_auth_admin`; the hook is invoker-only and has a fixed empty search path.
 
 This cannot be activated safely until the *deployed* Supabase Auth server supports RFC 8707 resource indicators. The live schema has a resource column, but upstream Supabase Auth PR #2894 for end-to-end resource binding is open as of 4 November 2026. Do not infer support from a column existing; verify the actual authorization request, row, access-token aud and token exchange end-to-end.
+
+
+## Identity and Stay capability hardening
+
+The inquiry tool does not infer a Citiviser profile from an OAuth email or from a duplicated legacy `supabase_uid`. It requires the exact canonical mirror invariant `users.id === users.supabase_uid === verified Auth subject`; otherwise it returns a profile-linking error before touching `leads`. The lead query then uses the verified canonical profile ID because `leads.guest_uid` is a foreign key to `users.id`.
+
+Search results may still surface Stay catalogue descriptions, but every result explicitly carries `availabilitySupported: false` for stays. `get_venue_details` returns event venues only. `check_availability` reports that stay range checks are unsupported. This prevents a model or user from interpreting Stay discovery as a bookable or available date range.
