@@ -183,7 +183,6 @@ Deno.test("MCP resource audience URI is the exact deployed protected resource", 
   );
 });
 
-
 Deno.test("canonical profile resolution requires an exact Auth UID crosswalk", () => {
   const authUid = "20000000-0000-4000-8000-000000000001";
   assert(isCanonicalAuthProfile({
