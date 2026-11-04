@@ -134,11 +134,10 @@ BEGIN
   ));
   IF result #> '{claims,aud}' <> expected_aud THEN RAISE EXCEPTION 'Valid refresh was denied'; END IF;
 
-  UPDATE auth.oauth_consents
+  UPDATE auth.oauth_consents AS consent
      SET revoked_at = pg_catalog.now()
-   WHERE user_id = user_id::uuid AND client_id = client_id::uuid;
-  -- PL/pgSQL variable names are intentionally shadow-proofed in a second
-  -- assertion below through literal UUIDs.
+   WHERE consent.user_id = '20000000-0000-4000-8000-000000000001'::uuid
+     AND consent.client_id = '10000000-0000-4000-8000-000000000001'::uuid;
   result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
     'authentication_method','token_refresh','user_id','20000000-0000-4000-8000-000000000001',
     'claims',pg_catalog.jsonb_build_object('aud','authenticated','client_id',client_id)
@@ -158,8 +157,10 @@ BEGIN
   -- Existing array audience is preserved without duplicates.
   INSERT INTO auth.oauth_consents (client_id,user_id,scopes,revoked_at)
   VALUES (client_id::uuid,'20000000-0000-4000-8000-000000000001','openid offline_access',NULL);
-  UPDATE auth.oauth_authorizations SET expires_at = pg_catalog.now()+interval '2 minutes'
-   WHERE user_id='20000000-0000-4000-8000-000000000001' AND client_id=client_id::uuid;
+  UPDATE auth.oauth_authorizations AS authorization SET expires_at = pg_catalog.now()+interval '2 minutes'
+   WHERE authorization.user_id='20000000-0000-4000-8000-000000000001'::uuid
+     AND authorization.client_id='10000000-0000-4000-8000-000000000001'::uuid
+     AND authorization.resource='https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp';
   result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
     'authentication_method','oauth','user_id',user_id,
     'claims',pg_catalog.jsonb_build_object(
