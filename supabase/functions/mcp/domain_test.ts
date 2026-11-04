@@ -8,7 +8,6 @@ import {
   isWithinMaxPriceINR,
   matchesGuestCapacity,
   type OwnInquiryRow,
-  type OwnInquiryRow,
   supportsMcpAvailability,
   toMcpInquiries,
   toPublicVenue,
