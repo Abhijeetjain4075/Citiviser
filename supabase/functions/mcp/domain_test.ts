@@ -234,7 +234,6 @@ Deno.test("MCP only advertises event-date availability for event venues", () => 
   assertFalse(supportsMcpAvailability(null));
 });
 
-
 Deno.test("MCP rate-limit identifiers are SHA-256 digests, not raw identities", async () => {
   const digest = await sha256Hex("citiviser-mcp");
   assertEquals(
