@@ -159,12 +159,12 @@ BEGIN
   -- has not expired. Supabase's authorization rows are short-lived.
   IF auth_method = 'oauth' AND NOT EXISTS (
     SELECT 1
-      FROM auth.oauth_authorizations AS authorization
-     WHERE authorization.user_id = user_uuid
-       AND authorization.client_id = client_uuid
-       AND authorization.resource = mcp_resource
-       AND authorization.status::text = 'approved'
-       AND authorization.expires_at > pg_catalog.now()
+      FROM auth.oauth_authorizations AS authz
+     WHERE authz.user_id = user_uuid
+       AND authz.client_id = client_uuid
+       AND authz.resource = mcp_resource
+       AND authz.status::text = 'approved'
+       AND authz.expires_at > pg_catalog.now()
   ) THEN
     RETURN pg_catalog.jsonb_build_object('claims', token_claims);
   END IF;
