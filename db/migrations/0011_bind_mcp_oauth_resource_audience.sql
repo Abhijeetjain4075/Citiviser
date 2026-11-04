@@ -6,8 +6,9 @@
 -- The hook runs for all Auth token issuance. A mere client_id claim is NOT
 -- authorization. This migration creates a closed-by-default operator-managed
 -- client allowlist. An operator must inspect the registered OAuth client's
--- identity and exact redirect URI before enabling one client for this
--- resource. No client is pre-approved by this migration.
+-- identity and exact redirect URI set, then snapshot the exact redirect_uris
+-- value before enabling one client for this resource. A later redirect URI
+-- change invalidates the approval until the operator re-approves the client. No client is pre-approved by this migration.
 --
 -- Initial OAuth code exchange additionally requires an approved, unexpired
 -- authorization row for this exact resource. Refresh issuance re-checks the
@@ -25,6 +26,8 @@ CREATE TABLE IF NOT EXISTS public.citiviser_mcp_oauth_client_allowlist (
     'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp'
     CHECK (resource_uri =
       'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp'),
+  approved_redirect_uris text NOT NULL
+    CHECK (pg_catalog.length(pg_catalog.btrim(approved_redirect_uris)) > 0),
   enabled boolean NOT NULL DEFAULT false,
   approved_at timestamptz,
   approved_by text,
@@ -128,6 +131,7 @@ BEGIN
        AND allowed_client.enabled IS TRUE
        AND allowed_client.revoked_at IS NULL
        AND registered_client.deleted_at IS NULL
+       AND allowed_client.approved_redirect_uris = registered_client.redirect_uris
   ) THEN
     RETURN pg_catalog.jsonb_build_object('claims', token_claims);
   END IF;
