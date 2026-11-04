@@ -5,6 +5,19 @@
 ALTER TABLE public.leads
   ADD COLUMN IF NOT EXISTS guest_email text;
 
+-- Migration 0005 creates this operational counter table in Production.
+-- Model it as an existing table with broad browser grants before 0010, so
+-- the ACL-lockdown test proves those grants are actually revoked.
+CREATE TABLE public.rate_limits (
+  key text PRIMARY KEY,
+  count integer NOT NULL DEFAULT 0,
+  reset_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.rate_limits ENABLE ROW LEVEL SECURITY;
+GRANT ALL PRIVILEGES ON TABLE public.rate_limits
+  TO anon, authenticated, service_role;
+
 -- Explicitly recreate the broad grants observed in Production, including
 -- table-level, column-level, view, sequence, function and future-object ACLs.
 CREATE TABLE public.oauth_data_api_probe (
