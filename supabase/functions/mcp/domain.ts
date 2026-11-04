@@ -8,6 +8,31 @@ export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "confirmed",
 ] as const;
 
+
+/**
+ * A guest UID is a foreign key to public.users.id, not an arbitrary auth
+ * metadata field. The canonical mirror invariant requires id and supabase_uid
+ * to equal the verified Auth subject. Fail closed for absent or mismatched
+ * legacy crosswalk rows.
+ */
+export function isCanonicalAuthProfile(
+  value: unknown,
+  authUserId: string,
+): boolean {
+  if (!authUserId || typeof value !== "object" || value === null) return false;
+  const row = value as Record<string, unknown>;
+  return row.id === authUserId && row.supabase_uid === authUserId;
+}
+
+/**
+ * The current MCP availability contract is an event-date snapshot only.
+ * Stay check-in/check-out ranges remain disabled until shared interval locks
+ * and overlap constraints have passed the website + database contract.
+ */
+export function supportsMcpAvailability(listingType: unknown): boolean {
+  return listingType === "Venue";
+}
+
 export function hasOAuthClientIdClaim(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const clientId = (value as Record<string, unknown>).client_id;
