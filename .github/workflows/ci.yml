@@ -189,6 +189,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_mcp_rate_limits.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_mcp_rate_limits.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0011_mcp_rate_limit_verify.sql
+          bash tests/migrations/0011_mcp_rate_limit_concurrency.sh
 
           # OAuth resource/audience binding is intentionally not implemented
           # with a project-level token hook. Supabase Auth must first provide
