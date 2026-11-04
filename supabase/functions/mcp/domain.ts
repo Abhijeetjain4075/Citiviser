@@ -8,7 +8,6 @@ export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "confirmed",
 ] as const;
 
-
 /**
  * A guest UID is a foreign key to public.users.id, not an arbitrary auth
  * metadata field. The canonical mirror invariant requires id and supabase_uid
