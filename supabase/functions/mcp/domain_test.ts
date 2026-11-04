@@ -1,5 +1,6 @@
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
+  MCP_PUBLIC_LISTING_TYPES,
   CITIVISER_MCP_RESOURCE_URI,
   hasOAuthClientIdClaim,
   isCanonicalAuthProfile,
@@ -208,6 +209,10 @@ Deno.test("canonical profile resolution requires an exact Auth UID crosswalk", (
     id: authUid,
     supabase_uid: authUid,
   }, ""));
+});
+
+Deno.test("MCP listing details support both event venues and stays", () => {
+  assertEquals(MCP_PUBLIC_LISTING_TYPES, ["Venue", "Stay"]);
 });
 
 Deno.test("MCP only advertises event-date availability for event venues", () => {
