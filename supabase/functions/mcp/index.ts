@@ -631,7 +631,9 @@ const handleWithOAuthPipeline = pipeline(
             const canonicalProfileId = isCanonicalAuthProfile(
               profiles,
               authData.user.id,
-            ) ? profiles[0]?.id : null;
+            )
+              ? profiles[0]?.id
+              : null;
             if (!canonicalProfileId) {
               return toolError(
                 "Your Citiviser profile is not securely linked yet. Complete profile verification before retrieving inquiries.",
