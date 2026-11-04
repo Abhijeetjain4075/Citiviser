@@ -176,6 +176,7 @@ BEGIN
        AND authz.expires_at > pg_catalog.now()
        AND authz.response_type::text = 'code'
        AND authz.code_challenge_method::text = 's256'
+       AND NULLIF(pg_catalog.btrim(authz.code_challenge), '') IS NOT NULL
        AND CASE
          WHEN pg_catalog.jsonb_typeof(registered_redirect_uris::jsonb) = 'array'
          THEN EXISTS (
