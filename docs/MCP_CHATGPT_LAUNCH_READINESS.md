@@ -260,3 +260,16 @@ Supabase grant revocation removes the grant's active sessions and refresh tokens
 OpenAI current references:
 - https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
 - https://developers.openai.com/api/docs/guides/custom-mcp-server
+
+
+## MCP distributed abuse controls — 4 November 2026
+
+The combined MCP candidate now rate-limits every data tool through a service-only PostgreSQL RPC using the existing `public.rate_limits` table. Each tool call atomically updates a per-user/tool bucket and a shared per-OAuth-client/tool bucket. Initial fixed-window quotas per minute:
+- `search_venues`: 20 per user, 300 per OAuth client
+- `get_venue_details`: 40 per user, 600 per OAuth client
+- `check_availability`: 20 per user, 300 per OAuth client
+- `get_my_inquiries`: 10 per user, 150 per OAuth client
+
+The Edge Function hashes the verified JWT subject and OAuth `client_id` with Web Crypto SHA-256 before calling the RPC. Raw Auth IDs and client IDs are never inserted into the counter table. The SQL function uses a SECURITY INVOKER fixed `search_path`, is executable only by `service_role`, and performs atomic upserts for both buckets. It saturates blocked counters at the first denied count to avoid unbounded integer growth. The Edge Function fails closed if the counter service is unavailable or returns malformed data.
+
+CI now runs the new migration twice and verifies rate-limit behavior on disposable PostgreSQL 17, including shared client caps, independent user buckets, expiry reset, malformed-key rejection and actual execution as `service_role`. Deno tests verify the SHA-256 utility. This is source + CI evidence; migration 0011 has not been applied to Production.
