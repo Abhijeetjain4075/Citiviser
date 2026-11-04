@@ -49,7 +49,7 @@ run_scenario() {
     # SET ROLE proves this works through the trusted server role, not just
     # as the postgres table owner.
     psql "$DATABASE_URL" -X -q -A -t -v ON_ERROR_STOP=1 \
-      -c "SET ROLE service_role; SELECT CASE WHEN allowed THEN 1 ELSE 0 END FROM public.consume_citiviser_mcp_rate_limit(\\$\\$\$user_hash\\$\\$, \\$\\$\$CLIENT_KEY_HASH\\$\\$, $USER_LIMIT, $CLIENT_LIMIT, 60); RESET ROLE;" \
+      -c "SET ROLE service_role; SELECT CASE WHEN allowed THEN 1 ELSE 0 END FROM public.consume_citiviser_mcp_rate_limit(\$\$${user_hash}\$\$, \$\$${CLIENT_KEY_HASH}\$\$, $USER_LIMIT, $CLIENT_LIMIT, 60); RESET ROLE;" \
       > "$RESULT_DIR/request-${request_id}.txt"
   ' _ {}
 
