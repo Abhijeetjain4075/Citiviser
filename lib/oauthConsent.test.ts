@@ -98,7 +98,7 @@ describe("isAllowedMcpOAuthScopeRequest", () => {
   });
 
   it("fails closed for extra, malformed, missing, empty or oversized scope requests", () => {
-    expect(isAllowedMcpOAuthScopeRequest("openid offline_access email")).toBe(false);
+    expect(isAllowedMcpOAuthScopeRequest("openid offline_access custom_admin")).toBe(false);
     expect(isAllowedMcpOAuthScopeRequest("openid bad/scope offline_access")).toBe(false);
     expect(isAllowedMcpOAuthScopeRequest("openid")).toBe(false);
     expect(isAllowedMcpOAuthScopeRequest("")).toBe(false);
@@ -187,7 +187,7 @@ describe("normalizeOAuthGrant", () => {
 });
 
 describe("isAllowedOAuthConsentApproval", () => {
-  it("requires the exact read-only scopes and a safe callback before approval", () => {
+  it("requires the supported OIDC scopes and a safe callback before approval", () => {
     expect(isAllowedOAuthConsentApproval(
       "openid offline_access",
       "https://chatgpt.com/connector/callback",
@@ -198,7 +198,11 @@ describe("isAllowedOAuthConsentApproval", () => {
       true,
     )).toBe(false);
     expect(isAllowedOAuthConsentApproval(
-      "openid offline_access email",
+      "openid email profile offline_access",
+      "https://chatgpt.com/connector/callback",
+    )).toBe(true);
+    expect(isAllowedOAuthConsentApproval(
+      "openid offline_access custom_admin",
       "https://chatgpt.com/connector/callback",
     )).toBe(false);
     expect(isAllowedOAuthConsentApproval(
