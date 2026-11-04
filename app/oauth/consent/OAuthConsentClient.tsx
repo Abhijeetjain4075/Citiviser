@@ -430,7 +430,7 @@ export default function OAuthConsentClient({
       )}
       {state.status === "details" && !scopeRequestAllowed && (
         <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this read-only MCP contract. Approval is disabled. Start a new connection using exactly openid and offline_access.
+          The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this read-only MCP contract. The required scopes are openid and offline_access; the advertised OIDC scopes email, profile and phone are also accepted only when requested and explicitly shown above. Approval is disabled for every other scope.
         </p>
       )}
       {state.status === "details" && !scopeRequestAllowed && (
