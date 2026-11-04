@@ -21,7 +21,7 @@ VALUES
   ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000009','openid email profile offline_access',NULL),
   ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000010','openid email profile offline_access',NULL),
   ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000011','openid offline_access',NULL),
-  ('10000000-0000-4000-8000-000000000012','20000000-0000-4000-8000-000000000001','openid email profile offline_access',NULL),
+  ('10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','openid email profile offline_access',NULL),
   ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000012','openid email profile offline_access',NULL),
   ('10000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000001','openid email profile offline_access',NULL)
 ON CONFLICT DO NOTHING;
@@ -34,7 +34,7 @@ VALUES
   ('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',
    'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
    's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
-  ('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000012','20000000-0000-4000-8000-000000000001',
+  ('30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001',
    'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
    's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
   ('30000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',
@@ -67,7 +67,7 @@ VALUES
   ('30000000-0000-4000-8000-000000000012','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000012',
    'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
    's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
-  ('30000000-0000-4000-8000-000000000013','10000000-0000-4000-8000-000000000012','20000000-0000-4000-8000-000000000001',
+  ('30000000-0000-4000-8000-000000000013','10000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001',
    'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp','https://chatgpt.com/connector/callback','openid email profile offline_access',
    's256','code','approved',pg_catalog.now()+interval '2 minutes',pg_catalog.now()),
   ('30000000-0000-4000-8000-000000000014','10000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000001',
@@ -78,7 +78,7 @@ ON CONFLICT DO NOTHING;
 DO $verify$
 DECLARE
   client_one constant text := '10000000-0000-4000-8000-000000000001';
-  client_two constant text := '10000000-0000-4000-8000-000000000012';
+  client_two constant text := '10000000-0000-4000-8000-000000000002';
   confidential_client constant text := '10000000-0000-4000-8000-000000000003';
   user_one constant text := '20000000-0000-4000-8000-000000000001';
   resource_uri constant text :=
