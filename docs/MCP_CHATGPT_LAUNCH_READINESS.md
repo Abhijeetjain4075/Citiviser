@@ -27,7 +27,7 @@ This proves protocol reachability and challenge behavior, not a completed ChatGP
 
 Live discovery advertises `S256` and `offline_access`, but does not advertise `registration_endpoint`, `client_id_metadata_document_supported`, or `authorization_response_iss_parameter_supported`. DCR is not enabled in Production.
 
-OpenAI's MCP OAuth requirements state:
+OpenAI's custom MCP server guide documents a Plugins → + → Add custom MCP server flow on ChatGPT web, with OAuth among the supported authentication methods. Full MCP access is currently restricted to Business and Enterprise/Edu workspaces. OpenAI's MCP OAuth requirements state:
 - ChatGPT sends a resource indicator during authorization and token exchange.
 - The access-token audience must identify the protected MCP resource.
 - `S256` must be advertised.
@@ -204,12 +204,12 @@ These are transport and unauthenticated-boundary checks, not a real OAuth login 
 
 ### ChatGPT connection — only after OAuth launch gates pass
 
-1. Use ChatGPT **on the web**, not the Android/iOS app. Current OpenAI documentation lists custom MCP connections and full MCP support for Business and Enterprise/Edu workspaces; Pro currently has read/fetch permission only. Free accounts are not listed as supporting custom MCP connections. Workspace admins/owners control connection creation and publication.
-2. In the eligible workspace, open **Plugins** and choose **+ → Add custom MCP server** (the precise location/wording may vary with the workspace UI).
-3. Give it the name **Citiviser** and paste the endpoint above as the remote MCP URL. Choose OAuth when prompted; do not choose API-key authentication and do not paste a Supabase anon, publishable, service-role, or database key.
-4. Review the displayed server identity, requested permissions and actions. For the current release, only the four read-only tools should be available. Create/connect the app, complete the Citiviser sign-in and consent screen, install it, then open a new conversation and invoke the app by selecting it or using its @mention.
-5. Test venue search, venue details, event-date availability and the signed-in user's own inquiry retrieval. Confirm that an unauthenticated request is denied, user A cannot see user B's inquiries, and revoking the grant prevents subsequent access/refresh.
-6. Do not describe the result as a booking. The deployed MCP has no inquiry-create, reservation, payment, UTR, confirmation, cancellation, or refund tool.
+1. Use ChatGPT **in a desktop/mobile web browser**; custom MCP server connections are not supported in the ChatGPT Android/iOS app. OpenAI's current Help Center lists custom MCP connections and full MCP support for **Business and Enterprise/Edu** workspaces. Business connection creation/publication is restricted to workspace admins/owners; Enterprise/Edu admins can grant creation rights through RBAC. **Free accounts are not eligible**, so the current Free/mobile session cannot complete this connection test.
+2. In an eligible workspace, open **Plugins**, select the **+** control, then choose **Add custom MCP server**. OpenAI's current custom-server guide says this Plugins flow does not require enabling Developer Mode first, although workspace policies and permissions still apply.
+3. Name it **Citiviser**, and paste the endpoint above into **Server URL**. Choose **OAuth** when prompted. Do not select static API credentials and never paste Supabase publishable/anon, service-role, database, or JWT signing secrets into ChatGPT.
+4. Review the trust warning and continue only when you understand the permissions. In the present release, only four read-only tools should appear. Create the plugin/app, install it in your workspace, then start a new chat and select the app for the message or @mention it.
+5. Test `search_venues`, `get_venue_details`, `check_availability`, and `get_my_inquiries`. Confirm that unauthenticated data calls fail closed and that a signed-in user's inquiries are returned only when the exact Auth UID ↔ Citiviser profile crosswalk is canonical. Test two distinct users in a controlled environment before publishing to a workspace.
+6. Do not describe any result as a reservation. The deployed MCP has no inquiry-create, reservation, payment, UTR, confirmation, cancellation, or refund action.
 
 ### Current blockers — do not attempt ChatGPT OAuth connection yet
 
@@ -219,6 +219,7 @@ As of the 4 November 2026 live check:
 - Migration 0010 from PR #103 is not applied to Production. The unsafe project-level migration 0011 and its custom access-token hook have been removed from the consolidated candidate. Do not configure a custom access-token hook for MCP resource binding.
 - Native session-level RFC 8707 resource binding is not yet present in the deployed Auth service. Upstream PR #2894 remains open. A resource column in `auth.oauth_authorizations` is not sufficient; issued access tokens must bind the resource on authorization-code exchange and refresh.
 - There are zero production eligible host-owned verified listings; an empty venue search result is correct.
+- Current production account is Free and ChatGPT mobile is the active client, while custom MCP connections require an eligible Business or Enterprise/Edu workspace on ChatGPT web. The user can still run the terminal/MCP Inspector smoke tests below, but cannot complete the custom ChatGPT connection from the current Free/mobile session.
 - There are no MCP booking/write actions, and ChatGPT booking is not available.
 
 ### Booking action acceptance criteria (future release)
@@ -247,3 +248,15 @@ The consolidated candidate retains migration 0010 only. Production still require
 ## Revocation semantics
 
 Supabase grant revocation removes the grant's active sessions and refresh tokens. A previously issued signed JWT access token may continue working until its exp unless the resource server performs an explicit session/grant check. Citiviser MCP currently validates the JWT and exact resource audience but does not introspect the OAuth grant on every request; do not describe revocation as instantaneous for already-issued access tokens.
+
+
+## Current ChatGPT plan and interface availability — rechecked 4 November 2026
+
+- OpenAI Help Center: custom MCP server connections are web-only; Business and Enterprise/Edu workspaces support full MCP. Business workspace admins/owners create and publish; Enterprise/Edu can delegate creation with RBAC. The current Help Center does not list Free accounts as eligible for custom MCP connections.
+- Current manual connection flow: ChatGPT web → Plugins → **+** → **Add custom MCP server** → name + Server URL → choose OAuth → review trust warning → create as plugin → install → select the app in a new chat or @mention it.
+- No Developer Mode toggle is required for the current Plugins custom-server flow described in the latest Help Center article; workspace policy/permissions still apply.
+- Current user context is Free + Android mobile; therefore no ChatGPT custom MCP connection can be completed in this account/session. The public endpoint can still be protocol-smoke-tested from Termux or MCP Inspector, but OAuth discovery and consent are currently not ready for ChatGPT in Production anyway.
+
+OpenAI current references:
+- https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
+- https://developers.openai.com/api/docs/guides/custom-mcp-server
