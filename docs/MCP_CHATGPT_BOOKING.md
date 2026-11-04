@@ -203,3 +203,8 @@ PR #103 moves `get_my_inquiries` to a server-only admin query after verifying th
 ## 4 November 2026 OAuth binding update
 
 **4 November security correction:** the proposed project-level Custom Access Token Hook was removed. It cannot observe the resource value of the current form-encoded token request and therefore cannot safely enforce session-bound resource binding on refresh. Upstream Supabase Auth RFC 8707 PR #2894 remains open. Keep the MCP exact-resource audience verifier fail-closed; do not add a weaker client-ID hook to make login appear to work.
+
+
+## Revocation semantics
+
+Supabase grant revocation removes the grant's active sessions and refresh tokens. A previously issued signed JWT access token may continue working until its exp unless the resource server performs an explicit session/grant check. Citiviser MCP currently validates the JWT and exact resource audience but does not introspect the OAuth grant on every request; do not describe revocation as instantaneous for already-issued access tokens.
