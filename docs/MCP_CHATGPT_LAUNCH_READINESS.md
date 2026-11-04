@@ -44,7 +44,7 @@ Supabase Auth currently emits `aud=authenticated`. Upstream PR #2894, which impl
 ## PR #103 resource-audience workaround
 
 PR #103 adds:
-- `public.citiviser_mcp_oauth_client_allowlist`, closed by default. An operator must inspect and explicitly enable a registered OAuth client's ID for the exact Citiviser MCP resource; no OAuth client is trusted merely because it has a `client_id` claim.
+- `public.citiviser_mcp_oauth_client_allowlist`, closed by default. An operator must inspect and explicitly enable a registered OAuth client's ID for the exact Citiviser MCP resource, snapshot its exact registered redirect-URI set, and re-approve it if that set changes; no OAuth client is trusted merely because it has a `client_id` claim.
 - `public.citiviser_custom_access_token_hook(event jsonb)`, which appends the MCP URI only when the client is explicitly enabled, the user has active consent with required identity/refresh scopes, and (on initial authorization-code issuance) the exact MCP resource is approved and unexpired. Refresh re-checks both the allowlist and active user consent.
 - The original `authenticated` audience remains first for compatibility.
 - The hook is invoker-only, uses an empty search path, reads only the OAuth client allowlist and Supabase Auth's OAuth authorization/consent catalog, and is executable only by `supabase_auth_admin`. Browser and application service roles cannot read or mutate the allowlist.
