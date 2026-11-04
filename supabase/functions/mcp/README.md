@@ -11,7 +11,7 @@ Live endpoint: read-only HTTP smoke tests on 3 November 2026 returned HTTP 200 f
 ## Tools
 
 - `search_venues`: published, admin-verified, active-host-owned event venues and stays; strict public projection only. Each result includes `availabilitySupported`; event venues are true, stays are false until date-range overlap rules are live.
-- `get_venue_details`: public details for a published, verified event venue whose owner is still an active host. Stay details are not returned through MCP until Stay date-range support is implemented.
+- `get_venue_details`: public details for a published, verified Venue or Stay listing whose owner is still an active host. Each result includes `availabilitySupported`; it is `false` for Stays because date-range availability is not implemented.
 - `check_availability`: date-level aggregate snapshot for event venues only. Stays are explicitly unsupported until canonical check-in/check-out overlap rules are deployed and tested.
 - `get_my_inquiries`: verifies the exact canonical identity relation `public.users.id = public.users.supabase_uid = auth.getUser().id` before reading leads by the canonical profile ID. Missing or mismatched identity fails closed.
 
@@ -121,7 +121,7 @@ The MCP handler still requires the exact Citiviser MCP resource URI in the signe
 
 The inquiry tool does not infer a Citiviser profile from an OAuth email or from a duplicated legacy `supabase_uid`. It requires the exact canonical mirror invariant `users.id === users.supabase_uid === verified Auth subject`; otherwise it returns a profile-linking error before touching `leads`. The lead query then uses the verified canonical profile ID because `leads.guest_uid` is a foreign key to `users.id`.
 
-Search results may still surface Stay catalogue descriptions, but every result explicitly carries `availabilitySupported: false` for stays. `get_venue_details` returns event venues only. `check_availability` reports that stay range checks are unsupported. This prevents a model or user from interpreting Stay discovery as a bookable or available date range.
+Search results and public details may surface Stay catalogue information, but every result explicitly carries `availabilitySupported: false` for Stays. `check_availability` reports that Stay date-range checks are unsupported. This prevents a model or user from interpreting Stay discovery as a bookable or available date range.
 
 
 ## Revocation semantics
