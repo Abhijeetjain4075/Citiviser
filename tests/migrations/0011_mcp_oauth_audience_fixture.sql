@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS auth.oauth_authorizations (
   resource text,
   redirect_uri text NOT NULL,
   scope text NOT NULL,
+  code_challenge text NOT NULL DEFAULT 'ci-pkce-challenge',
   code_challenge_method text,
   response_type text NOT NULL,
   status text NOT NULL,
