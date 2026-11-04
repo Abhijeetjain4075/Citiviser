@@ -8,11 +8,13 @@ import { z } from "zod";
 import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
+  CITIVISER_MCP_RESOURCE_URI,
   hasOAuthClientIdClaim,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
   type PublicVenueRow,
+  toMcpInquiries,
   toPublicVenue,
 } from "./domain.ts";
 
@@ -94,7 +96,7 @@ const handleWithOAuthPipeline = pipeline(
     const authResult = await createSupabaseContext(request, {
       auth: "user",
       issuer: "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1",
-      audience: "authenticated",
+      audience: CITIVISER_MCP_RESOURCE_URI,
     });
     const userContext = authResult.data;
     const authError = authResult.error;
@@ -117,9 +119,10 @@ const handleWithOAuthPipeline = pipeline(
     };
 
     // A new server and handler per request; Edge Functions are stateless.
-    // User-owned inquiry reads stay on the caller's RLS-scoped client.
-    // Admin reads are acquired lazily, only inside the narrow catalog and
-    // aggregate-availability handlers that cannot use the restricted Data API.
+    // All business-data reads use the server-only admin client with a fixed
+    // field allowlist and explicit, verified-user predicates. OAuth tokens are
+    // Auth credentials only; public PostgREST grants are revoked by migration
+    // 0010 and must never be the MCP authorization boundary.
     const getAdminClient = () => userContext?.supabaseAdmin;
 
     const handler = createMcpHandler(() => {
@@ -590,7 +593,17 @@ const handleWithOAuthPipeline = pipeline(
               return authRequired(resourceMetadataUrl);
             }
 
-            const { data, error } = await userContext!.supabase
+            const admin = getAdminClient();
+            if (!admin) {
+              return toolError("Your inquiries are temporarily unavailable.");
+            }
+
+            // A Supabase OAuth access token is a normal authenticated-role
+            // token, not an MCP-only credential. Migration 0010 revokes direct
+            // public-schema Data API grants, so the trusted server reads only
+            // this caller's inquiries using the verified Auth user ID. Never
+            // accept a guest UID from tool arguments.
+            const { data, error } = await admin
               .from("leads")
               .select(
                 "id,venue_id,event_date,guest_count,event_type,status,host_quote_amount,expires_at,created_at",
@@ -604,23 +617,7 @@ const handleWithOAuthPipeline = pipeline(
               return toolError("Your inquiries are temporarily unavailable.");
             }
 
-            const output = {
-              inquiries: data.map((row) => ({
-                id: String(row.id),
-                venueId: String(row.venue_id),
-                eventDate: String(row.event_date),
-                guestCount: Number(row.guest_count),
-                eventType: String(row.event_type),
-                status: String(row.status),
-                quoteAmountINR: row.host_quote_amount === null
-                  ? null
-                  : Number(row.host_quote_amount),
-                expiresAt: row.expires_at === null
-                  ? null
-                  : String(row.expires_at),
-                createdAt: String(row.created_at),
-              })),
-            };
+            const output = toMcpInquiries(data);
             return textResult(output, JSON.stringify(output));
           } catch {
             return toolError("Your inquiries are temporarily unavailable.");

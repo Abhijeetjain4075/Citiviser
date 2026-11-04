@@ -1,6 +1,6 @@
 # Citiviser MCP Edge Function
 
-This is the first **read-only** MCP release for ChatGPT and other compatible clients. Supabase Production currently reports an ACTIVE mcp Edge Function (version 2). The live function is reachable, but it is not yet the hardened release candidate described by PR #101.
+This is the first **read-only** MCP release for ChatGPT and other compatible clients. Supabase Production reports an ACTIVE mcp Edge Function (version 3). Its transport, OAuth discovery metadata and four read-only tools passed the live production smoke test on 3 November 2026. OAuth client registration and a real ChatGPT authorization flow are still incomplete.
 
 ## Endpoint
 
@@ -22,13 +22,13 @@ An availability result describes only an active booking-row snapshot. It is not 
 ## Authentication and ChatGPT compatibility
 
 - `withOAuthProtectedResource()` is the first and only pipeline middleware. It publishes protected-resource metadata at `{MCP endpoint}/oauth-protected-resource`; the live endpoint was verified to return the `resource` URL and Supabase Auth authorization-server URL.
-- The deployed version 2 currently calls createSupabaseContext with auth=user. PR #101 hardens the release candidate to validate the exact Supabase Auth issuer, aud=authenticated, and a bounded OAuth client_id claim. A normal Citiviser website session must not be accepted as an MCP OAuth grant. tools/list remains discoverable before linking; data tools fail closed with the MCP mcp/www_authenticate challenge when OAuth is missing or invalid.
-- The official MCP SDK v2.4.0 accepts tool metadata through _meta but does not expose OpenAI securitySchemes as a typed registerTool option. The deployed live tools/list currently exposes schemes only in _meta; a 3 November 2026 smoke test found all four top-level securitySchemes fields missing. PR #101 adds a bounded JSON/SSE adapter that mirrors schemes into the top-level tool descriptor.
-- `get_my_inquiries` uses only `context.supabase` (RLS-scoped) and the Auth user's ID. It does not query as admin.
+- Production MCP v3 currently validates the Supabase Auth issuer, `aud=authenticated`, and a bounded OAuth `client_id` claim. PR #103 changes the release candidate to require `aud` to contain the exact MCP resource URI. Its revised migration 0011 creates a private client→resource binding automatically only after a valid, exact-resource, S256 authorization-code approval and active user consent; refresh re-checks the registered client, unchanged redirect URI set and user's active consent. This removes per-client operator provisioning. Do not deploy the new audience check until migrations 0010–0011 are applied and the hook is selected under Authentication → Hooks. Supabase Auth upstream PR #2894 states that the authorization endpoint already validates and stores the `resource` parameter on the authorization row; the PR adds native session/audience binding and form-encoded token endpoint validation. Verify the deployed project's actual DCR + PKCE authorization record and token exchange end-to-end before rollout. A normal Citiviser website session is not accepted as an MCP OAuth grant. `tools/list` remains discoverable before linking; data tools fail closed with the MCP `mcp/www_authenticate` challenge when OAuth is missing or invalid.
+- The official MCP SDK v2.4.0 accepts tool metadata through `_meta` but does not expose OpenAI `securitySchemes` as a typed `registerTool` option. The deployed MCP v3 adapter mirrors each tool's OAuth `securitySchemes` into the top-level `tools/list` descriptor required by ChatGPT. The live smoke test verifies all four descriptors, scopes, and read-only annotations.
+- `get_my_inquiries` verifies the access token with Supabase Auth, derives the caller ID from the verified Auth response, and then performs one fixed-column, caller-filtered read through the server-only admin client. The OAuth bearer must not query the public Data API directly; migration 0010 proposes removing `anon`/`authenticated` object privileges. This is not true in Production until that migration and the Data API exposure setting are applied and independently verified.
 - Production denies direct browser-role SELECT on venue records. Only after verifying the user's token does the Edge Function use the server-only `supabaseAdmin` client for three narrow reads: public listing projection, active-host profile eligibility, and date-level booking aggregate. The client credential is never returned to the model or accepted as an argument.
 - Catalog results require `status='published'`, `verified=true`, `deleted_at IS NULL`, a non-null owner, and a matching active host profile (`role='host'`, `is_host=true`, not soft-deleted). Owner IDs, host contacts, UPI, and evidence URLs are never returned.
-- The live Edge Function has verify_jwt=false, so the function itself must authenticate every protected operation. This is not a safe anonymous data mode. PR #101 adds explicit issuer, audience and OAuth client identity validation before any data tool reaches a database client. The deployed v2 source does not yet include that strict OAuth client check.
-- PR #101 adds an outer OPTIONS handler, non-credentialed CORS headers, and exposure of WWW-Authenticate, MCP-Session-Id and MCP-Protocol-Version. The live endpoint currently returns HTTP 405 for OPTIONS and no CORS headers.
+- The live Edge Function has `verify_jwt=false`, so the function itself authenticates every protected operation. This is not an anonymous data mode. MCP v3 verifies issuer, audience and OAuth client identity before any data tool reaches a database client.
+- MCP v3 answers `OPTIONS` preflight before OAuth middleware with non-credentialed CORS headers and exposes `WWW-Authenticate`, `MCP-Session-Id` and `MCP-Protocol-Version`. The live production smoke test verifies these headers.
 
 ## Local verification
 
@@ -45,30 +45,72 @@ CI uses Deno 2.9.8, a committed frozen lockfile, formatting, lint, type checks, 
 
 ## Production blockers
 
-1. Supabase Production discovery advertises Authorization Code + refresh tokens and offline_access, but currently advertises neither registration_endpoint nor client_id_metadata_document_supported; it advertises both S256 and plain PKCE. PR #99 adds /oauth/consent and /settings/connections to the app review branch, but those routes are not yet part of deployed Production main. The Supabase OAuth authorization path and a ChatGPT-compatible client-registration method must be explicitly configured and verified.
+1. Supabase Production discovery advertises Authorization Code + refresh tokens and `offline_access`, but does not advertise `registration_endpoint` or `client_id_metadata_document_supported`; it advertises both `S256` and `plain` PKCE. PR #99 contains `/oauth/consent` and `/settings/connections`, but those routes are not merged/deployed yet. The Supabase OAuth authorization path, DCR/client registration, and a complete ChatGPT-compatible authorization flow must be configured and verified.
 2. Issue #23 identity crosswalk is ambiguous (12 profiles, one distinct Supabase UID, one duplicate group, 11 mismatches). Do not enable any write action until it is reconciled with a reviewed one-to-one mapping.
 3. Issue #26/#87: reconcile migration 0007 vs source history, effective grants and constraints; create encrypted off-site DB + Cloudinary asset backup and prove an isolated restore first.
 4. Issue #28: durable inquiry notification/outbox semantics must be implemented before a booking-request action is offered.
 5. Issue #42: a fresh read-only Production aggregate on 3 November 2026 found 90 venues, 89 published/non-deleted, zero published+verified+owned, and zero listings whose owner is an active host. Search therefore returns an honest empty array.
 6. Issue #86: Stay date-range overlap and lock order must be canonical across website, AI, database and MCP.
 7. MCP read/write rate limits, idempotency, audit events, request body limits, timeouts, logging redaction, alerts, SLOs, rollback and consent/revocation must be tested before production.
+8. OAuth access tokens are ordinary `authenticated` JWTs with a `client_id` claim, not MCP-only bearer tokens. The live database currently grants browser roles direct access to `bookings`, `leads` and other public objects. PR #103 adds migration 0010 to revoke all public-schema table/column/sequence/function privileges and install restrictive deny policies. Do not deploy it until backup/restore #87 is proven and the Data API schema exposure setting is reviewed.
 
-No Production Auth settings, OAuth registration, secrets, Edge Function deployment, DB schema, grants, RLS, customer records, Storage or Vercel deployment was changed during this hardening pass.
+No Production OAuth settings, DCR registration, database schema, grants, RLS, customer records or Storage objects were changed during the MCP v3 validation.
 
 
-## Live Production smoke-test record — 3 November 2026
+## Live Production verification — 3 November 2026 (MCP v3)
 
-The Supabase Edge Function management API reports mcp ACTIVE, version 2, with verify_jwt=false. Read-only HTTP tests confirmed:
+The Supabase management API reports the `mcp` Edge Function ACTIVE, version 3, with gateway `verify_jwt=false`. The production endpoint is:
 
-- POST initialize: HTTP 200, Streamable HTTP SSE, server name citiviser, version 0.1.0.
-- POST tools/list: HTTP 200; exactly four tools are listed: search_venues, get_venue_details, check_availability, get_my_inquiries.
-- Each tool currently has OAuth schemes only inside _meta; a 3 November smoke test found no top-level securitySchemes on any tool.
-- Anonymous search_venues call: the tool returns the expected mcp/www_authenticate challenge and no data.
-- OPTIONS preflight: HTTP 405; no CORS headers are returned.
-- Protected-resource metadata is reachable and points to the project Auth server.
-- OAuth discovery advertises authorization_code, refresh_token, offline_access, S256 and plain; it does not advertise a DCR registration_endpoint or client_id_metadata_document_supported.
-- The live deployed source was inspected through the Supabase management API. It does not yet contain PR #101's strict issuer/audience/OAuth-client gate, outer CORS preflight handler, streaming-size fixes, top-level tool-scheme adapter, or active-booking-status correction.
+`https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`
 
-The current Production tool list is read-only. It does not create booking requests, reservations or payments. The active deployed availability implementation also counts completed as blocking; PR #101 corrects this to match the active database status contract. Do not advertise the live endpoint as ChatGPT-ready until the hardened PR is merged, deployed, and re-tested.
+The repeatable read-only live check is implemented in `scripts/mcp_live_smoke.py` and `.github/workflows/mcp-live-smoke.yml`. Workflow run [#41681035264](https://github.com/Abhijeetjain4075/Citiviser/actions/runs/41681035264) passed against the live endpoint on the smoke-script head. It confirmed:
 
-Fresh Production aggregates: 90 venues; 89 published/non-deleted; zero published, verified and owner-associated; zero currently eligible host-owned listings; zero non-deleted bookings; two non-deleted leads; 12 profiles; one distinct non-null Supabase UID; 11 ID/UID mismatches. No personal identifiers or booking row details were queried for this check.
+- CORS `OPTIONS` preflight: HTTP 204/200 success, ChatGPT origin permitted, POST and protocol request headers allowed, and auth/session/protocol response headers exposed.
+- RFC 9728 protected-resource metadata: HTTP 200, exact MCP resource URL and Supabase Auth authorization server.
+- Supabase OAuth discovery: issuer, authorization endpoint, token endpoint, JWKS URI, Authorization Code + refresh-token grants, `offline_access`, PKCE S256.
+- MCP `initialize`: HTTP 200, server `citiviser`, protocol `2025-11-25`.
+- MCP `tools/list`: exact four-tool set — `search_venues`, `get_venue_details`, `check_availability`, `get_my_inquiries`. Each has top-level OAuth `securitySchemes`, `openid` and `offline_access`, `readOnlyHint=true`, and `destructiveHint=false`.
+- Anonymous `search_venues`: denied with the `mcp/www_authenticate` tool-level OAuth challenge and no data returned.
+
+The smoke uses no user access token and does not read user rows, create bookings, make payments, or mutate data. The workflow emits two intentional warnings: Supabase discovery does **not** advertise `registration_endpoint` (DCR is not enabled), and the server also advertises `plain` alongside S256. Citiviser clients must use S256.
+
+## Production blockers
+
+1. Supabase DCR/client registration and complete authorization-code, consent, token, refresh and revocation flow remain unconfigured/unverified.
+2. PR #99 contains the consent and Connected Applications pages, but is not merged/deployed; Vercel Hobby deployment rate limit currently blocks a new preview of its latest head.
+3. Identity crosswalk #23 remains ambiguous (12 profiles, one distinct Supabase UID, 11 ID/UID mismatches). Do not enable write actions or email-only auto-linking.
+4. Migration/grant integrity #26 remains open; Production migration ledger is at 0007. No production DDL until reconciliation, external backups and a successful isolated restore.
+5. Backup/restore #87 remains unproven, including Cloudinary assets.
+6. Stay date-range overlap/lock order #86 is not consistent across web, AI, database and MCP.
+7. Durable inquiry notification/outbox #28 and malware-scanning/cleanup #27 remain incomplete.
+8. Public catalogue #42 currently has zero eligible verified host-owned listings (90 rows; 89 published/non-deleted; zero eligible owners). Search must return an honest empty result.
+
+MCP v3 is a **read-only protocol integration**, not a booking product. No write-capable tool exists. Do not advertise ChatGPT booking until the identity, inventory, recovery, transactional inquiry, idempotency, rate-limit, audit and end-to-end OAuth gates are completed.
+
+
+## OAuth Data API isolation — 3 November 2026
+
+A read-only Production SQL audit found 168 direct table privilege rows across `anon` and `authenticated` on 12 public tables (seven privilege types per role/table). In particular, `bookings` and `leads` have authenticated party-SELECT policies but no column allowlist. Their rows contain private guest/host contact, quote, payment and UTR fields. The MCP projection alone cannot constrain what the same OAuth bearer can query directly through PostgREST.
+
+Supabase's current OAuth documentation confirms that OAuth access tokens have the same user-data access as regular session tokens, plus `client_id`. The intended least-privilege boundary is therefore both the fixed MCP tool projection and the Postgres/Data API grants/RLS boundary.
+
+PR #103 adds:
+- A fixed `toMcpInquiries` output projection and a server-only admin query filtered by the verified `auth.getUser()` subject; no caller-supplied UID is accepted.
+- Migration `0010_revoke_unneeded_postgrest_privileges.sql`: RLS + a restrictive deny policy on every existing public table; explicit column ACL revocation; revoke table/view/sequence/function privileges from `PUBLIC`, `anon` and `authenticated`; remove `postgres` default client grants and global PUBLIC function EXECUTE; assert service_role access remains.
+- A disposable PostgreSQL 17 contract fixture with deliberately broad table, column, view, sequence, function and default ACLs; the migration must pass twice and block future objects from re-inheriting browser-role privileges.
+
+The migration is source-only and is not applied to Production. Production migration history still ends at 0007. Apply no schema change until issue #87's external encrypted database + asset backups and isolated restore proof are complete, migrations 0008–0010 are reconciled and reviewed, and the Data API "Automatically expose new tables" setting is disabled/verified. The Supabase-managed `supabase_admin` default ACL is platform-owned and is not changed by a project migration.
+
+Additional exposed-schema checks: all current `storage` tables have RLS enabled but no policies were returned; `storage.buckets` currently has zero rows. Realtime `messages` has RLS enabled and no policies; `subscription` does not have RLS. Vercel Production has no `NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED` variable, so the website currently uses authenticated API polling. Before enabling any Storage bucket or Realtime subscription, add and test OAuth-client-specific RLS restrictions (for example, deny tokens with a non-null `auth.jwt()->>'client_id'`) and verify which schemas are exposed by the Data API.
+
+No customer, booking or inquiry rows were read during this audit. No production Auth setting, grants, policy, migration or storage object was changed.
+
+
+See [MCP ChatGPT launch readiness and manual test](../../docs/MCP_CHATGPT_LAUNCH_READINESS.md) for the live endpoint, the verified four-tool surface, current OAuth discovery limitations, required Supabase Auth hook activation, ChatGPT plan availability and safe manual test procedure.
+
+
+### Self-service ChatGPT OAuth binding (PR #103 source revision, 4 November 2026)
+
+Migration 0011 no longer relies on a manual operator allowlist. On the first user-approved authorization-code exchange, the Auth hook checks the exact MCP resource on `auth.oauth_authorizations`, approved and unexpired status, exact registered callback, a real non-empty S256 code challenge, public-client token auth method `none`, supported scopes contained in active user consent, and a live client record. It then stores a private client→resource binding automatically. Every refresh re-checks the user's own consent and the immutable callback snapshot. A changed callback set or deleted client fails closed. The table is only readable/writable by `supabase_auth_admin`; the hook is invoker-only and has a fixed empty search path.
+
+This cannot be activated safely until the *deployed* Supabase Auth server supports RFC 8707 resource indicators. The live schema has a resource column, but upstream Supabase Auth PR #2894 for end-to-end resource binding is open as of 4 November 2026. Do not infer support from a column existing; verify the actual authorization request, row, access-token aud and token exchange end-to-end.
