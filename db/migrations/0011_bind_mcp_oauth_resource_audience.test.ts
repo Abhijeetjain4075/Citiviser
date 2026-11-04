@@ -25,7 +25,7 @@ describe("0011 resource-bound MCP OAuth audience", () => {
     expect(migrationSql).toContain("allowed_client.enabled IS TRUE");
     expect(migrationSql).toContain("registered_client.deleted_at IS NULL");
     expect(migrationSql).toContain("approved_redirect_uris = registered_client.redirect_uris");
-    expect(migrationSql).toContain("FROM auth.oauth_authorizations AS authorization");
+    expect(migrationSql).toContain("FROM auth.oauth_authorizations AS authz");
     expect(migrationSql).toContain("authorization.status::text = 'approved'");
     expect(migrationSql).toContain("authorization.resource = mcp_resource");
     expect(migrationSql).toContain("authorization.expires_at > pg_catalog.now()");
