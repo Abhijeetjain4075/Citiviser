@@ -18,6 +18,8 @@ describe("0011 server-only atomic MCP rate limits", () => {
     expect(migrationSql).toContain("p_client_key_hash !~ '^[0-9a-f]{64}$'");
     expect(migrationSql).toContain("ON CONFLICT (key) DO UPDATE");
     expect(migrationSql).toContain("mcp:v1:cleanup");
+    expect(migrationSql).toContain("pg_try_advisory_xact_lock");
+    expect(migrationSql).toContain("Contending requests skip cleanup immediately");
     expect(migrationSql).toContain("DELETE FROM public.rate_limits");
     expect(migrationSql).toContain("interval '24 hours'");
     expect(migrationSql).toContain("rate_limits_mcp_expiry_idx");
