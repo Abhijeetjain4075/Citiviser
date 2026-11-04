@@ -6,15 +6,17 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.citiviser_mcp_oauth_client_allowlist (
-  client_id, resource_uri, enabled, approved_at, approved_by, approval_note
+  client_id, resource_uri, approved_redirect_uris, enabled, approved_at, approved_by, approval_note
 )
 VALUES (
   '10000000-0000-4000-8000-000000000001',
   'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp',
+  '["https://chatgpt.com/connector/callback"]',
   true, pg_catalog.now(), 'migration-test', 'Disposable CI ChatGPT client fixture'
 )
 ON CONFLICT (client_id) DO UPDATE
 SET enabled = true, approved_at = pg_catalog.now(), approved_by = 'migration-test',
+    approved_redirect_uris = '["https://chatgpt.com/connector/callback"]',
     approval_note = 'Disposable CI ChatGPT client fixture', revoked_at = NULL;
 
 INSERT INTO auth.oauth_consents (client_id, user_id, scopes, revoked_at)
@@ -60,6 +62,24 @@ BEGIN
   IF result #> '{claims,aud}' <> expected_aud THEN
     RAISE EXCEPTION 'Approved OAuth client/user/resource did not receive MCP audience: %',result;
   END IF;
+
+  -- A registered redirect URI set that differs from the operator-reviewed
+  -- snapshot invalidates the client's approval.
+  UPDATE auth.oauth_clients
+     SET redirect_uris = '["https://attacker.example/callback"]'
+   WHERE id = '10000000-0000-4000-8000-000000000001';
+  result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
+    'authentication_method','oauth','user_id',user_id,
+    'claims',pg_catalog.jsonb_build_object(
+      'sub',user_id,'role','authenticated','aud','authenticated','client_id',client_id
+    )
+  ));
+  IF result #> '{claims,aud}' <> '"authenticated"'::jsonb THEN
+    RAISE EXCEPTION 'Changed OAuth redirect URI retained MCP approval';
+  END IF;
+  UPDATE auth.oauth_clients
+     SET redirect_uris = '["https://chatgpt.com/connector/callback"]'
+   WHERE id = '10000000-0000-4000-8000-000000000001';
 
   -- A client with consent and a valid resource authorization is still denied
   -- until an operator explicitly enables it in the MCP client allowlist.
