@@ -8,8 +8,8 @@ import {
   isWithinMaxPriceINR,
   matchesGuestCapacity,
   type OwnInquiryRow,
-  supportsMcpAvailability,
   type OwnInquiryRow,
+  supportsMcpAvailability,
   toMcpInquiries,
   toPublicVenue,
 } from "./domain.ts";
