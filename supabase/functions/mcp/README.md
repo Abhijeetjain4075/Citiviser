@@ -122,3 +122,8 @@ The MCP handler still requires the exact Citiviser MCP resource URI in the signe
 The inquiry tool does not infer a Citiviser profile from an OAuth email or from a duplicated legacy `supabase_uid`. It requires the exact canonical mirror invariant `users.id === users.supabase_uid === verified Auth subject`; otherwise it returns a profile-linking error before touching `leads`. The lead query then uses the verified canonical profile ID because `leads.guest_uid` is a foreign key to `users.id`.
 
 Search results may still surface Stay catalogue descriptions, but every result explicitly carries `availabilitySupported: false` for stays. `get_venue_details` returns event venues only. `check_availability` reports that stay range checks are unsupported. This prevents a model or user from interpreting Stay discovery as a bookable or available date range.
+
+
+## Revocation semantics
+
+Supabase grant revocation removes the grant's active sessions and refresh tokens. A previously issued signed JWT access token may continue working until its exp unless the resource server performs an explicit session/grant check. Citiviser MCP currently validates the JWT and exact resource audience but does not introspect the OAuth grant on every request; do not describe revocation as instantaneous for already-issued access tokens.
