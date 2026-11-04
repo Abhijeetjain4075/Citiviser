@@ -88,6 +88,16 @@ The smoke uses no user access token and does not read user rows, create bookings
 MCP v3 is a **read-only protocol integration**, not a booking product. No write-capable tool exists. Do not advertise ChatGPT booking until the identity, inventory, recovery, transactional inquiry, idempotency, rate-limit, audit and end-to-end OAuth gates are completed.
 
 
+## Distributed MCP rate limits
+
+Every data tool uses an atomic PostgreSQL counter RPC before running its data query. The RPC increments two fixed-window buckets in one transaction:
+- per verified Auth user + tool: `search_venues` 20/min, `get_venue_details` 40/min, `check_availability` 20/min, `get_my_inquiries` 10/min;
+- per OAuth client + tool: 300/min, 600/min, 300/min and 150/min respectively.
+
+The user and OAuth client identifiers are hashed with Web Crypto SHA-256 before persistence. Only fixed-size digests are stored in `public.rate_limits`; raw IDs and IP addresses are not. PostgreSQL upserts make each bucket update concurrency-safe across Edge Function instances. The RPC is SECURITY INVOKER, callable only by the trusted `service_role`, and the Edge Function fails closed if the RPC is unavailable or its response is malformed.
+
+These are initial conservative defaults, not contractual availability guarantees. Re-tune them only from measured usage and error telemetry. MCP initialization and `tools/list` do not consume data-tool quotas.
+
 ## OAuth Data API isolation — 3 November 2026
 
 A read-only Production SQL audit found 168 direct table privilege rows across `anon` and `authenticated` on 12 public tables (seven privilege types per role/table). In particular, `bookings` and `leads` have authenticated party-SELECT policies but no column allowlist. Their rows contain private guest/host contact, quote, payment and UTR fields. The MCP projection alone cannot constrain what the same OAuth bearer can query directly through PostgREST.
