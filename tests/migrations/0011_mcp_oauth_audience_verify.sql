@@ -177,10 +177,10 @@ BEGIN
   -- Existing array audience is preserved without duplicates.
   INSERT INTO auth.oauth_consents (client_id,user_id,scopes,revoked_at)
   VALUES (client_id::uuid,'20000000-0000-4000-8000-000000000001','openid offline_access',NULL);
-  UPDATE auth.oauth_authorizations AS authorization SET expires_at = pg_catalog.now()+interval '2 minutes'
-   WHERE authorization.user_id='20000000-0000-4000-8000-000000000001'::uuid
-     AND authorization.client_id='10000000-0000-4000-8000-000000000001'::uuid
-     AND authorization.resource='https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp';
+  UPDATE auth.oauth_authorizations AS authz SET expires_at = pg_catalog.now()+interval '2 minutes'
+   WHERE authz.user_id='20000000-0000-4000-8000-000000000001'::uuid
+     AND authz.client_id='10000000-0000-4000-8000-000000000001'::uuid
+     AND authz.resource='https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp';
   result := public.citiviser_custom_access_token_hook(pg_catalog.jsonb_build_object(
     'authentication_method','oauth','user_id',user_id,
     'claims',pg_catalog.jsonb_build_object(
