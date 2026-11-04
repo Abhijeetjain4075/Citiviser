@@ -71,10 +71,22 @@ describe("MCP OAuth scope policy", () => {
     expect(hasRequiredMcpOAuthScopes(["offline_access"])).toBe(false);
   });
 
-  it("fails closed for additional scopes outside the read-only MCP contract", () => {
-    expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access"])).toBe(true);
-    expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access", "email"])).toBe(false);
-    expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access", "profile"])).toBe(false);
+  it("accepts the OIDC scopes advertised by Citiviser's live Supabase issuer", () => {
+    const chatGptOidcScopes = ["openid", "email", "profile", "offline_access"];
+    expect(hasRequiredMcpOAuthScopes(chatGptOidcScopes)).toBe(true);
+    expect(hasOnlySupportedMcpOAuthScopes(chatGptOidcScopes)).toBe(true);
+    expect(isAllowedMcpOAuthScopeRequest(chatGptOidcScopes.join(" "))).toBe(true);
+  });
+
+  it("allows the advertised phone scope only as an explicit consent item", () => {
+    const scopes = ["openid", "email", "profile", "phone", "offline_access"];
+    expect(hasOnlySupportedMcpOAuthScopes(scopes)).toBe(true);
+    expect(isAllowedMcpOAuthScopeRequest(scopes.join(" "))).toBe(true);
+  });
+
+  it("fails closed for unadvertised or privileged scope requests", () => {
+    expect(hasOnlySupportedMcpOAuthScopes(["openid", "offline_access", "custom_admin"])).toBe(false);
+    expect(isAllowedMcpOAuthScopeRequest("openid offline_access custom_admin")).toBe(false);
   });
 });
 
