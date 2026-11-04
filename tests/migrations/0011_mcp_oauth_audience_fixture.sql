@@ -11,6 +11,7 @@ CREATE SCHEMA IF NOT EXISTS auth;
 
 CREATE TABLE IF NOT EXISTS auth.oauth_clients (
   id uuid PRIMARY KEY,
+  redirect_uris text NOT NULL DEFAULT '["https://chatgpt.com/connector/callback"]',
   deleted_at timestamptz
 );
 
