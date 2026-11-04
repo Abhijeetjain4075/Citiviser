@@ -629,9 +629,9 @@ const handleWithOAuthPipeline = pipeline(
               return toolError("Your Citiviser profile could not be verified.");
             }
             const canonicalProfileId = isCanonicalAuthProfile(
-              profiles,
-              authData.user.id,
-            )
+                profiles,
+                authData.user.id,
+              )
               ? profiles[0]?.id
               : null;
             if (!canonicalProfileId) {
