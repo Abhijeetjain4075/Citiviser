@@ -2,6 +2,9 @@ export const CITIVISER_BASE_URL = "https://citiviser.vercel.app";
 export const CITIVISER_MCP_RESOURCE_URI =
   "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
 
+// Both listing types may be opened; only event venues support date-only availability.
+export const MCP_PUBLIC_LISTING_TYPES = ["Venue", "Stay"] as const;
+
 export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "slot_locked",
   "utr_submitted",
