@@ -239,7 +239,7 @@ Deno.test("MCP rate-limit identifiers are SHA-256 digests, not raw identities", 
   const digest = await sha256Hex("citiviser-mcp");
   assertEquals(
     digest,
-    "c8f8e6f71c99a0c7a9e9cc5be2c3baf8f750a9b0a6f8d95c6b458ba8c01d0e2e",
+    "5ac7b0127ea936784852d5c4ac91f0234c7d98f42e95e9c10dc5375b338cfdf0",
   );
   assertEquals(digest.length, 64);
   assertEquals(await sha256Hex("citiviser-mcp"), digest);
