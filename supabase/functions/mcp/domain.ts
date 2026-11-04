@@ -40,6 +40,23 @@ export function isCanonicalAuthProfile(
  * Stay check-in/check-out ranges remain disabled until shared interval locks
  * and overlap constraints have passed the website + database contract.
  */
+/**
+ * Hash rate-limit identity material before it reaches Postgres. The limiter
+ * stores only a digest, never raw Auth user IDs or OAuth client IDs.
+ */
+export async function sha256Hex(value: string): Promise<string> {
+  if (typeof value !== "string" || value.length < 1 || value.length > 512) {
+    throw new Error("invalid_rate_limit_material");
+  }
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
 export function supportsMcpAvailability(listingType: unknown): boolean {
   return listingType === "Venue";
 }
