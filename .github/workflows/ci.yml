@@ -183,6 +183,13 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0010_postgrest_privileges_verify.sql
 
+          # The MCP counter RPC must be safe for the existing service role,
+          # atomic across user/client buckets, and unavailable to browser roles.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0011_mcp_rate_limit_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_mcp_rate_limits.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_mcp_rate_limits.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0011_mcp_rate_limit_verify.sql
+
           # OAuth resource/audience binding is intentionally not implemented
           # with a project-level token hook. Supabase Auth must first provide
           # native session-level RFC 8707 binding for code exchange and refresh.
