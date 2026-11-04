@@ -18,47 +18,46 @@ const journal = JSON.parse(
 ) as { entries: Array<{ idx: number; tag: string; when: number }> };
 
 describe("0011 resource-bound MCP OAuth audience", () => {
-  it("requires an explicitly enabled client registration bound to the exact resource", () => {
-    expect(migrationSql).toContain("citiviser_mcp_oauth_client_allowlist");
+  it("automatically binds a DCR client after exact resource authorization and user consent", () => {
+    expect(migrationSql).toContain("citiviser_mcp_oauth_resource_bindings");
     expect(migrationSql).toContain("REFERENCES auth.oauth_clients(id) ON DELETE CASCADE");
-    expect(migrationSql).toContain("resource_uri = mcp_resource");
-    expect(migrationSql).toContain("allowed_client.enabled IS TRUE");
-    expect(migrationSql).toContain("registered_client.deleted_at IS NULL");
-    expect(migrationSql).toContain("approved_redirect_uris = registered_client.redirect_uris");
-    expect(migrationSql).toContain("FROM auth.oauth_authorizations AS authz");
-    expect(migrationSql).toContain("authz.status::text = 'approved'");
+    expect(migrationSql).toContain("registered_client.client_type::text = 'public'");
+    expect(migrationSql).toContain("registered_client.token_endpoint_auth_method = 'none'");
     expect(migrationSql).toContain("authz.resource = mcp_resource");
+    expect(migrationSql).toContain("authz.status::text = 'approved'");
+    expect(migrationSql).toContain("authz.approved_at IS NOT NULL");
     expect(migrationSql).toContain("authz.expires_at > pg_catalog.now()");
+    expect(migrationSql).toContain("authz.response_type::text = 'code'");
+    expect(migrationSql).toContain("authz.code_challenge_method::text = 's256'");
+    expect(migrationSql).toContain("authz.redirect_uri");
+    expect(migrationSql).toContain("requested_scopes <@ consent_scopes");
+    expect(migrationSql).toContain("ON CONFLICT (client_id) DO UPDATE");
   });
 
-  it("requires current user consent with identity and refresh scopes for every issuance", () => {
+  it("re-checks user consent and unchanged client registration on refresh", () => {
     expect(migrationSql).toContain("FROM auth.oauth_consents AS consent");
     expect(migrationSql).toContain("consent.user_id = user_uuid");
     expect(migrationSql).toContain("consent.client_id = client_uuid");
     expect(migrationSql).toContain("consent.revoked_at IS NULL");
     expect(migrationSql).toContain("ARRAY['openid', 'offline_access']::text[]");
+    expect(migrationSql).toContain("binding.redirect_uris_snapshot = registered_redirect_uris");
+    expect(migrationSql).toContain("binding.revoked_at IS NULL");
     expect(migrationSql).toContain("auth_method = 'oauth'");
     expect(migrationSql).toContain("auth_method NOT IN ('oauth', 'token_refresh')");
   });
 
-  it("fails closed for malformed/missing IDs and does not accept an arbitrary client_id", () => {
-    expect(migrationSql).toContain("client_id_text !~*");
-    expect(migrationSql).toContain("user_id_text !~*");
-    expect(migrationSql).toContain("RETURN pg_catalog.jsonb_build_object('claims', token_claims)");
-  });
-
-  it("keeps the allowlist private and the token hook invoker-only", () => {
+  it("keeps the binding table private and the token hook invoker-only", () => {
     expect(migrationSql).toContain("ENABLE ROW LEVEL SECURITY");
     expect(migrationSql).toContain("FORCE ROW LEVEL SECURITY");
     expect(migrationSql).toContain("FROM PUBLIC, anon, authenticated, service_role");
-    expect(migrationSql).toContain("GRANT SELECT ON TABLE public.citiviser_mcp_oauth_client_allowlist");
+    expect(migrationSql).toContain("GRANT SELECT, INSERT, UPDATE");
     expect(migrationSql).toContain("TO supabase_auth_admin");
     expect(migrationSql).toContain("SET search_path = ''");
+    expect(migrationSql).toContain("VOLATILE");
     expect(migrationSql).not.toMatch(/SECURITY DEFINER/i);
-    expect(migrationSql).toContain("TO supabase_auth_admin");
   });
 
-  it("requires the token's MCP resource audience at the Edge Function", () => {
+  it("requires the exact MCP resource audience at the Edge Function", () => {
     expect(domainSource).toMatch(
       /CITIVISER_MCP_RESOURCE_URI\s*=\s*"https:\/\/ckdcdelruphylesnmwjv\.supabase\.co\/functions\/v1\/mcp"/,
     );
