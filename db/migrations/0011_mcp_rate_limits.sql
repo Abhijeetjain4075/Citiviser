@@ -14,6 +14,10 @@
 -- trusted server role already has BYPASSRLS; no service credential is sent
 -- to ChatGPT or to the browser.
 
+CREATE INDEX IF NOT EXISTS rate_limits_mcp_expiry_idx
+  ON public.rate_limits (reset_at)
+  WHERE key LIKE 'mcp:v1:%';
+
 CREATE OR REPLACE FUNCTION public.consume_citiviser_mcp_rate_limit(
   p_user_key_hash text,
   p_client_key_hash text,
@@ -38,6 +42,7 @@ DECLARE
   client_count integer;
   user_reset timestamptz;
   client_reset timestamptz;
+  cleanup_sentinel text;
 BEGIN
   IF p_user_key_hash IS NULL
      OR p_user_key_hash !~ '^[0-9a-f]{64}$'
@@ -54,6 +59,35 @@ BEGIN
   THEN
     RAISE EXCEPTION 'Invalid MCP rate-limit policy'
       USING ERRCODE = '22023';
+  END IF;
+
+  -- One request per hour wins the cleanup sentinel. It prunes MCP counter
+  -- rows whose fixed windows expired more than 24 hours ago. The partial
+  -- reset_at index keeps this bounded; other requests skip the DELETE.
+  INSERT INTO public.rate_limits AS cleanup_window (
+    key,
+    count,
+    reset_at,
+    updated_at
+  )
+  VALUES (
+    'mcp:v1:cleanup',
+    1,
+    pg_catalog.now() + interval '1 hour',
+    pg_catalog.now()
+  )
+  ON CONFLICT (key) DO UPDATE
+    SET count = 1,
+        reset_at = pg_catalog.now() + interval '1 hour',
+        updated_at = pg_catalog.now()
+    WHERE cleanup_window.reset_at <= pg_catalog.now()
+  RETURNING cleanup_window.key INTO cleanup_sentinel;
+
+  IF FOUND THEN
+    DELETE FROM public.rate_limits
+     WHERE key LIKE 'mcp:v1:%'
+       AND key <> 'mcp:v1:cleanup'
+       AND reset_at < pg_catalog.now() - interval '24 hours';
   END IF;
 
   INSERT INTO public.rate_limits AS current_window (
@@ -127,7 +161,7 @@ REVOKE ALL ON FUNCTION public.consume_citiviser_mcp_rate_limit(
 ) FROM PUBLIC, anon, authenticated;
 
 GRANT USAGE ON SCHEMA public TO service_role;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.rate_limits TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.rate_limits TO service_role;
 GRANT EXECUTE ON FUNCTION public.consume_citiviser_mcp_rate_limit(
   text, text, integer, integer, integer
 ) TO service_role;
@@ -162,6 +196,7 @@ BEGIN
   IF has_table_privilege('service_role', 'public.rate_limits', 'SELECT') IS FALSE
      OR has_table_privilege('service_role', 'public.rate_limits', 'INSERT') IS FALSE
      OR has_table_privilege('service_role', 'public.rate_limits', 'UPDATE') IS FALSE
+     OR has_table_privilege('service_role', 'public.rate_limits', 'DELETE') IS FALSE
   THEN
     RAISE EXCEPTION 'service_role lacks required rate_limits table privileges';
   END IF;
