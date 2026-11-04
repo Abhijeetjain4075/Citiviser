@@ -1,82 +1,76 @@
 -- 0011_bind_mcp_oauth_resource_audience.sql
 --
--- Bind the Citiviser MCP resource audience to an explicitly approved
--- Supabase OAuth client and that client's active user consent.
+-- Bind a DCR-registered OAuth client to the Citiviser MCP resource only
+-- after Supabase has recorded a valid, explicit user-approved authorization.
+-- The Auth token hook learns this binding automatically: no operator must
+-- manually approve each user/client registration.
 --
--- The hook runs for all Auth token issuance. A mere client_id claim is NOT
--- authorization. This migration creates a closed-by-default operator-managed
--- client allowlist. An operator must inspect the registered OAuth client's
--- identity and exact redirect URI set, then snapshot the exact redirect_uris
--- value before enabling one client for this resource. A later redirect URI
--- change invalidates the approval until the operator re-approves the client. No client is pre-approved by this migration.
+-- Initial code exchange requires an approved, unexpired authorization for
+-- this exact resource, an exact registered redirect URI, response_type=code,
+-- S256 PKCE, and a supported scope set contained in active user consent.
+-- A client_id is permanently bound to one resource and one redirect-URI set.
+-- Every refresh re-checks that binding, the current client and the user's
+-- active non-revoked consent. Revoked consent prevents future MCP-audience
+-- tokens; existing JWT access tokens remain valid until their normal expiry.
 --
--- Initial OAuth code exchange additionally requires an approved, unexpired
--- authorization row for this exact resource. Refresh issuance re-checks the
--- durable allowlist and the user's active OAuth consent. The allowlist binds
--- the approved client to this one resource because oauth_consents stores
--- user/client/scopes but does not persist the resource indicator.
+-- The hook is VOLATILE because it creates one durable resource-binding row
+-- inside Supabase Auth's token-issuance transaction. It remains SECURITY
+-- INVOKER and can write only to this private table as supabase_auth_admin.
+-- It never writes to Supabase's auth schema.
 --
--- If Supabase changes the Auth internal OAuth schema/semantics, fail closed
+-- If Supabase changes its internal Auth OAuth schema/semantics, fail closed
 -- and revalidate this hook against the actual deployed Auth version.
 
-CREATE TABLE IF NOT EXISTS public.citiviser_mcp_oauth_client_allowlist (
+CREATE TABLE IF NOT EXISTS public.citiviser_mcp_oauth_resource_bindings (
   client_id uuid PRIMARY KEY
     REFERENCES auth.oauth_clients(id) ON DELETE CASCADE,
   resource_uri text NOT NULL DEFAULT
     'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp'
     CHECK (resource_uri =
       'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp'),
-  approved_redirect_uris text NOT NULL
-    CHECK (pg_catalog.length(pg_catalog.btrim(approved_redirect_uris)) > 0),
-  enabled boolean NOT NULL DEFAULT false,
-  approved_at timestamptz,
-  approved_by text,
-  approval_note text,
+  redirect_uris_snapshot text NOT NULL
+    CHECK (pg_catalog.length(pg_catalog.btrim(redirect_uris_snapshot)) > 0),
+  latest_authorization_id uuid NOT NULL,
+  first_authorized_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  last_authorized_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
   revoked_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
-  CONSTRAINT citiviser_mcp_oauth_allowlist_approval_contract CHECK (
-    NOT enabled OR (
-      approved_at IS NOT NULL
-      AND approved_by IS NOT NULL
-      AND COALESCE(pg_catalog.length(pg_catalog.btrim(approval_note)), 0) > 0
-      AND revoked_at IS NULL
-    )
-  )
+  updated_at timestamptz NOT NULL DEFAULT pg_catalog.now()
 );
 
-ALTER TABLE public.citiviser_mcp_oauth_client_allowlist
+ALTER TABLE public.citiviser_mcp_oauth_resource_bindings
   ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.citiviser_mcp_oauth_client_allowlist
+ALTER TABLE public.citiviser_mcp_oauth_resource_bindings
   FORCE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS citiviser_mcp_oauth_allowlist_auth_read
-  ON public.citiviser_mcp_oauth_client_allowlist;
-CREATE POLICY citiviser_mcp_oauth_allowlist_auth_read
-  ON public.citiviser_mcp_oauth_client_allowlist
-  FOR SELECT TO supabase_auth_admin
-  USING (enabled IS TRUE AND revoked_at IS NULL);
+DROP POLICY IF EXISTS citiviser_mcp_oauth_binding_auth_access
+  ON public.citiviser_mcp_oauth_resource_bindings;
+CREATE POLICY citiviser_mcp_oauth_binding_auth_access
+  ON public.citiviser_mcp_oauth_resource_bindings
+  FOR ALL TO supabase_auth_admin
+  USING (true)
+  WITH CHECK (true);
 
-DROP POLICY IF EXISTS citiviser_mcp_oauth_allowlist_browser_deny
-  ON public.citiviser_mcp_oauth_client_allowlist;
-CREATE POLICY citiviser_mcp_oauth_allowlist_browser_deny
-  ON public.citiviser_mcp_oauth_client_allowlist
+DROP POLICY IF EXISTS citiviser_mcp_oauth_binding_browser_deny
+  ON public.citiviser_mcp_oauth_resource_bindings;
+CREATE POLICY citiviser_mcp_oauth_binding_browser_deny
+  ON public.citiviser_mcp_oauth_resource_bindings
   AS RESTRICTIVE
-  FOR ALL TO anon, authenticated
+  FOR ALL TO anon, authenticated, service_role
   USING (false)
   WITH CHECK (false);
 
--- Do not inherit service_role's global/default access to this control-plane
--- table. Auth receives SELECT only; provisioning/revocation is an operator
--- action executed by the trusted database owner after out-of-band review.
-REVOKE ALL ON TABLE public.citiviser_mcp_oauth_client_allowlist
+REVOKE ALL ON TABLE public.citiviser_mcp_oauth_resource_bindings
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT SELECT ON TABLE public.citiviser_mcp_oauth_client_allowlist
+GRANT SELECT, INSERT, UPDATE
+  ON TABLE public.citiviser_mcp_oauth_resource_bindings
   TO supabase_auth_admin;
+GRANT USAGE ON SCHEMA public TO supabase_auth_admin;
 
 CREATE OR REPLACE FUNCTION public.citiviser_custom_access_token_hook(event jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
-STABLE
+VOLATILE
 SET search_path = ''
 AS $function$
 DECLARE
@@ -88,6 +82,11 @@ DECLARE
   user_id_text text;
   user_uuid uuid;
   auth_method text;
+  registered_redirect_uris text;
+  consent_scope_text text;
+  consent_scopes text[];
+  requested_scopes text[];
+  authorization_record record;
   mcp_resource constant text :=
     'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp';
 BEGIN
@@ -105,8 +104,8 @@ BEGIN
     RETURN pg_catalog.jsonb_build_object('claims', token_claims);
   END IF;
 
-  -- Supabase client IDs and user IDs are UUIDs in its Auth OAuth catalog.
-  -- Malformed/missing identifiers fail closed without modifying the token.
+  -- Supabase OAuth client and user IDs are UUIDs. Malformed/missing values
+  -- fail closed without changing the ordinary authenticated audience.
   client_id_text := NULLIF(pg_catalog.btrim(token_claims ->> 'client_id'), '');
   user_id_text := NULLIF(pg_catalog.btrim(event ->> 'user_id'), '');
   IF client_id_text IS NULL OR user_id_text IS NULL
@@ -119,59 +118,144 @@ BEGIN
   client_uuid := client_id_text::uuid;
   user_uuid := user_id_text::uuid;
 
-  -- A non-empty client_id is not trusted. The client must be explicitly
-  -- enabled for this exact protected resource and must still exist.
-  IF NOT EXISTS (
-    SELECT 1
-      FROM public.citiviser_mcp_oauth_client_allowlist AS allowed_client
-      JOIN auth.oauth_clients AS registered_client
-        ON registered_client.id = allowed_client.client_id
-     WHERE allowed_client.client_id = client_uuid
-       AND allowed_client.resource_uri = mcp_resource
-       AND allowed_client.enabled IS TRUE
-       AND allowed_client.revoked_at IS NULL
-       AND registered_client.deleted_at IS NULL
-       AND allowed_client.approved_redirect_uris = registered_client.redirect_uris
-  ) THEN
+  -- Only active public clients using the public-client token method are
+  -- eligible. Supabase stores redirect_uris as JSON text.
+  SELECT registered_client.redirect_uris
+    INTO registered_redirect_uris
+    FROM auth.oauth_clients AS registered_client
+   WHERE registered_client.id = client_uuid
+     AND registered_client.deleted_at IS NULL
+     AND registered_client.client_type::text = 'public'
+     AND registered_client.token_endpoint_auth_method = 'none'
+     AND CASE
+       WHEN pg_catalog.jsonb_typeof(registered_client.redirect_uris::jsonb) = 'array'
+       THEN true
+       ELSE false
+     END;
+
+  IF NOT FOUND THEN
     RETURN pg_catalog.jsonb_build_object('claims', token_claims);
   END IF;
 
-  -- Consent must belong to this exact user and client, remain active, and
-  -- include the required identity + refresh scopes. This is checked on every
-  -- issuance, including refresh, so revoking the OAuth grant prevents new
-  -- MCP-audience access tokens.
-  IF NOT EXISTS (
-    SELECT 1
-      FROM auth.oauth_consents AS consent
-     WHERE consent.user_id = user_uuid
-       AND consent.client_id = client_uuid
-       AND consent.revoked_at IS NULL
-       AND pg_catalog.regexp_split_to_array(
-         pg_catalog.btrim(COALESCE(consent.scopes, '')),
-         '[[:space:]]+'
-       ) @> ARRAY['openid', 'offline_access']::text[]
-  ) THEN
+  -- The user must have active consent for this exact OAuth client. The
+  -- consent is re-read for every issuance, including refresh.
+  SELECT consent.scopes
+    INTO consent_scope_text
+    FROM auth.oauth_consents AS consent
+   WHERE consent.user_id = user_uuid
+     AND consent.client_id = client_uuid
+     AND consent.revoked_at IS NULL
+   ORDER BY consent.granted_at DESC
+   LIMIT 1;
+
+  IF NOT FOUND THEN
     RETURN pg_catalog.jsonb_build_object('claims', token_claims);
   END IF;
 
-  -- On initial authorization-code token issuance, require proof that this
-  -- user approved the exact resource URI and that the authorization request
-  -- has not expired. Supabase's authorization rows are short-lived.
-  IF auth_method = 'oauth' AND NOT EXISTS (
-    SELECT 1
+  consent_scopes := pg_catalog.regexp_split_to_array(
+    pg_catalog.btrim(COALESCE(consent_scope_text, '')),
+    '[[:space:]]+'
+  );
+
+  IF NOT (consent_scopes @> ARRAY['openid', 'offline_access']::text[]) THEN
+    RETURN pg_catalog.jsonb_build_object('claims', token_claims);
+  END IF;
+
+  IF auth_method = 'oauth' THEN
+    -- Initial authorization-code exchange: require a live approved record
+    -- for the exact MCP resource, an exact registered callback, S256 PKCE,
+    -- and only scopes already granted by this user's active consent.
+    SELECT authz.id, authz.redirect_uri, authz.scope
+      INTO authorization_record
       FROM auth.oauth_authorizations AS authz
      WHERE authz.user_id = user_uuid
        AND authz.client_id = client_uuid
        AND authz.resource = mcp_resource
        AND authz.status::text = 'approved'
+       AND authz.approved_at IS NOT NULL
        AND authz.expires_at > pg_catalog.now()
+       AND authz.response_type::text = 'code'
+       AND authz.code_challenge_method::text = 's256'
+       AND CASE
+         WHEN pg_catalog.jsonb_typeof(registered_redirect_uris::jsonb) = 'array'
+         THEN EXISTS (
+           SELECT 1
+             FROM pg_catalog.jsonb_array_elements_text(
+               registered_redirect_uris::jsonb
+             ) AS registered_uri(value)
+            WHERE registered_uri.value = authz.redirect_uri
+         )
+         ELSE false
+       END;
+
+    IF NOT FOUND THEN
+      RETURN pg_catalog.jsonb_build_object('claims', token_claims);
+    END IF;
+
+    requested_scopes := pg_catalog.regexp_split_to_array(
+      pg_catalog.btrim(COALESCE(authorization_record.scope, '')),
+      '[[:space:]]+'
+    );
+
+    IF NOT (
+      requested_scopes @> ARRAY['openid', 'offline_access']::text[]
+      AND requested_scopes <@ ARRAY[
+        'openid', 'email', 'profile', 'phone', 'offline_access'
+      ]::text[]
+      AND requested_scopes <@ consent_scopes
+    ) THEN
+      RETURN pg_catalog.jsonb_build_object('claims', token_claims);
+    END IF;
+
+    -- First valid user authorization automatically binds this DCR client
+    -- to one MCP resource and one immutable redirect-URI set. A second
+    -- OAuth resource or changed callback cannot silently reuse this ID.
+    INSERT INTO public.citiviser_mcp_oauth_resource_bindings (
+      client_id,
+      resource_uri,
+      redirect_uris_snapshot,
+      latest_authorization_id,
+      first_authorized_at,
+      last_authorized_at,
+      created_at,
+      updated_at
+    )
+    VALUES (
+      client_uuid,
+      mcp_resource,
+      registered_redirect_uris,
+      authorization_record.id,
+      pg_catalog.now(),
+      pg_catalog.now(),
+      pg_catalog.now(),
+      pg_catalog.now()
+    )
+    ON CONFLICT (client_id) DO UPDATE
+       SET latest_authorization_id = EXCLUDED.latest_authorization_id,
+           last_authorized_at = pg_catalog.now(),
+           updated_at = pg_catalog.now()
+     WHERE public.citiviser_mcp_oauth_resource_bindings.resource_uri =
+             EXCLUDED.resource_uri
+       AND public.citiviser_mcp_oauth_resource_bindings.redirect_uris_snapshot =
+             EXCLUDED.redirect_uris_snapshot
+       AND public.citiviser_mcp_oauth_resource_bindings.revoked_at IS NULL;
+  END IF;
+
+  -- Both initial authorization and refresh require an unchanged client
+  -- registration and the persistent one-resource binding.
+  IF NOT EXISTS (
+    SELECT 1
+      FROM public.citiviser_mcp_oauth_resource_bindings AS binding
+     WHERE binding.client_id = client_uuid
+       AND binding.resource_uri = mcp_resource
+       AND binding.redirect_uris_snapshot = registered_redirect_uris
+       AND binding.revoked_at IS NULL
   ) THEN
     RETURN pg_catalog.jsonb_build_object('claims', token_claims);
   END IF;
 
-  -- Refresh has no durable resource value in oauth_consents. The explicitly
-  -- approved client allowlist binds this client to the one MCP resource;
-  -- the user's non-revoked consent is re-checked above on every refresh.
+  -- Preserve the standard authenticated audience and append the MCP resource
+  -- exactly once. The Edge Function independently requires this exact aud.
   original_audience := token_claims -> 'aud';
   IF pg_catalog.jsonb_typeof(original_audience) = 'string' THEN
     updated_audience := pg_catalog.jsonb_build_array(
@@ -203,21 +287,19 @@ BEGIN
 END;
 $function$;
 
--- Supabase Auth executes the hook as this role. Browser/service roles cannot
--- inspect the allowlist or invoke the hook through PostgREST.
 REVOKE ALL ON FUNCTION public.citiviser_custom_access_token_hook(jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.citiviser_custom_access_token_hook(jsonb)
   TO supabase_auth_admin;
 
-DO $verify$
+DO $privileges$
 BEGIN
   IF NOT has_function_privilege(
     'supabase_auth_admin',
     'public.citiviser_custom_access_token_hook(jsonb)',
     'EXECUTE'
   ) THEN
-    RAISE EXCEPTION 'supabase_auth_admin cannot execute the Citiviser token hook';
+    RAISE EXCEPTION 'supabase_auth_admin cannot execute Citiviser token hook';
   END IF;
 
   IF has_function_privilege(
@@ -233,31 +315,41 @@ BEGIN
     'public.citiviser_custom_access_token_hook(jsonb)',
     'EXECUTE'
   ) THEN
-    RAISE EXCEPTION 'Browser and service roles must not execute the Citiviser token hook';
+    RAISE EXCEPTION 'Browser/service roles must not execute Citiviser token hook';
   END IF;
 
   IF has_table_privilege(
-    'anon',
-    'public.citiviser_mcp_oauth_client_allowlist',
-    'SELECT'
+    'anon','public.citiviser_mcp_oauth_resource_bindings','SELECT'
   ) OR has_table_privilege(
-    'authenticated',
-    'public.citiviser_mcp_oauth_client_allowlist',
-    'SELECT'
+    'authenticated','public.citiviser_mcp_oauth_resource_bindings','SELECT'
   ) OR has_table_privilege(
-    'service_role',
-    'public.citiviser_mcp_oauth_client_allowlist',
-    'SELECT'
+    'service_role','public.citiviser_mcp_oauth_resource_bindings','SELECT'
   ) THEN
-    RAISE EXCEPTION 'Browser/service roles must not read the MCP OAuth client allowlist';
+    RAISE EXCEPTION 'Browser/service roles must not read MCP resource bindings';
   END IF;
 
   IF NOT has_table_privilege(
     'supabase_auth_admin',
-    'public.citiviser_mcp_oauth_client_allowlist',
+    'public.citiviser_mcp_oauth_resource_bindings',
     'SELECT'
+  ) OR NOT has_table_privilege(
+    'supabase_auth_admin',
+    'public.citiviser_mcp_oauth_resource_bindings',
+    'INSERT'
+  ) OR NOT has_table_privilege(
+    'supabase_auth_admin',
+    'public.citiviser_mcp_oauth_resource_bindings',
+    'UPDATE'
   ) THEN
-    RAISE EXCEPTION 'supabase_auth_admin cannot read the MCP OAuth client allowlist';
+    RAISE EXCEPTION 'supabase_auth_admin cannot manage private MCP resource bindings';
+  END IF;
+
+  IF has_table_privilege(
+    'supabase_auth_admin',
+    'public.citiviser_mcp_oauth_resource_bindings',
+    'DELETE'
+  ) THEN
+    RAISE EXCEPTION 'supabase_auth_admin must not delete MCP resource bindings';
   END IF;
 
   IF (
@@ -268,4 +360,4 @@ BEGIN
     RAISE EXCEPTION 'Citiviser token hook must remain SECURITY INVOKER';
   END IF;
 END
-$verify$;
+$privileges$;
