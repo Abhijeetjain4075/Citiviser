@@ -41,17 +41,24 @@ References:
 
 Supabase Auth currently emits `aud=authenticated`. Upstream PR #2894, which implements RFC 8707 resource indicators, is open and not merged as of 3 November 2026: https://github.com/supabase/auth/pull/2894. Upstream PR #2895 for CIMD is also open and has an SSRF review finding; do not depend on it until that finding is resolved and the PR is merged: https://github.com/supabase/auth/pull/2895.
 
-## PR #103 resource-audience workaround
+## PR #103 resource-audience binding (self-service client registration)
 
-PR #103 adds:
-- `public.citiviser_mcp_oauth_client_allowlist`, closed by default. An operator must inspect and explicitly enable a registered OAuth client's ID for the exact Citiviser MCP resource, snapshot its exact registered redirect-URI set, and re-approve it if that set changes; no OAuth client is trusted merely because it has a `client_id` claim.
-- `public.citiviser_custom_access_token_hook(event jsonb)`, which appends the MCP URI only when the client is explicitly enabled, the user has active consent with required identity/refresh scopes, and (on initial authorization-code issuance) the exact MCP resource is approved and unexpired. Refresh re-checks both the allowlist and active user consent.
-- The original `authenticated` audience remains first for compatibility.
-- The hook is invoker-only, uses an empty search path, reads only the OAuth client allowlist and Supabase Auth's OAuth authorization/consent catalog, and is executable only by `supabase_auth_admin`. Browser and application service roles cannot read or mutate the allowlist.
-- The MCP Edge Function changes its expected audience to the exact MCP resource URI.
-- PostgreSQL 17 tests cover approved and unapproved clients, exact/wrong/missing resources, approved/pending/denied/expired authorization, wrong/missing user identity, active/revoked consent, refresh, audience preservation/no duplication, hook privileges, and repeat-safe migration replay.
+PR #103 replaces the previous operator-populated allowlist with an automatically created, private client-to-resource binding:
+- `public.citiviser_mcp_oauth_resource_bindings` is created only after Supabase records a valid, explicit user-approved authorization for the exact Citiviser MCP resource. This removes the per-connection manual operator provisioning step.
+- The first authorization-code exchange must match the actual Supabase Auth authorization row: exact resource URI, approved + unexpired status, approved_at set, response_type=code, S256 PKCE with a non-empty challenge, exact callback URI contained in the currently registered client's redirect-URI set, and only supported scopes contained in the user's active consent.
+- Only public clients with token endpoint auth method `none` are accepted for the ChatGPT DCR path. Confidential clients are denied.
+- The first valid user authorization automatically binds that DCR client ID to the one MCP resource and the exact redirect-URI set. A different resource or changed redirect-URI set fails closed rather than silently rebinding an existing client ID.
+- Every refresh re-checks the active client record, unchanged redirect-URI snapshot, persistent resource binding, and the specific user's active non-revoked consent. Revoked consent prevents future MCP-audience tokens; already-issued access tokens expire normally and cannot be retroactively invalidated as JWTs.
+- `public.citiviser_custom_access_token_hook(event jsonb)` is VOLATILE because it persists the binding during the Auth token-issuance transaction. It is SECURITY INVOKER with an empty search path; only `supabase_auth_admin` has SELECT/INSERT/UPDATE on the private binding table and EXECUTE on the hook. Browser roles and `service_role` cannot read or write the bindings; Auth cannot delete them.
+- The original `authenticated` audience remains first for Supabase compatibility; the exact MCP resource URI is appended once. The MCP Edge Function independently requires this audience.
+- PostgreSQL 17 tests cover two self-service DCR clients, two users sharing one DCR client with separate consent, invalid resource/status/expiry/callback/PKCE/scope, confidential/deleted clients, redirect changes, consent revocation, refresh, audience preservation, hook permissions, and actual `supabase_auth_admin` execution.
 
-Production currently has zero registered OAuth clients. This is a single-resource workaround, not a general multi-resource OAuth server. Do not reuse the project OAuth server for unrelated resource servers without native RFC 8707 support or a per-client/resource allowlist.
+### Important upstream compatibility blocker
+
+Supabase Auth currently has an open upstream PR [#2894](https://github.com/supabase/auth/pull/2894) for RFC 8707 resource indicators (authorization/token `resource` parameter → access-token audience). The current production database has an `auth.oauth_authorizations.resource` column, but that alone does **not** prove the deployed Auth service actually persists ChatGPT's resource request. The hook intentionally fails closed if the exact MCP resource is absent from the approved authorization row. Do not merge/deploy and advertise ChatGPT sign-in as ready until the upstream feature is included in the deployed Auth service and a real authorization-code flow proves that the exact resource is stored.
+ 
+Supabase Auth's upstream [#2895 CIMD support](https://github.com/supabase/auth/pull/2895) is also still open and has a security review concern. Do not depend on CIMD; prefer DCR once the currently deployed Auth release advertises it.
+Production currently has zero registered OAuth clients. This single-resource binding is intentionally not a general multi-resource OAuth server.
 
 The SQL migration does not select the Auth hook in the dashboard. After migrations 0010–0011 are reviewed, backed up, staged and deployed, manually configure:
 **Supabase Dashboard → Authentication → Hooks → Custom Access Token → `public.citiviser_custom_access_token_hook`**.
@@ -88,7 +95,7 @@ After PR #99 and PR #103 are merged/deployed, migrations and backup/restore gate
 7. Test venue search, listing details, and the event-date availability snapshot.
 8. Verify that no booking, inquiry, payment, UTR, or reservation-confirmation action is available.
 
-Do not enable DCR or offer the OAuth integration to users until consent/revocation UI is deployed, migration 0010 removes direct browser-role Data API grants, migration 0011 and the Auth hook are verified, and an end-to-end PKCE + refresh + revoke test passes.
+Do not enable DCR or offer the OAuth integration to users until consent/revocation UI is deployed, migration 0010 removes direct browser-role Data API grants, migration 0011 and the Auth hook are verified, deployed Supabase Auth persists RFC 8707 resource indicators, and an end-to-end PKCE + refresh + revoke test passes.
 
 ## Manual protocol smoke test available now
 
@@ -227,10 +234,10 @@ These are transport and unauthenticated-boundary checks, not a real OAuth login 
 ### Current blockers — do not attempt ChatGPT OAuth connection yet
 
 As of the 4 November 2026 live check:
-- Supabase Auth discovery does not publish `registration_endpoint` or `client_id_metadata_document_supported`. The registration route exists, but DCR is not yet advertised. Supabase's current MCP guide says DCR is enabled under **Authentication → OAuth Server**; do not enable it until the consent UI, redirect review and client allowlist workflow are deployed and reviewed.
+- Supabase Auth discovery does not publish `registration_endpoint` or `client_id_metadata_document_supported`. The registration route exists, but DCR is not yet advertised. Supabase's current MCP guide says DCR is enabled under **Authentication → OAuth Server**; do not enable it until the consent UI is deployed and the exact DCR + callback flow is validated.
 - Production `/oauth/consent` and `/settings/connections` still return 404. Merge/deploy the reviewed OAuth UI and set the Supabase OAuth Server authorization URL path to `/oauth/consent` and Site URL to the production frontend origin.
 - Migration 0010 and 0011 from PR #103 are not applied to Production, and the Auth custom access-token hook is not selected in Supabase Dashboard → Authentication → Hooks. The resource-audience hook must not be enabled before the migrations are applied in a backed-up, staged, reviewed release.
-- The allowlist is intentionally closed by default. For a DCR client, an operator must review the registered client and exact redirect URI set before enabling its ID. A user cannot complete a full link until that operational step is defined.
+- PR #103 now creates a private client→resource binding automatically after a real user-approved, exact-resource authorization. No operator needs to provision each client. The flow still cannot work until the deployed Supabase Auth records RFC 8707 `resource` on the authorization row; upstream PR #2894 remains open.
 - There are zero production eligible host-owned verified listings; an empty venue search result is correct.
 - There are no MCP booking/write actions, and ChatGPT booking is not available.
 
@@ -246,3 +253,12 @@ Do not add a generic `create_booking` tool that turns an availability snapshot i
 - never receives bank credentials, never declares payment verified from an uploaded screenshot, and never performs irreversible cancellation/refund actions without an explicit authorized workflow.
 
 Each future tool must have schema validation, caller/resource authorization, rate limits, replay protection, transactional tests, confirmation UX, audit trail and negative cross-user tests before ChatGPT write permission is enabled.
+
+
+## 4 November 2026 — self-service OAuth binding revision
+
+The previous PR #103 client allowlist model depended on manual operator approval for each dynamic client. That was incompatible with a self-service “anyone can connect” goal. The branch now replaces that allowlist with `public.citiviser_mcp_oauth_resource_bindings`, auto-created by the Custom Access Token Hook only after an exact-resource, approved, unexpired, S256 authorization-code grant and matching active user consent. The new table is private to `supabase_auth_admin`; it binds one client ID to the fixed Citiviser MCP resource and an immutable snapshot of its redirect URI set.
+
+**Important:** this is a source-level self-service design, not a live working ChatGPT OAuth connection. Supabase Auth upstream RFC 8707 support remains the hard compatibility gate. PR #2894 is open, so a schema column named `resource` is not proof that deployed Auth actually accepts and stores ChatGPT's resource parameter. The hook rejects OAuth token issuance for MCP if the exact resource is not in the authorization row. Do not weaken this to trust an arbitrary `client_id` or a consent screen alone.
+
+The updated PostgreSQL 17 tests intentionally cover more than a green static suite: two independent DCR clients self-bind without operator provisioning; a shared client may be used by two different users only after each user has their own active grant; wrong/missing resource, pending/denied/expired authorization, callback mismatch, plain PKCE, unsupported scopes, insufficient consent, confidential client, deleted client, redirect-set mutation and revoked consent all fail closed. The test invokes the hook as `supabase_auth_admin`, not only as the postgres test owner.
