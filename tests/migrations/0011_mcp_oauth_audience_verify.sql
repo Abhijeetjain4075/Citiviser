@@ -81,9 +81,9 @@ DECLARE
   client_two constant text := '10000000-0000-4000-8000-000000000002';
   confidential_client constant text := '10000000-0000-4000-8000-000000000003';
   user_one constant text := '20000000-0000-4000-8000-000000000001';
-  resource_uri constant text :=
+  mcp_resource_uri constant text :=
     'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp';
-  expected_aud jsonb := pg_catalog.jsonb_build_array('authenticated', resource_uri);
+  expected_aud jsonb := pg_catalog.jsonb_build_array('authenticated', mcp_resource_uri);
   result jsonb;
   invalid_user_id text;
   binding_count integer;
@@ -99,7 +99,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.citiviser_mcp_oauth_resource_bindings
     WHERE client_id = client_one::uuid
-      AND resource_uri = resource_uri
+      AND resource_uri = mcp_resource_uri
       AND redirect_uris_snapshot = '["https://chatgpt.com/connector/callback"]'
       AND revoked_at IS NULL
   ) THEN
