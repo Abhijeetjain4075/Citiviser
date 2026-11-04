@@ -17,6 +17,10 @@ describe("0011 server-only atomic MCP rate limits", () => {
     expect(migrationSql).toContain("p_user_key_hash !~ '^[0-9a-f]{64}$'");
     expect(migrationSql).toContain("p_client_key_hash !~ '^[0-9a-f]{64}$'");
     expect(migrationSql).toContain("ON CONFLICT (key) DO UPDATE");
+    expect(migrationSql).toContain("mcp:v1:cleanup");
+    expect(migrationSql).toContain("DELETE FROM public.rate_limits");
+    expect(migrationSql).toContain("interval '24 hours'");
+    expect(migrationSql).toContain("rate_limits_mcp_expiry_idx");
     expect(migrationSql).toContain("current_window.count < p_user_limit + 1");
     expect(migrationSql).toContain("current_window.count < p_client_limit + 1");
   });
@@ -28,6 +32,7 @@ describe("0011 server-only atomic MCP rate limits", () => {
     expect(migrationSql).toContain("TO service_role");
     expect(migrationSql).not.toMatch(/SECURITY DEFINER/i);
     expect(migrationSql).toContain("service_role must bypass RLS");
+    expect(migrationSql).toContain("has_table_privilege('service_role', 'public.rate_limits', 'DELETE') IS FALSE");
   });
 
   it("registers after the PostgREST privilege lockdown", () => {
