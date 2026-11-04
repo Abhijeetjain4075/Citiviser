@@ -158,3 +158,91 @@ Do not enable booking writes until:
 5. Stay check-in/check-out overlap semantics are enforced end-to-end;
 6. direct PostgREST grants are removed and actual OAuth tokens are tested against REST/GraphQL/storage paths;
 7. end-to-end inquiry → quote → direct payment disclosure → UTR → host verification → confirmation has repeatable tests and user-facing evidence.
+
+
+## Operator runbook: manually test and connect Citiviser
+
+### Live MCP endpoint
+
+```text
+https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp
+```
+
+The endpoint is public HTTPS and the production read-only MCP transport currently responds. Do not place an API key or service-role secret in ChatGPT; OAuth is the only intended user authentication method.
+
+### Read-only manual smoke tests (no account required)
+
+Use a terminal with Node.js 20+ or curl. These calls do not create records, require no bearer token, and must not return customer data.
+
+**1. MCP initialize**
+
+```bash
+curl -i 'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"citiviser-manual-smoke","version":"1.0.0"}}}'
+```
+
+Expected: HTTP 200 and an SSE `event: message` containing server `citiviser`, version `0.1.0`.
+
+**2. Discover tools**
+
+```bash
+curl -i 'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  --data '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+```
+
+Expected: HTTP 200 with exactly four read-only tools: `search_venues`, `get_venue_details`, `check_availability`, and `get_my_inquiries`. All must advertise OAuth `openid offline_access`, `readOnlyHint=true`, and `destructiveHint=false`.
+
+**3. Prove the data boundary**
+
+```bash
+curl -i 'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  --data '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_venues","arguments":{"city":"Delhi","limit":2}}}'
+```
+
+Expected without OAuth: an MCP `mcp/www_authenticate` challenge stating Citiviser sign-in is required, with no venue rows. A successful HTTP 200 containing an MCP tool error is expected by this implementation; inspect the JSON-RPC tool result and do not interpret HTTP 200 by itself as authorization success.
+
+**4. Verify protocol rejects malformed and oversized requests**
+
+- Malformed JSON should produce HTTP 400 / JSON-RPC `-32700`.
+- Unknown JSON-RPC methods should produce `-32601`.
+- Request bodies above 65,536 bytes should be rejected with HTTP 413.
+
+These are transport and unauthenticated-boundary checks, not a real OAuth login test. Do not send write-capable calls; no write-capable tool is deployed.
+
+### ChatGPT connection — only after OAuth launch gates pass
+
+1. Use ChatGPT **on the web**, not the Android/iOS app. Current OpenAI documentation lists custom MCP connections and full MCP support for Business and Enterprise/Edu workspaces; Pro currently has read/fetch permission only. Free accounts are not listed as supporting custom MCP connections. Workspace admins/owners control connection creation and publication.
+2. In the eligible workspace, open **Plugins** and choose **+ → Add custom MCP server** (the precise location/wording may vary with the workspace UI).
+3. Give it the name **Citiviser** and paste the endpoint above as the remote MCP URL. Choose OAuth when prompted; do not choose API-key authentication and do not paste a Supabase anon, publishable, service-role, or database key.
+4. Review the displayed server identity, requested permissions and actions. For the current release, only the four read-only tools should be available. Create/connect the app, complete the Citiviser sign-in and consent screen, install it, then open a new conversation and invoke the app by selecting it or using its @mention.
+5. Test venue search, venue details, event-date availability and the signed-in user's own inquiry retrieval. Confirm that an unauthenticated request is denied, user A cannot see user B's inquiries, and revoking the grant prevents subsequent access/refresh.
+6. Do not describe the result as a booking. The deployed MCP has no inquiry-create, reservation, payment, UTR, confirmation, cancellation, or refund tool.
+
+### Current blockers — do not attempt ChatGPT OAuth connection yet
+
+As of the 4 November 2026 live check:
+- Supabase Auth discovery does not publish `registration_endpoint` or `client_id_metadata_document_supported`. The registration route exists, but DCR is not yet advertised. Supabase's current MCP guide says DCR is enabled under **Authentication → OAuth Server**; do not enable it until the consent UI, redirect review and client allowlist workflow are deployed and reviewed.
+- Production `/oauth/consent` and `/settings/connections` still return 404. Merge/deploy the reviewed OAuth UI and set the Supabase OAuth Server authorization URL path to `/oauth/consent` and Site URL to the production frontend origin.
+- Migration 0010 and 0011 from PR #103 are not applied to Production, and the Auth custom access-token hook is not selected in Supabase Dashboard → Authentication → Hooks. The resource-audience hook must not be enabled before the migrations are applied in a backed-up, staged, reviewed release.
+- The allowlist is intentionally closed by default. For a DCR client, an operator must review the registered client and exact redirect URI set before enabling its ID. A user cannot complete a full link until that operational step is defined.
+- There are zero production eligible host-owned verified listings; an empty venue search result is correct.
+- There are no MCP booking/write actions, and ChatGPT booking is not available.
+
+### Booking action acceptance criteria (future release)
+
+Do not add a generic `create_booking` tool that turns an availability snapshot into a confirmed reservation. The first write-capable action should be an idempotent **request a quote / inquiry** operation that:
+- verifies the caller identity from the bearer token (never trust a supplied user/owner ID);
+- checks that the listing is currently published, admin-verified and owned by an active host;
+- validates event or Stay dates using one canonical policy shared by website, database and MCP;
+- creates the inquiry transactionally with a client idempotency key and durable audit/outbox event;
+- returns `request_received` / `pending_host_quote`, not `confirmed`;
+- tells the customer to pay the host directly only after a quote and slot confirmation, then has the host manually verify UTR against the bank statement before final confirmation;
+- never receives bank credentials, never declares payment verified from an uploaded screenshot, and never performs irreversible cancellation/refund actions without an explicit authorized workflow.
+
+Each future tool must have schema validation, caller/resource authorization, rate limits, replay protection, transactional tests, confirmation UX, audit trail and negative cross-user tests before ChatGPT write permission is enabled.
