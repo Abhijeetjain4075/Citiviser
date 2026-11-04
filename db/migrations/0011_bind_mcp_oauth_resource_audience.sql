@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS public.citiviser_mcp_oauth_client_allowlist (
     NOT enabled OR (
       approved_at IS NOT NULL
       AND approved_by IS NOT NULL
-      AND pg_catalog.length(pg_catalog.btrim(approval_note)) > 0
+      AND COALESCE(pg_catalog.length(pg_catalog.btrim(approval_note)), 0) > 0
       AND revoked_at IS NULL
     )
   )
