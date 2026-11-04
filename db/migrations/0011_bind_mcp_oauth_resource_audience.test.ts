@@ -37,7 +37,7 @@ describe("0011 resource-bound MCP OAuth audience", () => {
     expect(migrationSql).toContain("consent.revoked_at IS NULL");
     expect(migrationSql).toContain("ARRAY['openid', 'offline_access']::text[]");
     expect(migrationSql).toContain("auth_method = 'oauth'");
-    expect(migrationSql).toContain("auth_method = 'token_refresh'");
+    expect(migrationSql).toContain("auth_method NOT IN ('oauth', 'token_refresh')");
   });
 
   it("fails closed for malformed/missing IDs and does not accept an arbitrary client_id", () => {
