@@ -616,21 +616,22 @@ const handleWithOAuthPipeline = pipeline(
             // The production crosswalk is currently inconsistent, so refuse
             // the read rather than accidentally showing an unrelated profile's
             // inquiries or silently returning the wrong account's data.
-            const { data: profile, error: profileError } = await admin
+            // Query by the Auth UID alone, not by both UID and profile ID.
+            // The two-row cap is enough to detect global ambiguity: exactly
+            // one active mapping must exist, and that row's canonical profile
+            // ID must equal the verified Auth subject. This avoids hiding a
+            // duplicate supabase_uid behind an id-filtered maybeSingle().
+            const { data: profiles, error: profileError } = await admin
               .from("users")
               .select("id,supabase_uid")
-              .eq("id", authData.user.id)
               .eq("supabase_uid", authData.user.id)
               .is("deleted_at", null)
-              .maybeSingle();
+              .limit(2);
 
             if (profileError) {
               return toolError("Your Citiviser profile could not be verified.");
             }
-            if (
-              !profile ||
-              !isCanonicalAuthProfile(profile, authData.user.id)
-            ) {
+            if (!isCanonicalAuthProfile(profiles, authData.user.id)) {
               return toolError(
                 "Your Citiviser profile is not securely linked yet. Complete profile verification before retrieving inquiries.",
               );
