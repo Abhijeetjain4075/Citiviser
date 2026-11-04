@@ -9,7 +9,6 @@ import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
   CITIVISER_MCP_RESOURCE_URI,
-  MCP_PUBLIC_LISTING_TYPES,
   hasOAuthClientIdClaim,
   isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
@@ -19,6 +18,7 @@ import {
   supportsMcpAvailability,
   toMcpInquiries,
   toPublicVenue,
+  MCP_PUBLIC_LISTING_TYPES,
 } from "./domain.ts";
 
 const PUBLIC_VENUE_COLUMNS = [
