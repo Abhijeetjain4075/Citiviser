@@ -631,7 +631,11 @@ const handleWithOAuthPipeline = pipeline(
             if (profileError) {
               return toolError("Your Citiviser profile could not be verified.");
             }
-            if (!isCanonicalAuthProfile(profiles, authData.user.id)) {
+            const canonicalProfileId = isCanonicalAuthProfile(
+              profiles,
+              authData.user.id,
+            ) ? profiles[0]?.id : null;
+            if (!canonicalProfileId) {
               return toolError(
                 "Your Citiviser profile is not securely linked yet. Complete profile verification before retrieving inquiries.",
               );
@@ -642,7 +646,7 @@ const handleWithOAuthPipeline = pipeline(
               .select(
                 "id,venue_id,event_date,guest_count,event_type,status,host_quote_amount,expires_at,created_at",
               )
-              .eq("guest_uid", profile.id)
+              .eq("guest_uid", canonicalProfileId)
               .is("deleted_at", null)
               .order("created_at", { ascending: false })
               .limit(limit);
