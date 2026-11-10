@@ -113,3 +113,9 @@ AS $$ SELECT 1 $$;
 
 GRANT ALL ON SEQUENCE public.postgrest_acl_probe_seq TO anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.postgrest_acl_probe() TO PUBLIC, anon, authenticated, service_role;
+
+
+-- Include materialized views with explicit column ACLs in the migration contract.
+CREATE MATERIALIZED VIEW public.postgrest_acl_probe_mv AS
+  SELECT 1::integer AS id;
+GRANT SELECT (id) ON TABLE public.postgrest_acl_probe_mv TO anon, authenticated;
