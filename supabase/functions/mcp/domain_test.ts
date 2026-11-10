@@ -126,7 +126,12 @@ Deno.test("OAuth client_id claims are bounded, trimmed and control-free", () => 
   assertFalse(hasOAuthClientIdClaim({ client_id: "   " }));
   assertFalse(hasOAuthClientIdClaim({ client_id: 123 }));
   assertFalse(hasOAuthClientIdClaim({ client_id: "x".repeat(2049) }));
-  assertFalse(hasOAuthClientIdClaim({ client_id: "client\\nforged" }));
+  assertFalse(hasOAuthClientIdClaim({
+    client_id: "client" + String.fromCharCode(10) + "forged",
+  }));
+  assertFalse(hasOAuthClientIdClaim({
+    client_id: "client" + String.fromCharCode(0) + "forged",
+  }));
 });
 
 Deno.test("OAuth client allowlist fails closed when unset, empty or malformed", () => {
@@ -136,6 +141,10 @@ Deno.test("OAuth client allowlist fails closed when unset, empty or malformed", 
   assertEquals(parseOAuthClientIdAllowlist("{}").size, 0);
   assertEquals(parseOAuthClientIdAllowlist("[]").size, 0);
   assertEquals(parseOAuthClientIdAllowlist('["valid-client"," "]').size, 0);
+  assertEquals(
+    parseOAuthClientIdAllowlist(JSON.stringify(["client" + String.fromCharCode(10) + "forged"])).size,
+    0,
+  );
   assertEquals(parseOAuthClientIdAllowlist(JSON.stringify(Array(101).fill("x"))).size, 0);
 });
 
