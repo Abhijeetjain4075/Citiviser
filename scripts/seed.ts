@@ -75,9 +75,11 @@ async function run() {
         country: "India",
         price: String(v.price),
         maxGuestCapacity: v.maxGuestCapacity,
-        status: "published",
-        verified: true,
-        featured: true,
+        // Seed fixtures are never evidence of ownership or verification.
+        // Keep them out of public discovery until a real host is onboarded.
+        status: "pending",
+        verified: false,
+        featured: false,
       });
       console.log(`  ✓ venue created: ${v.propertyName}`);
     } else {
@@ -85,7 +87,8 @@ async function run() {
     }
   }
 
-  // 3. Sample blog
+  // 3. Sample blog draft. Seed content is never published as a factual
+  // marketplace claim; a human editor must review before publication.
   const blogTitle = "Welcome to Citiviser";
   const blogSlug  = "welcome-to-citiviser";
   const existingBlog = await db.select().from(blogs).where(sql`${blogs.slug} = ${blogSlug}`).limit(1);
@@ -94,11 +97,10 @@ async function run() {
       id: generateId("blog"),
       slug: blogSlug,
       title: blogTitle,
-      excerpt: "Find the perfect venue for your next event.",
-      body: "Citiviser is India's leading venue marketplace. We connect event organisers with the best banquet halls, lawns, resorts, and conference rooms across the country.\n\nThis is a sample blog post to verify the database is working correctly.",
+      excerpt: "A draft introduction to Citiviser's event venue and stays discovery platform.",
+      body: "Citiviser helps people discover event venues and stays. Listing details, prices, host responses, and availability must be confirmed directly with the host. This sample article is a development seed and is not a verified marketplace inventory statement.",
       category: "Platform Updates",
-      status: "published",
-      publishedAt: new Date(),
+      status: "draft",
       authorName: "Citiviser Team",
     });
     console.log("  ✓ blog created");
