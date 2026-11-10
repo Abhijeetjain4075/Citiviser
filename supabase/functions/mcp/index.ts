@@ -11,7 +11,6 @@ import {
   CITIVISER_MCP_RESOURCE_URI,
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
-  parseOAuthClientIdAllowlist,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
@@ -20,6 +19,7 @@ import {
   toMcpInquiries,
   toPublicVenue,
   toPublicVenueSearchResult,
+  parseOAuthClientIdAllowlist,
 } from "./domain.ts";
 
 // OAuth clients are explicitly enabled only after their exact identifier has
