@@ -27,6 +27,37 @@ export async function assertVerifiedAuthIdentity(uid: string, expectedEmail: str
   }
 }
 
+
+/**
+ * Verify the live Supabase Auth principal that owns a venue before public
+ * publication. Profile email flags are deliberately not used: they may be
+ * stale or detached from a legacy contact record.
+ */
+export async function assertVerifiedHostAuthIdentity(uid: string): Promise<{ email: string; role: "host" | "admin" }> {
+  const canonicalUid = typeof uid === "string" ? uid.trim() : "";
+  if (!canonicalUid || canonicalUid.length > 128) {
+    throw new Error("The venue owner account could not be verified.");
+  }
+
+  const { data, error } = await getSupabaseServer().auth.admin.getUserById(canonicalUid);
+  const user = data?.user;
+  const email = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
+  const role = user?.app_metadata?.role;
+
+  if (
+    error ||
+    !user ||
+    user.id !== canonicalUid ||
+    !email ||
+    !user.email_confirmed_at ||
+    (role !== "host" && role !== "admin")
+  ) {
+    throw new Error("The venue owner must have a current, verified Supabase host account.");
+  }
+
+  return { email, role };
+}
+
 /**
  * Promote a signed-in user to the host role using the authoritative Supabase
  * app_metadata claim, then synchronize the canonical public.users mirror.
