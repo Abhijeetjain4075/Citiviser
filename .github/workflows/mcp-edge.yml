@@ -5,23 +5,29 @@ on:
     paths:
       - "supabase/config.toml"
       - "supabase/functions/mcp/**"
+      - "scripts/mcp_live_smoke.py"
       - ".github/workflows/mcp-edge.yml"
   push:
-    branches: [main]
+    branches: [main, "mcp-live-smoke-contract-*"]
     paths:
       - "supabase/config.toml"
       - "supabase/functions/mcp/**"
+      - "scripts/mcp_live_smoke.py"
       - ".github/workflows/mcp-edge.yml"
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: mcp-edge-${{ github.workflow }}-${{ github.ref }}
+  group: citiviser-mcp-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   validate:
+    if: github.event_name != 'schedule'
     name: Validate Citiviser MCP Edge Function
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -67,3 +73,16 @@ jobs:
             supabase/functions/mcp/protocol_test.ts
           if-no-files-found: warn
           retention-days: 14
+
+  live-smoke:
+    name: Read-only Production MCP contract smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify public OAuth and MCP protocol contract
+        env:
+          CITIVISER_MCP_URL: https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp
+        run: python3 scripts/mcp_live_smoke.py
