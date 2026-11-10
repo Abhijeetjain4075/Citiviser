@@ -113,7 +113,6 @@ Deno.test("OAuth MCP authorization requires a bounded client_id claim", () => {
   assertFalse(hasOAuthClientIdClaim({ client_id: "x".repeat(256) }));
 });
 
-
 function priceUnitFixture(listingType: string, priceUnit: string | null) {
   return toPublicVenue({
     id: "venue-price-unit-test",
