@@ -80,6 +80,7 @@ export interface CreateVenueInput {
   lat?:        number;
   lng?:        number;
   price:       number;
+  priceUnit?:  string | null;
   minGuestCapacity?: number;
   maxGuestCapacity?: number;
   description?: string;
@@ -112,6 +113,7 @@ export async function createVenue(input: CreateVenueInput) {
     lat:          input.lat ?? null,
     lng:          input.lng ?? null,
     price:        String(input.price),
+    priceUnit:    input.priceUnit ?? null,
     minGuestCapacity: input.minGuestCapacity ?? null,
     maxGuestCapacity: input.maxGuestCapacity ?? null,
     description:  input.description ?? null,
@@ -128,7 +130,7 @@ export async function createVenue(input: CreateVenueInput) {
   return id;
 }
 
-export async function updateVenueStatus(id: string, status: "draft" | "pending" | "published" | "rejected" | "inactive" | "deleted") {
+export async function updateVenueStatus(id: string, status: "draft" | "pending" | "rejected" | "inactive" | "deleted") {
   const db = getDb();
   await db
     .update(venues)
@@ -186,12 +188,14 @@ export interface UpdateVenueInput {
   ownerPhone?: string | null;
   ownerEmail?: string | null;
   hostUpiId?: string | null;
-  status?: "draft" | "pending" | "published" | "rejected" | "inactive" | "deleted" | "unclaimed";
-  verified?: boolean;
+  status?: "draft" | "pending" | "rejected" | "inactive" | "deleted" | "unclaimed";
   featured?: boolean;
 }
 
 export async function updateVenue(id: string, patch: UpdateVenueInput): Promise<void> {
+  if ((patch as { status?: string }).status === "published" || (patch as { verified?: boolean }).verified === true) {
+    throw new Error("Publishing a venue requires the evidence-backed verification workflow.");
+  }
   const db = getDb();
   const { eq } = await import("drizzle-orm");
   await db.update(venues).set({ ...patch, updatedAt: new Date() } as any).where(eq(venues.id, id));
