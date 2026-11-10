@@ -1,6 +1,6 @@
 // db/repo/venues.ts — Venues data access
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { getDb } from "../client";
+import { dbAtomic, getDb } from "../client";
 import { venues, venueReviews, users } from "../schema";
 import { generateId } from "@/lib/id";
 import slugify from "slugify";
@@ -153,7 +153,7 @@ export async function updateVenueStatus(id: string, status: "draft" | "pending" 
   const db = getDb();
   await db
     .update(venues)
-    .set({ status, updatedAt: new Date() })
+    .set({ status, verified: false, updatedAt: new Date() })
     .where(eq(venues.id, id));
 }
 
@@ -202,7 +202,6 @@ export interface UpdateVenueInput {
   coverImage?: string | null;
   images?: any;
   amenities?: any;
-  ownerUid?: string | null;
   ownerName?: string | null;
   ownerPhone?: string | null;
   ownerEmail?: string | null;
@@ -215,7 +214,27 @@ export async function updateVenue(id: string, patch: UpdateVenueInput): Promise<
   if ((patch as { status?: string }).status === "published" || (patch as { verified?: boolean }).verified === true) {
     throw new Error("Publishing a venue requires the evidence-backed verification workflow.");
   }
-  const db = getDb();
-  const { eq } = await import("drizzle-orm");
-  await db.update(venues).set({ ...patch, updatedAt: new Date() } as any).where(eq(venues.id, id));
+  await dbAtomic(async (tx) => {
+    const rows = await tx
+      .select({
+        id: venues.id,
+        status: venues.status,
+        verified: venues.verified,
+        deletedAt: venues.deletedAt,
+      })
+      .from(venues)
+      .where(eq(venues.id, id))
+      .limit(1)
+      .for("update");
+    const current = rows[0];
+    if (!current || current.deletedAt) {
+      throw new Error("Venue not found or no longer available.");
+    }
+    if (current.status === "published" || current.verified) {
+      throw new Error("A published or reviewed listing must be edited by its current host. Host edits automatically invalidate publication review.");
+    }
+    await tx.update(venues)
+      .set({ ...patch, verified: false, updatedAt: new Date() } as any)
+      .where(eq(venues.id, id));
+  });
 }
