@@ -114,7 +114,7 @@ function HostAcquisitionPortal() {
   const [coverImageUrl, setCoverImageUrl] = useState("");
 
   const [form, setForm] = useState({
-    propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
+    propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue", priceUnit: "",
     location: "", city: "", state: "", pincode: "", price: "", capacity: "",
     amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
   });
@@ -285,7 +285,7 @@ function HostAcquisitionPortal() {
       return;
     }
 
-    if (!form.propertyName || !form.price || !form.capacity || !form.city || !form.ownerUpiId || !form.ownerName) {
+    if (!form.propertyName || !form.price || !form.priceUnit || !form.capacity || !form.city || !form.ownerPhone || !form.ownerUpiId || !form.ownerName) {
       setError("Please fill out all required fields, including Direct Payment Routing.");
       setSubmitting(false); return;
     }
@@ -327,7 +327,7 @@ function HostAcquisitionPortal() {
 
   const resetForm = () => {
     setForm({
-      propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue",
+      propertyName: "", description: "", category: "Banquet Hall", listingType: "Venue", priceUnit: "",
       location: "", city: "", state: "", pincode: "", price: "", capacity: "",
       amenities: [] as string[], ownerPhone: "", ownerUpiId: "", ownerName: ""
     });
@@ -670,7 +670,7 @@ function HostAcquisitionPortal() {
                       </div>
                       <div>
                         <label htmlFor="listingType" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Listing Type</label>
-                        <select id="listingType" value={form.listingType} onChange={e => setForm(f=>({...f,listingType:e.target.value}))}
+                        <select id="listingType" value={form.listingType} onChange={e => setForm(f=>({...f,listingType:e.target.value,priceUnit:""}))}
                           className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors appearance-none">
                           <option>Venue</option><option>Stay</option>
                         </select>
@@ -770,6 +770,19 @@ function HostAcquisitionPortal() {
                             placeholder="50000"
                             className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-9 pr-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
                         </div>
+                      </div>
+                      <div>
+                        <label htmlFor="priceUnit" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Price Unit <span className="text-red-500">*</span></label>
+                        <select id="priceUnit" value={form.priceUnit} onChange={e => setForm(f=>({...f,priceUnit:e.target.value}))}
+                          className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors appearance-none">
+                          <option value="">Select the actual pricing unit</option>
+                          {form.listingType === "Stay" ? (
+                            <><option value="per_night">Per night</option><option value="per_month">Per month</option></>
+                          ) : (
+                            <><option value="per_event">Per event</option><option value="per_day">Per day</option><option value="per_hour">Per hour</option><option value="per_person">Per person</option></>
+                          )}
+                        </select>
+                        <p className="mt-1 text-xs text-slate-500">Choose the unit from your actual host pricing terms. Citiviser never infers it from Venue or Stay.</p>
                       </div>
                       <div>
                         <label htmlFor="capacity" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Max Capacity <span className="text-red-500">*</span></label>
