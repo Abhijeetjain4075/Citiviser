@@ -25,7 +25,7 @@ export interface BlogPublicationPolicyResult {
 
 export const PAYMENT_BOOKING_CLARIFICATION = `## Payment and booking clarification
 
-Citiviser does not process, hold, or secure payments. Any agreed advance is paid directly to the host only after the host provides a quote and the guest accepts it. The host manually checks the UTR against their bank account. Submitting a UTR is not payment confirmation or a confirmed booking; the host must separately confirm receipt and availability.`;
+Citiviser is not a payment processor, does not process transactions, and never holds guest funds. It makes no representation or guarantee about the security of off-platform transfers. Any agreed advance is paid directly to the host only after the host provides a quote and the guest accepts it. The host manually checks the UTR against their bank account. Submitting a UTR is not payment confirmation or a confirmed booking; the host must separately confirm receipt and availability.`;
 
 function toPlainText(value: string): string {
   return value
