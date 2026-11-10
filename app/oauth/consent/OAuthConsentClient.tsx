@@ -35,6 +35,7 @@ type OAuthAuthorizationDetails = {
 
 type ConsentState =
   | { status: "loading" }
+  | { status: "disabled" }
   | { status: "details"; details: OAuthAuthorizationDetails }
   | { status: "error"; message: string }
   | { status: "redirecting" };
@@ -62,8 +63,10 @@ function ConsentCard({ children }: { children: React.ReactNode }) {
 
 export default function OAuthConsentClient({
   authorizationId,
+  approvalEnabled,
 }: {
   authorizationId: string | null;
+  approvalEnabled: boolean;
 }) {
   const { user, loading: authLoading, configured, loginGoogle, loginEmail } = useAuth();
   const userId = user?.id ?? null;
@@ -81,6 +84,13 @@ export default function OAuthConsentClient({
   }, [authorizationId]);
 
   useEffect(() => {
+    // This is a server-controlled, default-off release gate. Do not even
+    // fetch OAuth authorization details until Data API lockdown, exact MCP
+    // resource token binding, and S256-only client registration are verified.
+    if (!approvalEnabled) {
+      setState({ status: "disabled" });
+      return;
+    }
     if (!authorizationId || authorizationId.length > 128) {
       setState({ status: "error", message: "This authorization request is missing or invalid. Return to the application that opened Citiviser and try again." });
       return;
@@ -137,7 +147,7 @@ export default function OAuthConsentClient({
     return () => {
       cancelled = true;
     };
-  }, [authorizationId, authLoading, userId, supabase]);
+  }, [approvalEnabled, authorizationId, authLoading, userId, supabase]);
 
   const requestedScopes = state.status === "details"
     ? parseRequestedOAuthScopes(state.details.scope)
@@ -182,7 +192,7 @@ export default function OAuthConsentClient({
   }
 
   async function decide(decision: "approve" | "deny") {
-    if (!authorizationId || !supabase || !userId || busy || state.status !== "details") return;
+    if (!approvalEnabled || !authorizationId || !supabase || !userId || busy || state.status !== "details") return;
     if (
       decision === "approve" &&
       !isAllowedOAuthConsentApproval(
@@ -261,6 +271,22 @@ export default function OAuthConsentClient({
       setState({ status: "error", message: "Citiviser could not complete this authorization request. No new access has been approved." });
       setBusy(false);
     }
+  }
+
+  if (!approvalEnabled) {
+    return (
+      <ConsentCard>
+        <p className="text-xs font-bold uppercase tracking-widest text-amber-700">Connection paused</p>
+        <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-900">Citiviser connections are not enabled yet</h1>
+        <p role="status" className="mt-3 text-sm leading-6 text-slate-700">
+          Citiviser is completing OAuth resource isolation and direct API access controls. No application can be approved from this page, and this page has not fetched or approved the authorization request.
+        </p>
+        <p className="mt-4 text-sm leading-6 text-slate-600">
+          Return to Citiviser. Do not retry this connection until the service announces that connected applications are enabled.
+        </p>
+        <Link href="/" className="mt-6 inline-flex rounded-xl bg-[#0A4D92] px-5 py-3 font-bold text-white">Return to Citiviser</Link>
+      </ConsentCard>
+    );
   }
 
   if (authLoading) {
@@ -412,6 +438,12 @@ export default function OAuthConsentClient({
           This release cannot create a booking, send an inquiry, initiate payment, submit a UTR, or confirm a reservation.
         </p>
       </section>
+      <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <p className="text-sm font-bold text-amber-950">Important account-permission notice</p>
+        <p className="mt-2 text-sm leading-5 text-amber-900">
+          These OAuth scopes describe identity information; they do not by themselves reduce API permissions. Citiviser will enable approval only after the database Data API is locked down and tokens are proven to be bound to this exact MCP resource.
+        </p>
+      </div>
 
       {state.status === "details" && !redirectUriAllowed && (
         <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
