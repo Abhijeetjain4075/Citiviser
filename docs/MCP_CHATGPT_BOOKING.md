@@ -1,8 +1,8 @@
 # Citiviser MCP for ChatGPT — implementation RFC
 
-**Status:** Read-only MCP transport is reachable in Production (3 November 2026); the hardened source and OAuth consent app are still review-branch work. Booking/write tools remain blocked pending identity, backup/restore, verified inventory, Stay integrity and transactional notification prerequisites.
+**Status:** MCP v3 transport and four read-only tools are verified live in Production (3 November 2026). The OAuth consent UI is in PR #99 and is not yet merged/deployed. Booking/write tools remain blocked pending DCR/client registration, identity, backup/restore, verified inventory, Stay integrity and transactional notification prerequisites.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
-**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (live version 2; not yet a release-ready ChatGPT connection)
+**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (live version 3; read-only MCP transport is verified; ChatGPT OAuth registration is not yet configured)
 
 ## Product contract
 
@@ -42,9 +42,9 @@ https://supabase.com/docs/guides/ai-tools/byo-mcp
 | `get_venue_details` | OAuth-linked user | Read only | No owner phone/email, UPI ID, owner UID, private metadata, or unverified evidence |
 | `check_availability` | OAuth-linked user | Read only | Aggregate result only; database snapshot, not host guarantee |
 | `create_booking_request` | OAuth required | Creates inquiry | Identity from token + unique reviewed profile mapping; transactional, idempotent, rate-limited; returns request ID/status and an absolute Citiviser URL |
-| `get_my_booking_requests` | OAuth required | Read only | Only requests belonging to the authenticated user; minimum fields |
+| `get_my_inquiries` | OAuth required | Read only | Verified Auth subject, fixed server-side field allowlist, caller-filtered rows only |
 
-Every tool needs explicit schemas, user-facing titles/descriptions, accurate `securitySchemes`, and truthful read-only/destructive/open-world annotations. The server must enforce authorization independently of the model.
+Every tool needs explicit schemas, user-facing titles/descriptions, accurate `securitySchemes`, and truthful read-only/destructive/open-world annotations. The server must enforce authorization independently of the model. Supabase OAuth access tokens are regular `authenticated` user tokens, not MCP-only tokens; `client_id` is an additional JWT claim, not an automatic privilege boundary. Direct Data API object grants must be removed or restricted independently.
 
 ## Booking mutation contract
 
@@ -79,13 +79,13 @@ The MCP server must call one canonical database function used by the website and
 Production requirements:
 
 - Supabase OAuth 2.1 authorization-server discovery is already live at `https://ckdcdelruphylesnmwjv.supabase.co/.well-known/oauth-authorization-server/auth/v1` (read-only check, 2026-11-03). It advertises Authorization Code + refresh-token grants and the `offline_access` scope.
-- The live JWKS endpoint publishes an ES256/P-256 verification key. This is not proof that the exact MCP access tokens have been issued and verified. Complete a real authorization-code flow, inspect the access-token header/claims, verify issuer/resource/audience/expiry/client_id, and test refresh rotation before accepting tokens. PR #101 adds explicit issuer, audience and OAuth client_id checks in source; the deployed version 2 has not yet received this change.
+- The live JWKS endpoint publishes an ES256/P-256 verification key. This is not proof that the exact MCP access tokens have been issued and verified. Complete a real authorization-code flow, inspect the access-token header/claims, verify issuer/resource/audience/expiry/client_id, and test refresh rotation before accepting tokens. MCP v3 now enforces issuer, `aud=authenticated` and a bounded OAuth `client_id` claim before protected tool execution; this source is deployed and its metadata/auth challenge path has passed the live smoke test.
 - Authorization Code + PKCE S256, no implicit flow, no password grant, exact redirect URI allowlist.
 - Echo the requested `resource` through authorization and token exchange and ensure the access token is valid for this MCP resource.
 - Refresh tokens must be issued, rotated and revoked correctly; verify discovery advertises the needed offline/refresh support.
 - Host the RFC 9728 protected-resource metadata at the Edge Function and return the expected `WWW-Authenticate` challenge on unauthenticated requests.
 - A consent screen must identify the OAuth client, show the scopes/data/actions being requested, permit denial, and provide a way to revoke grants.
-- Dynamic client registration is a risk boundary. The live authorization-server metadata snapshot did not include a `registration_endpoint`, so DCR is not currently confirmed as advertised. Check the Supabase OAuth Server dashboard setting and metadata after configuration; alternatively evaluate pre-registered client support. Do not enable unrestricted DCR until client redirect validation, consent and grant revocation are tested. Monitor and revoke suspicious clients.
+- Dynamic client registration is a risk boundary. The live authorization-server metadata snapshot did not include a `registration_endpoint`, so DCR is not currently confirmed as advertised. Check the Supabase OAuth Server dashboard setting and metadata after configuration. PR #103's proposed Custom Access Token Hook has been removed from the consolidated candidate: Supabase's hook event does not include the resource parameter for the current token request, so a client-level binding cannot prove the resource on every refresh. Supabase Auth upstream RFC 8707 PR #2894 remains open and proposes native session-level resource binding. Do not advertise ChatGPT login until the deployed issuer binds the exact resource into the token audience on code exchange and refresh and rejects a mismatched resource.
 
 Official implementation guidance:
 - https://supabase.com/docs/guides/ai-tools/byo-mcp
@@ -104,16 +104,16 @@ Read-only checks against the current Supabase Production project found:
 - The JWKS document currently publishes one public ES256 P-256 verification key (key ID observed in the read-only response; no private key material is exposed).
 - `code_challenge_methods_supported` advertises both `S256` and `plain`; the MCP integration must use PKCE S256 and reject weaker client configurations where the authorization server permits enforcement.
 - The metadata response did **not** advertise a `registration_endpoint`. Dynamic client registration must therefore be treated as unavailable/unverified until enabled and observed in discovery.
-- The Supabase management API currently reports an ACTIVE mcp Edge Function, version 2. Read-only POST requests to initialize and tools/list returned HTTP 200 on 3 November 2026. This proves transport reachability only, not ChatGPT OAuth compatibility or release readiness.
+- The Supabase management API reports an ACTIVE `mcp` Edge Function, version 3. The live smoke workflow confirmed CORS preflight, RFC 9728 protected-resource metadata, OAuth discovery, `initialize`, `tools/list` with top-level ChatGPT security schemes, and an anonymous tool challenge. This validates the read-only protocol path; it does not prove client registration or the complete ChatGPT OAuth round trip.
 - No live access token was issued or inspected during this audit. A published ES256 JWKS key is evidence of a verifier key, not end-to-end proof of token issuer/audience behavior.
 
-The current status is **“OAuth discovery present and MCP transport reachable; client registration, consent deployment, ChatGPT authorization, refresh and revocation remain incomplete and unverified.”** No OAuth settings, JWT signing keys or secrets were changed.
+The current status is **“MCP v3 read-only transport is live and smoke-tested; DCR/client registration is not enabled; consent UI is not yet deployed; full ChatGPT authorization, token exchange, refresh and revocation remain untested.”** No OAuth settings, JWT signing keys or secrets were changed.
 
-## Live Production state — verified 3 November 2026
+## Live Production state — verified 3 November 2026 (MCP v3)
 
-The Supabase management API reports mcp ACTIVE, version 2, with gateway verify_jwt=false. The public endpoint accepts MCP initialize and tools/list requests (HTTP 200, SSE). It lists four read-only tools and no booking action.
+Supabase reports the `mcp` Edge Function ACTIVE, version 3, with gateway `verify_jwt=false`. The endpoint returns successful CORS preflight and Streamable HTTP/SSE responses. The live tools list contains exactly four read-only tools; every descriptor contains top-level OAuth `securitySchemes` for `openid` and `offline_access`, and annotations state `readOnlyHint=true`, `destructiveHint=false`. Anonymous data-tool calls return `mcp/www_authenticate` and no data. The repeatable live smoke workflow [#41681035264](https://github.com/Abhijeetjain4075/Citiviser/actions/runs/41681035264) passes.
 
-A live tools/list check found securitySchemes only in _meta, not at the top level on any tool. A live OPTIONS preflight returned HTTP 405 without CORS headers. Anonymous tool invocation correctly returned the MCP mcp/www_authenticate challenge. The currently deployed version 2 source predates PR #101's strict OAuth client_id verification, CORS preflight and protocol size/streaming fixes. Treat the deployed endpoint as reachable but not ready for ChatGPT release.
+OAuth discovery still has no `registration_endpoint` and advertises both `S256` and `plain`. DCR has not been enabled. No ChatGPT authorization-code round trip has been completed. The four live tools do not create booking requests, reservations or payments.
 
 Fresh read-only Production aggregates: 90 venues; 89 published/non-deleted; zero published+verified+owned; zero active-host-eligible listings; zero non-deleted bookings; two non-deleted leads; 12 public profiles; one distinct non-null Supabase UID; 11 profile ID/UID mismatches.
 
@@ -125,7 +125,7 @@ Fresh read-only Production aggregates: 90 venues; 89 published/non-deleted; zero
 4. **Stay date integrity (#86):** date-range overlap is not yet consistent across all app, AI, and database paths.
 5. **Durable notifications (#28):** an inquiry must not appear complete to a guest while host delivery silently fails.
 6. **Verified inventory (#42):** the public catalogue currently has no verified, host-owned bookable listings. The MCP must return an honest empty result until onboarding produces real, approved inventory.
-7. **OAuth integration:** Production OAuth discovery, an ES256 JWKS key, protected-resource metadata and a reachable MCP endpoint are present. Discovery does not currently advertise DCR or CIMD; plain PKCE is also advertised alongside S256. PR #99 adds consent and connected-app routes but they are not deployed on Production main. No ChatGPT authorization-code, token, refresh or revocation round-trip has been completed.
+7. **OAuth integration:** Production OAuth discovery, an ES256 JWKS key, protected-resource metadata and a reachable MCP endpoint are present. Discovery does not currently advertise DCR or CIMD; plain PKCE is also advertised alongside S256. PR #99 contains the consent and Connected Applications routes but is not yet merged/deployed. No ChatGPT authorization-code, token, refresh or revocation round-trip has been completed.
 
 ## Verification before release
 
@@ -168,3 +168,43 @@ The transformer has dedicated tests for JSON and SSE payloads, malformed frames,
 - PR #99 uses the pinned @supabase/auth-js 2.118.0 contract (oauth.listGrants() and oauth.revokeGrant({ clientId })) and normalizes nested client/granted_at data. Approve/Deny pass skipBrowserRedirect=true, then validate the returned redirect before navigating. Consent and grant confirmation state are bound to the authenticated user.
 - The current Supabase discovery response has no registration_endpoint and no client_id_metadata_document_supported; code_challenge_methods_supported includes both S256 and plain. DCR remains a dashboard prerequisite if ChatGPT's selected auth mechanism requires it. Do not enable unrestricted registration without the consent, redirect and grant-revocation path being deployed and verified.
 - No production Edge Function deployment, OAuth dashboard change, database migration, RLS/grant change, secret change, Storage change or Vercel deployment was made during this source-hardening pass.
+
+
+## MCP v3 live protocol evidence — 3 November 2026
+
+- Deployed Supabase Edge Function: `mcp`, ACTIVE v3, `verify_jwt=false`.
+- Exact URL: `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`.
+- Read-only smoke workflow: [#41681035264](https://github.com/Abhijeetjain4075/Citiviser/actions/runs/41681035264) — passed.
+- Verified CORS preflight, protected-resource metadata, Supabase OAuth discovery, MCP initialize (protocol 2025-11-25), exact four-tool list, top-level ChatGPT OAuth schemes and required scopes, explicit read-only annotations, and anonymous denial via `mcp/www_authenticate`.
+- The smoke intentionally uses no user token and performs no user-data read or write.
+- Discovery still lacks DCR `registration_endpoint` and advertises `plain` as well as `S256`; DCR/client registration is a dashboard prerequisite.
+
+## Repeatable live-smoke workflow
+
+The production live smoke is implemented in `scripts/mcp_live_smoke.py`, invoked by `.github/workflows/mcp-live-smoke.yml`. It runs on main MCP changes, manual dispatch and every six hours. It tests protocol reachability and authorization fail-closed behavior only; it is not an authenticated booking E2E test.
+
+
+## OAuth bearer data-plane isolation — critical release prerequisite (3 November 2026)
+
+Supabase's current OAuth documentation states that OAuth access tokens have the same user-data access as regular session tokens, with the additional `client_id` claim. A verified MCP request is therefore not a boundary around the bearer: a client that holds the OAuth token can present it directly to other exposed Supabase APIs.
+
+Read-only Production metadata checks found:
+- `anon` and `authenticated` each have 84 direct privilege rows on 12 public tables (168 total).
+- `bookings` and `leads` have authenticated party-SELECT policies but no column-level allowlist; row visibility includes full row columns.
+- The `bookings` row schema includes guest/host email and phone, host UPI, UTR, amounts, special requests and guest ID-document URL. `leads` includes guest email/phone/message and host quote information.
+- The web app's business-data path is server-mediated (Drizzle/API routes/actions); the browser Supabase client is Auth-only. Production has no Realtime-enable environment variable.
+- The current Storage schema has RLS enabled on its tables but no policies were returned, and has zero buckets. Realtime messages has RLS enabled and no policies; the subscription table does not have RLS. Do not infer these platform schemas are a permanently safe future boundary.
+
+PR #103 moves `get_my_inquiries` to a server-only admin query after verifying the user with Supabase Auth, filters by the exact verified user ID, and maps only an explicit fixed field allowlist. It adds migration 0010 to remove all direct grants from `PUBLIC`, `anon` and `authenticated` on public tables, columns, sequences and functions; add restrictive deny policies; and remove future postgres-owned grants. It tests table/column/view/sequence/function/default ACL revocation and verifies server-role privileges remain.
+
+**PR #103 is source-only. Do not apply it to Production yet.** Production migration history ends at 0007, so 0008, 0009 and 0010 require ordered staging and a successful restore proof. Issue #87's external backups and isolated restore are mandatory before DDL. The Supabase Data API "Automatically expose new tables" setting must also be disabled/verified because platform-owned `supabase_admin` default ACLs are outside the migration's control. Any future Storage bucket or Realtime usage needs explicit OAuth `client_id` deny/allow policies and isolated tests before enablement.
+
+
+## 4 November 2026 OAuth binding update
+
+**4 November security correction:** the proposed project-level Custom Access Token Hook was removed. It cannot observe the resource value of the current form-encoded token request and therefore cannot safely enforce session-bound resource binding on refresh. Upstream Supabase Auth RFC 8707 PR #2894 remains open. Keep the MCP exact-resource audience verifier fail-closed; do not add a weaker client-ID hook to make login appear to work.
+
+
+## Revocation semantics
+
+Supabase grant revocation removes the grant's active sessions and refresh tokens. A previously issued signed JWT access token may continue working until its exp unless the resource server performs an explicit session/grant check. Citiviser MCP currently validates the JWT and exact resource audience but does not introspect the OAuth grant on every request; do not describe revocation as instantaneous for already-issued access tokens.

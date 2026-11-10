@@ -8,11 +8,17 @@ import { z } from "zod";
 import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
+  CITIVISER_MCP_RESOURCE_URI,
   hasOAuthClientIdClaim,
+  isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
+  MCP_PUBLIC_LISTING_TYPES,
   type PublicVenueRow,
+  sha256Hex,
+  supportsMcpAvailability,
+  toMcpInquiries,
   toPublicVenue,
 } from "./domain.ts";
 
@@ -94,7 +100,7 @@ const handleWithOAuthPipeline = pipeline(
     const authResult = await createSupabaseContext(request, {
       auth: "user",
       issuer: "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1",
-      audience: "authenticated",
+      audience: CITIVISER_MCP_RESOURCE_URI,
     });
     const userContext = authResult.data;
     const authError = authResult.error;
@@ -117,10 +123,85 @@ const handleWithOAuthPipeline = pipeline(
     };
 
     // A new server and handler per request; Edge Functions are stateless.
-    // User-owned inquiry reads stay on the caller's RLS-scoped client.
-    // Admin reads are acquired lazily, only inside the narrow catalog and
-    // aggregate-availability handlers that cannot use the restricted Data API.
+    // All business-data reads use the server-only admin client with a fixed
+    // field allowlist and explicit, verified-user predicates. OAuth tokens are
+    // Auth credentials only; public PostgREST grants are revoked by migration
+    // 0010 and must never be the MCP authorization boundary.
     const getAdminClient = () => userContext?.supabaseAdmin;
+
+    // Per-user and shared per-OAuth-client limits are stored in PostgreSQL.
+    // Keys are SHA-256 digests only; raw Auth and client IDs never enter the
+    // rate_limits table. A failed/malformed counter response fails closed.
+    const enforceMcpRateLimit = async (
+      toolName: string,
+      userLimit: number,
+      clientLimit: number,
+    ) => {
+      const claims = userContext?.jwtClaims as
+        | Record<string, unknown>
+        | undefined;
+      const userId = typeof claims?.sub === "string" ? claims.sub.trim() : "";
+      const clientId = typeof claims?.client_id === "string"
+        ? claims.client_id.trim()
+        : "";
+      const admin = getAdminClient();
+
+      if (!userId || !clientId || !admin) {
+        return toolError(
+          "Citiviser rate limiting is temporarily unavailable. Please retry shortly.",
+        );
+      }
+
+      try {
+        const [userKeyHash, clientKeyHash] = await Promise.all([
+          sha256Hex(
+            `citiviser:mcp:v1:user:${toolName}:${userId}`,
+          ),
+          sha256Hex(
+            `citiviser:mcp:v1:client:${toolName}:${clientId}`,
+          ),
+        ]);
+        const { data, error } = await admin.rpc(
+          "consume_citiviser_mcp_rate_limit",
+          {
+            p_user_key_hash: userKeyHash,
+            p_client_key_hash: clientKeyHash,
+            p_user_limit: userLimit,
+            p_client_limit: clientLimit,
+            p_window_seconds: 60,
+          },
+        );
+
+        if (error || !Array.isArray(data) || data.length !== 1) {
+          return toolError(
+            "Citiviser rate limiting is temporarily unavailable. Please retry shortly.",
+          );
+        }
+        const result = data[0] as Record<string, unknown> | undefined;
+        if (
+          !result ||
+          typeof result.allowed !== "boolean" ||
+          !Number.isInteger(result.user_remaining) ||
+          !Number.isInteger(result.client_remaining) ||
+          typeof result.user_reset_at !== "string" ||
+          typeof result.client_reset_at !== "string"
+        ) {
+          return toolError(
+            "Citiviser rate limiting is temporarily unavailable. Please retry shortly.",
+          );
+        }
+        if (!result.allowed) {
+          return toolError(
+            "You've reached the request limit for this Citiviser action. Please wait for the current 60-second window to reset and try again.",
+          );
+        }
+        return null;
+      } catch {
+        return toolError(
+          "Citiviser rate limiting is temporarily unavailable. Please retry shortly.",
+        );
+      }
+    };
 
     const handler = createMcpHandler(() => {
       const server = new McpServer({
@@ -148,6 +229,7 @@ const handleWithOAuthPipeline = pipeline(
               name: z.string(),
               category: z.string(),
               listingType: z.string(),
+              availabilitySupported: z.boolean(),
               city: z.string().nullable(),
               priceINR: z.number().nullable(),
               url: z.string(),
@@ -174,6 +256,12 @@ const handleWithOAuthPipeline = pipeline(
           try {
             const authFailure = requireUser();
             if (authFailure) return authFailure;
+            const rateLimitFailure = await enforceMcpRateLimit(
+              "search_venues",
+              20,
+              300,
+            );
+            if (rateLimitFailure) return rateLimitFailure;
             const admin = getAdminClient();
             if (!admin) {
               return toolError(
@@ -294,6 +382,9 @@ const handleWithOAuthPipeline = pipeline(
                 name: venue.name,
                 category: venue.category,
                 listingType: venue.listingType,
+                availabilitySupported: supportsMcpAvailability(
+                  venue.listingType,
+                ),
                 city: venue.city,
                 priceINR: venue.priceINR,
                 url: venue.url,
@@ -323,6 +414,7 @@ const handleWithOAuthPipeline = pipeline(
               name: z.string(),
               category: z.string(),
               listingType: z.string(),
+              availabilitySupported: z.boolean(),
               city: z.string().nullable(),
               state: z.string().nullable(),
               priceINR: z.number().nullable(),
@@ -351,6 +443,12 @@ const handleWithOAuthPipeline = pipeline(
           try {
             const authFailure = requireUser();
             if (authFailure) return authFailure;
+            const rateLimitFailure = await enforceMcpRateLimit(
+              "get_venue_details",
+              40,
+              600,
+            );
+            if (rateLimitFailure) return rateLimitFailure;
             const admin = getAdminClient();
             if (!admin) {
               return toolError(
@@ -364,6 +462,7 @@ const handleWithOAuthPipeline = pipeline(
               .from("venues")
               .select(PUBLIC_VENUE_COLUMNS)
               .eq("id", venueId)
+              .in("listing_type", [...MCP_PUBLIC_LISTING_TYPES])
               .eq("status", "published")
               .eq("verified", true)
               .is("deleted_at", null)
@@ -397,6 +496,9 @@ const handleWithOAuthPipeline = pipeline(
                 name: venue.name,
                 category: venue.category,
                 listingType: venue.listingType,
+                availabilitySupported: supportsMcpAvailability(
+                  venue.listingType,
+                ),
                 city: venue.city,
                 state: venue.state,
                 priceINR: venue.priceINR,
@@ -456,6 +558,12 @@ const handleWithOAuthPipeline = pipeline(
 
             const authFailure = requireUser();
             if (authFailure) return authFailure;
+            const rateLimitFailure = await enforceMcpRateLimit(
+              "check_availability",
+              20,
+              300,
+            );
+            if (rateLimitFailure) return rateLimitFailure;
             const admin = getAdminClient();
             if (!admin) {
               return toolError(
@@ -584,18 +692,59 @@ const handleWithOAuthPipeline = pipeline(
           try {
             const authFailure = requireUser();
             if (authFailure) return authFailure;
+            const rateLimitFailure = await enforceMcpRateLimit(
+              "get_my_inquiries",
+              10,
+              150,
+            );
+            if (rateLimitFailure) return rateLimitFailure;
             const { data: authData, error: userError } = await userContext!
               .supabase.auth.getUser();
             if (userError || !authData.user) {
               return authRequired(resourceMetadataUrl);
             }
 
-            const { data, error } = await userContext!.supabase
+            const admin = getAdminClient();
+            if (!admin) {
+              return toolError("Your inquiries are temporarily unavailable.");
+            }
+
+            // public.leads.guest_uid references public.users.id, not an
+            // arbitrary OAuth claim. The canonical identity mirror requires
+            // public.users.id === public.users.supabase_uid === Auth user ID.
+            // The production crosswalk is currently inconsistent, so refuse
+            // the read rather than accidentally showing an unrelated profile's
+            // inquiries or silently returning the wrong account's data.
+            // Query by the Auth UID alone and include soft-deleted rows.
+            // Filtering deleted rows out would hide a historical duplicate.
+            // The two-row cap proves the active UID crosswalk is unambiguous.
+            const { data: profiles, error: profileError } = await admin
+              .from("users")
+              .select("id,supabase_uid,deleted_at")
+              .eq("supabase_uid", authData.user.id)
+              .limit(2);
+
+            if (profileError) {
+              return toolError("Your Citiviser profile could not be verified.");
+            }
+            const canonicalProfileId = isCanonicalAuthProfile(
+                profiles,
+                authData.user.id,
+              )
+              ? profiles[0]?.id
+              : null;
+            if (!canonicalProfileId) {
+              return toolError(
+                "Your Citiviser profile is not securely linked yet. Complete profile verification before retrieving inquiries.",
+              );
+            }
+
+            const { data, error } = await admin
               .from("leads")
               .select(
                 "id,venue_id,event_date,guest_count,event_type,status,host_quote_amount,expires_at,created_at",
               )
-              .eq("guest_uid", authData.user.id)
+              .eq("guest_uid", canonicalProfileId)
               .is("deleted_at", null)
               .order("created_at", { ascending: false })
               .limit(limit);
@@ -604,23 +753,7 @@ const handleWithOAuthPipeline = pipeline(
               return toolError("Your inquiries are temporarily unavailable.");
             }
 
-            const output = {
-              inquiries: data.map((row) => ({
-                id: String(row.id),
-                venueId: String(row.venue_id),
-                eventDate: String(row.event_date),
-                guestCount: Number(row.guest_count),
-                eventType: String(row.event_type),
-                status: String(row.status),
-                quoteAmountINR: row.host_quote_amount === null
-                  ? null
-                  : Number(row.host_quote_amount),
-                expiresAt: row.expires_at === null
-                  ? null
-                  : String(row.expires_at),
-                createdAt: String(row.created_at),
-              })),
-            };
+            const output = toMcpInquiries(data);
             return textResult(output, JSON.stringify(output));
           } catch {
             return toolError("Your inquiries are temporarily unavailable.");

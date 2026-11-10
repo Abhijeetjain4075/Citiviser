@@ -1,10 +1,66 @@
 export const CITIVISER_BASE_URL = "https://citiviser.vercel.app";
+export const CITIVISER_MCP_RESOURCE_URI =
+  "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
+
+// Both listing types may be opened; only event venues support date-only availability.
+export const MCP_PUBLIC_LISTING_TYPES = ["Venue", "Stay"] as const;
 
 export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "slot_locked",
   "utr_submitted",
   "confirmed",
 ] as const;
+
+/**
+ * A guest UID is a foreign key to public.users.id, not an arbitrary auth
+ * metadata field. The canonical mirror invariant requires id and supabase_uid
+ * to equal the verified Auth subject. Fail closed for absent or mismatched
+ * legacy crosswalk rows.
+ */
+/**
+ * Resolve Auth → application identity only when the complete active mapping
+ * lookup is unambiguous. The caller queries by supabase_uid with limit(2);
+ * two rows are sufficient to prove an ambiguous mapping and fail closed.
+ */
+export function isCanonicalAuthProfile(
+  value: unknown,
+  authUserId: string,
+): boolean {
+  if (!authUserId || !Array.isArray(value) || value.length !== 1) return false;
+  const row = value[0];
+  if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+  const profile = row as Record<string, unknown>;
+  return profile.id === authUserId &&
+    profile.supabase_uid === authUserId &&
+    profile.deleted_at === null;
+}
+
+/**
+ * The current MCP availability contract is an event-date snapshot only.
+ * Stay check-in/check-out ranges remain disabled until shared interval locks
+ * and overlap constraints have passed the website + database contract.
+ */
+/**
+ * Hash rate-limit identity material before it reaches Postgres. The limiter
+ * stores only a digest, never raw Auth user IDs or OAuth client IDs.
+ */
+export async function sha256Hex(value: string): Promise<string> {
+  if (typeof value !== "string" || value.length < 1 || value.length > 512) {
+    throw new Error("invalid_rate_limit_material");
+  }
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return Array.from(
+    new Uint8Array(digest),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+export function supportsMcpAvailability(listingType: unknown): boolean {
+  return listingType === "Venue";
+}
 
 export function hasOAuthClientIdClaim(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -168,4 +224,63 @@ export function matchesGuestCapacity(
   const min = venue.min_guest_capacity ?? 1;
   const max = venue.max_guest_capacity;
   return guestCount >= min && (max === null || guestCount <= max);
+}
+
+export type OwnInquiryRow = {
+  id: string;
+  venue_id: string;
+  event_date: string;
+  guest_count: number;
+  event_type: string;
+  status: string;
+  host_quote_amount: string | null;
+  expires_at: string | null;
+  created_at: string;
+};
+
+export type McpInquiry = {
+  id: string;
+  venueId: string;
+  eventDate: string;
+  guestCount: number;
+  eventType: string;
+  status: string;
+  quoteAmountINR: number | null;
+  expiresAt: string | null;
+  createdAt: string;
+};
+
+/**
+ * Map only the caller-owned inquiry fields that the MCP contract permits.
+ * The source query must already be filtered by the verified auth user ID.
+ * Extra columns returned by Postgres are intentionally impossible to copy
+ * through this projection.
+ */
+export function toMcpInquiries(rows: readonly OwnInquiryRow[]): {
+  inquiries: McpInquiry[];
+} {
+  return {
+    inquiries: rows.map((row) => {
+      const quote = row.host_quote_amount === null
+        ? null
+        : Number(row.host_quote_amount);
+      return {
+        id: safeText(row.id, 120),
+        venueId: safeText(row.venue_id, 120),
+        eventDate: safeText(row.event_date, 10),
+        guestCount: Number.isInteger(row.guest_count) && row.guest_count > 0
+          ? row.guest_count
+          : 0,
+        eventType: safeText(row.event_type, 60),
+        status: safeText(row.status, 40),
+        quoteAmountINR: quote !== null && Number.isFinite(quote) && quote > 0
+          ? quote
+          : null,
+        expiresAt: row.expires_at === null
+          ? null
+          : safeText(row.expires_at, 64) || null,
+        createdAt: safeText(row.created_at, 64),
+      };
+    }),
+  };
 }

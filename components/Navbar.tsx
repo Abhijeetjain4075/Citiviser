@@ -9,7 +9,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { getInitials } from "@/lib/utils";
-import { Menu, X } from "lucide-react";
+import { Menu, X, ShieldCheck } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import NotificationBell from "@/components/NotificationBell";
@@ -111,6 +111,9 @@ function NavbarContent() {
                           <span aria-hidden="true">⚙️</span> Admin Dashboard
                         </Link>
                       )}
+                      <Link href="/settings/connections" onClick={() => setUserMenu(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                        <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Connected Applications
+                      </Link>
                       <button type="button" onClick={() => { logout(); setUserMenu(false); }} className="w-full text-left flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-red-500 hover:bg-red-50 transition-colors">
                         Sign Out
                       </button>
@@ -135,11 +138,13 @@ function NavbarContent() {
                 <Link href="/venues" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Explore Venues</Link>
                 <Link href="/host/listings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Properties</Link>
                 <Link href="/host/bookings" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Financial Ledger</Link>
+                <Link href="/settings/connections" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Connected Applications</Link>
               </>
             ) : (
               <>
                 <Link href="/venues" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Explore Venues</Link>
                 {user && <Link href="/guest" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">My Tickets</Link>}
+                {user && <Link href="/settings/connections" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Connected Applications</Link>}
               </>
             )}
             
