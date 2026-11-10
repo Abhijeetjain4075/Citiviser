@@ -25,6 +25,14 @@ export async function listVenues(filter: VenueListFilter = {}) {
     // active host profile, and current ownership. Unclaimed/legacy rows are
     // intentionally excluded rather than silently upgraded.
     conds.push(eq(venues.verified, true));
+      conds.push(sql`${venues.price} >= 500
+        AND ${venues.priceUnit} IS NOT NULL
+        AND BTRIM(${venues.priceUnit}) <> ''
+        AND (
+          (${venues.listingType} = 'Venue' AND ${venues.priceUnit} IN ('per_event', 'per_day', 'per_hour', 'per_person'))
+          OR
+          (${venues.listingType} = 'Stay' AND ${venues.priceUnit} IN ('per_night', 'per_month'))
+        )`);
     conds.push(sql`${venues.ownerUid} IS NOT NULL AND EXISTS (
       SELECT 1 FROM public.users AS listing_owner
       WHERE listing_owner.id = ${venues.ownerUid}
