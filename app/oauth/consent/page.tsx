@@ -26,7 +26,10 @@ export default async function OAuthConsentPage({ searchParams }: ConsentPageProp
 
   return (
     <Suspense fallback={<ConsentLoading />}>
-      <OAuthConsentClient authorizationId={authorizationId} />
+      <OAuthConsentClient
+        authorizationId={authorizationId}
+        approvalEnabled={process.env.CITIVISER_MCP_OAUTH_APPROVALS_ENABLED === "true"}
+      />
     </Suspense>
   );
 }
