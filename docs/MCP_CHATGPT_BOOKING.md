@@ -168,3 +168,25 @@ The transformer has dedicated tests for JSON and SSE payloads, malformed frames,
 - PR #99 uses the pinned @supabase/auth-js 2.118.0 contract (oauth.listGrants() and oauth.revokeGrant({ clientId })) and normalizes nested client/granted_at data. Approve/Deny pass skipBrowserRedirect=true, then validate the returned redirect before navigating. Consent and grant confirmation state are bound to the authenticated user.
 - The current Supabase discovery response has no registration_endpoint and no client_id_metadata_document_supported; code_challenge_methods_supported includes both S256 and plain. DCR remains a dashboard prerequisite if ChatGPT's selected auth mechanism requires it. Do not enable unrestricted registration without the consent, redirect and grant-revocation path being deployed and verified.
 - No production Edge Function deployment, OAuth dashboard change, database migration, RLS/grant change, secret change, Storage change or Vercel deployment was made during this source-hardening pass.
+
+## OAuth consent / Connected Applications surfaces — 10 November 2026
+
+Two account-security surfaces have been added in the isolated branch `feat/chatgpt-oauth-consent-surface-2026-11-10`:
+- `/oauth/consent`: explicit user approval/deny UI for a Supabase Auth OAuth authorization request.
+- `/settings/connections`: lists the signed-in user's OAuth grants and supports targeted revocation.
+- `lib/oauthConsent.ts`: strict scope parsing, client-label normalization, HTTPS redirect validation, returned callback matching, grant projection and revocation helper.
+- `components/Navbar.tsx`: authenticated user dropdown and mobile menu links to Connected Applications.
+
+### Safety controls
+- The current user is fetched from Supabase Auth and must equal the authorization subject both before and after the consent operation.
+- Client-provided application names are labelled unverified; the registered redirect destination is displayed.
+- Only `openid`, `offline_access`, and optional `email`/`profile` scopes are approved. The issuer advertises `phone`, but the integration does not need it; it is explicitly rejected.
+- Approval checks a safe HTTPS registered redirect, and the redirect returned from Supabase must match the registered origin/path. Unknown/malformed scopes block approval.
+- The connected-app list is scoped to the current authenticated user. Revocation captures and verifies the current access token for the exact user and calls the documented authenticated grant-delete endpoint; no service-role key or token is rendered.
+- The UI warns that revoked refresh tokens/sessions are removed but a previously issued JWT may remain valid until expiration.
+- The consent route is protected by a **server-side default-off gate**. `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED` must be exactly `true` before the page even fetches authorization details. The env example is commented/default-off. With the flag absent, the user receives a pause page and no auth detail/decision request is sent.
+
+### Why approval remains disabled
+Supabase OAuth tokens are ordinary signed-in user tokens carrying a `client_id`; OIDC scopes do not themselves restrict the data-plane permissions. Production migration 0010 is not yet applied, and native resource-bound token issuance / S256-only registration have not been verified. The UI cannot safely bypass those requirements. Keep `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED` unset/false until the database grants are locked down, exact MCP audience is enforced on code exchange and refresh, and the client registration/PKCE flow passes a full round trip.
+
+This branch adds only app UI, helper code, tests, navigation and documentation. It does not enable the Supabase OAuth provider, configure its authorization path, register DCR/CIMD clients, create grants, change secrets, modify the Edge Function, apply migrations, or expose booking write tools.
