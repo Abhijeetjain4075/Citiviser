@@ -131,9 +131,9 @@ export function isMcpOAuthApprovalEnabled(value: unknown): boolean {
   return value === "true";
 }
 
-// Citiviser's live Supabase OAuth discovery advertises these standard OIDC
-// scopes. ChatGPT requests advertised OIDC scopes by default, so keep this
-// allowlist aligned with discovery while rejecting every unadvertised scope.
+// The issuer advertises a phone scope, but the MCP integration does not need
+// it. Consent is least-privilege: only the required OIDC scopes and the email
+// and profile identity scopes are accepted.
 const SUPPORTED_MCP_SCOPES = [
   ...REQUIRED_MCP_SCOPES,
   "profile",
