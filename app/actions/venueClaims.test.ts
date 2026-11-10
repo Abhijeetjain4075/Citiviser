@@ -35,8 +35,8 @@ const caller = {
   isAdmin: false, isHost: false, name: "Host",
 };
 const profile = {
-  id: "host-123", email: "host@example.test", emailVerified: true,
-  name: "Host", deletedAt: null,
+  id: "host-123", supabaseUid: "host-123", email: "host@example.test",
+  emailVerified: true, name: "Host", deletedAt: null,
 };
 const venue = {
   id: "venue_legacy_123", status: "published", ownerUid: null, deletedAt: null,
@@ -60,6 +60,20 @@ function queryFor(rows: unknown[]) {
     for: vi.fn().mockResolvedValue(rows),
   };
   return query;
+}
+
+function setupReviewQueries(rows: unknown[][]) {
+  const queue = [...rows];
+  const select = vi.fn(() => {
+    const selected = queue.shift() ?? [];
+    return {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue(selected),
+    };
+  });
+  mocks.getDb.mockReturnValue({ select });
+  return select;
 }
 
 function setupTransaction(rows: unknown[][]) {
@@ -141,6 +155,7 @@ describe("secure venue claim request workflow", () => {
     expect(tx.update).not.toHaveBeenCalled();
     expect(updateSet).not.toHaveBeenCalled();
     expect(mocks.promoteHostRole).not.toHaveBeenCalled();
+    expect(mocks.assertVerifiedAuthIdentity).toHaveBeenCalledWith("host-123", "host@example.test");
     expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
       action: "venue.claim.requested",
       targetType: "venue",
@@ -189,12 +204,30 @@ describe("secure venue claim request workflow", () => {
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
-  it("requires a verified Auth email and matching canonical profile before request creation", async () => {
-    mocks.getUserById.mockResolvedValue({ ...profile, email: "legacy-collision@example.test" });
+  it("allows verified Auth when the canonical profile detaches a colliding legacy email", async () => {
+    mocks.getUserById.mockResolvedValue({ ...profile, email: null, emailVerified: false });
+    setupTransaction([
+      [venue],
+      [{ id: "host-123", supabaseUid: "host-123", deletedAt: null }],
+      [],
+      [],
+      [],
+    ]);
+
+    const result = await submitVenueClaimRequest(requestForm());
+
+    expect(result.success).toBe(true);
+    expect(mocks.assertVerifiedAuthIdentity).toHaveBeenCalledWith("host-123", "host@example.test");
+  });
+
+  it("fails closed when current Supabase Auth email verification is unavailable", async () => {
+    mocks.assertVerifiedAuthIdentity.mockRejectedValueOnce(new Error("not confirmed"));
 
     const result = await submitVenueClaimRequest(requestForm());
 
     expect(result.success).toBe(false);
+    expect(result.error).toMatch(/current Supabase Auth email/i);
+    expect(mocks.getUserById).not.toHaveBeenCalled();
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
@@ -205,6 +238,7 @@ describe("secure venue claim request workflow", () => {
 
     expect(result.success).toBe(false);
     expect(mocks.getUserById).not.toHaveBeenCalled();
+    expect(mocks.assertVerifiedAuthIdentity).not.toHaveBeenCalled();
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
@@ -307,25 +341,16 @@ describe("secure venue claim request workflow", () => {
     expect(mocks.promoteHostRole).not.toHaveBeenCalled();
   });
 
-  it("blocks approval if the canonical profile email changes while the request is being reviewed", async () => {
-    mocks.getDb.mockReturnValue({
-      select: vi.fn(() => ({
-        from: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockResolvedValue([requestRow]),
-      })),
-    });
-    const { tx, insertValues, updateSet } = setupTransaction([
-      [venue],
-      [requestRow],
-      [],
-      [{ ...profile, email: "changed@example.test" }],
-    ]);
+  it("blocks approval if the live Auth email no longer matches the audited request email", async () => {
+    setupReviewQueries([[requestRow], [{ actorEmail: "host@example.test" }]]);
+    mocks.assertVerifiedAuthIdentity.mockRejectedValueOnce(new Error("verified account changed"));
+    const { tx, insertValues, updateSet } = setupTransaction([]);
 
     const result = await reviewVenueClaimRequest(reviewForm("approved"));
 
     expect(result.success).toBe(false);
-    expect(result.error).toMatch(/verified account changed during review/i);
+    expect(result.error).toMatch(/current verified account/i);
+    expect(mocks.promoteHostRole).not.toHaveBeenCalled();
     expect(tx.update).not.toHaveBeenCalled();
     expect(updateSet).not.toHaveBeenCalled();
     expect(insertValues).not.toHaveBeenCalled();
@@ -352,19 +377,14 @@ describe("secure venue claim request workflow", () => {
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
-  it("transfers ownership only after admin approval and keeps publication pending", async () => {
-    mocks.getDb.mockReturnValue({
-      select: vi.fn(() => ({
-        from: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockResolvedValue([requestRow]),
-      })),
-    });
+  it("transfers ownership using the audited Auth email when the profile email is detached", async () => {
+    setupReviewQueries([[requestRow], [{ actorEmail: "host@example.test" }]]);
+    mocks.getUserById.mockResolvedValue({ ...profile, email: null, emailVerified: false });
     const { tx, insertValues, updateSet } = setupTransaction([
       [venue],       // lock venue first
       [requestRow],  // lock claim request
       [],            // no prior review
-      [profile],     // re-lock the current claimant profile
+      [{ ...profile, email: null, emailVerified: false }], // re-lock the canonical claimant profile
       [],            // no active bookings
       [],            // no active leads
     ]);
