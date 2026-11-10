@@ -33,6 +33,13 @@ export function isCanonicalAuthProfile(
     profile.deleted_at === null;
 }
 
+function hasControlCharacters(value: string): boolean {
+  return Array.from(value).some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
+  });
+}
+
 export function hasOAuthClientIdClaim(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const clientId = (value as Record<string, unknown>).client_id;
@@ -40,7 +47,7 @@ export function hasOAuthClientIdClaim(value: unknown): boolean {
     clientId.length > 0 &&
     clientId.length <= 2048 &&
     clientId === clientId.trim() &&
-    !/[\u0000-\u001f\u007f-\u009f]/.test(clientId);
+    !hasControlCharacters(clientId);
 }
 
 /**
@@ -63,7 +70,7 @@ export function parseOAuthClientIdAllowlist(
         item.length > 0 &&
         item.length <= 2048 &&
         item === item.trim() &&
-        !/[\u0000-\u001f\u007f-\u009f]/.test(item)
+        !hasControlCharacters(item)
       )
     ) {
       return new Set<string>();
