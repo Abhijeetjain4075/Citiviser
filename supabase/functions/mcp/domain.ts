@@ -40,7 +40,7 @@ export function hasOAuthClientIdClaim(value: unknown): boolean {
     clientId.length > 0 &&
     clientId.length <= 2048 &&
     clientId === clientId.trim() &&
-    !/[\\u0000-\\u001f\\u007f-\\u009f]/.test(clientId);
+    !/[\u0000-\u001f\u007f-\u009f]/.test(clientId);
 }
 
 /**
@@ -62,7 +62,7 @@ export function parseOAuthClientIdAllowlist(
       item.length > 0 &&
       item.length <= 2048 &&
       item === item.trim() &&
-      !/[\\u0000-\\u001f\\u007f-\\u009f]/.test(item)
+      !/[\u0000-\u001f\u007f-\u009f]/.test(item)
     )) {
       return new Set<string>();
     }
