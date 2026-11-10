@@ -20,8 +20,17 @@ function blogRow(
 function venueRow(
   status: VenueRow["status"] = "published",
   deletedAt: VenueRow["deletedAt"] = null,
+  overrides: Partial<VenueRow> = {},
 ): VenueRow {
-  return { status, deletedAt } as unknown as VenueRow;
+  return {
+    status,
+    deletedAt,
+    verified: status === "published",
+    ownerUid: status === "published" ? "canonical-host-123" : null,
+    price: "25000",
+    priceUnit: "per_event",
+    ...overrides,
+  } as unknown as VenueRow;
 }
 
 describe("public detail resource visibility", () => {
@@ -51,7 +60,7 @@ describe("public detail resource visibility", () => {
     await expect(getPublicBlogBySlug("article", lookup)).rejects.toBe(failure);
   });
 
-  it("allows published and unclaimed venues, without making unclaimed rows bookable", async () => {
+  it("allows only reviewed, owned, priced published venues plus non-bookable unclaimed claim pages", async () => {
     const published = venueRow("published");
     const unclaimed = venueRow("unclaimed");
     const publishedLookup: VenueLookup = async () => published;
@@ -59,6 +68,18 @@ describe("public detail resource visibility", () => {
 
     await expect(getPublicVenueBySlug("published-venue", publishedLookup)).resolves.toBe(published);
     await expect(getPublicVenueBySlug("unclaimed-venue", unclaimedLookup)).resolves.toBe(unclaimed);
+  });
+
+  it.each([
+    { verified: false },
+    { ownerUid: null },
+    { priceUnit: null },
+    { price: "0" },
+    { deletedAt: new Date() },
+  ])("hides published detail records that do not satisfy publication eligibility", async (overrides) => {
+    const lookup: VenueLookup = async () => venueRow("published", null, overrides);
+
+    await expect(getPublicVenueBySlug("ineligible", lookup)).resolves.toBeNull();
   });
 
   it("hides missing, non-public, and soft-deleted venues", async () => {
