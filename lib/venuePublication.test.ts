@@ -65,12 +65,15 @@ describe("venue publication readiness", () => {
   });
 
   it("allows a public listing only when published, reviewed, owned, priced and not deleted", () => {
-    const published = { status: "published", verified: true, ownerUid: "host_uid_123", deletedAt: null, price: "25000", priceUnit: "per_event" };
+    const published = { status: "published", verified: true, ownerUid: "host_uid_123", deletedAt: null, listingType: "Venue", price: "25000", priceUnit: "per_event" };
     expect(isPubliclyBookableVenue(published)).toBe(true);
     expect(isPubliclyBookableVenue({ ...published, verified: false })).toBe(false);
     expect(isPubliclyBookableVenue({ ...published, ownerUid: null })).toBe(false);
     expect(isPubliclyBookableVenue({ ...published, deletedAt: new Date() })).toBe(false);
     expect(isPubliclyBookableVenue({ ...published, priceUnit: null })).toBe(false);
     expect(isPubliclyBookableVenue({ ...published, price: "0" })).toBe(false);
+    expect(isPubliclyBookableVenue({ ...published, listingType: "Stay", priceUnit: "per_event" })).toBe(false);
+    expect(isPubliclyBookableVenue({ ...published, listingType: "Stay", priceUnit: "per_night" })).toBe(true);
+    expect(isPubliclyBookableVenue({ ...published, listingType: "Venue", priceUnit: "per_night" })).toBe(false);
   });
 });
