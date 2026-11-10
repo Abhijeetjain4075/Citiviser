@@ -15,11 +15,11 @@ import {
   isWithinMaxPriceINR,
   matchesGuestCapacity,
   type OwnInquiryRow,
+  parseOAuthClientIdAllowlist,
   type PublicVenueRow,
   toMcpInquiries,
   toPublicVenue,
   toPublicVenueSearchResult,
-  parseOAuthClientIdAllowlist,
 } from "./domain.ts";
 
 // OAuth clients are explicitly enabled only after their exact identifier has
