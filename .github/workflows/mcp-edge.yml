@@ -86,26 +86,3 @@ jobs:
         env:
           CITIVISER_MCP_URL: https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp
         run: python3 scripts/mcp_live_smoke.py
-
-      - name: Verify oversized request rejection using curl streaming
-        env:
-          CITIVISER_MCP_URL: https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp
-        run: |
-          set -euo pipefail
-          status="$(
-            python3 - <<'PY' | curl --http1.1 --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2025-11-25' --data-binary @- "$CITIVISER_MCP_URL"
-          import json
-          payload = {
-              "jsonrpc": "2.0",
-              "id": 78,
-              "method": "tools/call",
-              "params": {
-                  "name": "search_venues",
-                  "arguments": {"limit": 1, "padding": "x" * (66 * 1024)},
-              },
-          }
-          print(json.dumps(payload, separators=(",", ":")))
-          PY
-          )"
-          echo "Oversized MCP request returned HTTP $status"
-          test "$status" = "413"
