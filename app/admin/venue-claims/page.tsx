@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth";
+import { buildClaimRequestEmailMap } from "@/lib/venueClaimAudit";
 import { getDb } from "@/db/client";
 import { auditLog, moderationLogs, users, venues } from "@/db/schema";
 import ReviewClaimForm from "./ReviewClaimForm";
@@ -62,7 +63,6 @@ export default async function VenueClaimReviewsPage() {
           id: users.id,
           supabaseUid: users.supabaseUid,
           name: users.name,
-          email: users.email,
           deletedAt: users.deletedAt,
         }).from(users).where(inArray(users.id, claimantIds))
       : Promise.resolve([]),
@@ -76,7 +76,7 @@ export default async function VenueClaimReviewsPage() {
           eq(auditLog.action, "venue.claim.requested"),
           eq(auditLog.targetType, "venue"),
           inArray(sql`${auditLog.metadata}->>'requestId'`, requestIds),
-        )).limit(requestIds.length)
+        ))
       : Promise.resolve([]),
   ]);
 
@@ -86,13 +86,14 @@ export default async function VenueClaimReviewsPage() {
   );
   const venueById = new Map(venueRows.map((venue) => [venue.id, venue]));
   const claimantById = new Map(claimantRows.map((claimant) => [claimant.id, claimant]));
-  const claimEmailByRequest = new Map<string, string>();
-  for (const auditRow of claimAuditRows) {
-    const metadata = (auditRow.metadata ?? {}) as Record<string, unknown>;
-    const requestId = metadata.requestId;
-    const email = auditRow.actorEmail?.trim().toLowerCase();
-    if (typeof requestId === "string" && email) claimEmailByRequest.set(requestId, email);
-  }
+  const claimEmailByRequest = buildClaimRequestEmailMap(
+    requestRows.map((request) => ({
+      id: request.id,
+      venueId: request.docId,
+      claimantUid: request.authorUid,
+    })),
+    claimAuditRows,
+  );
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-10">
@@ -125,7 +126,7 @@ export default async function VenueClaimReviewsPage() {
               const venue = venueById.get(request.docId);
               const claimant = request.authorUid ? claimantById.get(request.authorUid) : undefined;
               const auditedRequestEmail = claimEmailByRequest.get(request.id) || null;
-              const claimantEmail = auditedRequestEmail || claimant?.email?.trim().toLowerCase() || null;
+              const claimantEmail = auditedRequestEmail;
               const canonicalClaimantProfile = Boolean(
                 claimant && !claimant.deletedAt && claimant.supabaseUid === claimant.id
               );
