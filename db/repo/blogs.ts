@@ -1,6 +1,7 @@
 // db/repo/blogs.ts — Blog content data access
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { getDb } from "../client";
+import { dbAtomic, getDb } from "../client";
+import { assertBlogPublicationAllowed } from "@/lib/blogPublicationPolicy";
 import { blogs } from "../schema";
 import { generateId } from "@/lib/id";
 import slugify from "slugify";
@@ -27,6 +28,14 @@ export interface CreateBlogInput {
 }
 
 export async function createBlog(input: CreateBlogInput) {
+  if (input.status === "published") {
+    assertBlogPublicationAllowed({
+      title: input.title,
+      excerpt: input.excerpt,
+      body: input.body,
+    });
+  }
+
   const db = getDb();
   const id = generateId("blog");
   const slug = input.slug ?? `${slugify(input.title, { lower: true, strict: true })}-${id.slice(-6)}`;
@@ -57,12 +66,43 @@ export async function createBlog(input: CreateBlogInput) {
 }
 
 export async function updateBlog(id: string, patch: Partial<CreateBlogInput> & { publishedAt?: Date | null }) {
-  const db = getDb();
-  const update: any = { ...patch, updatedAt: new Date() };
-  if (patch.status === "published") {
-    update.publishedAt = new Date();
-  }
-  await db.update(blogs).set(update).where(eq(blogs.id, id));
+  await dbAtomic(async (tx) => {
+    // Lock and validate the current record in the same transaction as the
+    // update. This also protects an already-published article when an editor
+    // changes its title, excerpt, or body without changing its status.
+    const rows = await tx
+      .select({
+        title: blogs.title,
+        excerpt: blogs.excerpt,
+        body: blogs.body,
+        status: blogs.status,
+        deletedAt: blogs.deletedAt,
+      })
+      .from(blogs)
+      .where(eq(blogs.id, id))
+      .limit(1)
+      .for("update");
+    const current = rows[0];
+    if (!current) return;
+
+    const nextStatus = patch.status ?? current.status;
+    if (nextStatus === "published") {
+      if (current.deletedAt) {
+        throw new Error("A deleted blog cannot be republished.");
+      }
+      assertBlogPublicationAllowed({
+        title: patch.title ?? current.title,
+        excerpt: patch.excerpt ?? current.excerpt,
+        body: patch.body ?? current.body,
+      });
+    }
+
+    const update: Record<string, unknown> = { ...patch, updatedAt: new Date() };
+    if (patch.status === "published") {
+      update.publishedAt = new Date();
+    }
+    await tx.update(blogs).set(update).where(eq(blogs.id, id));
+  });
 }
 
 export async function publishBlog(id: string) {
