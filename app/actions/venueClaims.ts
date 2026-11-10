@@ -1,7 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { dbAtomic, getDb } from "@/db/client";
 import { auditLog, bookings, leads, moderationLogs, users, venues } from "@/db/schema";
@@ -80,6 +80,16 @@ export async function submitVenueClaimRequest(
     return { success: false, error: "Verify your email address before requesting a listing claim." };
   }
 
+  try {
+    // The Supabase JWT supplies the current verified email, but re-check the
+    // Auth record so a stale token/profile flag cannot authorize a claim.
+    // The public.users email may be intentionally null when a legacy profile
+    // owns the same unique contact value; never merge or copy that identity.
+    await assertVerifiedAuthIdentity(caller.uid, caller.email);
+  } catch {
+    return { success: false, error: "Your current Supabase Auth email could not be verified. Please verify again and retry." };
+  }
+
   let profile;
   try {
     profile = await getUserById(caller.uid);
@@ -89,11 +99,10 @@ export async function submitVenueClaimRequest(
   if (
     !profile ||
     profile.deletedAt ||
-    !profile.emailVerified ||
-    !profile.email ||
-    profile.email.trim().toLowerCase() !== caller.email.trim().toLowerCase()
+    profile.id !== caller.uid ||
+    profile.supabaseUid !== caller.uid
   ) {
-    return { success: false, error: "Your account profile needs secure verification before a claim request can be submitted." };
+    return { success: false, error: "Your canonical account profile needs secure reconciliation before a claim request can be submitted." };
   }
 
   const parsed = ClaimRequestSchema.safeParse({
@@ -166,8 +175,7 @@ export async function submitVenueClaimRequest(
       const claimantRows = await tx
         .select({
           id: users.id,
-          email: users.email,
-          emailVerified: users.emailVerified,
+          supabaseUid: users.supabaseUid,
           deletedAt: users.deletedAt,
         })
         .from(users)
@@ -178,11 +186,10 @@ export async function submitVenueClaimRequest(
       if (
         !lockedClaimant ||
         lockedClaimant.deletedAt ||
-        !lockedClaimant.emailVerified ||
-        !lockedClaimant.email ||
-        lockedClaimant.email.trim().toLowerCase() !== caller.email!.trim().toLowerCase()
+        lockedClaimant.id !== caller.uid ||
+        lockedClaimant.supabaseUid !== caller.uid
       ) {
-        throw new VenueClaimWorkflowError("Your account changed during the claim request. Please sign in again and retry.");
+        throw new VenueClaimWorkflowError("Your canonical account changed during the claim request. Please sign in again and retry.");
       }
 
       const activeBookings = await tx
@@ -320,6 +327,7 @@ export async function reviewVenueClaimRequest(
   };
   let claimRequest: ClaimRequestProjection | undefined;
   let claimant: Awaited<ReturnType<typeof getUserById>> | null = null;
+  let claimantEmail: string | null = null;
   try {
     const db = getDb();
     const requestRows = await db
@@ -349,8 +357,32 @@ export async function reviewVenueClaimRequest(
 
     if (data.decision === "approved") {
       claimant = await getUserById(claimRequest.claimantUid);
-      if (!claimant || claimant.deletedAt || !claimant.emailVerified || !claimant.email) {
-        return { success: false, error: "The claimant's verified account is no longer eligible for ownership transfer." };
+      if (
+        !claimant ||
+        claimant.deletedAt ||
+        claimant.id !== claimRequest.claimantUid ||
+        claimant.supabaseUid !== claimRequest.claimantUid
+      ) {
+        return { success: false, error: "The claimant's canonical account profile is no longer eligible for ownership transfer." };
+      }
+
+      // The request audit event is the immutable snapshot of the Auth email
+      // used at submission. The live Auth check below verifies it still belongs
+      // to this exact UID and remains confirmed before granting ownership.
+      const requestAuditRows = await db
+        .select({ actorEmail: auditLog.actorEmail })
+        .from(auditLog)
+        .where(and(
+          eq(auditLog.action, "venue.claim.requested"),
+          eq(auditLog.targetType, "venue"),
+          eq(auditLog.targetId, claimRequest.venueId),
+          eq(auditLog.actorUid, claimRequest.claimantUid),
+          sql`${auditLog.metadata}->>'requestId' = ${data.requestId}`,
+        ))
+        .limit(1);
+      claimantEmail = requestAuditRows[0]?.actorEmail?.trim().toLowerCase() ?? null;
+      if (!claimantEmail) {
+        return { success: false, error: "The original verified request email is unavailable. This claim requires manual identity reconciliation." };
       }
     }
   } catch {
@@ -362,10 +394,10 @@ export async function reviewVenueClaimRequest(
       // Re-read the current Supabase Auth user immediately before approval.
       // The database profile's emailVerified flag alone can be stale after an
       // Auth email change or verification reset.
-      await assertVerifiedAuthIdentity(claimant!.id, claimant!.email!);
+      await assertVerifiedAuthIdentity(claimant!.id, claimantEmail!);
       // A host role without a venue grants no access to another user's records
       // if the later ownership transaction fails.
-      await promoteHostRole(claimant!.id, false, claimant!.email!);
+      await promoteHostRole(claimant!.id, false, claimantEmail!);
     } catch {
       return { success: false, error: "The claimant's current verified account could not be confirmed. No ownership change was made." };
     }
@@ -441,14 +473,13 @@ export async function reviewVenueClaimRequest(
 
       if (priorReviews.length > 0) throw new VenueClaimWorkflowError("This claim request has already been reviewed.");
 
-      let lockedClaimant: { id: string; email: string | null; name: string | null; emailVerified: boolean; deletedAt: Date | null } | null = null;
+      let lockedClaimant: { id: string; supabaseUid: string | null; name: string | null; deletedAt: Date | null } | null = null;
       if (data.decision === "approved") {
         const claimantRows = await tx
           .select({
             id: users.id,
-            email: users.email,
+            supabaseUid: users.supabaseUid,
             name: users.name,
-            emailVerified: users.emailVerified,
             deletedAt: users.deletedAt,
           })
           .from(users)
@@ -459,11 +490,10 @@ export async function reviewVenueClaimRequest(
         if (
           !lockedClaimant ||
           lockedClaimant.deletedAt ||
-          !lockedClaimant.emailVerified ||
-          !lockedClaimant.email ||
-          lockedClaimant.email.trim().toLowerCase() !== claimant!.email!.trim().toLowerCase()
+          lockedClaimant.id !== lockedRequest.claimantUid ||
+          lockedClaimant.supabaseUid !== lockedRequest.claimantUid
         ) {
-          throw new VenueClaimWorkflowError("The claimant's verified account changed during review. Re-check the claimant before approval.");
+          throw new VenueClaimWorkflowError("The claimant's canonical account changed during review. Reconcile the profile before approval.");
         }
       }
 
@@ -498,8 +528,8 @@ export async function reviewVenueClaimRequest(
 
         await tx.update(venues).set({
           ownerUid: lockedRequest.claimantUid,
-          ownerEmail: lockedClaimant!.email!,
-          ownerName: lockedClaimant!.name ?? lockedClaimant!.email!.split("@")[0],
+          ownerEmail: claimantEmail!,
+          ownerName: lockedClaimant!.name ?? claimantEmail!.split("@")[0],
           // Do not transfer legacy contact or payout details to a new owner.
           ownerPhone: null,
           hostUpiId: null,

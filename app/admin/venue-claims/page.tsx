@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/db/client";
-import { moderationLogs, users, venues } from "@/db/schema";
+import { auditLog, moderationLogs, users, venues } from "@/db/schema";
 import ReviewClaimForm from "./ReviewClaimForm";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +37,7 @@ export default async function VenueClaimReviewsPage() {
   const claimantIds = Array.from(new Set(requestRows.map((row) => row.authorUid).filter((id): id is string => Boolean(id))));
   const venueIds = Array.from(new Set(requestRows.map((row) => row.docId)));
 
-  const [reviewRows, venueRows, claimantRows] = await Promise.all([
+  const [reviewRows, venueRows, claimantRows, claimAuditRows] = await Promise.all([
     requestIds.length
       ? db.select({ requestId: moderationLogs.docId })
           .from(moderationLogs)
@@ -60,11 +60,23 @@ export default async function VenueClaimReviewsPage() {
     claimantIds.length
       ? db.select({
           id: users.id,
+          supabaseUid: users.supabaseUid,
           name: users.name,
           email: users.email,
-          emailVerified: users.emailVerified,
           deletedAt: users.deletedAt,
         }).from(users).where(inArray(users.id, claimantIds))
+      : Promise.resolve([]),
+    requestIds.length
+      ? db.select({
+          actorUid: auditLog.actorUid,
+          actorEmail: auditLog.actorEmail,
+          targetId: auditLog.targetId,
+          metadata: auditLog.metadata,
+        }).from(auditLog).where(and(
+          eq(auditLog.action, "venue.claim.requested"),
+          eq(auditLog.targetType, "venue"),
+          inArray(sql`${auditLog.metadata}->>'requestId'`, requestIds),
+        )).limit(requestIds.length)
       : Promise.resolve([]),
   ]);
 
@@ -74,6 +86,13 @@ export default async function VenueClaimReviewsPage() {
   );
   const venueById = new Map(venueRows.map((venue) => [venue.id, venue]));
   const claimantById = new Map(claimantRows.map((claimant) => [claimant.id, claimant]));
+  const claimEmailByRequest = new Map<string, string>();
+  for (const auditRow of claimAuditRows) {
+    const metadata = (auditRow.metadata ?? {}) as Record<string, unknown>;
+    const requestId = metadata.requestId;
+    const email = auditRow.actorEmail?.trim().toLowerCase();
+    if (typeof requestId === "string" && email) claimEmailByRequest.set(requestId, email);
+  }
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-10">
@@ -105,6 +124,11 @@ export default async function VenueClaimReviewsPage() {
             {pendingRequests.map((request) => {
               const venue = venueById.get(request.docId);
               const claimant = request.authorUid ? claimantById.get(request.authorUid) : undefined;
+              const auditedRequestEmail = claimEmailByRequest.get(request.id) || null;
+              const claimantEmail = auditedRequestEmail || claimant?.email?.trim().toLowerCase() || null;
+              const canonicalClaimantProfile = Boolean(
+                claimant && !claimant.deletedAt && claimant.supabaseUid === claimant.id
+              );
               const scores = (request.scores ?? {}) as ClaimRequestScores;
               const relationshipLabels: Record<string, string> = {
                 owner: "Legal property owner",
@@ -134,9 +158,11 @@ export default async function VenueClaimReviewsPage() {
                     <div>
                       <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Claimant</p>
                       <p className="mt-1 text-sm font-bold text-slate-900">{claimant?.name || "Name not provided"}</p>
-                      <p className="text-sm text-slate-600">{claimant?.email || "Email unavailable"}</p>
+                      <p className="text-sm text-slate-600">{claimantEmail || "Email unavailable"}</p>
                       <p className="mt-1 text-xs text-slate-500">
-                        {claimant?.emailVerified && !claimant.deletedAt ? "Verified account email" : "Account verification needs re-check"}
+                        {canonicalClaimantProfile && auditedRequestEmail
+                          ? "Request email is taken from the audit record; current Supabase Auth verification is rechecked at approval."
+                          : "Canonical account or audited request email needs manual reconciliation."}
                       </p>
                     </div>
                     <div>
@@ -152,7 +178,7 @@ export default async function VenueClaimReviewsPage() {
                       <p className="mt-1 text-xs leading-relaxed text-slate-600">
                         Approval assigns this listing to the claimant, clears legacy host contact and payout values, enables host access, and sets the listing to pending publication review.
                       </p>
-                      {stillClaimable && claimant?.emailVerified && !claimant.deletedAt ? (
+                      {stillClaimable && canonicalClaimantProfile && auditedRequestEmail ? (
                         <ReviewClaimForm requestId={request.id} decision="approved" />
                       ) : (
                         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs font-semibold text-amber-900">
