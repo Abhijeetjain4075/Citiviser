@@ -29,6 +29,42 @@ export async function assertVerifiedAuthIdentity(uid: string, expectedEmail: str
 
 
 /**
+ * Verify that the public profile still maps one-to-one to the canonical Auth
+ * UID and retains an active host/admin role. Never use email equality or a
+ * legacy Firebase UID to infer ownership.
+ */
+export async function assertCanonicalActiveHostProfile(uid: string): Promise<void> {
+  const canonicalUid = typeof uid === "string" ? uid.trim() : "";
+  if (!canonicalUid || canonicalUid.length > 128) {
+    throw new Error("A canonical active host profile is required.");
+  }
+
+  const rows = await getDb()
+    .select({
+      id: users.id,
+      supabaseUid: users.supabaseUid,
+      role: users.role,
+      isHost: users.isHost,
+      deletedAt: users.deletedAt,
+    })
+    .from(users)
+    .where(eq(users.id, canonicalUid))
+    .limit(1);
+  const profile = rows[0];
+
+  if (
+    !profile ||
+    profile.deletedAt ||
+    profile.id !== canonicalUid ||
+    profile.supabaseUid !== canonicalUid ||
+    !profile.isHost ||
+    (profile.role !== "host" && profile.role !== "admin")
+  ) {
+    throw new Error("The listing owner must have one active canonical host profile.");
+  }
+}
+
+/**
  * Verify the live Supabase Auth principal that owns a venue before public
  * publication. Profile email flags are deliberately not used: they may be
  * stale or detached from a legacy contact record.
