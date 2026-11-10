@@ -127,6 +127,10 @@ export function isSafeOAuthRedirectUrl(
 
 const REQUIRED_MCP_SCOPES = ["openid", "offline_access"] as const;
 
+export function isMcpOAuthApprovalEnabled(value: unknown): boolean {
+  return value === "true";
+}
+
 // Citiviser's live Supabase OAuth discovery advertises these standard OIDC
 // scopes. ChatGPT requests advertised OIDC scopes by default, so keep this
 // allowlist aligned with discovery while rejecting every unadvertised scope.
@@ -134,7 +138,8 @@ const SUPPORTED_MCP_SCOPES = [
   ...REQUIRED_MCP_SCOPES,
   "profile",
   "email",
-  "phone",
+  // Phone is advertised by the issuer but is not required by this MCP integration.
+  // Do not grant it merely because a client asks for it.
 ] as const;
 
 export function hasRequiredMcpOAuthScopes(scopes: readonly string[]): boolean {
