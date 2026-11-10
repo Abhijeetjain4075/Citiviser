@@ -102,3 +102,20 @@ VALUES
 -- error_logs.user_id values that do not resolve to canonical users.
 INSERT INTO public.error_logs (id, user_id)
 VALUES ('e1', 'legacy-user-not-present');
+
+
+-- Existing sequence/function ACLs are also part of the Data API surface.
+CREATE SEQUENCE public.postgrest_acl_probe_seq;
+CREATE FUNCTION public.postgrest_acl_probe()
+RETURNS integer
+LANGUAGE sql
+AS $$ SELECT 1 $$;
+
+GRANT ALL ON SEQUENCE public.postgrest_acl_probe_seq TO anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.postgrest_acl_probe() TO PUBLIC, anon, authenticated, service_role;
+
+
+-- Include materialized views with explicit column ACLs in the migration contract.
+CREATE MATERIALIZED VIEW public.postgrest_acl_probe_mv AS
+  SELECT 1::integer AS id;
+GRANT SELECT (id) ON TABLE public.postgrest_acl_probe_mv TO anon, authenticated;

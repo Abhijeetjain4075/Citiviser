@@ -1,10 +1,13 @@
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
   hasOAuthClientIdClaim,
+  isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
+  type OwnInquiryRow,
+  toMcpInquiries,
   toPublicVenue,
   toPublicVenueSearchResult,
 } from "./domain.ts";
@@ -165,4 +168,106 @@ Deno.test("search projection preserves an explicit unknown host-supplied unit", 
     priceUnitFixture("Venue", "unknown"),
   );
   assertEquals(result.priceUnit, "unknown");
+});
+
+Deno.test("canonical inquiry identity requires one active exact UID crosswalk", () => {
+  const authUid = "20000000-0000-4000-8000-000000000001";
+  const canonical = {
+    id: authUid,
+    supabase_uid: authUid,
+    deleted_at: null,
+  };
+
+  assert(isCanonicalAuthProfile([canonical], authUid));
+  assertFalse(isCanonicalAuthProfile([], authUid));
+  assertFalse(isCanonicalAuthProfile(null, authUid));
+  assertFalse(isCanonicalAuthProfile(undefined, authUid));
+  assertFalse(isCanonicalAuthProfile([canonical, canonical], authUid));
+  assertFalse(isCanonicalAuthProfile([{
+    id: "legacy-firebase-uid",
+    supabase_uid: authUid,
+    deleted_at: null,
+  }], authUid));
+  assertFalse(isCanonicalAuthProfile([{
+    id: authUid,
+    supabase_uid: "another-auth-uid",
+    deleted_at: null,
+  }], authUid));
+  assertFalse(isCanonicalAuthProfile([{
+    id: authUid,
+    supabase_uid: authUid,
+    deleted_at: "2026-11-01T00:00:00.000Z",
+  }], authUid));
+  assertFalse(isCanonicalAuthProfile([canonical], ""));
+});
+
+Deno.test("MCP inquiry projection exposes only the fixed guest-safe fields", () => {
+  const row = {
+    id: "lead-123",
+    venue_id: "venue-456",
+    event_date: "2027-04-12",
+    guest_count: 120,
+    event_type: "Wedding",
+    status: "quoted",
+    host_quote_amount: "250000.00",
+    expires_at: "2027-04-01T10:00:00.000Z",
+    created_at: "2026-11-03T10:00:00.000Z",
+    owner_uid: "host-private-uid",
+    guest_uid: "caller-uid",
+    guest_name: "Private Guest Name",
+    guest_email: "guest@example.test",
+    guest_phone: "+919999999999",
+    message: "Private inquiry message",
+    host_quote: "Private quote terms",
+    read_by_host: true,
+    metadata: { secret: "must not escape" },
+  } as unknown as OwnInquiryRow;
+
+  const result = toMcpInquiries([row]);
+  assertEquals(result.inquiries, [{
+    id: "lead-123",
+    venueId: "venue-456",
+    eventDate: "2027-04-12",
+    guestCount: 120,
+    eventType: "Wedding",
+    status: "quoted",
+    quoteAmountINR: 250000,
+    expiresAt: "2027-04-01T10:00:00.000Z",
+    createdAt: "2026-11-03T10:00:00.000Z",
+  }]);
+  const inquiry = result.inquiries[0];
+  assert(inquiry);
+  for (
+    const key of [
+      "ownerUid",
+      "guestUid",
+      "guestEmail",
+      "guestPhone",
+      "message",
+      "hostQuote",
+      "metadata",
+    ]
+  ) {
+    assertFalse(key in inquiry);
+  }
+});
+
+Deno.test("MCP inquiry projection normalizes invalid quote and guest count safely", () => {
+  const rows: OwnInquiryRow[] = [{
+    id: "lead-124",
+    venue_id: "venue-456",
+    event_date: "2027-04-12",
+    guest_count: -1,
+    event_type: "Wedding\u0000",
+    status: "quoted\nforged",
+    host_quote_amount: "not-a-number",
+    expires_at: null,
+    created_at: "2026-11-03T10:00:00.000Z",
+  }];
+
+  const result = toMcpInquiries(rows);
+  assertEquals(result.inquiries[0]?.guestCount, 0);
+  assertEquals(result.inquiries[0]?.quoteAmountINR, null);
+  assertEquals(result.inquiries[0]?.eventType, "Wedding");
+  assertEquals(result.inquiries[0]?.status, "quotedforged");
 });

@@ -71,13 +71,17 @@ describe("0009 relational integrity migration", () => {
   });
 
   it("registers migration 0009 after admin lead queue migration 0008", () => {
-    expect(journal.entries.at(-1)).toMatchObject({
-      idx: 9,
-      tag: "0009_restore_relational_integrity_constraints",
-    });
-    expect(journal.entries.at(-2)).toMatchObject({
-      idx: 8,
-      tag: "0008_admin_lead_queue_index",
-    });
+    const migration0008 = journal.entries.find((entry) =>
+      entry.tag === "0008_admin_lead_queue_index"
+    );
+    const migration0009 = journal.entries.find((entry) =>
+      entry.tag === "0009_restore_relational_integrity_constraints"
+    );
+
+    expect(migration0008).toMatchObject({ idx: 8 });
+    expect(migration0009).toMatchObject({ idx: 9 });
+    expect(journal.entries.indexOf(migration0009!)).toBe(
+      journal.entries.indexOf(migration0008!) + 1
+    );
   });
 });

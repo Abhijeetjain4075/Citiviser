@@ -6,6 +6,26 @@ export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "confirmed",
 ] as const;
 
+/**
+ * A lead's guest_uid references public.users.id. Resolve that identity only
+ * when exactly one active canonical row maps this verified Auth subject.
+ * The caller queries by supabase_uid with limit(2), including deleted rows,
+ * so duplicate historical mappings fail closed.
+ */
+export function isCanonicalAuthProfile(
+  value: unknown,
+  authUserId: string,
+): boolean {
+  if (!authUserId || !Array.isArray(value) || value.length !== 1) return false;
+  const row = value[0];
+  if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+  const profile = row as Record<string, unknown>;
+  // poka-yoke: a legacy UID/email collision must never resolve to another profile.
+  return profile.id === authUserId &&
+    profile.supabase_uid === authUserId &&
+    profile.deleted_at === null;
+}
+
 export function hasOAuthClientIdClaim(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const clientId = (value as Record<string, unknown>).client_id;
@@ -75,6 +95,64 @@ function safeText(value: unknown, maxLength: number): string {
     return !(codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f));
   }).join("");
   return withoutControls.trim().slice(0, maxLength);
+}
+
+export type OwnInquiryRow = {
+  id: string;
+  venue_id: string;
+  event_date: string;
+  guest_count: number;
+  event_type: string;
+  status: string;
+  host_quote_amount: string | null;
+  expires_at: string | null;
+  created_at: string;
+};
+
+export type McpInquiry = {
+  id: string;
+  venueId: string;
+  eventDate: string;
+  guestCount: number;
+  eventType: string;
+  status: string;
+  quoteAmountINR: number | null;
+  expiresAt: string | null;
+  createdAt: string;
+};
+
+/**
+ * The database query must already be filtered by the verified canonical guest
+ * UID. This second projection is an allowlist: extra DB columns can never leak
+ * through MCP even if a future query becomes broader.
+ */
+export function toMcpInquiries(rows: readonly OwnInquiryRow[]): {
+  inquiries: McpInquiry[];
+} {
+  return {
+    inquiries: rows.map((row) => {
+      const quote = row.host_quote_amount === null
+        ? null
+        : Number(row.host_quote_amount);
+      return {
+        id: safeText(row.id, 120),
+        venueId: safeText(row.venue_id, 120),
+        eventDate: safeText(row.event_date, 10),
+        guestCount: Number.isInteger(row.guest_count) && row.guest_count > 0
+          ? row.guest_count
+          : 0,
+        eventType: safeText(row.event_type, 60),
+        status: safeText(row.status, 40),
+        quoteAmountINR: quote !== null && Number.isFinite(quote) && quote > 0
+          ? quote
+          : null,
+        expiresAt: row.expires_at === null
+          ? null
+          : safeText(row.expires_at, 64) || null,
+        createdAt: safeText(row.created_at, 64),
+      };
+    }),
+  };
 }
 
 function safeHttpsUrl(value: unknown): string | null {

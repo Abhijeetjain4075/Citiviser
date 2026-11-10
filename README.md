@@ -201,7 +201,6 @@ Copy `.env.example` to `.env.local` and fill in the values.
 | `SUPABASE_SERVICE_ROLE_KEY` | **server-only** | Service role key — bypasses RLS; never expose |
 | `SUPABASE_JWT_SECRET` | **server-only** | HS256 secret used to verify session JWTs (required in production) |
 | `NEXT_PUBLIC_SUPABASE_PROJECT_REF` | public | Optional; derived from the URL when unset |
-| `NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED` | public | Optional; `true` enables Supabase Realtime channels for notifications |
 | `DATABASE_URL` | **server-only** | Postgres connection string (use the Supabase transaction pooler URL on Vercel) |
 
 ### AI & Media

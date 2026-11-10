@@ -172,3 +172,9 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0009_restore_relational_integrity_constraints.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0009_relational_integrity_verify.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0009_relational_integrity_behavior.sql
+
+          # Disable the direct PostgREST business-data surface only after the
+          # MCP inquiry reader uses its verified server-only admin client.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0010_postgrest_privileges_verify.sql

@@ -9,10 +9,13 @@ import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
   hasOAuthClientIdClaim,
+  isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
+  type OwnInquiryRow,
   type PublicVenueRow,
+  toMcpInquiries,
   toPublicVenue,
   toPublicVenueSearchResult,
 } from "./domain.ts";
@@ -584,12 +587,43 @@ const handleWithOAuthPipeline = pipeline(
               return authRequired(resourceMetadataUrl);
             }
 
-            const { data, error } = await userContext!.supabase
+            const admin = getAdminClient();
+            if (!admin) {
+              return toolError("Your inquiries are temporarily unavailable.");
+            }
+
+            // The browser-role token proves identity only; it never gets a
+            // PostgREST business-data read. Resolve the guest FK to exactly one
+            // canonical application profile through the server-only admin client.
+            // Do not filter soft-deleted rows here: doing so could hide an old
+            // duplicate UID mapping and incorrectly make an ambiguous identity pass.
+            const { data: profiles, error: profileError } = await admin
+              .from("users")
+              .select("id,supabase_uid,deleted_at")
+              .eq("supabase_uid", authData.user.id)
+              .limit(2);
+
+            if (profileError) {
+              return toolError("Your Citiviser profile could not be verified.");
+            }
+            const canonicalProfileId = isCanonicalAuthProfile(
+                profiles,
+                authData.user.id,
+              )
+              ? profiles[0]?.id
+              : null;
+            if (!canonicalProfileId) {
+              return toolError(
+                "Your Citiviser profile is not securely linked yet. Complete profile verification before retrieving inquiries.",
+              );
+            }
+
+            const { data, error } = await admin
               .from("leads")
               .select(
                 "id,venue_id,event_date,guest_count,event_type,status,host_quote_amount,expires_at,created_at",
               )
-              .eq("guest_uid", authData.user.id)
+              .eq("guest_uid", canonicalProfileId)
               .is("deleted_at", null)
               .order("created_at", { ascending: false })
               .limit(limit);
@@ -598,23 +632,7 @@ const handleWithOAuthPipeline = pipeline(
               return toolError("Your inquiries are temporarily unavailable.");
             }
 
-            const output = {
-              inquiries: data.map((row) => ({
-                id: String(row.id),
-                venueId: String(row.venue_id),
-                eventDate: String(row.event_date),
-                guestCount: Number(row.guest_count),
-                eventType: String(row.event_type),
-                status: String(row.status),
-                quoteAmountINR: row.host_quote_amount === null
-                  ? null
-                  : Number(row.host_quote_amount),
-                expiresAt: row.expires_at === null
-                  ? null
-                  : String(row.expires_at),
-                createdAt: String(row.created_at),
-              })),
-            };
+            const output = toMcpInquiries(data as unknown as OwnInquiryRow[]);
             return textResult(output, JSON.stringify(output));
           } catch {
             return toolError("Your inquiries are temporarily unavailable.");
