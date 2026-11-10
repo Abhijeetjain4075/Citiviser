@@ -378,8 +378,10 @@ export async function reviewVenueClaimRequest(
           eq(auditLog.targetId, claimRequest.venueId),
           eq(auditLog.actorUid, claimRequest.claimantUid),
           sql`${auditLog.metadata}->>'requestId' = ${data.requestId}`,
-        ))
-        .limit(1);
+        ));
+      if (requestAuditRows.length !== 1) {
+        return { success: false, error: "The original claim audit record is missing or ambiguous. This claim requires manual identity reconciliation." };
+      }
       claimantEmail = requestAuditRows[0]?.actorEmail?.trim().toLowerCase() ?? null;
       if (!claimantEmail) {
         return { success: false, error: "The original verified request email is unavailable. This claim requires manual identity reconciliation." };
