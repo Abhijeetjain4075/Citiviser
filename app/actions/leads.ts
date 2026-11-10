@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
 import { dbAtomic } from "@/db/client";
-import { leads, venues } from "@/db/schema";
+import { leads, users, venues } from "@/db/schema";
 import { generateId } from "@/lib/id";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getOptionalCaller } from "@/lib/auth";
@@ -122,8 +122,32 @@ export async function submitLead(
       if (!venue || venue.deletedAt) {
         throw new LeadRequestError("This venue is no longer listed.");
       }
-      if (venue.status !== "published" || !venue.ownerUid) {
+      if (venue.status !== "published" || !venue.verified || !venue.ownerUid || !venue.priceUnit) {
         throw new LeadRequestError("This venue is not accepting inquiries right now.");
+      }
+
+      const ownerRows = await tx
+        .select({
+          id: users.id,
+          supabaseUid: users.supabaseUid,
+          role: users.role,
+          isHost: users.isHost,
+          deletedAt: users.deletedAt,
+        })
+        .from(users)
+        .where(eq(users.id, venue.ownerUid))
+        .limit(1)
+        .for("update");
+      const owner = ownerRows[0];
+      if (
+        !owner ||
+        owner.deletedAt ||
+        owner.id !== venue.ownerUid ||
+        owner.supabaseUid !== venue.ownerUid ||
+        !owner.isHost ||
+        (owner.role !== "host" && owner.role !== "admin")
+      ) {
+        throw new LeadRequestError("This venue's host account is not currently eligible to receive inquiries.");
       }
 
       // Capacity is re-read from the same locked row used for the transaction.
