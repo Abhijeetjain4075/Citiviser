@@ -72,7 +72,7 @@ BEGIN
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = 'public'
-       AND c.relkind IN ('r', 'p', 'v', 'f')
+       AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
      ORDER BY c.relname
   LOOP
     SELECT string_agg(format('%I', a.attname), ', ' ORDER BY a.attnum)
@@ -89,6 +89,14 @@ BEGIN
         relation.relation_oid
       );
     END IF;
+
+    -- Do not depend on ALL TABLES IN SCHEMA including every table-like
+    -- relation class: explicitly revoke object ACLs from views/materialized
+    -- views/foreign tables as well as the ordinary and partitioned tables.
+    EXECUTE format(
+      'REVOKE ALL PRIVILEGES ON TABLE %s FROM PUBLIC, anon, authenticated',
+      relation.relation_oid
+    );
   END LOOP;
 END
 $revoke_column_acl$;
