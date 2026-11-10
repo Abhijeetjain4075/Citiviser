@@ -57,13 +57,15 @@ export function parseOAuthClientIdAllowlist(
     if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 100) {
       return new Set<string>();
     }
-    if (!parsed.every((item) =>
-      typeof item === "string" &&
-      item.length > 0 &&
-      item.length <= 2048 &&
-      item === item.trim() &&
-      !/[\u0000-\u001f\u007f-\u009f]/.test(item)
-    )) {
+    if (
+      !parsed.every((item) =>
+        typeof item === "string" &&
+        item.length > 0 &&
+        item.length <= 2048 &&
+        item === item.trim() &&
+        !/[\u0000-\u001f\u007f-\u009f]/.test(item)
+      )
+    ) {
       return new Set<string>();
     }
     return new Set<string>(parsed);
