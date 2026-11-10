@@ -9,7 +9,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServer: mocks.getSupabaseServer }));
 vi.mock("@/db/client", () => ({ getDb: mocks.getDb }));
 
-import { assertVerifiedAuthIdentity, assertVerifiedHostAuthIdentity, promoteHostRole } from "./hostRole";
+import { assertCanonicalActiveHostProfile, assertVerifiedAuthIdentity, assertVerifiedHostAuthIdentity, promoteHostRole } from "./hostRole";
 
 function setup(options: {
   metadata?: Record<string, unknown>;
@@ -199,6 +199,62 @@ describe("promoteHostRole", () => {
 
     await expect(promoteHostRole(" ")).rejects.toThrow(/Host access could not be synchronized/);
     expect(mocks.getSupabaseServer).not.toHaveBeenCalled();
+    expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+});
+
+describe("assertCanonicalActiveHostProfile", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function setupProfile(row: unknown) {
+    const limit = vi.fn().mockResolvedValue(row ? [row] : []);
+    const where = vi.fn().mockReturnValue({ limit });
+    const from = vi.fn().mockReturnValue({ where });
+    const select = vi.fn().mockReturnValue({ from });
+    mocks.getDb.mockReturnValue({ select });
+    return { select, from, where, limit };
+  }
+
+  it("accepts one active canonical host profile", async () => {
+    const query = setupProfile({
+      id: "host-123",
+      supabaseUid: "host-123",
+      role: "host",
+      isHost: true,
+      deletedAt: null,
+    });
+
+    await expect(assertCanonicalActiveHostProfile("host-123")).resolves.toBeUndefined();
+    expect(query.where).toHaveBeenCalled();
+    expect(query.limit).toHaveBeenCalledWith(1);
+  });
+
+  it("accepts the canonical admin profile for admin-owned seed listings", async () => {
+    setupProfile({
+      id: "admin-123",
+      supabaseUid: "admin-123",
+      role: "admin",
+      isHost: true,
+      deletedAt: null,
+    });
+
+    await expect(assertCanonicalActiveHostProfile("admin-123")).resolves.toBeUndefined();
+  });
+
+  it.each([
+    null,
+    { id: "host-123", supabaseUid: "legacy-uid", role: "host", isHost: true, deletedAt: null },
+    { id: "host-123", supabaseUid: "host-123", role: "customer", isHost: false, deletedAt: null },
+    { id: "host-123", supabaseUid: "host-123", role: "host", isHost: true, deletedAt: new Date() },
+  ])("rejects missing, mismatched, demoted or deleted host profiles", async (row) => {
+    setupProfile(row);
+
+    await expect(assertCanonicalActiveHostProfile("host-123"))
+      .rejects.toThrow(/active canonical host profile/i);
+  });
+
+  it("rejects invalid UIDs without querying the database", async () => {
+    await expect(assertCanonicalActiveHostProfile(" ")).rejects.toThrow(/canonical active host profile/i);
     expect(mocks.getDb).not.toHaveBeenCalled();
   });
 });
