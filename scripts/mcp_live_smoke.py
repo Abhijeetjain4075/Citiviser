@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Read-only production MCP smoke checks. No user token, data read, or mutation."""
+import json
+import os
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+MCP_URL = os.environ.get(
+    "CITIVISER_MCP_URL",
+    "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp",
+).rstrip("/")
+ISSUER = "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1"
+PROTO = "2025-11-25"
+EXPECTED_TOOLS = {
+    "search_venues", "get_venue_details", "check_availability", "get_my_inquiries"
+}
+BASE = {
+    "accept": "application/json, text/event-stream",
+    "mcp-protocol-version": PROTO,
+}
+failures = 0
+warnings = 0
+
+
+def report(kind, name, detail):
+    global failures, warnings
+    print(f"[{kind}] {name}: {detail}", flush=True)
+    if kind == "FAIL":
+        failures += 1
+    elif kind == "WARN":
+        warnings += 1
+
+
+def http(url, method="GET", payload=None, headers=None):
+    data = payload
+    if isinstance(payload, dict):
+        data = json.dumps(payload, separators=(",", ":")).encode()
+    req = Request(url, data=data, headers=headers or {}, method=method)
+    try:
+        with urlopen(req, timeout=15) as response:
+            return response.status, response.headers, response.read()
+    except HTTPError as error:
+        return error.code, error.headers, error.read()
+
+
+def parse(headers, body):
+    text = body.decode("utf-8", errors="replace")
+    if "text/event-stream" in headers.get("content-type", "").lower():
+        for line in text.splitlines():
+            if line.startswith("data:"):
+                try:
+                    value = json.loads(line[5:].strip())
+                    return value if isinstance(value, dict) else None
+                except json.JSONDecodeError:
+                    continue
+        return None
+    try:
+        value = json.loads(text)
+        return value if isinstance(value, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
+def post(payload):
+    return http(
+        MCP_URL, "POST", payload,
+        {**BASE, "content-type": "application/json"},
+    )
+
+
+def check(name, ok, detail):
+    report("PASS" if ok else "FAIL", name, detail)
+
+
+def main():
+    print(f"Citiviser MCP read-only smoke: {MCP_URL}", flush=True)
+
+    try:
+        status, headers, _ = http(
+            MCP_URL, "OPTIONS",
+            headers={
+                "origin": "https://chatgpt.com",
+                "access-control-request-method": "POST",
+                "access-control-request-headers":
+                    "authorization,content-type,mcp-session-id,mcp-protocol-version",
+            },
+        )
+        methods = headers.get("access-control-allow-methods", "").upper()
+        check(
+            "CORS preflight",
+            status == 204 and headers.get("access-control-allow-origin") == "*"
+            and "POST" in methods,
+            f"HTTP {status}; methods={methods!r}",
+        )
+    except Exception as error:
+        report("FAIL", "CORS preflight", f"{type(error).__name__}: {error}")
+
+    try:
+        status, headers, body = http(MCP_URL + "/oauth-protected-resource")
+        meta = parse(headers, body)
+        ok = (
+            status == 200 and meta is not None
+            and meta.get("resource") == MCP_URL
+            and ISSUER in meta.get("authorization_servers", [])
+            and meta.get("bearer_methods_supported") == ["header"]
+        )
+        check(
+            "Protected-resource metadata", ok,
+            f"HTTP {status}; resource={meta.get('resource') if meta else None!r}",
+        )
+    except Exception as error:
+        report("FAIL", "Protected-resource metadata", f"{type(error).__name__}: {error}")
+
+    try:
+        discovery_url = (
+            "https://ckdcdelruphylesnmwjv.supabase.co/"
+            ".well-known/oauth-authorization-server/auth/v1"
+        )
+        status, headers, body = http(discovery_url)
+        discovery = parse(headers, body)
+        grants = discovery.get("grant_types_supported", []) if discovery else []
+        pkce = discovery.get("code_challenge_methods_supported", []) if discovery else []
+        scopes = discovery.get("scopes_supported", []) if discovery else []
+        ok = (
+            status == 200 and discovery is not None
+            and discovery.get("issuer") == ISSUER
+            and bool(discovery.get("authorization_endpoint"))
+            and bool(discovery.get("token_endpoint"))
+            and bool(discovery.get("jwks_uri"))
+            and "authorization_code" in grants
+            and "refresh_token" in grants
+            and "offline_access" in scopes
+            and "S256" in pkce
+        )
+        check("OAuth discovery baseline", ok, f"HTTP {status}; grants={grants}; PKCE={pkce}")
+        if discovery is not None:
+            if not discovery.get("registration_endpoint"):
+                report("WARN", "DCR", "No registration_endpoint is advertised.")
+            if discovery.get("client_id_metadata_document_supported") is not True:
+                report("WARN", "CIMD", "Client ID Metadata Documents are not advertised.")
+            if "plain" in pkce:
+                report("WARN", "PKCE policy", "Issuer also advertises plain; clients must use S256.")
+    except Exception as error:
+        report("FAIL", "OAuth discovery baseline", f"{type(error).__name__}: {error}")
+
+    initialized = False
+    descriptors = []
+    try:
+        status, headers, body = post({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {
+                "protocolVersion": PROTO, "capabilities": {},
+                "clientInfo": {"name": "citiviser-live-smoke", "version": "1.0.0"},
+            },
+        })
+        response = parse(headers, body)
+        initialized = (
+            status == 200 and response is not None and "error" not in response
+            and response.get("result", {}).get("protocolVersion") == PROTO
+            and response.get("result", {}).get("serverInfo", {}).get("name") == "citiviser"
+        )
+        check(
+            "MCP initialize", initialized,
+            f"HTTP {status}; protocol={response.get('result', {}).get('protocolVersion') if response else None!r}",
+        )
+    except Exception as error:
+        report("FAIL", "MCP initialize", f"{type(error).__name__}: {error}")
+
+    if initialized:
+        try:
+            status, _, _ = post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            check("Initialized notification", status in (200, 202, 204), f"HTTP {status}")
+        except Exception as error:
+            report("FAIL", "Initialized notification", f"{type(error).__name__}: {error}")
+
+        try:
+            status, headers, body = post({
+                "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {},
+            })
+            response = parse(headers, body)
+            descriptors = response.get("result", {}).get("tools", []) if response else []
+            names = {tool.get("name") for tool in descriptors if isinstance(tool, dict)}
+            ok = (
+                status == 200 and names == EXPECTED_TOOLS
+                and len(descriptors) == len(EXPECTED_TOOLS)
+                and all(
+                    isinstance(tool.get("securitySchemes"), list)
+                    and any(
+                        isinstance(scheme, dict)
+                        and scheme.get("type") == "oauth2"
+                        and {"openid", "offline_access"}.issubset(set(scheme.get("scopes", [])))
+                        for scheme in tool["securitySchemes"]
+                    )
+                    and tool.get("annotations", {}).get("readOnlyHint") is True
+                    and tool.get("annotations", {}).get("destructiveHint") is False
+                    for tool in descriptors
+                )
+            )
+            check("Tool descriptors", ok, f"HTTP {status}; tools={sorted(str(x) for x in names)}")
+        except Exception as error:
+            report("FAIL", "Tool descriptors", f"{type(error).__name__}: {error}")
+
+    args = {
+        "search_venues": {"limit": 1},
+        "get_venue_details": {"venueId": "citiviser-live-smoke-nonexistent"},
+        "check_availability": {
+            "venueId": "citiviser-live-smoke-nonexistent", "eventDate": "2099-12-31",
+        },
+        "get_my_inquiries": {"limit": 1},
+    }
+    if initialized and descriptors:
+        for request_id, name in enumerate(sorted(EXPECTED_TOOLS), 10):
+            try:
+                status, headers, body = post({
+                    "jsonrpc": "2.0", "id": request_id, "method": "tools/call",
+                    "params": {"name": name, "arguments": args[name]},
+                })
+                response = parse(headers, body)
+                result = response.get("result", {}) if response else {}
+                challenge = result.get("_meta", {}).get("mcp/www_authenticate", [])
+                denied = (
+                    status == 200 and result.get("isError") is True
+                    and isinstance(challenge, list) and len(challenge) == 1
+                    and "resource_metadata=" in challenge[0]
+                    and not result.get("structuredContent")
+                )
+                check(
+                    "Anonymous denial: " + name, denied,
+                    f"HTTP {status}; isError={result.get('isError')}; "
+                    f"challenge-count={len(challenge) if isinstance(challenge, list) else 0}; "
+                    f"structured-data={bool(result.get('structuredContent'))}",
+                )
+            except Exception as error:
+                report("FAIL", "Anonymous denial: " + name, f"{type(error).__name__}: {error}")
+
+    try:
+        status, _, _ = http(MCP_URL, "GET", headers=BASE)
+        check("Unsupported GET rejection", status == 405, f"HTTP {status}")
+    except Exception as error:
+        report("FAIL", "Unsupported GET rejection", f"{type(error).__name__}: {error}")
+
+    try:
+        status, headers, body = http(
+            MCP_URL, "POST", b"{not-json",
+            {**BASE, "content-type": "application/json"},
+        )
+        response = parse(headers, body)
+        ok = status == 400 and response is not None and response.get("error", {}).get("code") == -32700
+        check("Malformed JSON rejection", ok, f"HTTP {status}")
+    except Exception as error:
+        report("FAIL", "Malformed JSON rejection", f"{type(error).__name__}: {error}")
+
+    try:
+        status, headers, body = post({
+            "jsonrpc": "1.0", "id": 77, "method": "tools/list", "params": {},
+        })
+        response = parse(headers, body)
+        ok = status == 400 and response is not None and response.get("error", {}).get("code") == -32600
+        check("Invalid JSON-RPC rejection", ok, f"HTTP {status}")
+    except Exception as error:
+        report("FAIL", "Invalid JSON-RPC rejection", f"{type(error).__name__}: {error}")
+
+    print(
+        f"SUMMARY: failures={failures}, warnings={warnings}; "
+        "authenticated_oauth=NOT_TESTED; booking_write=NOT_EXPOSED",
+        flush=True,
+    )
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (URLError, TimeoutError, OSError) as error:
+        print(f"[FAIL] Live endpoint unavailable: {type(error).__name__}: {error}", flush=True)
+        sys.exit(1)
