@@ -6,6 +6,7 @@ import {
   isWithinMaxPriceINR,
   matchesGuestCapacity,
   toPublicVenue,
+  toPublicVenueSearchResult,
 } from "./domain.ts";
 import { assert, assertEquals, assertFalse } from "@std/assert";
 
@@ -110,4 +111,59 @@ Deno.test("OAuth MCP authorization requires a bounded client_id claim", () => {
   assertFalse(hasOAuthClientIdClaim({ client_id: "   " }));
   assertFalse(hasOAuthClientIdClaim({ client_id: 123 }));
   assertFalse(hasOAuthClientIdClaim({ client_id: "x".repeat(256) }));
+});
+
+
+function priceUnitFixture(listingType: string, priceUnit: string | null) {
+  return toPublicVenue({
+    id: "venue-price-unit-test",
+    slug: "price-unit-test",
+    property_name: "Price Unit Test Listing",
+    property_type: "Other",
+    listing_type: listingType,
+    city: "Delhi",
+    state: "Delhi",
+    price: "25000",
+    price_unit: priceUnit,
+    min_guest_capacity: null,
+    max_guest_capacity: null,
+    cover_image: null,
+    images: null,
+    amenities: null,
+    description: null,
+    short_desc: null,
+    cancellation_policy: null,
+    owner_uid: null,
+  });
+}
+
+Deno.test("search projection preserves host-supplied Venue and Stay price units", () => {
+  const cases = [
+    ["Venue", "per_event"],
+    ["Stay", "per_night"],
+  ] as const;
+
+  for (const [listingType, suppliedUnit] of cases) {
+    const result = toPublicVenueSearchResult(
+      priceUnitFixture(listingType, suppliedUnit),
+    );
+    assertEquals(result.listingType, listingType);
+    assertEquals(result.priceUnit, suppliedUnit);
+  }
+});
+
+Deno.test("search projection preserves missing units as null without inference", () => {
+  for (const listingType of ["Venue", "Stay"]) {
+    const result = toPublicVenueSearchResult(
+      priceUnitFixture(listingType, null),
+    );
+    assertEquals(result.priceUnit, null);
+  }
+});
+
+Deno.test("search projection preserves an explicit unknown host-supplied unit", () => {
+  const result = toPublicVenueSearchResult(
+    priceUnitFixture("Venue", "unknown"),
+  );
+  assertEquals(result.priceUnit, "unknown");
 });
