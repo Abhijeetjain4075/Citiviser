@@ -220,6 +220,17 @@ describe("secure venue claim request workflow", () => {
     expect(mocks.assertVerifiedAuthIdentity).toHaveBeenCalledWith("host-123", "host@example.test");
   });
 
+  it("fails closed when the Auth email is verified but the profile UID crosswalk is noncanonical", async () => {
+    mocks.getUserById.mockResolvedValue({ ...profile, supabaseUid: "legacy-firebase-uid" });
+
+    const result = await submitVenueClaimRequest(requestForm());
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/canonical account profile/i);
+    expect(mocks.assertVerifiedAuthIdentity).toHaveBeenCalledWith("host-123", "host@example.test");
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
   it("fails closed when current Supabase Auth email verification is unavailable", async () => {
     mocks.assertVerifiedAuthIdentity.mockRejectedValueOnce(new Error("not confirmed"));
 
@@ -339,6 +350,21 @@ describe("secure venue claim request workflow", () => {
     expect(result.error).toMatch(/evidence must be reviewed/i);
     expect(mocks.getDb).not.toHaveBeenCalled();
     expect(mocks.promoteHostRole).not.toHaveBeenCalled();
+  });
+
+  it("blocks approval when the immutable request-email audit record is missing", async () => {
+    setupReviewQueries([[requestRow], []]);
+    const { tx, insertValues, updateSet } = setupTransaction([]);
+
+    const result = await reviewVenueClaimRequest(reviewForm("approved"));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/original verified request email is unavailable/i);
+    expect(mocks.assertVerifiedAuthIdentity).not.toHaveBeenCalled();
+    expect(mocks.promoteHostRole).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(updateSet).not.toHaveBeenCalled();
+    expect(insertValues).not.toHaveBeenCalled();
   });
 
   it("blocks approval if the live Auth email no longer matches the audited request email", async () => {
