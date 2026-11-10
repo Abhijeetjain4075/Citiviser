@@ -14,6 +14,7 @@ import {
   matchesGuestCapacity,
   type PublicVenueRow,
   toPublicVenue,
+  toPublicVenueSearchResult,
 } from "./domain.ts";
 
 const PUBLIC_VENUE_COLUMNS = [
@@ -133,7 +134,7 @@ const handleWithOAuthPipeline = pipeline(
         {
           title: "Search Citiviser venues and stays",
           description:
-            "Find only published, admin-verified, host-owned Citiviser event venues and stays. Results contain public listing details only. No booking or inquiry is created.",
+            "Find only published, admin-verified, host-owned Citiviser event venues and stays. The price and unit are host-supplied indicative listing data, not a verified quote, price guarantee, or booking confirmation; a missing unit remains unknown. Results contain public listing details only. No booking or inquiry is created.",
           inputSchema: z.object({
             city: z.string().trim().min(1).max(80).optional(),
             category: z.enum(CATEGORY_VALUES).optional(),
@@ -150,6 +151,7 @@ const handleWithOAuthPipeline = pipeline(
               listingType: z.string(),
               city: z.string().nullable(),
               priceINR: z.number().nullable(),
+              priceUnit: z.string().nullable(),
               url: z.string(),
             })),
             totalReturned: z.number().int(),
@@ -289,15 +291,7 @@ const handleWithOAuthPipeline = pipeline(
 
             const venues = matchingVenues.slice(0, limit);
             const output = {
-              venues: venues.map((venue) => ({
-                id: venue.id,
-                name: venue.name,
-                category: venue.category,
-                listingType: venue.listingType,
-                city: venue.city,
-                priceINR: venue.priceINR,
-                url: venue.url,
-              })),
+              venues: venues.map(toPublicVenueSearchResult),
               totalReturned: venues.length,
               truncated,
             };
@@ -549,9 +543,9 @@ const handleWithOAuthPipeline = pipeline(
       server.registerTool(
         "get_my_inquiries",
         {
-          title: "Get my Citiviser inquiries",
+          title: "Get my submitted Citiviser inquiries",
           description:
-            "List the signed-in user's own inquiry and quote-request status. This never returns another user's inquiries or private host contact/payment information.",
+            "Return only inquiries submitted by the authenticated guest account. This is not a host inbox and does not include inbound inquiries for venues you host. It never returns another guest's records or private host contact, UPI, or payment evidence.",
           inputSchema: z.object({
             limit: z.number().int().min(1).max(25).default(10),
           }).strict(),
