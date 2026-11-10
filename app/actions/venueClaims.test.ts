@@ -66,11 +66,17 @@ function setupReviewQueries(rows: unknown[][]) {
   const queue = [...rows];
   const select = vi.fn(() => {
     const selected = queue.shift() ?? [];
-    return {
+    const query = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue(selected),
+      limit: vi.fn().mockImplementation(() => Promise.resolve(selected)),
+      // Drizzle queries are thenable after WHERE; the audit lookup intentionally
+      // has no LIMIT so duplicate rows remain observable to the fail-closed check.
+      then: vi.fn((resolve: (value: unknown[]) => unknown) =>
+        Promise.resolve(selected).then(resolve)
+      ),
     };
+    return query;
   });
   mocks.getDb.mockReturnValue({ select });
   return select;
@@ -359,7 +365,7 @@ describe("secure venue claim request workflow", () => {
     const result = await reviewVenueClaimRequest(reviewForm("approved"));
 
     expect(result.success).toBe(false);
-    expect(result.error).toMatch(/original verified request email is unavailable/i);
+    expect(result.error).toMatch(/audit record is missing or ambiguous/i);
     expect(mocks.assertVerifiedAuthIdentity).not.toHaveBeenCalled();
     expect(mocks.promoteHostRole).not.toHaveBeenCalled();
     expect(tx.update).not.toHaveBeenCalled();
