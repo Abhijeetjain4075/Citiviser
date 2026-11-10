@@ -14,3 +14,6 @@
 [2026-09-25] P46 degraded-mode: blog detail URLs gated out of sitemap+feed (all /blog/[slug] 500 live incl. nonexistent; cause needs Vercel function logs). REVERT gates when re-probe green. Owner: share function log for one slug OR a valid Vercel token.
 
 [2026-09-25] P47 media audit (Cloudinary dxkbnsc8e, read-only): 8 orphaned citiviser/venues/temp_* uploads (never finalized; venues show fallbacks), 7 duplicate 2MB root PNGs, no citiviser/blog/ folder. No destructive ops taken. Owner actions: finalize/purge temps in Cloudinary dashboard, adopt citiviser/blog/ for post covers.
+
+
+[2026-11-10] RESOLVED: Supabase browser Postgres-Realtime notification subscription retired in the application. The public Data API is being locked to authenticated Next.js endpoints/server-only MCP reads; browser access to public.notifications must not be restored just to deliver websocket events. Notification updates remain on adaptive authenticated HTTP polling. Removed NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED and the stale enablement task above. Revisit only with a server-mediated realtime design that preserves least privilege.
