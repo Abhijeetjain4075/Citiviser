@@ -7,7 +7,7 @@
 [2026-07-05] OPEN: Vercel Speed Insights score investigation — deferred pending founder sharing the actual per-metric (LCP/CLS/INP) breakdown; broad guessing across the codebase was judged a worse use of effort than targeting the real bottleneck once visible.
 
 [2026-09-01] OPEN: Apply migration 0003_booking_integrity to production DB — `npm run db:migrate` with DATABASE_URL set (Vercel env is API-masked; cannot be run by tooling without owner credentials). Code is forward-compatible until applied. Owner action required.
-[2026-09-01] OPEN: Enable Supabase Realtime for instant notification badges — set NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED=true and add the notifications table to the supabase_realtime publication. Polling fallback keeps the bell live meanwhile.
+[2026-09-01] SUPERSEDED (2026-11-10): Enable Supabase Realtime for instant notification badges — retired in favour of least-privilege authenticated HTTP polling. Do not re-enable browser Postgres Changes without a server-mediated authorization design.
 
 [2026-09-25] P44 final sweep: prod smoke all-200 (/, /venues, /robots.txt, /sitemap.xml, /feed.xml, /api/health on citiviser.vercel.app). tsc clean, 42 unit pass, build green, lint 0 errors.
 
@@ -16,4 +16,4 @@
 [2026-09-25] P47 media audit (Cloudinary dxkbnsc8e, read-only): 8 orphaned citiviser/venues/temp_* uploads (never finalized; venues show fallbacks), 7 duplicate 2MB root PNGs, no citiviser/blog/ folder. No destructive ops taken. Owner actions: finalize/purge temps in Cloudinary dashboard, adopt citiviser/blog/ for post covers.
 
 
-[2026-11-10] RESOLVED: Supabase browser Postgres-Realtime notification subscription retired in the application. The public Data API is being locked to authenticated Next.js endpoints/server-only MCP reads; browser access to public.notifications must not be restored just to deliver websocket events. Notification updates remain on adaptive authenticated HTTP polling. Removed NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED and the stale enablement task above. Revisit only with a server-mediated realtime design that preserves least privilege.
+[2026-11-10] RESOLVED: Supabase browser Postgres-Realtime notification subscription retired in the application. The public Data API is being locked to authenticated Next.js endpoints/server-only MCP reads; browser access to public.notifications must not be restored just to deliver websocket events. Notification updates remain on adaptive authenticated HTTP polling. Removed NEXT_PUBLIC_SUPABASE_REALTIME_ENABLED and superseded the stale enablement task above. Revisit only with a server-mediated realtime design that preserves least privilege.
