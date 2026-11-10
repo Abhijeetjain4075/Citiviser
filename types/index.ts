@@ -59,7 +59,7 @@ export interface Venue {
 
   // 💰 Transparent Pricing
   price:          number;           
-  priceUnit?:     "day" | "night" | "event" | "hour";
+  priceUnit?:     "per_event" | "per_day" | "per_hour" | "per_person" | "per_night" | "per_month";
   pricingBreakdown?: {              
     basePrice:       number;
     securityDeposit: number;
