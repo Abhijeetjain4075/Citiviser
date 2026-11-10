@@ -4,11 +4,11 @@ import {
   hasOAuthClientIdClaim,
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
-  parseOAuthClientIdAllowlist,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
+  parseOAuthClientIdAllowlist,
   type OwnInquiryRow,
   toMcpInquiries,
   toPublicVenue,
@@ -118,7 +118,11 @@ Deno.test("MCP resource identifier is the exact canonical Edge Function URL", ()
 
 Deno.test("OAuth client_id claims are bounded, trimmed and control-free", () => {
   assert(hasOAuthClientIdClaim({ client_id: "chatgpt-client-123" }));
-  assert(hasOAuthClientIdClaim({ client_id: "https://client.example/oauth/metadata" }));
+  assert(
+    hasOAuthClientIdClaim({
+      client_id: "https://client.example/oauth/metadata",
+    }),
+  );
   assert(hasOAuthClientIdClaim({ client_id: "x".repeat(2048) }));
   assertFalse(hasOAuthClientIdClaim(null));
   assertFalse(hasOAuthClientIdClaim({}));
@@ -142,24 +146,45 @@ Deno.test("OAuth client allowlist fails closed when unset, empty or malformed", 
   assertEquals(parseOAuthClientIdAllowlist("[]").size, 0);
   assertEquals(parseOAuthClientIdAllowlist('["valid-client"," "]').size, 0);
   assertEquals(
-    parseOAuthClientIdAllowlist(JSON.stringify(["client" + String.fromCharCode(10) + "forged"])).size,
+    parseOAuthClientIdAllowlist(
+      JSON.stringify(["client" + String.fromCharCode(10) + "forged"]),
+    ).size,
     0,
   );
-  assertEquals(parseOAuthClientIdAllowlist(JSON.stringify(Array(101).fill("x"))).size, 0);
+  assertEquals(
+    parseOAuthClientIdAllowlist(JSON.stringify(Array(101).fill("x"))).size,
+    0,
+  );
 });
 
 Deno.test("OAuth client allowlist requires exact string equality", () => {
   const allowlist = parseOAuthClientIdAllowlist(
-    JSON.stringify(["chatgpt-client-123", "https://client.example/oauth/metadata"]),
+    JSON.stringify([
+      "chatgpt-client-123",
+      "https://client.example/oauth/metadata",
+    ]),
   );
-  assert(isAllowedOAuthClientId({ client_id: "chatgpt-client-123" }, allowlist));
+  assert(
+    isAllowedOAuthClientId({ client_id: "chatgpt-client-123" }, allowlist),
+  );
   assert(isAllowedOAuthClientId({
     client_id: "https://client.example/oauth/metadata",
   }, allowlist));
-  assertFalse(isAllowedOAuthClientId({ client_id: "unknown-client" }, allowlist));
-  assertFalse(isAllowedOAuthClientId({ client_id: " chatgpt-client-123" }, allowlist));
-  assertFalse(isAllowedOAuthClientId({ client_id: "chatgpt-client-123" }, new Set()));
-  assertFalse(isAllowedOAuthClientId({ client_id: "chatgpt-client-123" }, parseOAuthClientIdAllowlist("invalid")));
+  assertFalse(
+    isAllowedOAuthClientId({ client_id: "unknown-client" }, allowlist),
+  );
+  assertFalse(
+    isAllowedOAuthClientId({ client_id: " chatgpt-client-123" }, allowlist),
+  );
+  assertFalse(
+    isAllowedOAuthClientId({ client_id: "chatgpt-client-123" }, new Set()),
+  );
+  assertFalse(
+    isAllowedOAuthClientId(
+      { client_id: "chatgpt-client-123" },
+      parseOAuthClientIdAllowlist("invalid"),
+    ),
+  );
 });
 
 function priceUnitFixture(listingType: string, priceUnit: string | null) {
