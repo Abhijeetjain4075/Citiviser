@@ -21,7 +21,18 @@ export async function listVenues(filter: VenueListFilter = {}) {
   if (filter.status)     conds.push(eq(venues.status, filter.status));
   // Public published directory must be claimed inventory, not scraped halls.
   if (filter.status === "published") {
-    conds.push(sql`${venues.ownerUid} IS NOT NULL`);
+    // Public inventory requires all three gates: reviewed listing, canonical
+    // active host profile, and current ownership. Unclaimed/legacy rows are
+    // intentionally excluded rather than silently upgraded.
+    conds.push(eq(venues.verified, true));
+    conds.push(sql`${venues.ownerUid} IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.users AS listing_owner
+      WHERE listing_owner.id = ${venues.ownerUid}
+        AND listing_owner.supabase_uid = listing_owner.id
+        AND listing_owner.is_host = TRUE
+        AND listing_owner.role IN ('host', 'admin')
+        AND listing_owner.deleted_at IS NULL
+    )`);
   }
   if (filter.city)       conds.push(eq(venues.city, filter.city));
   if (filter.propertyType) conds.push(eq(venues.propertyType, filter.propertyType as any));
