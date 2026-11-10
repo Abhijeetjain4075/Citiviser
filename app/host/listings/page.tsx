@@ -12,6 +12,7 @@ import { formatINR } from "@/lib/utils";
 import Image from "next/image";
 import { Upload, CheckCircle, X, AlertCircle, Sparkles, Trash2, Loader2, Building2, ChevronRight, MapPin, ShieldCheck, Wallet, Lock } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
+import ListingDetailsForm from "./ListingDetailsForm";
 
 const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
 const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
@@ -41,6 +42,18 @@ async function compressImage(file: File): Promise<File> {
     };
     reader.onerror = (e) => reject(e);
   });
+}
+
+function isReviewablePropertyPhoto(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" &&
+      ["res.cloudinary.com", "firebasestorage.googleapis.com", "storage.googleapis.com"].includes(url.hostname.toLowerCase()) &&
+      !url.username && !url.password && !url.hash;
+  } catch {
+    return false;
+  }
 }
 
 async function uploadToCloudinary(rawFile: File, folder: string): Promise<{ secureUrl: string }> {
@@ -111,14 +124,21 @@ export default function HostListingsPage() {
         newUrls.push(secureUrl);
       }
       const merged = [...((target?.images as any[]) ?? []), ...newUrls];
-      const needsCover = !(target?.coverImage) && merged.length > 0;
+      const needsCover = !isReviewablePropertyPhoto(target?.coverImage) && merged.some(isReviewablePropertyPhoto);
       const res = await fetch("/api/host/listings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: venueId, images: merged, ...(needsCover ? { coverImage: merged[0] } : {}) }),
       });
-      if (!res.ok) throw new Error("Failed to save image URLs");
-      setVenues(prev => prev.map(v => v.id === venueId ? { ...v, images: merged, coverImage: needsCover ? merged[0] : v.coverImage } : v));
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : "Failed to save image URLs");
+      setVenues(prev => prev.map(v => v.id === venueId ? {
+        ...v,
+        images: merged,
+        coverImage: needsCover ? merged.find(isReviewablePropertyPhoto) ?? v.coverImage : v.coverImage,
+        status: body.status ?? v.status,
+        verified: body.verified ?? v.verified,
+      } : v));
       setSuccess(`Uploaded ${newUrls.length} image(s).`);
     } catch (e: any) {
       setError(e.message ?? "Upload failed");
@@ -131,16 +151,27 @@ export default function HostListingsPage() {
     if (!window.confirm("Remove this image from the listing?")) return;
     const target = venues.find(v => v.id === venueId);
     const next = ((target?.images as any[]) ?? []).filter((u: string) => u !== url);
-    const res = await fetch("/api/host/listings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: venueId, images: next }),
-    });
-    if (res.ok) {
-      setVenues(prev => prev.map(v => v.id === venueId ? { ...v, images: next, coverImage: v.coverImage === url ? (next[0] ?? v.coverImage) : v.coverImage } : v));
-      setSuccess("Image removed.");
-    } else {
-      setError("Failed to remove image");
+    try {
+      const res = await fetch("/api/host/listings", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: venueId, images: next }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : "Failed to remove image");
+      setVenues(prev => prev.map(v => v.id === venueId ? {
+        ...v,
+        images: next,
+        coverImage: v.coverImage === url ? (next[0] ?? null) : v.coverImage,
+        status: body.status ?? v.status,
+        verified: body.verified ?? v.verified,
+      } : v));
+      setSuccess(body.publicationReviewRequired
+        ? "Photo removed. The listing is pending a fresh administrator review."
+        : "Image removed.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to remove image");
     }
   };
 
@@ -189,7 +220,8 @@ export default function HostListingsPage() {
                   </div>
                   <div className="text-right">
                     <p className="text-lg font-black">{formatINR(Number(v.price))}</p>
-                    <p className="text-xs text-slate-500">{v.status}</p>
+                    <p className="text-xs text-slate-500">{v.priceUnit ? v.priceUnit.replaceAll("_", " ") : "Price unit not set"}</p>
+                    <p className="text-xs font-bold text-slate-500">{v.status}{v.verified ? " · reviewed" : " · review pending"}</p>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
@@ -209,6 +241,15 @@ export default function HostListingsPage() {
                     onChange={(e) => e.target.files && handleUpload(v.id, e.target.files)}
                     disabled={uploading === v.id} />
                 </label>
+                <ListingDetailsForm
+                  venue={v}
+                  onSaved={(venueId, patch) => {
+                    setVenues(prev => prev.map(current => current.id === venueId ? { ...current, ...patch } : current));
+                    if (patch.publicationReviewRequired) {
+                      setSuccess("Listing details saved. The listing is pending a fresh administrator review.");
+                    }
+                  }}
+                />
               </div>
             ))}
           </div>
