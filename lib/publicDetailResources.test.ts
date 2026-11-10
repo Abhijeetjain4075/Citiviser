@@ -65,8 +65,9 @@ describe("public detail resource visibility", () => {
     const unclaimed = venueRow("unclaimed");
     const publishedLookup: VenueLookup = async () => published;
     const unclaimedLookup: VenueLookup = async () => unclaimed;
+    const canonicalHost: Parameters<typeof getPublicVenueBySlug>[2] = async () => undefined;
 
-    await expect(getPublicVenueBySlug("published-venue", publishedLookup)).resolves.toBe(published);
+    await expect(getPublicVenueBySlug("published-venue", publishedLookup, canonicalHost)).resolves.toBe(published);
     await expect(getPublicVenueBySlug("unclaimed-venue", unclaimedLookup)).resolves.toBe(unclaimed);
   });
 
@@ -78,8 +79,18 @@ describe("public detail resource visibility", () => {
     { deletedAt: new Date() },
   ])("hides published detail records that do not satisfy publication eligibility", async (overrides) => {
     const lookup: VenueLookup = async () => venueRow("published", null, overrides);
+    const canonicalHost: Parameters<typeof getPublicVenueBySlug>[2] = async () => undefined;
 
-    await expect(getPublicVenueBySlug("ineligible", lookup)).resolves.toBeNull();
+    await expect(getPublicVenueBySlug("ineligible", lookup, canonicalHost)).resolves.toBeNull();
+  });
+
+  it("fails closed when the current owner profile is not a canonical active host", async () => {
+    const lookup: VenueLookup = async () => venueRow("published");
+    const invalidHost: Parameters<typeof getPublicVenueBySlug>[2] = async () => {
+      throw new Error("not a host");
+    };
+
+    await expect(getPublicVenueBySlug("published", lookup, invalidHost)).rejects.toThrow(/not a host/i);
   });
 
   it("hides missing, non-public, and soft-deleted venues", async () => {
