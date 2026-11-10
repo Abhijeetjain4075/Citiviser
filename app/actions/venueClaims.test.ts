@@ -367,6 +367,28 @@ describe("secure venue claim request workflow", () => {
     expect(insertValues).not.toHaveBeenCalled();
   });
 
+  it("fails closed when the claim audit snapshot is duplicated", async () => {
+    setupReviewQueries([
+      [requestRow],
+      [
+        { actorEmail: "host@example.test" },
+        { actorEmail: "different@example.test" },
+      ],
+    ]);
+    const { tx, insertValues, updateSet } = setupTransaction([]);
+
+    const result = await reviewVenueClaimRequest(reviewForm("approved"));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/audit record is missing or ambiguous/i);
+    expect(mocks.assertVerifiedAuthIdentity).not.toHaveBeenCalled();
+    expect(mocks.promoteHostRole).not.toHaveBeenCalled();
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(updateSet).not.toHaveBeenCalled();
+    expect(insertValues).not.toHaveBeenCalled();
+  });
+
   it("blocks approval if the live Auth email no longer matches the audited request email", async () => {
     setupReviewQueries([[requestRow], [{ actorEmail: "host@example.test" }]]);
     mocks.assertVerifiedAuthIdentity.mockRejectedValueOnce(new Error("verified account changed"));
