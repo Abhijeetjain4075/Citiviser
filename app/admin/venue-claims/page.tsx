@@ -124,7 +124,8 @@ export default async function VenueClaimReviewsPage() {
             {pendingRequests.map((request) => {
               const venue = venueById.get(request.docId);
               const claimant = request.authorUid ? claimantById.get(request.authorUid) : undefined;
-              const claimantEmail = claimant?.email?.trim().toLowerCase() || claimEmailByRequest.get(request.id) || null;
+              const auditedRequestEmail = claimEmailByRequest.get(request.id) || null;
+              const claimantEmail = auditedRequestEmail || claimant?.email?.trim().toLowerCase() || null;
               const canonicalClaimantProfile = Boolean(
                 claimant && !claimant.deletedAt && claimant.supabaseUid === claimant.id
               );
@@ -159,8 +160,8 @@ export default async function VenueClaimReviewsPage() {
                       <p className="mt-1 text-sm font-bold text-slate-900">{claimant?.name || "Name not provided"}</p>
                       <p className="text-sm text-slate-600">{claimantEmail || "Email unavailable"}</p>
                       <p className="mt-1 text-xs text-slate-500">
-                        {canonicalClaimantProfile && claimantEmail
-                          ? "Request email is audited; current Supabase Auth verification is rechecked at approval."
+                        {canonicalClaimantProfile && auditedRequestEmail
+                          ? "Request email is taken from the audit record; current Supabase Auth verification is rechecked at approval."
                           : "Canonical account or audited request email needs manual reconciliation."}
                       </p>
                     </div>
@@ -177,7 +178,7 @@ export default async function VenueClaimReviewsPage() {
                       <p className="mt-1 text-xs leading-relaxed text-slate-600">
                         Approval assigns this listing to the claimant, clears legacy host contact and payout values, enables host access, and sets the listing to pending publication review.
                       </p>
-                      {stillClaimable && canonicalClaimantProfile && claimantEmail ? (
+                      {stillClaimable && canonicalClaimantProfile && auditedRequestEmail ? (
                         <ReviewClaimForm requestId={request.id} decision="approved" />
                       ) : (
                         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs font-semibold text-amber-900">
