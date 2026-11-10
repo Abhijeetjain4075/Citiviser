@@ -386,6 +386,17 @@ export default function OAuthConsentClient({
     );
   }
 
+  if (state.status !== "details") {
+    return (
+      <ConsentCard>
+        <p role="status" className="text-sm leading-6 text-slate-700">
+          Authorization details are not available. No application access has been approved.
+        </p>
+        <Link href="/" className="mt-6 inline-flex rounded-xl bg-[#0A4D92] px-5 py-3 font-bold text-white">Return to Citiviser</Link>
+      </ConsentCard>
+    );
+  }
+
   const clientName = sanitizeOAuthClientName(state.details.client?.name);
   const redirectLabel = safeRedirectLabel(state.details.redirect_uri);
 
