@@ -44,7 +44,20 @@ export async function GET(
     const rows = await db
       .select(PUBLIC_COLUMNS)
       .from(venues)
-      .where(and(eq(venues.id, id), eq(venues.status, "published"), sql`${venues.ownerUid} IS NOT NULL`, isNull(venues.deletedAt)))
+      .where(and(
+        eq(venues.id, id),
+        eq(venues.status, "published"),
+        eq(venues.verified, true),
+        sql`${venues.ownerUid} IS NOT NULL AND EXISTS (
+          SELECT 1 FROM public.users AS listing_owner
+          WHERE listing_owner.id = ${venues.ownerUid}
+            AND listing_owner.supabase_uid = listing_owner.id
+            AND listing_owner.is_host = TRUE
+            AND listing_owner.role IN ('host', 'admin')
+            AND listing_owner.deleted_at IS NULL
+        )`,
+        isNull(venues.deletedAt),
+      ))
       .limit(1);
     const venue = rows[0];
     if (!venue) {
