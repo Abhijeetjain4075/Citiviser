@@ -21,6 +21,7 @@ import { getDb } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
 import { createBlog, softDeleteBlog } from "@/db/repo/blogs";
 import { createVenue, updateVenue, softDeleteVenue } from "@/db/repo/venues";
+import { updateVenueStatus } from "@/app/actions/venue";
 
 export const dynamic = "force-dynamic";
 
@@ -143,9 +144,12 @@ async function quickEditVenuePrice(formData: FormData) {
 }
 
 async function setVenueStatus(venueId: string, status: "pending" | "rejected" | "inactive") {
-  "use server"; await verifySuperAdmin();
-  try { await updateVenue(venueId, { status }); } catch (err: any) { console.error("[admin:setVenueStatus]", err); }
-  revalidatePath("/admin"); revalidatePath("/");
+  "use server";
+  await verifySuperAdmin();
+  const result = await updateVenueStatus(venueId, status);
+  if (!result.success) throw new Error(result.error ?? "Venue status update failed.");
+  revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 async function deleteVenue(venueId: string) {
