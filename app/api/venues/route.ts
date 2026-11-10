@@ -51,7 +51,19 @@ export async function GET(req: NextRequest) {
     // Directory parity: published AND claimed. Unclaimed scrapes (ownerUid
     // NULL, typically price 0) are not bookable inventory and must not
     // appear as public listings — matches listVenues({status:"published"}).
-    const conds = [eq(venues.status, "published"), isNull(venues.deletedAt), sql`${venues.ownerUid} IS NOT NULL`];
+    const conds = [
+      eq(venues.status, "published"),
+      eq(venues.verified, true),
+      isNull(venues.deletedAt),
+      sql`${venues.ownerUid} IS NOT NULL AND EXISTS (
+        SELECT 1 FROM public.users AS listing_owner
+        WHERE listing_owner.id = ${venues.ownerUid}
+          AND listing_owner.supabase_uid = listing_owner.id
+          AND listing_owner.is_host = TRUE
+          AND listing_owner.role IN ('host', 'admin')
+          AND listing_owner.deleted_at IS NULL
+      )`,
+    ];
     const city = sp.get("city");
     const category = sp.get("category");
     if (city) conds.push(eq(venues.city, city.slice(0, 80)));
