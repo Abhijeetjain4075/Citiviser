@@ -84,15 +84,22 @@ export function isPubliclyBookableVenue(venue: {
   verified: boolean;
   ownerUid: string | null;
   deletedAt: Date | null;
+  listingType: string | null;
   price: string | number;
   priceUnit: string | null;
 }): boolean {
   const price = typeof venue.price === "number" ? venue.price : Number(venue.price);
+  const unit = venue.priceUnit?.trim() ?? "";
+  const validUnit = venue.listingType === "Venue"
+    ? VENUE_PRICE_UNITS.has(unit)
+    : venue.listingType === "Stay"
+      ? STAY_PRICE_UNITS.has(unit)
+      : false;
   return venue.status === "published" &&
     venue.verified === true &&
     Boolean(venue.ownerUid?.trim()) &&
     venue.deletedAt === null &&
     Number.isFinite(price) &&
     price >= 500 &&
-    Boolean(venue.priceUnit?.trim());
+    validUnit;
 }
