@@ -48,6 +48,14 @@ export async function GET(
         eq(venues.id, id),
         eq(venues.status, "published"),
         eq(venues.verified, true),
+        sql`${venues.price} >= 500
+          AND ${venues.priceUnit} IS NOT NULL
+          AND BTRIM(${venues.priceUnit}) <> ''
+          AND (
+            (${venues.listingType} = 'Venue' AND ${venues.priceUnit} IN ('per_event', 'per_day', 'per_hour', 'per_person'))
+            OR
+            (${venues.listingType} = 'Stay' AND ${venues.priceUnit} IN ('per_night', 'per_month'))
+          )`,
         sql`${venues.ownerUid} IS NOT NULL AND EXISTS (
           SELECT 1 FROM public.users AS listing_owner
           WHERE listing_owner.id = ${venues.ownerUid}
