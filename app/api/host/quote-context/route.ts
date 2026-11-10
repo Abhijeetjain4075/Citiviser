@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getLeadById } from "@/db/repo/bookings";
 import { getVenueById } from "@/db/repo/venues";
 import { requireAuth } from "@/lib/auth";
+import { assertCanonicalActiveHostProfile, assertVerifiedHostAuthIdentity } from "@/lib/hostRole";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -72,7 +73,13 @@ export async function GET(req: NextRequest) {
     // No claim-intent reads: guest inquiry content is returned only to the
     // verified owner of a currently published listing. Legacy claim review is
     // a separate request and never exposes a pre-existing guest inquiry.
-    if (!venue || venue.deletedAt || venue.status !== "published" || venue.ownerUid !== caller.uid) {
+    if (!venue || !venue.verified || venue.deletedAt || venue.status !== "published" || venue.ownerUid !== caller.uid) {
+      return jsonError("Inquiry not found.", 404);
+    }
+    try {
+      await assertCanonicalActiveHostProfile(caller.uid);
+      await assertVerifiedHostAuthIdentity(caller.uid);
+    } catch {
       return jsonError("Inquiry not found.", 404);
     }
 
