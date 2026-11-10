@@ -17,7 +17,7 @@ import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
 import { dbAtomic } from "@/db/client";
-import { venues, leads, bookings, utrLedger } from "@/db/schema";
+import { venues, leads, bookings, utrLedger, users } from "@/db/schema";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { generateId } from "@/lib/id";
 import { isValidUTR, canonicalUtr } from "@/lib/utils";
@@ -118,6 +118,34 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       if (venueRows.length === 0) throw new Error("Venue not found.");
       const venue = venueRows[0];
 
+      if (venue.deletedAt || venue.status !== "published" || !venue.verified || !venue.ownerUid || !venue.priceUnit || !venue.hostUpiId) {
+        throw new Error("This venue is not currently eligible for payment or quoting.");
+      }
+
+      const ownerRows = await tx
+        .select({
+          id: users.id,
+          supabaseUid: users.supabaseUid,
+          role: users.role,
+          isHost: users.isHost,
+          deletedAt: users.deletedAt,
+        })
+        .from(users)
+        .where(eq(users.id, venue.ownerUid))
+        .limit(1)
+        .for("update");
+      const owner = ownerRows[0];
+      if (
+        !owner ||
+        owner.deletedAt ||
+        owner.id !== venue.ownerUid ||
+        owner.supabaseUid !== venue.ownerUid ||
+        !owner.isHost ||
+        (owner.role !== "host" && owner.role !== "admin")
+      ) {
+        throw new Error("This listing's host account is not currently eligible.");
+      }
+
       const leadRows = await tx
         .select()
         .from(leads)
@@ -157,13 +185,9 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
 
       // C. The already-locked venue is revalidated against the authoritative
       // lead row; no second venue lookup or lock-order inversion is needed.
-      if (venue.deletedAt || venue.status !== "published") {
-        throw new Error("This venue is not currently published and cannot accept payment. Please contact the host or choose another venue.");
+      if (venue.deletedAt || venue.status !== "published" || !venue.verified || !venue.ownerUid || !venue.hostUpiId || !venue.priceUnit) {
+        throw new Error("This venue is not currently eligible for payment. Please contact the host or choose another venue.");
       }
-      if (!venue.hostUpiId) throw new Error("This venue cannot accept payments at this time. Please contact support.");
-      // Ownerless-but-published venues have nobody to receive the UPI
-      // advance — fail with an honest message instead of a cryptic FK error.
-      if (!venue.ownerUid) throw new Error("This venue is not accepting payments yet. Please contact support.");
 
       // D. Conflict check
       const conflict = await tx
@@ -630,6 +654,34 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       if (venueRows.length === 0) throw new Error("Venue not found.");
       const venue = venueRows[0];
 
+      if (venue.deletedAt || venue.status !== "published" || !venue.verified || !venue.ownerUid || !venue.priceUnit || !venue.hostUpiId) {
+        throw new Error("This venue is not currently eligible for payment or quoting.");
+      }
+
+      const ownerRows = await tx
+        .select({
+          id: users.id,
+          supabaseUid: users.supabaseUid,
+          role: users.role,
+          isHost: users.isHost,
+          deletedAt: users.deletedAt,
+        })
+        .from(users)
+        .where(eq(users.id, venue.ownerUid))
+        .limit(1)
+        .for("update");
+      const owner = ownerRows[0];
+      if (
+        !owner ||
+        owner.deletedAt ||
+        owner.id !== venue.ownerUid ||
+        owner.supabaseUid !== venue.ownerUid ||
+        !owner.isHost ||
+        (owner.role !== "host" && owner.role !== "admin")
+      ) {
+        throw new Error("This listing's host account is not currently eligible.");
+      }
+
       const leadRows = await tx
         .select()
         .from(leads)
@@ -640,11 +692,8 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       const lead = leadRows[0];
 
       if (lead.venueId !== venue.id) throw new Error("Inquiry and venue do not match.");
-      if (venue.deletedAt || venue.status !== "published") {
+      if (venue.deletedAt || venue.status !== "published" || !venue.verified || !venue.ownerUid || !venue.priceUnit) {
         throw new Error("This listing is not currently accepting quotes.");
-      }
-      if (!venue.ownerUid) {
-        throw new Error("This listing does not have an approved host. Submit a claim request through the Host Portal and wait for administrator review.");
       }
       if (venue.ownerUid !== caller.uid) {
         throw new Error("Unauthorized. This inquiry is not for your venue.");
