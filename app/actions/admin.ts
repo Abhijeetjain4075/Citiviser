@@ -414,8 +414,14 @@ export async function publishAnnouncement(formData: FormData): Promise<ActionRes
     revalidatePath("/", "layout");
     return { success: true, data: { slug } };
   } catch (e: unknown) {
-    console.error("[publishAnnouncement] Failed:", e);
-    return { success: false, error: "Failed to publish announcement." };
+    console.error("[publishAnnouncement] Failed:", e instanceof Error ? e.name : "UnknownError");
+    const message = e instanceof Error ? e.message : "";
+    return {
+      success: false,
+      error: message.startsWith("Blog publication blocked by content policy:")
+        ? message
+        : "Failed to publish announcement.",
+    };
   }
 }
 

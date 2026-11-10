@@ -183,7 +183,14 @@ async function publishBlog(formData: FormData) {
       authorUid:  "admin",
       status:     "published",
     });
-  } catch (err: any) { console.error("[admin:publishBlog]", err); }
+  } catch (err: unknown) {
+    console.error("[admin:publishBlog] Failed:", err instanceof Error ? err.message : "UnknownError");
+    // Do not silently swallow publication-policy failures: the browser must
+    // receive the rejection rather than believing an article was published.
+    if (err instanceof Error && err.message.startsWith("Blog publication blocked by content policy:")) {
+      throw err;
+    }
+  }
   revalidatePath("/admin"); revalidatePath("/blog");
 }
 
