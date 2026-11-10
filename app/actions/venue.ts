@@ -43,6 +43,19 @@ const VenueSchema = z.object({
   ownerName:         z.string().trim().min(1,  "Owner name missing"),
   ownerPhone:        Schemas.phoneIndia,
   upiId:             Schemas.upiId,
+}).superRefine((value, ctx) => {
+  const validUnit = value.listingType === "Stay"
+    ? value.priceUnit === "per_night" || value.priceUnit === "per_month"
+    : ["per_event", "per_day", "per_hour", "per_person"].includes(value.priceUnit);
+  if (!validUnit) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["priceUnit"],
+      message: value.listingType === "Stay"
+        ? "Stay pricing must be explicitly per night or per month."
+        : "Venue pricing must be explicitly per event, day, hour or person.",
+    });
+  }
 });
 
 // Only https image URLs on allowlisted hosts (matches next.config remotePatterns).
