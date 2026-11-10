@@ -5,10 +5,13 @@
 // pair of queries.
 
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/db/client";
-import { venues } from "@/db/schema";
+import { dbAtomic, getDb } from "@/db/client";
+import { auditLog, users, venues } from "@/db/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth";
+import { assertVerifiedAuthIdentity } from "@/lib/hostRole";
+import { Schemas } from "@/lib/validation";
+import { generateId } from "@/lib/id";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
@@ -84,11 +87,23 @@ const ImageUrlSchema = z
   .url()
   .refine(isSafeImageUrl, "Image URLs must use HTTPS without credentials or fragments.");
 
-const UpdateImagesSchema = z.object({
+const UpdateListingSchema = z.object({
   id: z.string().trim().min(1).max(128),
-  images: z.array(ImageUrlSchema).max(MAX_IMAGES),
+  images: z.array(ImageUrlSchema).max(MAX_IMAGES).optional(),
   coverImage: ImageUrlSchema.optional(),
-}).strict();
+  ownerName: z.string().trim().min(2).max(120).optional(),
+  ownerPhone: Schemas.phoneIndia.optional(),
+  hostUpiId: Schemas.upiId.optional(),
+  price: z.coerce.number().min(500).max(100_000_000).optional(),
+  priceUnit: z.enum(["per_event", "per_day", "per_hour", "per_person", "per_night", "per_month"]).optional(),
+  address: z.string().trim().min(5).max(300).optional(),
+  city: z.string().trim().min(2).max(100).optional(),
+  state: z.string().trim().min(2).max(100).optional(),
+  pincode: z.string().trim().regex(/^\d{6}$/).optional(),
+  description: z.string().trim().min(20).max(4000).optional(),
+}).strict().refine((value) => Object.keys(value).some((key) => key !== "id"), {
+  message: "Provide at least one listing field to update.",
+});
 
 function privateJson(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: PRIVATE_HEADERS });
@@ -123,6 +138,10 @@ export async function PATCH(req: NextRequest) {
     return privateJson({ error: "Unauthorized" }, 401);
   }
 
+  if (!caller.email || !caller.emailVerified) {
+    return privateJson({ error: "Verify your current email before updating a listing." }, 403);
+  }
+
   const limited = await hostListingsRateLimit(req, caller.uid, "write");
   if (limited) return limited;
 
@@ -134,36 +153,127 @@ export async function PATCH(req: NextRequest) {
     );
   }
 
-  const parsed = UpdateImagesSchema.safeParse(bounded.value);
+  const parsed = UpdateListingSchema.safeParse(bounded.value);
   if (!parsed.success) {
-    return privateJson({ error: parsed.error.issues[0]?.message ?? "Invalid listing image update." }, 400);
+    return privateJson({ error: parsed.error.issues[0]?.message ?? "Invalid listing update." }, 400);
+  }
+  const { id, ...patch } = parsed.data;
+
+  try {
+    await assertVerifiedAuthIdentity(caller.uid, caller.email);
+  } catch {
+    return privateJson({ error: "The current verified account could not be confirmed." }, 403);
   }
 
-  const { id, images, coverImage } = parsed.data;
-  const db = getDb();
+  try {
+    const outcome = await dbAtomic(async (tx) => {
+      // Lock the venue before the owner profile. The same venue-first order is
+      // used by inquiries, payment submission and venue-claim decisions.
+      const venueRows = await tx
+        .select()
+        .from(venues)
+        .where(eq(venues.id, id))
+        .limit(1)
+        .for("update");
+      const venue = venueRows[0];
+      if (!venue || venue.deletedAt || venue.ownerUid !== caller.uid) return null;
 
-  // poka-yoke: the same atomic UPDATE checks listing identity, current owner,
-  // and non-deleted state. A former owner's request cannot pass a stale
-  // SELECT ownership check and then mutate a listing after a transfer.
-  const updated = await db
-    .update(venues)
-    .set({
-      images,
-      ...(coverImage !== undefined ? { coverImage } : {}),
-      updatedAt: new Date(),
-    })
-    .where(and(
-      eq(venues.id, id),
-      eq(venues.ownerUid, caller.uid),
-      isNull(venues.deletedAt),
-    ))
-    .returning({ id: venues.id });
+      const ownerRows = await tx
+        .select({
+          id: users.id,
+          supabaseUid: users.supabaseUid,
+          role: users.role,
+          isHost: users.isHost,
+          deletedAt: users.deletedAt,
+        })
+        .from(users)
+        .where(eq(users.id, caller.uid))
+        .limit(1)
+        .for("update");
+      const owner = ownerRows[0];
+      if (
+        !owner ||
+        owner.deletedAt ||
+        owner.id !== caller.uid ||
+        owner.supabaseUid !== caller.uid ||
+        !owner.isHost ||
+        (owner.role !== "host" && owner.role !== "admin")
+      ) {
+        throw new Error("A canonical active host profile is required to edit this listing.");
+      }
 
-  if (updated.length === 0) {
-    // Non-enumerating: missing, deleted, and no-longer-owned listings share
-    // the same response so the endpoint does not disclose another owner's IDs.
-    return privateJson({ error: "Listing not found or no longer available to this account." }, 404);
+      const nextListingType = venue.listingType;
+      const nextPriceUnit = patch.priceUnit ?? venue.priceUnit;
+      if (
+        nextPriceUnit &&
+        ((nextListingType === "Stay" && !["per_night", "per_month"].includes(nextPriceUnit)) ||
+          (nextListingType === "Venue" && !["per_event", "per_day", "per_hour", "per_person"].includes(nextPriceUnit)))
+      ) {
+        throw new Error(nextListingType === "Stay"
+          ? "Stay pricing must be per night or per month."
+          : "Venue pricing must be per event, day, hour or person.");
+      }
+
+      const hadPublicReview = venue.status === "published" || venue.verified;
+      const update: Record<string, unknown> = {
+        ...patch,
+        ownerEmail: caller.email,
+        updatedAt: new Date(),
+      };
+      if (hadPublicReview) {
+        // A material edit invalidates the previous documentary review.
+        update.status = "pending";
+        update.verified = false;
+      }
+
+      const updatedRows = await tx
+        .update(venues)
+        .set(update)
+        .where(and(
+          eq(venues.id, id),
+          eq(venues.ownerUid, caller.uid),
+          isNull(venues.deletedAt),
+        ))
+        .returning({ id: venues.id, status: venues.status, verified: venues.verified });
+      if (updatedRows.length !== 1) return null;
+
+      await tx.insert(auditLog).values({
+        id: generateId("audit"),
+        actorUid: caller.uid,
+        actorEmail: caller.email,
+        action: "venue.owner_updated",
+        targetType: "venue",
+        targetId: id,
+        ip: getClientIP(req),
+        userAgent: req.headers.get("user-agent")?.slice(0, 500) ?? null,
+        metadata: {
+          changedFields: Object.keys(patch).sort(),
+          publicationReviewInvalidated: hadPublicReview,
+          statusAfter: updatedRows[0].status,
+          verifiedAfter: updatedRows[0].verified,
+        },
+      });
+
+      return updatedRows[0];
+    });
+
+    if (!outcome) {
+      // Non-enumerating: missing, deleted, and no-longer-owned records share one response.
+      return privateJson({ error: "Listing not found or no longer available to this account." }, 404);
+    }
+
+    return privateJson({
+      ok: true,
+      status: outcome.status,
+      verified: outcome.verified,
+      publicationReviewRequired: outcome.status !== "published" || !outcome.verified,
+    });
+  } catch (error) {
+    console.error("[hostListings] update failed.", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return privateJson({
+      error: error instanceof Error ? error.message : "Listing update failed.",
+    }, 400);
   }
-
-  return privateJson({ ok: true });
 }
