@@ -97,7 +97,7 @@ export async function updateBlog(id: string, patch: Partial<CreateBlogInput> & {
       });
     }
 
-    const update: Record<string, unknown> = { ...patch, updatedAt: new Date() };
+    const update: any = { ...patch, updatedAt: new Date() };
     if (patch.status === "published") {
       update.publishedAt = new Date();
     }
