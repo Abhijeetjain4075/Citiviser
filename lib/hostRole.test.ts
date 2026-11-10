@@ -9,7 +9,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServer: mocks.getSupabaseServer }));
 vi.mock("@/db/client", () => ({ getDb: mocks.getDb }));
 
-import { assertVerifiedAuthIdentity, promoteHostRole } from "./hostRole";
+import { assertVerifiedAuthIdentity, assertVerifiedHostAuthIdentity, promoteHostRole } from "./hostRole";
 
 function setup(options: {
   metadata?: Record<string, unknown>;
@@ -44,6 +44,62 @@ function setup(options: {
   });
   return { getUserById, updateUserById, set, where, returning };
 }
+
+describe("assertVerifiedHostAuthIdentity", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("accepts only a current, email-confirmed host Auth principal", async () => {
+    const getUserById = vi.fn().mockResolvedValue({
+      data: { user: {
+        id: "supabase-host-123",
+        email: "Host@Example.Test",
+        email_confirmed_at: "2026-10-01T00:00:00.000Z",
+        app_metadata: { role: "host" },
+      } },
+      error: null,
+    });
+    mocks.getSupabaseServer.mockReturnValue({ auth: { admin: { getUserById } } });
+
+    await expect(assertVerifiedHostAuthIdentity("supabase-host-123"))
+      .resolves.toEqual({ email: "host@example.test", role: "host" });
+  });
+
+  it("accepts an admin-owned host listing when the admin principal is host-enabled", async () => {
+    const getUserById = vi.fn().mockResolvedValue({
+      data: { user: {
+        id: "supabase-host-123",
+        email: "admin@example.test",
+        email_confirmed_at: "2026-10-01T00:00:00.000Z",
+        app_metadata: { role: "admin" },
+      } },
+      error: null,
+    });
+    mocks.getSupabaseServer.mockReturnValue({ auth: { admin: { getUserById } } });
+
+    await expect(assertVerifiedHostAuthIdentity("supabase-host-123"))
+      .resolves.toEqual({ email: "admin@example.test", role: "admin" });
+  });
+
+  it.each([
+    { id: "another-user", email: "host@example.test", email_confirmed_at: "2026-10-01T00:00:00.000Z", app_metadata: { role: "host" } },
+    { id: "supabase-host-123", email: "host@example.test", email_confirmed_at: null, app_metadata: { role: "host" } },
+    { id: "supabase-host-123", email: "host@example.test", email_confirmed_at: "2026-10-01T00:00:00.000Z", app_metadata: { role: "customer" } },
+  ])("rejects a mismatched, unverified, or non-host Auth principal", async (user) => {
+    const getUserById = vi.fn().mockResolvedValue({ data: { user }, error: null });
+    mocks.getSupabaseServer.mockReturnValue({ auth: { admin: { getUserById } } });
+
+    await expect(assertVerifiedHostAuthIdentity("supabase-host-123"))
+      .rejects.toThrow(/current, verified Supabase host account/i);
+  });
+
+  it("fails closed when Auth cannot be reached", async () => {
+    const getUserById = vi.fn().mockResolvedValue({ data: { user: null }, error: { message: "private" } });
+    mocks.getSupabaseServer.mockReturnValue({ auth: { admin: { getUserById } } });
+
+    await expect(assertVerifiedHostAuthIdentity("supabase-host-123"))
+      .rejects.toThrow(/current, verified Supabase host account/i);
+  });
+});
 
 describe("promoteHostRole", () => {
   beforeEach(() => vi.clearAllMocks());
