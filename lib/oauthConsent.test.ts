@@ -6,6 +6,7 @@ import {
   hasRequiredMcpOAuthScopes,
   isAllowedMcpOAuthScopeRequest,
   isAllowedOAuthConsentApproval,
+  isMcpOAuthApprovalEnabled,
   isOAuthRedirectResponseForRegisteredUri,
   isSafeOAuthRedirectUrl,
   normalizeOAuthGrant,
@@ -13,6 +14,21 @@ import {
   revokeOAuthGrantWithAccessToken,
   sanitizeOAuthClientName,
 } from "./oauthConsent";
+
+describe("MCP OAuth approval feature gate", () => {
+  it("remains disabled for unset, empty, truthy non-string, and non-exact values", () => {
+    expect(isMcpOAuthApprovalEnabled(undefined)).toBe(false);
+    expect(isMcpOAuthApprovalEnabled(null)).toBe(false);
+    expect(isMcpOAuthApprovalEnabled(true)).toBe(false);
+    expect(isMcpOAuthApprovalEnabled("TRUE")).toBe(false);
+    expect(isMcpOAuthApprovalEnabled("1")).toBe(false);
+    expect(isMcpOAuthApprovalEnabled("false")).toBe(false);
+  });
+
+  it("enables only on the explicit server-controlled true value", () => {
+    expect(isMcpOAuthApprovalEnabled("true")).toBe(true);
+  });
+});
 
 describe("parseRequestedOAuthScopes", () => {
   it("parses, validates and deduplicates a scope list", () => {
@@ -78,10 +94,10 @@ describe("MCP OAuth scope policy", () => {
     expect(isAllowedMcpOAuthScopeRequest(chatGptOidcScopes.join(" "))).toBe(true);
   });
 
-  it("allows the advertised phone scope only as an explicit consent item", () => {
+  it("rejects the advertised phone scope because MCP does not need it", () => {
     const scopes = ["openid", "email", "profile", "phone", "offline_access"];
-    expect(hasOnlySupportedMcpOAuthScopes(scopes)).toBe(true);
-    expect(isAllowedMcpOAuthScopeRequest(scopes.join(" "))).toBe(true);
+    expect(hasOnlySupportedMcpOAuthScopes(scopes)).toBe(false);
+    expect(isAllowedMcpOAuthScopeRequest(scopes.join(" "))).toBe(false);
   });
 
   it("fails closed for unadvertised or privileged scope requests", () => {
