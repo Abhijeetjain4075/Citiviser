@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, getTableColumns, isNull, lt, or, sql } from "drizzle-orm";
 import { dbAtomic, getDb } from "@/db/client";
-import { auditLog, leads, venues } from "@/db/schema";
+import { auditLog, leads, users, venues } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { getClientIP } from "@/lib/rateLimit";
@@ -192,7 +192,9 @@ export async function PATCH(req: NextRequest) {
         .select({
           id: venues.id,
           status: venues.status,
+          verified: venues.verified,
           ownerUid: venues.ownerUid,
+          priceUnit: venues.priceUnit,
           deletedAt: venues.deletedAt,
         })
         .from(venues)
@@ -200,8 +202,32 @@ export async function PATCH(req: NextRequest) {
         .limit(1)
         .for("update");
       const venue = venueRows[0];
-      if (!venue || venue.deletedAt || venue.status !== "published" || !venue.ownerUid) {
-        throw new LeadTriageError("The lead is no longer attached to an active, host-owned listing.", 409);
+      if (!venue || venue.deletedAt || venue.status !== "published" || !venue.verified || !venue.ownerUid || !venue.priceUnit) {
+        throw new LeadTriageError("The lead is no longer attached to a reviewed, active host-owned listing.", 409);
+      }
+
+      const ownerRows = await tx
+        .select({
+          id: users.id,
+          supabaseUid: users.supabaseUid,
+          role: users.role,
+          isHost: users.isHost,
+          deletedAt: users.deletedAt,
+        })
+        .from(users)
+        .where(eq(users.id, venue.ownerUid))
+        .limit(1)
+        .for("update");
+      const owner = ownerRows[0];
+      if (
+        !owner ||
+        owner.deletedAt ||
+        owner.id !== venue.ownerUid ||
+        owner.supabaseUid !== venue.ownerUid ||
+        !owner.isHost ||
+        (owner.role !== "host" && owner.role !== "admin")
+      ) {
+        throw new LeadTriageError("The listing's host account is no longer eligible.", 409);
       }
 
       const leadRows = await tx
