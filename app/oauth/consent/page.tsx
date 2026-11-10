@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { isMcpOAuthApprovalEnabled } from "@/lib/oauthConsent";
 import OAuthConsentClient from "./OAuthConsentClient";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export default async function OAuthConsentPage({ searchParams }: ConsentPageProp
     <Suspense fallback={<ConsentLoading />}>
       <OAuthConsentClient
         authorizationId={authorizationId}
-        approvalEnabled={process.env.CITIVISER_MCP_OAUTH_APPROVALS_ENABLED === "true"}
+        approvalEnabled={isMcpOAuthApprovalEnabled(process.env.CITIVISER_MCP_OAUTH_APPROVALS_ENABLED)}
       />
     </Suspense>
   );
