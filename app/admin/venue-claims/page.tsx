@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/db/client";
 import { auditLog, moderationLogs, users, venues } from "@/db/schema";
@@ -66,7 +66,7 @@ export default async function VenueClaimReviewsPage() {
           deletedAt: users.deletedAt,
         }).from(users).where(inArray(users.id, claimantIds))
       : Promise.resolve([]),
-    venueIds.length
+    requestIds.length
       ? db.select({
           actorUid: auditLog.actorUid,
           actorEmail: auditLog.actorEmail,
@@ -75,8 +75,8 @@ export default async function VenueClaimReviewsPage() {
         }).from(auditLog).where(and(
           eq(auditLog.action, "venue.claim.requested"),
           eq(auditLog.targetType, "venue"),
-          inArray(auditLog.targetId, venueIds),
-        )).limit(500)
+          inArray(sql`${auditLog.metadata}->>'requestId'`, requestIds),
+        )).limit(requestIds.length)
       : Promise.resolve([]),
   ]);
 
