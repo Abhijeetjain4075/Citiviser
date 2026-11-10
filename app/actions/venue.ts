@@ -268,7 +268,7 @@ export async function updateVenueStatus(
       .update(venues)
       .set({
         status,
-        ...(status !== "pending" ? { verified: false } : {}),
+        verified: false,
         updatedAt: new Date(),
       })
       .where(eq(venues.id, venueId));
