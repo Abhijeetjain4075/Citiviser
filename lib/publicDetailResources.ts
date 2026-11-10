@@ -1,5 +1,6 @@
 import { getBlogBySlug } from "@/db/repo/blogs";
 import { getVenueBySlug } from "@/db/repo/venues";
+import { isPubliclyBookableVenue } from "@/lib/venuePublication";
 
 type BlogRow = NonNullable<Awaited<ReturnType<typeof getBlogBySlug>>>;
 type VenueRow = NonNullable<Awaited<ReturnType<typeof getVenueBySlug>>>;
@@ -31,12 +32,11 @@ export async function getPublicVenueBySlug(
   lookup: VenueLookup = getVenueBySlug,
 ) {
   const venue = await lookup(slug);
-  if (
-    !venue ||
-    (venue.status !== "published" && venue.status !== "unclaimed") ||
-    venue.deletedAt
-  ) {
-    return null;
-  }
+  if (!venue || venue.deletedAt) return null;
+  // Legacy unclaimed rows may render a non-bookable claim page. Published
+  // details must pass exactly the same ownership/verification/price contract
+  // used by the directory and marketplace actions.
+  if (venue.status === "unclaimed") return venue;
+  if (!isPubliclyBookableVenue(venue)) return null;
   return venue;
 }
