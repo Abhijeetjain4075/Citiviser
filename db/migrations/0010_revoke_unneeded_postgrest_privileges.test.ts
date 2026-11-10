@@ -34,6 +34,7 @@ describe("0010 direct PostgREST data-plane lockdown", () => {
       "REVOKE ALL (%s) ON TABLE %s FROM PUBLIC, anon, authenticated",
     );
     expect(migrationSql).toContain("has_any_column_privilege");
+    expect(migrationSql).toContain("c.relkind IN ('r', 'p', 'v', 'm', 'f')");
   });
 
   it("installs restrictive deny policies on every public base table", () => {
