@@ -151,7 +151,6 @@ Deno.test("OAuth client allowlist requires exact string equality", () => {
   assertFalse(isAllowedOAuthClientId({ client_id: " chatgpt-client-123" }, allowlist));
   assertFalse(isAllowedOAuthClientId({ client_id: "chatgpt-client-123" }, new Set()));
   assertFalse(isAllowedOAuthClientId({ client_id: "chatgpt-client-123" }, parseOAuthClientIdAllowlist("invalid")));
-  assertFalse(isAllowedOAuthClientId({ client_id: "chatgpt-client-123" }, allowlist));
 });
 
 function priceUnitFixture(listingType: string, priceUnit: string | null) {
