@@ -142,7 +142,7 @@ async function quickEditVenuePrice(formData: FormData) {
   revalidatePath("/admin");
 }
 
-async function setVenueStatus(venueId: string, status: "pending" | "published" | "rejected" | "inactive") {
+async function setVenueStatus(venueId: string, status: "pending" | "rejected" | "inactive") {
   "use server"; await verifySuperAdmin();
   try { await updateVenue(venueId, { status }); } catch (err: any) { console.error("[admin:setVenueStatus]", err); }
   revalidatePath("/admin"); revalidatePath("/");
@@ -226,6 +226,9 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
           <Link href="/admin/venue-claims" className="inline-flex min-h-11 items-center rounded-xl bg-[#0A4D92] px-4 text-sm font-bold text-white hover:bg-[#083d75]">
             Venue claim reviews
           </Link>
+          <Link href="/admin/venue-verification" className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-bold text-emerald-900 hover:bg-emerald-100">
+            Venue publication reviews
+          </Link>
           <Link href="/" className="text-sm font-bold text-slate-500 hover:text-slate-900">← Back to site</Link>
         </div>
       </header>
@@ -280,7 +283,11 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
                       <input type="number" name="price" defaultValue={Number(v.price)} className="w-20 border rounded p-1" />
                       <button className="text-xs text-blue-600 ml-1">Save</button>
                     </form>
-                    <button onClick={() => setVenueStatus(v.id, "published")} className="text-xs text-emerald-600"><CheckCircle className="w-4 h-4 inline" /> Approve</button>
+                    {v.status === "pending" && v.ownerUid ? (
+                      <Link href="/admin/venue-verification" className="text-xs font-bold text-emerald-700">Evidence review</Link>
+                    ) : (
+                      <span className="text-xs text-slate-400">{v.ownerUid ? "Not eligible for publication review" : "Awaiting host claim"}</span>
+                    )}
                     <button onClick={() => setVenueStatus(v.id, "rejected")} className="text-xs text-rose-600"><XCircle className="w-4 h-4 inline" /> Reject</button>
                     <button onClick={() => deleteVenue(v.id)} className="text-xs text-slate-500"><Trash2 className="w-4 h-4 inline" /></button>
                   </td>
