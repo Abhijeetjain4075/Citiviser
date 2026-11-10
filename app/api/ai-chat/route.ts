@@ -15,6 +15,8 @@ import { calcBookingAmounts } from "@/lib/utils";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import type { Venue } from "@/types";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
+import { assertCanonicalActiveHostProfile } from "@/lib/hostRole";
+import { isPubliclyBookableVenue } from "@/lib/venuePublication";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
 
@@ -81,7 +83,8 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
       try {
         if (!args.venueId) return JSON.stringify({ error: "No venue ID." });
         const v = await getVenueById(String(args.venueId));
-        if (!v || v.deletedAt || v.status !== "published" || !v.ownerUid) return JSON.stringify({ error: "Published venue not found." });
+        if (!v || !isPubliclyBookableVenue(v) || !v.ownerUid) return JSON.stringify({ error: "Published venue not found." });
+        await assertCanonicalActiveHostProfile(v.ownerUid);
         return JSON.stringify({
           name: (v as any).propertyName, category: (v as any).propertyType, city: (v as any).city,
           price: Number((v as any).price) > 0 ? Number((v as any).price) : null,
@@ -98,9 +101,10 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const date = String(args.date);
         if (indiaLocalDateTimeToEpoch(date, "00:00") === null) return JSON.stringify({ error: "Use a valid event date in YYYY-MM-DD format." });
         const venue = await getVenueById(String(args.venueId));
-        if (!venue || venue.deletedAt || venue.status !== "published" || !venue.ownerUid) {
+        if (!venue || !isPubliclyBookableVenue(venue) || !venue.ownerUid) {
           return JSON.stringify({ error: "Published venue not found." });
         }
+        await assertCanonicalActiveHostProfile(venue.ownerUid);
         const { checkDateAvailability } = await import("@/db/repo/bookings");
         const available = await checkDateAvailability(String(args.venueId), date);
         return JSON.stringify({
