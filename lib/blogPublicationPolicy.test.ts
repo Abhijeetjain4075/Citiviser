@@ -59,6 +59,16 @@ describe("blog publication policy", () => {
     expect(result).toEqual({ allowed: true, violations: [] });
   });
 
+  it("does not classify an explicit payment-security disclaimer as a positive guarantee", () => {
+    const result = evaluateBlogPublicationPolicy({
+      title: "Understanding direct UPI advances",
+      body: `A guest may pay an agreed UPI advance directly to the host after accepting a quote.\n\n${PAYMENT_BOOKING_CLARIFICATION}`,
+    });
+
+    expect(result.violations.some((x) => x.code === "unsupported-product-claim")).toBe(false);
+    expect(result.violations.some((x) => x.code === "payment-clarification-required")).toBe(false);
+  });
+
   it("does not confuse consumer advice to verify a venue with a Citiviser verification claim", () => {
     const result = evaluateBlogPublicationPolicy({
       title: "How to verify a venue before booking",
