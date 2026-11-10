@@ -1,6 +1,7 @@
 // db/repo/blogs.ts — Blog content data access
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { getDb } from "../client";
+import { dbAtomic, getDb } from "../client";
+import { assertBlogPublicationAllowed } from "@/lib/blogPublicationPolicy";
 import { blogs } from "../schema";
 import { generateId } from "@/lib/id";
 import slugify from "slugify";
@@ -27,6 +28,14 @@ export interface CreateBlogInput {
 }
 
 export async function createBlog(input: CreateBlogInput) {
+  if (input.status === "published") {
+    assertBlogPublicationAllowed({
+      title: input.title,
+      excerpt: input.excerpt,
+      body: input.body,
+    });
+  }
+
   const db = getDb();
   const id = generateId("blog");
   const slug = input.slug ?? `${slugify(input.title, { lower: true, strict: true })}-${id.slice(-6)}`;
@@ -57,11 +66,33 @@ export async function createBlog(input: CreateBlogInput) {
 }
 
 export async function updateBlog(id: string, patch: Partial<CreateBlogInput> & { publishedAt?: Date | null }) {
-  const db = getDb();
   const update: any = { ...patch, updatedAt: new Date() };
   if (patch.status === "published") {
-    update.publishedAt = new Date();
+    // Lock the current row and evaluate the exact content that will be
+    // published. This avoids validating stale text while another writer edits.
+    await dbAtomic(async (tx) => {
+      const rows = await tx
+        .select({ title: blogs.title, excerpt: blogs.excerpt, body: blogs.body })
+        .from(blogs)
+        .where(eq(blogs.id, id))
+        .limit(1)
+        .for("update");
+      const current = rows[0];
+      if (!current) throw new Error("Cannot publish a blog that does not exist.");
+
+      assertBlogPublicationAllowed({
+        title: patch.title ?? current.title,
+        excerpt: patch.excerpt ?? current.excerpt,
+        body: patch.body ?? current.body,
+      });
+
+      update.publishedAt = new Date();
+      await tx.update(blogs).set(update).where(eq(blogs.id, id));
+    });
+    return;
   }
+
+  const db = getDb();
   await db.update(blogs).set(update).where(eq(blogs.id, id));
 }
 
