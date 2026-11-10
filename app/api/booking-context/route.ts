@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getVenueById } from "@/db/repo/venues";
 import { getLeadById } from "@/db/repo/bookings";
 import { requireAuth } from "@/lib/auth";
+import { assertCanonicalActiveHostProfile, assertVerifiedHostAuthIdentity } from "@/lib/hostRole";
+import { isPubliclyBookableVenue } from "@/lib/venuePublication";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,8 +42,14 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "This quote has expired. Please submit a new request." }, { status: 410 });
     }
 
-    if (venue.deletedAt || venue.status !== "published" || !venue.ownerUid || !venue.hostUpiId) {
-      return NextResponse.json({ error: "This venue cannot accept payments while it is unpublished or inactive." }, { status: 409 });
+    if (!isPubliclyBookableVenue(venue) || !venue.ownerUid || !venue.hostUpiId) {
+      return NextResponse.json({ error: "This venue cannot accept payments while it is unpublished, unverified or inactive." }, { status: 409 });
+    }
+    try {
+      await assertCanonicalActiveHostProfile(venue.ownerUid);
+      await assertVerifiedHostAuthIdentity(venue.ownerUid);
+    } catch {
+      return NextResponse.json({ error: "This venue's host account is not currently eligible to receive payments." }, { status: 409 });
     }
 
     const safeVenue = {
