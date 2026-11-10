@@ -8,8 +8,10 @@ import { z } from "zod";
 import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
-  hasOAuthClientIdClaim,
+  CITIVISER_MCP_RESOURCE_URI,
+  isAllowedOAuthClientId,
   isCanonicalAuthProfile,
+  parseOAuthClientIdAllowlist,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
@@ -19,6 +21,13 @@ import {
   toPublicVenue,
   toPublicVenueSearchResult,
 } from "./domain.ts";
+
+// OAuth clients are explicitly enabled only after their exact identifier has
+// been reviewed and registered. An absent, malformed or empty secret denies
+// every data tool; tools/list and OAuth discovery remain available.
+const ALLOWED_MCP_OAUTH_CLIENT_IDS = parseOAuthClientIdAllowlist(
+  Deno.env.get("MCP_ALLOWED_OAUTH_CLIENT_IDS"),
+);
 
 const PUBLIC_VENUE_COLUMNS = [
   "id",
@@ -98,15 +107,23 @@ const handleWithOAuthPipeline = pipeline(
     const authResult = await createSupabaseContext(request, {
       auth: "user",
       issuer: "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1",
-      audience: "authenticated",
+      // MCP MUST accept only a token minted for the exact MCP resource URI.
+      // Supabase's current Production issuer still issues aud=authenticated;
+      // those tokens therefore fail closed until RFC 8707 resource binding is
+      // enabled and verified end-to-end.
+      audience: CITIVISER_MCP_RESOURCE_URI,
     });
     const userContext = authResult.data;
     const authError = authResult.error;
-    // A normal Citiviser website session JWT also has aud=authenticated.
-    // MCP is an OAuth connection, so require Supabase's OAuth client_id claim
-    // as well; otherwise a browser session token could call MCP tools without
-    // an approved ChatGPT/app grant.
-    const hasOAuthClient = hasOAuthClientIdClaim(userContext?.jwtClaims);
+    // A normal Citiviser website session JWT is not an MCP token. In addition
+    // to exact audience validation above, require a registered OAuth client
+    // ID that has been explicitly allowlisted in the Edge Function secret.
+    // Merely possessing a syntactically valid client_id is not authorization.
+    // An empty allowlist disables all data tools by design.
+    const hasOAuthClient = isAllowedOAuthClientId(
+      userContext?.jwtClaims,
+      ALLOWED_MCP_OAUTH_CLIENT_IDS,
+    );
 
     // Use the exact URL resolved by Supabase's RFC 9728 middleware so the
     // tool-level challenge points to the same document as the HTTP challenge.
