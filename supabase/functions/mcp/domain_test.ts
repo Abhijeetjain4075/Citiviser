@@ -170,7 +170,6 @@ Deno.test("search projection preserves an explicit unknown host-supplied unit", 
   assertEquals(result.priceUnit, "unknown");
 });
 
-
 Deno.test("canonical inquiry identity requires one active exact UID crosswalk", () => {
   const authUid = "20000000-0000-4000-8000-000000000001";
   const canonical = {
@@ -238,10 +237,17 @@ Deno.test("MCP inquiry projection exposes only the fixed guest-safe fields", () 
   }]);
   const inquiry = result.inquiries[0];
   assert(inquiry);
-  for (const key of [
-    "ownerUid", "guestUid", "guestEmail", "guestPhone",
-    "message", "hostQuote", "metadata",
-  ]) {
+  for (
+    const key of [
+      "ownerUid",
+      "guestUid",
+      "guestEmail",
+      "guestPhone",
+      "message",
+      "hostQuote",
+      "metadata",
+    ]
+  ) {
     assertFalse(key in inquiry);
   }
 });
