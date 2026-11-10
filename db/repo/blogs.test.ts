@@ -1,6 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CreateBlogInput } from "./blogs";
-
 const mocks = vi.hoisted(() => ({
   getDb: vi.fn(),
   dbAtomic: vi.fn(),
