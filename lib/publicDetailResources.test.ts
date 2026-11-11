@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   getPublicBlogBySlug,
-  getPublicVenueBySlug,
 } from "./publicDetailResources";
 
-type BlogLookup = NonNullable<Parameters<typeof getPublicBlogBySlug>[1]>;
 type BlogLookup = NonNullable<Parameters<typeof getPublicBlogBySlug>[1]>;
 type BlogRow = NonNullable<Awaited<ReturnType<BlogLookup>>>;
 
