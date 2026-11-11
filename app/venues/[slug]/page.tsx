@@ -6,13 +6,13 @@ import { getBaseUrl } from "@/lib/site";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { listVenueReviews } from "@/db/repo/venues";
+import { listPublicVenueReviews, type PublicVenueDetail, type PublicVenueReview } from "@/db/repo/venues";
 import { getPublicVenueBySlug } from "@/lib/publicDetailResources";
-import { isVerifiedHostOwnedPublishedVenue } from "@/lib/venueVisibility";
+import { isVerifiedHostOwnedPublicDetail } from "@/lib/venueVisibility";
 import { cache } from "react";
-import type { Venue, Review } from "@/types";
-import { AMENITY_ICONS, formatINR } from "@/lib/utils";
-import { MapPin, Users, Star, ShieldCheck, CheckCircle2, ChevronRight } from "lucide-react";
+
+import { AMENITY_ICONS } from "@/lib/utils";
+import { MapPin, Users, Star, ShieldCheck, ChevronRight } from "lucide-react";
 import RecentlyViewedTracker from "@/components/RecentlyViewedTracker";
 import SchemaBuilder from "@/components/SchemaBuilder";
 import * as RankEngine from "@/lib/rankEngine";
@@ -28,17 +28,16 @@ export const viewport: Viewport = {
 };
 
 // ── 1. BULLETPROOF DATA ACQUISITION ─────────────────────────────────────────
-const getVenue = cache(async (slug: string): Promise<Venue | null> => {
+const getVenue = cache(async (slug: string): Promise<PublicVenueDetail | null> => {
   // Metadata and page rendering share this request-scoped lookup. Database
   // failures propagate; only genuinely unavailable/non-public rows return null.
   const row = await getPublicVenueBySlug(slug);
-  return row ? (row as unknown as Venue) : null;
+  return row;
 });
 
-async function getReviews(venueId: string): Promise<Review[]> {
+async function getReviews(venueId: string): Promise<PublicVenueReview[]> {
   try {
-    const rows = await listVenueReviews(venueId, 10);
-    return rows as unknown as Review[];
+    return await listPublicVenueReviews(venueId, 10);
   } catch { return []; }
 }
 
@@ -48,7 +47,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const venue = await getVenue(slug);
   
   if (!venue) return { title: "Venue Not Found | Citiviser", robots: { index: false, follow: false } };
-  const canRequestQuote = isVerifiedHostOwnedPublishedVenue(venue);
+  const canRequestQuote = isVerifiedHostOwnedPublicDetail(venue);
   if (!canRequestQuote) {
     return { title: `${venue.propertyName} — Claim this venue | Citiviser`, robots: { index: false, follow: false } };
   }
@@ -77,7 +76,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   // Quote eligibility is a trust-state decision, not a price threshold:
   // verified host-owned listings may receive an inquiry even when the host
   // has not published a rate. The widget labels that case "Price on host quote".
-  const canRequestQuote = isVerifiedHostOwnedPublishedVenue(venue);
+  const canRequestQuote = isVerifiedHostOwnedPublicDetail(venue);
   const isUnclaimed = !canRequestQuote;
   // Only send the fields each client component actually needs. Never serialize
   // host UPI, private contacts, owner IDs, or moderation metadata to browsers.
@@ -88,13 +87,13 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     images: venue.images,
     category: venue.category,
     city: venue.city,
-    price: Number(venue.price) || 0,
+    price: Number(venue.price ?? 0),
   };
   const bookingVenue = {
     id: venue.id,
     propertyName: venue.propertyName,
-    price: Number(venue.price) || 0,
-    priceUnit: String(venue.priceUnit || ""),
+    price: Number(venue.price ?? 0),
+    priceUnit: String(venue.priceUnit ?? ""),
     minGuestCapacity: venue.minGuestCapacity,
     maxGuestCapacity: venue.maxGuestCapacity,
   };
@@ -149,7 +148,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               <div className="absolute bottom-0 left-0 right-0 p-5 md:p-10">
                 <div className="container max-w-7xl mx-auto flex flex-wrap gap-2 mb-3">
                   <span className="bg-white/20 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
-                    {venue.verifiedByAdminId && (
+                    {venue.verified === true && (
                     <span className="bg-green-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
                       <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
                     </span>
@@ -165,7 +164,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           <section className="relative w-full h-[45vh] md:h-[55vh] bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center overflow-hidden">
             <div className="relative z-10 text-center px-4 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white font-bold text-sm mb-6 shadow-xl">
-                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verifiedByAdminId ? "Listing reviewed" : "Listing, not a certificate"}
+                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verified === true ? "Listing reviewed" : "Listing, not a certificate"}
               </div>
               <p className="text-2xl md:text-4xl font-black text-white tracking-tight mb-4 leading-tight">
                 {venue.category || "Event venue"}
@@ -186,7 +185,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         <header className="mb-8">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <span className="bg-[#0A4D92]/5 border border-[#0A4D92]/15 text-[#0A4D92] text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest">{venue.category}</span>
-                {venue.verifiedByAdminId && (
+                {venue.verified === true && (
                   <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
               </span>
@@ -195,7 +194,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           <h1 className="text-3xl md:text-4xl font-black text-gray-900 tracking-tight leading-tight">{venue.propertyName}</h1>
           <address className="text-gray-500 not-italic text-sm md:text-base font-bold mt-2 flex items-center gap-1.5">
             <MapPin className="w-4 h-4 text-[#F26B21]" aria-hidden="true" />
-            {venue.location && <span>{venue.location}, </span>}<span>{venue.city}</span>
+            <span>{[venue.city, venue.state].filter(Boolean).join(", ") || "Location shared after host confirmation"}</span>
           </address>
         </header>
 
@@ -210,28 +209,10 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 <div>
                   <h2 className="text-2xl font-black text-gray-900 mb-4">Experiential Potential</h2>
                   <p className="text-gray-600 leading-relaxed text-lg whitespace-pre-wrap">
-                    {venue.spatialVibe || venue.description}
+                    {venue.description || `A ${venue.category.toLowerCase()} listing in ${venue.city}. Contact the host for current details.`}
                   </p>
                 </div>
                 
-                {/* 🌟 PEAK LOGIC FIX: TypeScript Strict Mode Array Length Check */}
-                {((venue.idealFor && venue.idealFor.length > 0) || venue.capacityTier) && (
-                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 shadow-sm">
-                    <h3 className="text-lg font-black text-slate-900 mb-6 uppercase tracking-widest">Configuration Matrix</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
-                      {venue.capacityTier && (
-                        <div className="flex items-center gap-3 text-slate-700 font-medium">
-                          <Users className="w-5 h-5 text-[#0A4D92]"/> Estimated Scale: {venue.capacityTier}
-                        </div>
-                      )}
-                      {venue.idealFor?.map((ideal: string, i: number) => (
-                        <div key={i} className="flex items-center gap-3 text-slate-700 font-medium">
-                          <CheckCircle2 className="w-5 h-5 text-green-500"/> Ideal for {ideal}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
 
                 {/* The Host Claim Trap */}
                 <div className="bg-gradient-to-r from-blue-50 to-white border border-blue-100 rounded-2xl p-6 flex flex-col sm:flex-row items-center justify-between gap-6">
@@ -249,7 +230,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 {/* 🌟 ORIGINAL PRESERVED ACTIVE LOGIC */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   {[
-                    { label: "Capacity", value: `Up to ${venue.maxGuestCapacity || venue.capacity || "50+"}`, icon: <Users className="w-6 h-6 text-blue-600" /> },
+                    { label: "Capacity", value: venue.maxGuestCapacity ? `Up to ${venue.maxGuestCapacity}` : venue.minGuestCapacity ? `From ${venue.minGuestCapacity}` : "Not listed", icon: <Users className="w-6 h-6 text-blue-600" /> },
                     { label: "Type", value: venue.listingType || "Entire Space", icon: <ShieldCheck className="w-6 h-6 text-blue-600" /> },
                     // FIX: previously showed venue.reviewCount || venue.bookingCount
                     // under a "Ratings" label -- a booking COUNT displayed as if
@@ -292,60 +273,17 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                   </section>
                 )}
 
-                {venue.pricingBreakdown && (
-                  <section className="bg-white border border-gray-200 rounded-2xl p-6 md:p-8">
-                    <h2 className="text-xl font-black text-gray-900 mb-5">Pricing breakdown</h2>
-                    <div className="space-y-3 text-sm">
-                      <div className="flex justify-between font-bold text-gray-700">
-                        <span>Base venue price</span><span>{formatINR(venue.pricingBreakdown.basePrice)}</span>
-                      </div>
-                      {venue.pricingBreakdown.cleaningFee ? (
-                        <div className="flex justify-between font-bold text-gray-700">
-                          <span>Cleaning fee</span><span>{formatINR(venue.pricingBreakdown.cleaningFee)}</span>
-                        </div>
-                      ) : null}
-                      {venue.pricingBreakdown.securityDeposit ? (
-                        <div className="flex justify-between font-bold text-gray-700 pt-3 border-t border-gray-100">
-                          <span>Refundable security deposit</span><span>{formatINR(venue.pricingBreakdown.securityDeposit)}</span>
-                        </div>
-                      ) : null}
-                    </div>
+
+                {venue.cancellationPolicy && (
+                  <section>
+                    <h2 className="text-2xl font-black text-gray-900 mb-4">Cancellation policy</h2>
+                    <p className="text-sm font-semibold text-gray-700 bg-gray-50 border border-gray-100 rounded-xl px-4 py-3">
+                      {venue.cancellationPolicy}
+                    </p>
+                    <p className="text-xs text-gray-500 mt-2">Confirm the applicable terms directly with the host before paying.</p>
                   </section>
                 )}
 
-                {(venue.alcoholPolicy || venue.djMusicPolicy || venue.petPolicy || venue.cateringPolicy || venue.decorPolicy || venue.cancellationPolicy) && (
-                  <section>
-                    <h2 className="text-2xl font-black text-gray-900 mb-4">Venue policies</h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {[
-                        ["Alcohol", venue.alcoholPolicy],
-                        ["DJ / Music", venue.djMusicPolicy],
-                        ["Pets", venue.petPolicy],
-                        ["Outside Catering", venue.cateringPolicy],
-                        ["Outside Decor", venue.decorPolicy],
-                        ["Cancellation", venue.cancellationPolicy],
-                      ].filter(([, v]) => !!v).map(([label, value]) => (
-                        <div key={label as string} className="flex items-center justify-between bg-gray-50 border border-gray-100 rounded-xl px-4 py-3">
-                          <span className="text-sm font-bold text-gray-500">{label}</span>
-                          <span className="text-sm font-black text-gray-900">{value}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {venue.houseRules && venue.houseRules.length > 0 && (
-                  <section>
-                    <h2 className="text-2xl font-black text-gray-900 mb-4">House rules</h2>
-                    <ul className="space-y-2">
-                      {venue.houseRules.map((rule: string, i: number) => (
-                        <li key={i} className="flex items-start gap-2.5 text-sm font-medium text-gray-600">
-                          <CheckCircle2 className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" /> {rule}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
 
                 {/* FIX: "Citiviser Escrow Protocol" was a materially false claim.
                     Escrow specifically means a neutral third party holds funds
@@ -396,7 +334,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                     <div key={review.id} className="bg-white border border-gray-100 rounded-2xl p-6">
                       <div className="flex items-start justify-between mb-3">
                         <div>
-                          <p className="font-black text-gray-900 text-sm">{review.reviewerName}</p>
+                          <p className="font-black text-gray-900 text-sm">{review.authorName || "Guest"}</p>
                           <div className="flex items-center gap-1 mt-1">
                             {Array.from({ length: 5 }).map((_, i) => (
                               <Star key={i} className={`w-3.5 h-3.5 ${i < review.rating ? "fill-blue-600 text-blue-600" : "text-gray-200"}`} />
@@ -404,14 +342,8 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                           </div>
                         </div>
                       </div>
-                      {review.title && <p className="font-bold text-gray-900 text-sm mb-1.5">{review.title}</p>}
-                      <p className="text-sm text-gray-600 leading-relaxed">{review.body}</p>
-                      {review.hostResponse && (
-                        <div className="mt-4 bg-gray-50 border-l-2 border-blue-600 rounded-r-xl px-4 py-3">
-                          <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest mb-1">Response from host</p>
-                          <p className="text-sm text-gray-600">{review.hostResponse}</p>
-                        </div>
-                      )}
+                      
+                      <p className="text-sm text-gray-600 leading-relaxed">{review.text || "No written comment provided."}</p>
                     </div>
                   ))}
                 </div>
