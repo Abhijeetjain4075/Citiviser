@@ -8,6 +8,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { listVenueReviews } from "@/db/repo/venues";
 import { getPublicVenueBySlug } from "@/lib/publicDetailResources";
+import { isVerifiedHostOwnedPublishedVenue } from "@/lib/venueVisibility";
 import { cache } from "react";
 import type { Venue, Review } from "@/types";
 import { AMENITY_ICONS, formatINR } from "@/lib/utils";
@@ -47,11 +48,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const venue = await getVenue(slug);
   
   if (!venue) return { title: "Venue Not Found | Citiviser", robots: { index: false, follow: false } };
-  const bookable =
-    venue.status === "published" &&
-    !!venue.ownerUid &&
-    Number((venue as any).price || 0) >= 500;
-  if (!bookable) {
+  const canRequestQuote = isVerifiedHostOwnedPublishedVenue(venue);
+  if (!canRequestQuote) {
     return { title: `${venue.propertyName} — Claim this venue | Citiviser`, robots: { index: false, follow: false } };
   }
 
@@ -76,15 +74,11 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   const reviews      = await getReviews(venue.id);
   const canonicalUrl = `${BASE_URL}/venues/${venue.slug || venue.id}`;
   
-  // 🌟 PEAK LOGIC: The State Machine Trigger
-  // Price is a numeric string in Postgres ("0") — strict === 0 never matches.
-  // Bookable = published + real owner + real price. Everything else is a
-  // claim page (no booking widget, no Offer schema, noindex).
-  const canBook =
-    venue.status === "published" &&
-    !!venue.ownerUid &&
-    Number(venue.price || 0) >= 500;
-  const isUnclaimed = !canBook;
+  // Quote eligibility is a trust-state decision, not a price threshold:
+  // verified host-owned listings may receive an inquiry even when the host
+  // has not published a rate. The widget labels that case "Price on host quote".
+  const canRequestQuote = isVerifiedHostOwnedPublishedVenue(venue);
+  const isUnclaimed = !canRequestQuote;
   // Only send the fields each client component actually needs. Never serialize
   // host UPI, private contacts, owner IDs, or moderation metadata to browsers.
   const recentVenue = {
