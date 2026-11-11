@@ -94,7 +94,7 @@ describe("canonical profile synchronization", () => {
       code: "IDENTITY_REVIEW_REQUIRED",
       error: "Your account needs a manual identity review before access can be restored. Please contact Citiviser support.",
     });
-    expect(logSpy.mock.calls.flat().join(" ")).not.toContain(claims.uid);
+    expect(logSpy.mock.calls.flat().join(" ")).not.toContain(claims.sub);
     logSpy.mockRestore();
   });
 
