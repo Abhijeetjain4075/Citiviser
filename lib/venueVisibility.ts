@@ -7,6 +7,7 @@
  */
 export interface VenueVisibilityState {
   status: string | null;
+  listingType?: string | null;
   verified?: unknown;
   ownerUid?: string | null;
   deletedAt?: Date | string | null;
@@ -16,6 +17,7 @@ export function isVerifiedHostOwnedPublishedVenue(
   venue: VenueVisibilityState,
 ): boolean {
   return venue.status === "published" &&
+    (venue.listingType === "Venue" || venue.listingType === "Stay") &&
     venue.verified === true &&
     typeof venue.ownerUid === "string" &&
     venue.ownerUid.trim().length > 0 &&
