@@ -98,11 +98,20 @@ describe("getPublicVenueById", () => {
     }
   });
 
-  it("returns null when no verified host-owned published record matches", async () => {
+  it("returns null for a record rejected by the canonical public query", async () => {
     limitMock.mockResolvedValue([]);
 
     await expect(getPublicVenueById("unverified-venue")).resolves.toBeNull();
     expect(whereMock).toHaveBeenCalledOnce();
     expect(limitMock).toHaveBeenCalledWith(1);
+  });
+
+  it("keeps an absent or zero host rate unknown rather than converting it to free", async () => {
+    limitMock.mockResolvedValue([{ ...databaseRow, price: "0" }]);
+
+    const venue = await getPublicVenueById("venue-no-rate");
+
+    expect(venue?.price).toBeNull();
+    expect(venue?.priceUnit).toBeUndefined();
   });
 });
