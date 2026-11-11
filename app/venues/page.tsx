@@ -4,8 +4,8 @@
 import type { Metadata, Viewport } from "next";
 import { getBaseUrl } from "@/lib/site";
 import { headers } from "next/headers";
-import { listPublicVenues } from "@/db/repo/venues";
-import type { Venue } from "@/types";
+import { listPublicVenues, type PublicVenue } from "@/db/repo/venues";
+
 import VenuesClient from "./VenuesClient";
 import SchemaBuilder from "@/components/SchemaBuilder";
 import { generateRankMetadata, compressPayload, TARGET_CITIES } from "@/lib/rankEngine";
@@ -78,7 +78,7 @@ export async function generateMetadata({
 type VenueInventoryState = "available" | "empty" | "unavailable";
 
 interface InitialVenueInventory {
-  venues: Venue[];
+  venues: PublicVenue[];
   state: VenueInventoryState;
 }
 
@@ -87,8 +87,7 @@ async function getInitialVenues(): Promise<InitialVenueInventory> {
     // Public directory: published host-claimed listings only. Unclaimed or
     // scraped rows are intentionally excluded from bookable public inventory.
     const active = await listPublicVenues({ limit: 100 });
-    const rawVenues = active.map((v) => ({ ...v, id: v.id } as unknown as Venue));
-    const venues = (compressPayload(rawVenues) as Venue[]) || [];
+    const venues = (compressPayload(active) as PublicVenue[]) || [];
     return { venues, state: venues.length > 0 ? "available" : "empty" };
   } catch (error) {
     console.error("Venues page fetch error:", error);
