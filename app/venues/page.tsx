@@ -4,7 +4,7 @@
 import type { Metadata, Viewport } from "next";
 import { getBaseUrl } from "@/lib/site";
 import { headers } from "next/headers";
-import { listVenues } from "@/db/repo/venues";
+import { listPublicVenues } from "@/db/repo/venues";
 import type { Venue } from "@/types";
 import VenuesClient from "./VenuesClient";
 import SchemaBuilder from "@/components/SchemaBuilder";
@@ -86,7 +86,7 @@ async function getInitialVenues(): Promise<InitialVenueInventory> {
   try {
     // Public directory: published host-claimed listings only. Unclaimed or
     // scraped rows are intentionally excluded from bookable public inventory.
-    const active = await listVenues({ status: "published" as const, limit: 100 });
+    const active = await listPublicVenues({ limit: 100 });
     const rawVenues = active.map((v) => ({ ...v, id: v.id } as unknown as Venue));
     const venues = (compressPayload(rawVenues) as Venue[]) || [];
     return { venues, state: venues.length > 0 ? "available" : "empty" };
