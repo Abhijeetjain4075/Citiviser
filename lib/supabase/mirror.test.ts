@@ -89,7 +89,8 @@ describe("ensureUserRow", () => {
 
   it("creates a canonical profile keyed by the exact Supabase UID", async () => {
     const db = setup([
-      [], // exact UID does not exist
+      [], // exact canonical profile does not exist
+      [], // no legacy profile is already mapped to this Supabase UID
       [], // email is not already owned by a legacy profile
       [], // phone is not already owned by a legacy profile
       [{ id: claims.uid, supabaseUid: claims.uid }], // post-insert verification
@@ -109,6 +110,7 @@ describe("ensureUserRow", () => {
 
   it("does not merge a Supabase identity into a legacy profile with a matching email", async () => {
     const db = setup([
+      [],
       [],
       [{ id: "legacy-firebase-uid" }],
       [],
@@ -130,6 +132,7 @@ describe("ensureUserRow", () => {
     const db = setup([
       [],
       [],
+      [],
       [{ id: "legacy-firebase-uid" }],
       [{ id: claims.uid, supabaseUid: claims.uid }],
     ]);
@@ -146,10 +149,11 @@ describe("ensureUserRow", () => {
 
   it("retries once with contact fields detached after a concurrent unique-index race", async () => {
     const db = setup([
-      [], // initial UID lookup
+      [], // canonical UID lookup
+      [], // no legacy Supabase UID mapping
       [], // email preflight
       [], // phone preflight
-      [], // first insert lost a race on a contact unique index
+      [], // canonical lookup after insert race
       [{ id: claims.uid, supabaseUid: claims.uid }], // fallback insert succeeded
     ], ["unique", "ok"]);
 
@@ -167,6 +171,7 @@ describe("ensureUserRow", () => {
 
   it("refreshes an existing profile without overwriting trusted profile or role fields", async () => {
     const db = setup([
+      [{ id: claims.uid, supabaseUid: claims.uid }],
       [{ id: claims.uid, supabaseUid: claims.uid }],
     ]);
 
@@ -193,12 +198,46 @@ describe("ensureUserRow", () => {
       [],
       [],
       [],
+      [],
     ], ["noop", "noop"]);
 
     await expect(ensureUserRow(claims)).rejects.toThrow(
       "Could not create the canonical public.users profile for this Supabase Auth UID.",
     );
     expect(db.insertValues).toHaveLength(2);
+  });
+
+
+  it("fails closed when a Supabase UID is already attached to a legacy profile", async () => {
+    const db = setup([
+      [], // no canonical profile keyed by this Auth UID
+      [
+        { id: "legacy-firebase-profile-a", supabaseUid: claims.uid },
+        { id: "legacy-firebase-profile-b", supabaseUid: claims.uid },
+      ], // ambiguous legacy crosswalk
+    ]);
+
+    await expect(ensureUserRow(claims)).rejects.toThrow(
+      "Supabase UID is already mapped to legacy profile(s)",
+    );
+    expect(db.insert).not.toHaveBeenCalled();
+    expect(db.update).not.toHaveBeenCalled();
+    expect(db.select).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails closed when a canonical row and a legacy row share the same Supabase UID", async () => {
+    const db = setup([
+      [{ id: claims.uid, supabaseUid: claims.uid }],
+      [
+        { id: claims.uid, supabaseUid: claims.uid },
+        { id: "legacy-firebase-profile", supabaseUid: claims.uid },
+      ],
+    ]);
+
+    await expect(ensureUserRow(claims)).rejects.toThrow(
+      "Supabase UID is already mapped to legacy profile(s)",
+    );
+    expect(db.update).not.toHaveBeenCalled();
   });
 
   it("rejects an invalid UID before database work", async () => {
