@@ -1,5 +1,5 @@
 // db/repo/venues.ts — Venues data access
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql, type InferSelectModel } from "drizzle-orm";
 import { getDb } from "../client";
 import { venues, venueReviews, users } from "../schema";
 import { generateId } from "@/lib/id";
@@ -88,32 +88,15 @@ export async function listPublicVenues(filter: PublicVenueListFilter = {}) {
   return rows.map(toPublicVenue);
 }
 
-function toPublicVenue(row: typeof PUBLIC_VENUE_COLUMNS extends never ? never : {
-  id: string;
-  slug: string | null;
-  propertyName: string;
-  propertyType: string | null;
-  category: string | null;
-  listingType: string | null;
-  city: string | null;
-  state: string | null;
-  price: string | null;
-  priceUnit: string | null;
-  minGuestCapacity: number | null;
-  maxGuestCapacity: number | null;
-  coverImage: string | null;
-  images: string[] | null;
-  amenities: string[] | null;
-  description: string | null;
-  shortDesc: string | null;
-  verified: boolean;
-  featured: boolean;
-  cancellationPolicy: string | null;
-  status: string;
-  createdAt: Date;
-  updatedAt: Date;
+type PublicVenueRow = Pick<
+  InferSelectModel<typeof venues>,
+  Exclude<keyof typeof PUBLIC_VENUE_COLUMNS, "category" | "isClaimed">
+> & {
+  category: InferSelectModel<typeof venues>["propertyType"];
   isClaimed: boolean;
-}) {
+};
+
+function toPublicVenue(row: PublicVenueRow) {
   const parsedPrice = Number(row.price);
   return {
     ...row,
