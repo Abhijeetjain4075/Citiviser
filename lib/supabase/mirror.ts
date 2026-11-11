@@ -42,6 +42,17 @@ async function findByCanonicalUid(db: ReturnType<typeof getDb>, uid: string) {
   return rows[0] ?? null;
 }
 
+async function findProfilesBySupabaseUid(db: ReturnType<typeof getDb>, uid: string) {
+  return db
+    .select({ id: users.id, supabaseUid: users.supabaseUid })
+    .from(users)
+    // Trim on both sides so legacy whitespace cannot bypass the collision gate.
+    // Include soft-deleted rows: deletion is not proof that an identity mapping
+    // is safe to reuse or overwrite.
+    .where(sql`NULLIF(BTRIM(${users.supabaseUid}), '') = ${uid}`)
+    .limit(2);
+}
+
 export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
   const uid = claims.uid.trim();
   if (!uid || uid.length > 128) {
@@ -56,6 +67,20 @@ export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
 
   // 1. Exact UID lookup only. Never resolve an identity by matching email.
   const existing = await findByCanonicalUid(db, uid);
+
+  // A Supabase UID already attached to a different legacy profile is an
+  // unresolved identity crosswalk, not a profile that may be adopted. Check
+  // this before either refreshing the canonical row or inserting a new one.
+  const mappedProfiles = await findProfilesBySupabaseUid(db, uid);
+  if (
+    mappedProfiles.length > 1 ||
+    mappedProfiles.some((profile) => profile.id !== uid)
+  ) {
+    throw new Error(
+      "Supabase UID is already mapped to legacy profile(s); reviewed identity reconciliation is required.",
+    );
+  }
+
   if (existing) {
     if (existing.supabaseUid && existing.supabaseUid !== uid) {
       throw new Error("Canonical profile UID conflicts with its stored Supabase UID.");
