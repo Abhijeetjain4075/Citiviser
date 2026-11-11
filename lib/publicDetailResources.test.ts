@@ -22,8 +22,9 @@ function venueRow(
   deletedAt: VenueRow["deletedAt"] = null,
   verified = false,
   ownerUid: string | null = null,
+  listingType: VenueRow["listingType"] = "Venue",
 ): VenueRow {
-  return { status, deletedAt, verified, ownerUid } as unknown as VenueRow;
+  return { status, deletedAt, verified, ownerUid, listingType } as unknown as VenueRow;
 }
 
 describe("public detail resource visibility", () => {
@@ -54,7 +55,7 @@ describe("public detail resource visibility", () => {
   });
 
   it("allows only verified host-owned published listings into public detail", async () => {
-    const published = venueRow("published", null, true, "host-uid");
+    const published = venueRow("published", null, true, "host-uid", "Stay");
     const publishedLookup: VenueLookup = async () => published;
 
     await expect(getPublicVenueBySlug("published-venue", publishedLookup)).resolves.toBe(published);
@@ -74,12 +75,14 @@ describe("public detail resource visibility", () => {
     const missing: VenueLookup = async () => null;
     const pending: VenueLookup = async () => venueRow("pending");
     const unverifiedOwned: VenueLookup = async () => venueRow("published", null, false, "host-uid");
+    const invalidListingType: VenueLookup = async () => venueRow("published", null, true, "host-uid", "Unknown" as VenueRow["listingType"]);
     const ownerlessUnclaimedStateMismatch: VenueLookup = async () => venueRow("unclaimed", null, false, "host-uid");
     const deleted: VenueLookup = async () => venueRow("published", new Date(), true, "host-uid");
 
     await expect(getPublicVenueBySlug("missing", missing)).resolves.toBeNull();
     await expect(getPublicVenueBySlug("pending", pending)).resolves.toBeNull();
     await expect(getPublicVenueBySlug("unverified", unverifiedOwned)).resolves.toBeNull();
+    await expect(getPublicVenueBySlug("invalid-listing-type", invalidListingType)).resolves.toBeNull();
     await expect(getPublicVenueBySlug("state-mismatch", ownerlessUnclaimedStateMismatch)).resolves.toBeNull();
     await expect(getPublicVenueBySlug("deleted", deleted)).resolves.toBeNull();
   });
