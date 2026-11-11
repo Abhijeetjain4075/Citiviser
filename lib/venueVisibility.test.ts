@@ -12,6 +12,7 @@ const rejectedStates: Array<{ name: string; state: VenueVisibilityState }> = [
   { name: "empty owner", state: { status: "published", verified: true, ownerUid: "   ", deletedAt: null } },
   { name: "missing owner", state: { status: "published", verified: true, ownerUid: null, deletedAt: null } },
   { name: "soft deleted", state: { status: "published", verified: true, ownerUid: "host-123", deletedAt: new Date() } },
+  { name: "missing deletion state", state: { status: "published", verified: true, ownerUid: "host-123" } },
   { name: "pending", state: { status: "pending", verified: true, ownerUid: "host-123", deletedAt: null } },
 ];
 
@@ -50,6 +51,9 @@ describe("venue visibility policy", () => {
     })).toBe(false);
     expect(isLegacyClaimPageVenue({
       status: "pending", ownerUid: null, deletedAt: null,
+    })).toBe(false);
+    expect(isLegacyClaimPageVenue({
+      status: "published", ownerUid: null,
     })).toBe(false);
   });
 });
