@@ -23,7 +23,7 @@
 import { Suspense, cache } from "react";
 import type { Metadata, Viewport } from "next";
 import Link                from "next/link";
-import { listVenues } from "@/db/repo/venues";
+import { listPublicVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
@@ -102,7 +102,7 @@ const fetchHomeData = cache(async (): Promise<{
   // hide successfully loaded editorial content, and must not be represented
   // to guests as an empty or actively onboarding market.
   const [venuesResult, blogsResult] = await Promise.allSettled([
-    listVenues({ status: "published" as const, limit: 16 }),
+    listPublicVenues({ limit: 16 }),
     listPublishedBlogs({ limit: 3 }),
   ]);
 
@@ -147,7 +147,7 @@ const getLiveStats = cache(async () => {
       (async () => {
         try {
           const db = getDb();
-          const r = await db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL`);
+          const r = await db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND verified = true AND deleted_at IS NULL AND NULLIF(BTRIM(owner_uid), '') IS NOT NULL`);
           return { data: () => ({ count: Number((r as any)[0]?.c ?? 0) }) };
         } catch { return { data: () => ({ count: 0 }) }; }
       })(),
