@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 // No more adminDb. Data via Drizzle repos.
-import { listVenues, getVenueById, getVenuesByIds } from "@/db/repo/venues";
+import { listPublicVenues, getVenueById, getVenuesByIds } from "@/db/repo/venues";
 import { runAssistantTurn, venueRAGAnswer, suggestPrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
@@ -52,10 +52,9 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const maxGuests = Number(args.maxGuests) || 0;
         const baseBudget = Number(args.maxBudget) || 999_999_999;
         const maxBudget  = baseBudget;
-        const rows = await listVenues({
+        const rows = await listPublicVenues({
           city: city || undefined,
           propertyType: category || undefined,
-          status: "published",
           limit: 15,
         });
         let venues = rows;
@@ -81,7 +80,7 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
       try {
         if (!args.venueId) return JSON.stringify({ error: "No venue ID." });
         const v = await getVenueById(String(args.venueId));
-        if (!v || v.deletedAt || v.status !== "published" || !v.ownerUid) return JSON.stringify({ error: "Published venue not found." });
+        if (!v || v.deletedAt || v.status !== "published" || v.verified !== true || !v.ownerUid?.trim()) return JSON.stringify({ error: "Verified published venue not found." });
         return JSON.stringify({
           name: (v as any).propertyName, category: (v as any).propertyType, city: (v as any).city,
           price: Number((v as any).price) > 0 ? Number((v as any).price) : null,
@@ -98,7 +97,7 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const date = String(args.date);
         if (indiaLocalDateTimeToEpoch(date, "00:00") === null) return JSON.stringify({ error: "Use a valid event date in YYYY-MM-DD format." });
         const venue = await getVenueById(String(args.venueId));
-        if (!venue || venue.deletedAt || venue.status !== "published" || !venue.ownerUid) {
+        if (!venue || venue.deletedAt || venue.status !== "published" || venue.verified !== true || !venue.ownerUid?.trim()) {
           return JSON.stringify({ error: "Published venue not found." });
         }
         const { checkDateAvailability } = await import("@/db/repo/bookings");
