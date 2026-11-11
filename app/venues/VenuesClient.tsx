@@ -8,7 +8,7 @@ import { useEscapeKey } from "@/hooks/useEscapeKey";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import VenueCard from "@/components/VenueCard"; // Ensure this path points to your components folder
-import type { Venue } from "@/types";
+import type { PublicVenue } from "@/db/repo/venues";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
 import { Search, SlidersHorizontal, X, ShieldCheck } from "lucide-react";
 
@@ -27,7 +27,7 @@ const DEFAULT_FILTERS: Filters = {
 };
 
 interface VenuesClientProps {
-  initialVenues: Venue[];
+  initialVenues: PublicVenue[];
   inventoryState: "available" | "empty" | "unavailable";
   serverCity:    string;
   initialParams: { category?: string; city?: string; q?: string };
