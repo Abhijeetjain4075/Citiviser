@@ -45,9 +45,8 @@ export async function POST(req: NextRequest) {
     const plan = await agentPlanSearch(query);
 
     // ── Step 2: Postgres query (was Firestore) ─────────────────────
-    const { listVenues } = await import("@/db/repo/venues");
-    let venues: any[] = await listVenues({
-      status:       "published",
+    const { listPublicVenues } = await import("@/db/repo/venues");
+    let venues: any[] = await listPublicVenues({
       city:         plan.city ?? undefined,
       propertyType: plan.category ?? undefined,
       limit:        30,
@@ -56,7 +55,7 @@ export async function POST(req: NextRequest) {
     // SMART FALLBACK: if too strict, drop the category
     if (venues.length === 0 && plan.city && plan.category) {
       console.warn(`[Agent Search] 0 results for ${plan.category} in ${plan.city}. Running fallback query...`);
-      venues = (await listVenues({ status: "published", city: plan.city, limit: 30 })) as any[];
+      venues = (await listPublicVenues({ city: plan.city, limit: 30 })) as any[];
       plan.category = "";
     }
 
