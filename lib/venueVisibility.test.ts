@@ -6,20 +6,23 @@ import {
 } from "./venueVisibility";
 
 const rejectedStates: Array<{ name: string; state: VenueVisibilityState }> = [
-  { name: "unverified", state: { status: "published", verified: false, ownerUid: "host-123", deletedAt: null } },
-  { name: "missing verification flag", state: { status: "published", ownerUid: "host-123", deletedAt: null } },
+  { name: "unverified", state: { status: "published", listingType: "Venue", verified: false, ownerUid: "host-123", deletedAt: null } },
+  { name: "missing verification flag", state: { status: "published", listingType: "Venue", ownerUid: "host-123", deletedAt: null } },
   { name: "unclaimed", state: { status: "unclaimed", verified: true, ownerUid: null, deletedAt: null } },
   { name: "empty owner", state: { status: "published", verified: true, ownerUid: "   ", deletedAt: null } },
   { name: "missing owner", state: { status: "published", verified: true, ownerUid: null, deletedAt: null } },
   { name: "soft deleted", state: { status: "published", verified: true, ownerUid: "host-123", deletedAt: new Date() } },
   { name: "missing deletion state", state: { status: "published", verified: true, ownerUid: "host-123" } },
-  { name: "pending", state: { status: "pending", verified: true, ownerUid: "host-123", deletedAt: null } },
+  { name: "pending", state: { status: "pending", listingType: "Venue", verified: true, ownerUid: "host-123", deletedAt: null } },
+  { name: "invalid listing type", state: { status: "published", listingType: "Unknown", verified: true, ownerUid: "host-123", deletedAt: null } },
+  { name: "missing listing type", state: { status: "published", verified: true, ownerUid: "host-123", deletedAt: null } },
 ];
 
 describe("venue visibility policy", () => {
   it("allows a published, verified, host-owned, non-deleted listing", () => {
     expect(isVerifiedHostOwnedPublishedVenue({
       status: "published",
+      listingType: "Stay",
       verified: true,
       ownerUid: "host-123",
       deletedAt: null,
