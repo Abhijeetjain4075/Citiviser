@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getBaseUrl } from '@/lib/site';
 import { listPublishedBlogs } from '@/db/repo/blogs';
-import { listVenues } from '@/db/repo/venues';
+import { listPublicVenues } from '@/db/repo/venues';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,7 +83,7 @@ export async function GET() {
   try {
     const [blogs, venues] = await Promise.all([
       listPublishedBlogs({ limit: 100 }),
-      listVenues({ status: 'published', limit: 200 }),
+      listPublicVenues({ limit: 200 }),
     ]);
 
     blogs.forEach((blog: any) => {
