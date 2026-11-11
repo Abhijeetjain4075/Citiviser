@@ -1,5 +1,5 @@
 // db/repo/venues.ts — Venues data access
-import { and, desc, eq, isNull, sql, type InferSelectModel } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql, type InferSelectModel } from "drizzle-orm";
 import { getDb } from "../client";
 import { venues, venueReviews, users } from "../schema";
 import { generateId } from "@/lib/id";
@@ -60,6 +60,73 @@ const PUBLIC_VENUE_COLUMNS = {
  * returns an explicit guest-safe projection rather than serializing full DB
  * rows into browser props.
  */
+const PUBLIC_VENUE_DETAIL_COLUMNS = {
+  id: venues.id,
+  slug: venues.slug,
+  propertyName: venues.propertyName,
+  propertyType: venues.propertyType,
+  category: venues.propertyType,
+  listingType: venues.listingType,
+  city: venues.city,
+  state: venues.state,
+  country: venues.country,
+  price: venues.price,
+  priceUnit: venues.priceUnit,
+  minGuestCapacity: venues.minGuestCapacity,
+  maxGuestCapacity: venues.maxGuestCapacity,
+  coverImage: venues.coverImage,
+  images: venues.images,
+  amenities: venues.amenities,
+  description: venues.description,
+  shortDesc: venues.shortDesc,
+  verified: venues.verified,
+  featured: venues.featured,
+  cancellationPolicy: venues.cancellationPolicy,
+  seoTitle: venues.seoTitle,
+  seoDescription: venues.seoDescription,
+  seoKeywords: venues.seoKeywords,
+  status: venues.status,
+  createdAt: venues.createdAt,
+  updatedAt: venues.updatedAt,
+  isClaimed: sql<boolean>`NULLIF(BTRIM(${venues.ownerUid}), '') IS NOT NULL`,
+} as const;
+
+type PublicVenueDetailRow = Pick<
+  InferSelectModel<typeof venues>,
+  Exclude<keyof typeof PUBLIC_VENUE_DETAIL_COLUMNS, "category" | "isClaimed">
+> & {
+  category: InferSelectModel<typeof venues>["propertyType"];
+  isClaimed: boolean;
+};
+
+function toPublicVenueDetail(row: PublicVenueDetailRow) {
+  const parsedPrice = Number(row.price);
+  return {
+    ...row,
+    city: row.city ?? "",
+    images: row.images ?? [],
+    amenities: row.amenities ?? [],
+    price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null,
+    priceUnit: row.priceUnit ?? undefined,
+  };
+}
+
+export type PublicVenueDetail = ReturnType<typeof toPublicVenueDetail>;
+
+const PUBLIC_VENUE_REVIEW_COLUMNS = {
+  id: venueReviews.id,
+  venueId: venueReviews.venueId,
+  authorName: venueReviews.authorName,
+  rating: venueReviews.rating,
+  text: venueReviews.text,
+  createdAt: venueReviews.createdAt,
+} as const;
+
+export type PublicVenueReview = Pick<
+  InferSelectModel<typeof venueReviews>,
+  keyof typeof PUBLIC_VENUE_REVIEW_COLUMNS
+>;
+
 export async function listPublicVenues(filter: PublicVenueListFilter = {}) {
   const db = getDb();
   const conds = [
@@ -318,4 +385,53 @@ export async function getPublicVenueById(id: string) {
     ))
     .limit(1);
   return rows[0] ? toPublicVenue(rows[0]) : null;
+}
+
+
+/**
+ * Public detail-page read.
+ *
+ * Verified host-owned listings may render their quote page. Legacy ownerless
+ * imports may render a claim-only page, but never the quote form. Both branches
+ * use an allowlisted public projection; host contacts, UIDs, UPI, address-level
+ * location, coordinates, and moderation metadata are never fetched here.
+ */
+export async function getPublicVenuePageBySlug(slugOrId: string) {
+  const db = getDb();
+  const verifiedHostOwned = and(
+    eq(venues.status, "published"),
+    eq(venues.verified, true),
+    sql`NULLIF(BTRIM(${venues.ownerUid}), '') IS NOT NULL`,
+    sql`${venues.listingType} IN ('Venue', 'Stay')`,
+  );
+  const legacyClaimOnly = and(
+    inArray(venues.status, ["published", "unclaimed"]),
+    sql`NULLIF(BTRIM(${venues.ownerUid}), '') IS NULL`,
+    sql`${venues.listingType} IN ('Venue', 'Stay')`,
+  );
+  const rows = await db
+    .select(PUBLIC_VENUE_DETAIL_COLUMNS)
+    .from(venues)
+    .where(and(
+      isNull(venues.deletedAt),
+      or(eq(venues.slug, slugOrId), eq(venues.id, slugOrId)),
+      or(verifiedHostOwned, legacyClaimOnly),
+    ))
+    .limit(1);
+  return rows[0] ? toPublicVenueDetail(rows[0]) : null;
+}
+
+/**
+ * Guest-safe review feed. Deliberately excludes author UID and any moderation
+ * or internal columns from the browser-facing detail-page read.
+ */
+export async function listPublicVenueReviews(venueId: string, requestedLimit = 10) {
+  const db = getDb();
+  const limit = Math.max(1, Math.min(Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : 10, 10));
+  return db
+    .select(PUBLIC_VENUE_REVIEW_COLUMNS)
+    .from(venueReviews)
+    .where(and(eq(venueReviews.venueId, venueId), isNull(venueReviews.deletedAt)))
+    .orderBy(desc(venueReviews.createdAt))
+    .limit(limit);
 }
