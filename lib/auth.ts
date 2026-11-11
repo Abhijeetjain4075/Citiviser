@@ -5,7 +5,7 @@
 // current asymmetric signing-key system, including signing-key rotation.
 
 import "server-only";
-import { ensureUserRow } from "@/lib/supabase/mirror";
+import { ensureUserRow, IdentityMappingConflictError } from "@/lib/supabase/mirror";
 import { getServerClaims } from "@/lib/supabase/server";
 import { isBootstrapAdmin, getBootstrapAdminEmail } from "@/lib/authCookies";
 
@@ -69,9 +69,16 @@ async function verify(): Promise<Caller> {
   } catch (err) {
     // Profile creation is a prerequisite for operations backed by public.users
     // and its foreign keys. Never return an authenticated Caller when the
-    // canonical profile mirror is absent or inconsistent. Avoid logging the
-    // raw database error: drivers may include SQL, bind values, email, phone,
-    // identifiers, hosts and connection details.
+    // canonical profile mirror is absent or inconsistent. Avoid logging raw
+    // database errors, which may contain personal data or connection details.
+    if (err instanceof IdentityMappingConflictError) {
+      console.error("[auth] identity mapping conflict; request requires manual review.");
+      throw new AuthError(
+        "Your account needs a manual identity review before access can be restored. Please contact Citiviser support.",
+        "IDENTITY_REVIEW_REQUIRED",
+      );
+    }
+
     const candidate = err as { code?: unknown; cause?: { code?: unknown } };
     const rawCode = candidate?.code ?? candidate?.cause?.code;
     const code = typeof rawCode === "string" && /^[0-9A-Z_]{1,16}$/.test(rawCode)
@@ -123,6 +130,20 @@ export async function getOptionalCaller(): Promise<Caller | null> {
 export async function requireApiAuth(_request: Request): Promise<Caller | Response> {
   try { return await verify(); }
   catch (err) {
+    if (err instanceof AuthError && err.code === "IDENTITY_REVIEW_REQUIRED") {
+      return new Response(JSON.stringify({
+        ok: false,
+        error: err.message,
+        code: err.code,
+      }), {
+        status: 409,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
     if (err instanceof AuthError && err.code === "PROFILE_SYNC_UNAVAILABLE") {
       return new Response(JSON.stringify({
         ok: false,
