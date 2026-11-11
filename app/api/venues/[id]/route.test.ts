@@ -1,19 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getDbMock, selectMock, fromMock, whereMock, limitMock } = vi.hoisted(() => ({
-  getDbMock: vi.fn(),
-  selectMock: vi.fn(),
-  fromMock: vi.fn(),
-  whereMock: vi.fn(),
-  limitMock: vi.fn(),
+const { getPublicVenueByIdMock } = vi.hoisted(() => ({
+  getPublicVenueByIdMock: vi.fn(),
 }));
 
-vi.mock("@/db/client", () => ({
-  getDb: getDbMock,
+vi.mock("@/db/repo/venues", () => ({
+  getPublicVenueById: getPublicVenueByIdMock,
 }));
 
 import { NextRequest } from "next/server";
-import { getDb } from "@/db/client";
 import { GET } from "./route";
 
 const publicVenue = {
@@ -21,10 +16,12 @@ const publicVenue = {
   slug: "venue-123",
   propertyName: "Verified venue",
   propertyType: "Banquet Hall",
+  category: "Banquet Hall",
   listingType: "Venue",
   city: "Jaipur",
   state: "Rajasthan",
-  price: "25000",
+  price: 25000,
+  priceUnit: "per_event",
   minGuestCapacity: 100,
   maxGuestCapacity: 500,
   coverImage: null,
@@ -42,57 +39,21 @@ function request(id: string) {
 }
 
 describe("GET /api/venues/[id]", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    limitMock.mockResolvedValue([publicVenue]);
-    whereMock.mockReturnValue({ limit: limitMock });
-    fromMock.mockReturnValue({ where: whereMock });
-    selectMock.mockReturnValue({ from: fromMock });
-    vi.mocked(getDb).mockReturnValue({ select: selectMock } as never);
-  });
+  beforeEach(() => vi.clearAllMocks());
 
-  it("selects and returns only the explicit guest-safe field projection", async () => {
+  it("delegates to the canonical guest-safe public venue repository", async () => {
+    getPublicVenueByIdMock.mockResolvedValue(publicVenue);
+
     const response = await request("venue-123");
-    const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body).toEqual({ venue: publicVenue });
-
-    const projection = selectMock.mock.calls[0]?.[0] as Record<string, unknown>;
-    expect(Object.keys(projection).sort()).toEqual([
-      "city",
-      "coverImage",
-      "description",
-      "id",
-      "images",
-      "listingType",
-      "maxGuestCapacity",
-      "minGuestCapacity",
-      "price",
-      "propertyName",
-      "propertyType",
-      "slug",
-      "state",
-      "status",
-      "amenities",
-    ].sort());
-
-    for (const privateField of [
-      "ownerUid",
-      "ownerName",
-      "ownerEmail",
-      "ownerPhone",
-      "hostUpiId",
-      "verifiedByAdminId",
-      "moderationNotes",
-    ]) {
-      expect(projection).not.toHaveProperty(privateField);
-    }
-    expect(whereMock).toHaveBeenCalledOnce();
+    await expect(response.json()).resolves.toEqual({ venue: publicVenue });
+    expect(getPublicVenueByIdMock).toHaveBeenCalledOnce();
+    expect(getPublicVenueByIdMock).toHaveBeenCalledWith("venue-123");
   });
 
-  it("returns 404 when the row fails the public listing predicate", async () => {
-    limitMock.mockResolvedValue([]);
+  it("returns 404 when the canonical public query rejects the record", async () => {
+    getPublicVenueByIdMock.mockResolvedValue(null);
 
     const response = await request("unverified-venue");
 
@@ -104,6 +65,6 @@ describe("GET /api/venues/[id]", () => {
     const response = await request("x".repeat(121));
 
     expect(response.status).toBe(400);
-    expect(getDbMock).not.toHaveBeenCalled();
+    expect(getPublicVenueByIdMock).not.toHaveBeenCalled();
   });
 });
