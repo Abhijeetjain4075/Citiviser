@@ -17,8 +17,8 @@ export default function VenueCard({ venue, priority = false }: Props) {
   // Safe Fallbacks
   const cover        = venue.coverImage || venue.images?.[0] || "";
   const venueUrl     = `/venues/${venue.slug || venue.id}`;
-  const safeRating   = venue.rating || 0;
-  const safeCapacity = venue.maxGuestCapacity || venue.capacity || 0;
+  const safeRating   = venue.rating ?? 0;
+  const safeCapacity = venue.maxGuestCapacity ?? venue.minGuestCapacity ?? 0;
 
   // Claim status is determined by ownership/verification, never by price.
   // An approved host may request a quote even when no rate is listed.
