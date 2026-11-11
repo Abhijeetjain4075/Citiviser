@@ -103,8 +103,8 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         if (!args.venueId || !args.date) return JSON.stringify({ error: "Missing venue or date." });
         const date = String(args.date);
         if (indiaLocalDateTimeToEpoch(date, "00:00") === null) return JSON.stringify({ error: "Use a valid event date in YYYY-MM-DD format." });
-        const venue = await getVenueById(String(args.venueId));
-        if (!venue || venue.deletedAt || venue.status !== "published" || venue.verified !== true || !venue.ownerUid?.trim()) {
+        const venue = await getPublicVenueById(String(args.venueId));
+        if (!venue) {
           return JSON.stringify({ error: "Published venue not found." });
         }
         const { checkDateAvailability } = await import("@/db/repo/bookings");
