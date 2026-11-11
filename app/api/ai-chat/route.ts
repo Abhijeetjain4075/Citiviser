@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 // No more adminDb. Data via Drizzle repos.
-import { listPublicVenues, getVenueById } from "@/db/repo/venues";
+import { listPublicVenues, getPublicVenueById } from "@/db/repo/venues";
 import { runAssistantTurn, venueRAGAnswer, suggestPrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
@@ -82,15 +82,19 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
     case "get_venue_details": {
       try {
         if (!args.venueId) return JSON.stringify({ error: "No venue ID." });
-        const v = await getVenueById(String(args.venueId));
-        if (!v || v.deletedAt || v.status !== "published" || v.verified !== true || !v.ownerUid?.trim()) return JSON.stringify({ error: "Verified published venue not found." });
+        const v = await getPublicVenueById(String(args.venueId));
+        if (!v) return JSON.stringify({ error: "Verified published venue not found." });
         return JSON.stringify({
-          name: (v as any).propertyName, category: (v as any).propertyType, city: (v as any).city,
-          price: Number((v as any).price) > 0 ? Number((v as any).price) : null,
-          minGuestCapacity: Number((v as any).minGuestCapacity || (v as any).capacity) > 0 ? Number((v as any).minGuestCapacity || (v as any).capacity) : null,
-          maxGuestCapacity: Number((v as any).maxGuestCapacity || (v as any).capacity) > 0 ? Number((v as any).maxGuestCapacity || (v as any).capacity) : null,
-          amenities: (v as any).amenities || [], description: (v as any).description || "",
-          url: `/venues/${(v as any).slug}`,
+          name: v.propertyName,
+          category: v.propertyType,
+          city: v.city,
+          price: v.price > 0 ? v.price : null,
+          minGuestCapacity: v.minGuestCapacity,
+          maxGuestCapacity: v.maxGuestCapacity,
+          amenities: v.amenities,
+          description: v.description,
+          priceUnit: v.priceUnit ?? null,
+          url: `/venues/${v.slug}`,
         });
       } catch { return JSON.stringify({ error: "Could not fetch venue details." }); }
     }
