@@ -108,15 +108,14 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
       const vCap = v.maxGuestCapacity || v.capacity || 0;
       const passesCap  = vCap >= filters.minCap;
       
-      // 🌟 THE UNCLAIMED BUDGET TRAP FIX
-      // If a venue is unclaimed (scraped), its price is 0. 
-      const isUnclaimed = v.status === "unclaimed" || !v.price || v.price === 0;
-      
-      // If the slider is at max (500k), let unclaimed venues show up to capture leads.
-      // If the user actively slides the budget down, aggressively hide 0-price venues to protect trust.
-      const passesBudget = filters.maxBudget >= 500000 
-        ? true 
-        : (!isUnclaimed && (v.price || 0) <= filters.maxBudget);
+      // Unknown host rates are not zero-price offers and cannot be asserted to
+      // fit an actively selected budget. Keep them visible only at the default
+      // broad budget, with the card explicitly showing "Price on host quote".
+      const listedPrice = Number(v.price);
+      const hasListedPrice = Number.isFinite(listedPrice) && listedPrice > 0;
+      const passesBudget = filters.maxBudget >= 500000
+        ? true
+        : (hasListedPrice && listedPrice <= filters.maxBudget);
 
       // Strict toggle for active venues only
       const passesVerified = !filters.verifiedOnly || v.verified === true;
@@ -126,13 +125,13 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
 
     // 🌟 THE SORTING SHIELD FIX
     filtered.sort((a, b) => {
-      const aUnclaimed = a.status === "unclaimed" || !a.price;
-      const bUnclaimed = b.status === "unclaimed" || !b.price;
+      const aHasListedPrice = Number.isFinite(Number(a.price)) && Number(a.price) > 0;
+      const bHasListedPrice = Number.isFinite(Number(b.price)) && Number(b.price) > 0;
 
       if (filters.sort === "price_asc") {
-        // If sorting "Low to High", push scraped 0-price venues to the absolute bottom (Infinity)
-        const priceA = aUnclaimed ? Infinity : a.price;
-        const priceB = bUnclaimed ? Infinity : b.price;
+        // Unknown rates sort last; they must never be represented as free.
+        const priceA = aHasListedPrice ? Number(a.price) : Infinity;
+        const priceB = bHasListedPrice ? Number(b.price) : Infinity;
         return priceA - priceB;
       }
       if (filters.sort === "price_desc") {
