@@ -27,6 +27,13 @@ export interface MirrorClaims {
   isHost?: boolean;
 }
 
+export class IdentityMappingConflictError extends Error {
+  constructor() {
+    super("Supabase UID is already mapped to legacy profile(s); reviewed identity reconciliation is required.");
+    this.name = "IdentityMappingConflictError";
+  }
+}
+
 function isUniqueConstraintViolation(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { code?: unknown; cause?: { code?: unknown } };
@@ -76,9 +83,7 @@ export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
     mappedProfiles.length > 1 ||
     mappedProfiles.some((profile) => profile.id !== uid)
   ) {
-    throw new Error(
-      "Supabase UID is already mapped to legacy profile(s); reviewed identity reconciliation is required.",
-    );
+    throw new IdentityMappingConflictError();
   }
 
   if (existing) {
