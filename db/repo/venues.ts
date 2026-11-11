@@ -67,13 +67,16 @@ export async function listPublicVenues(filter: PublicVenueListFilter = {}) {
     eq(venues.status, "published"),
     eq(venues.verified, true),
     sql`NULLIF(BTRIM(${venues.ownerUid}), '') IS NOT NULL`,
+    sql`${venues.listingType} IN ('Venue', 'Stay')`,
   ];
 
   if (filter.city) conds.push(eq(venues.city, filter.city));
   if (filter.propertyType) conds.push(eq(venues.propertyType, filter.propertyType as any));
 
-  const safeLimit = Math.max(1, Math.min(Math.floor(filter.limit ?? 50), 100));
-  const safeOffset = Math.max(0, Math.floor(filter.offset ?? 0));
+  const requestedLimit = Number.isFinite(filter.limit) ? Math.floor(filter.limit!) : 50;
+  const requestedOffset = Number.isFinite(filter.offset) ? Math.floor(filter.offset!) : 0;
+  const safeLimit = Math.max(1, Math.min(requestedLimit, 100));
+  const safeOffset = Math.max(0, requestedOffset);
   const rows = await db
     .select(PUBLIC_VENUE_COLUMNS)
     .from(venues)
