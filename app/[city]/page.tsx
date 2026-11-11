@@ -9,7 +9,7 @@ import { getBaseUrl } from "@/lib/site";
 import Image        from "next/image";
 import Link         from "next/link";
 import { notFound } from "next/navigation";
-import { listVenues } from "@/db/repo/venues";
+import { listPublicVenues } from "@/db/repo/venues";
 import type { Venue } from "@/types";
 import { formatINR }  from "@/lib/utils";
 import { MapPin, Star, ShieldCheck, Building2, ArrowRight, CheckCircle2, TrendingUp, HelpCircle } from "lucide-react";
@@ -42,7 +42,7 @@ function formatCityName(slug: string) {
 // ── SECURE DATA FETCHING (Memoized Edge Resolution) ───────────────────────────
 const getCityVenues = cache(async (cityName: string): Promise<Venue[]> => {
   try {
-    const rows = await listVenues({ city: cityName, status: "published", limit: 100 });
+    const rows = await listPublicVenues({ city: cityName, limit: 100 });
     return rows.map((v: any) => ({ ...v, id: v.id, status: v.status as Venue["status"] } as unknown as Venue));
   } catch (error: any) {
     console.error(`[City Hub] Server Fetch Error for ${cityName}:`, error);
