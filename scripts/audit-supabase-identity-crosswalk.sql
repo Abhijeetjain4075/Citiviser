@@ -16,7 +16,7 @@ auth_profile_matches AS (
       WHERE p.id = a.id::text) AS exact_profile_id_count,
     (SELECT count(*)::int
        FROM active_profiles p
-      WHERE p.supabase_uid = a.id::text) AS supabase_uid_profile_count,
+      WHERE NULLIF(btrim(p.supabase_uid), '') = a.id::text) AS supabase_uid_profile_count,
     (SELECT count(*)::int
        FROM active_profiles p
       WHERE a.email IS NOT NULL
@@ -54,18 +54,73 @@ auth_summary AS (
   ) AS value
   FROM auth_profile_matches
 ),
+supabase_uid_groups AS (
+  SELECT btrim(supabase_uid) AS uid_value, count(*)::int AS profile_count
+  FROM active_profiles
+  WHERE NULLIF(btrim(supabase_uid), '') IS NOT NULL
+  GROUP BY btrim(supabase_uid)
+),
+firebase_uid_groups AS (
+  SELECT btrim(firebase_uid) AS uid_value, count(*)::int AS profile_count
+  FROM active_profiles
+  WHERE NULLIF(btrim(firebase_uid), '') IS NOT NULL
+  GROUP BY btrim(firebase_uid)
+),
+normalized_email_groups AS (
+  SELECT lower(btrim(email)) AS email_value, count(*)::int AS profile_count
+  FROM active_profiles
+  WHERE NULLIF(btrim(email), '') IS NOT NULL
+  GROUP BY lower(btrim(email))
+),
+firebase_to_supabase_groups AS (
+  SELECT
+    btrim(firebase_uid) AS firebase_uid,
+    count(DISTINCT NULLIF(btrim(supabase_uid), ''))::int AS supabase_uid_count
+  FROM active_profiles
+  WHERE NULLIF(btrim(firebase_uid), '') IS NOT NULL
+  GROUP BY btrim(firebase_uid)
+),
+supabase_to_firebase_groups AS (
+  SELECT
+    btrim(supabase_uid) AS supabase_uid,
+    count(DISTINCT NULLIF(btrim(firebase_uid), ''))::int AS firebase_uid_count
+  FROM active_profiles
+  WHERE NULLIF(btrim(supabase_uid), '') IS NOT NULL
+  GROUP BY btrim(supabase_uid)
+),
 profile_summary AS (
   SELECT jsonb_build_object(
     'active_profile_rows', count(*)::int,
     'distinct_profile_ids', count(DISTINCT id)::int,
-    'active_profiles_with_supabase_uid', count(*) FILTER (WHERE supabase_uid IS NOT NULL)::int,
-    'distinct_supabase_uid_values', count(DISTINCT supabase_uid)::int,
+    'active_profiles_with_supabase_uid', count(*) FILTER (WHERE NULLIF(btrim(supabase_uid), '') IS NOT NULL)::int,
+    'active_profiles_with_blank_supabase_uid', count(*) FILTER (WHERE supabase_uid IS NOT NULL AND btrim(supabase_uid) = '')::int,
+    'distinct_supabase_uid_values', count(DISTINCT NULLIF(btrim(supabase_uid), ''))::int,
+    'duplicate_supabase_uid_groups',
+      (SELECT count(*)::int FROM supabase_uid_groups WHERE profile_count > 1),
+    'profiles_in_duplicate_supabase_uid_groups',
+      (SELECT coalesce(sum(profile_count), 0)::int FROM supabase_uid_groups WHERE profile_count > 1),
+    'max_profiles_per_supabase_uid',
+      (SELECT coalesce(max(profile_count), 0)::int FROM supabase_uid_groups),
     'profiles_where_id_equals_supabase_uid',
-      count(*) FILTER (WHERE id = supabase_uid)::int,
+      count(*) FILTER (WHERE id = btrim(supabase_uid))::int,
     'profiles_where_id_differs_from_supabase_uid',
-      count(*) FILTER (WHERE supabase_uid IS NOT NULL AND id <> supabase_uid)::int,
-    'profiles_with_firebase_uid', count(*) FILTER (WHERE firebase_uid IS NOT NULL)::int,
-    'distinct_firebase_uid_values', count(DISTINCT firebase_uid)::int,
+      count(*) FILTER (WHERE NULLIF(btrim(supabase_uid), '') IS NOT NULL AND id <> btrim(supabase_uid))::int,
+    'profiles_with_firebase_uid', count(*) FILTER (WHERE NULLIF(btrim(firebase_uid), '') IS NOT NULL)::int,
+    'distinct_firebase_uid_values', count(DISTINCT NULLIF(btrim(firebase_uid), ''))::int,
+    'duplicate_firebase_uid_groups',
+      (SELECT count(*)::int FROM firebase_uid_groups WHERE profile_count > 1),
+    'profiles_in_duplicate_firebase_uid_groups',
+      (SELECT coalesce(sum(profile_count), 0)::int FROM firebase_uid_groups WHERE profile_count > 1),
+    'max_profiles_per_firebase_uid',
+      (SELECT coalesce(max(profile_count), 0)::int FROM firebase_uid_groups),
+    'duplicate_normalized_profile_email_groups',
+      (SELECT count(*)::int FROM normalized_email_groups WHERE profile_count > 1),
+    'profiles_in_duplicate_normalized_profile_email_groups',
+      (SELECT coalesce(sum(profile_count), 0)::int FROM normalized_email_groups WHERE profile_count > 1),
+    'firebase_uids_mapping_to_multiple_supabase_uids',
+      (SELECT count(*)::int FROM firebase_to_supabase_groups WHERE supabase_uid_count > 1),
+    'supabase_uids_mapping_to_multiple_firebase_uids',
+      (SELECT count(*)::int FROM supabase_to_firebase_groups WHERE firebase_uid_count > 1),
     'profiles_marked_email_verified', count(*) FILTER (WHERE email_verified)::int
   ) AS value
   FROM active_profiles
@@ -104,8 +159,8 @@ classified_references AS (
     r.source,
     r.uid_value,
     EXISTS (SELECT 1 FROM active_profiles p WHERE p.id = r.uid_value) AS matches_profile_id,
-    EXISTS (SELECT 1 FROM active_profiles p WHERE p.supabase_uid = r.uid_value) AS matches_supabase_uid,
-    EXISTS (SELECT 1 FROM active_profiles p WHERE p.firebase_uid = r.uid_value) AS matches_firebase_uid
+    EXISTS (SELECT 1 FROM active_profiles p WHERE NULLIF(btrim(p.supabase_uid), '') = btrim(r.uid_value)) AS matches_supabase_uid,
+    EXISTS (SELECT 1 FROM active_profiles p WHERE NULLIF(btrim(p.firebase_uid), '') = btrim(r.uid_value)) AS matches_firebase_uid
   FROM reference_rows r
   WHERE r.uid_value IS NOT NULL AND btrim(r.uid_value) <> ''
 ),
