@@ -119,8 +119,10 @@ export default function VenueCard({ venue, priority = false }: Props) {
               <span className="text-[15px] font-black text-gray-900">Price on request</span>
             ) : (
               <p className="text-[15px] font-black text-gray-900 leading-tight">
-                {Number.isFinite(numericPrice) ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on request"}
-                <span className="text-xs font-bold text-gray-400">{priceUnitLabel ? ` / ${priceUnitLabel}` : " (host-listed rate)"}</span>
+                {Number.isFinite(numericPrice) && numericPrice > 0 ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on host quote"}
+                {numericPrice > 0 && (
+                  <span className="text-xs font-bold text-gray-400">{priceUnitLabel ? ` / ${priceUnitLabel}` : " (host-listed rate)"}</span>
+                )}
                 <span className="block text-[11px] font-bold text-emerald-600">₹0 Citiviser fee</span>
               </p>
             )}
