@@ -8,17 +8,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-class IdentityMappingConflictError extends Error {
-  constructor() {
-    super("Supabase UID is already mapped to legacy profile(s)");
-    this.name = "IdentityMappingConflictError";
-  }
-}
-
-vi.mock("@/lib/supabase/mirror", () => ({
-  ensureUserRow: mocks.ensureUserRow,
-  IdentityMappingConflictError,
-}));
+vi.mock("@/lib/supabase/mirror", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/supabase/mirror")>();
+  return {
+    ...actual,
+    ensureUserRow: mocks.ensureUserRow,
+  };
+});
 vi.mock("@/lib/supabase/server", () => ({
   getServerClaims: mocks.getServerClaims,
 }));
@@ -28,6 +24,7 @@ vi.mock("@/lib/authCookies", () => ({
 }));
 
 import { requireApiAuth, requireAuth } from "./auth";
+import { IdentityMappingConflictError } from "@/lib/supabase/mirror";
 
 const claims = {
   sub: "supabase-user-123",
