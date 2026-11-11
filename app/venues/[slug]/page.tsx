@@ -12,7 +12,7 @@ import { isVerifiedHostOwnedPublicDetail } from "@/lib/venueVisibility";
 import { cache } from "react";
 
 import { AMENITY_ICONS } from "@/lib/utils";
-import { MapPin, Users, Star, ShieldCheck, ChevronRight } from "lucide-react";
+import { MapPin, Users, Star, ShieldCheck, CheckCircle2, ChevronRight } from "lucide-react";
 import RecentlyViewedTracker from "@/components/RecentlyViewedTracker";
 import SchemaBuilder from "@/components/SchemaBuilder";
 import * as RankEngine from "@/lib/rankEngine";
