@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { getBaseUrl } from "@/lib/site";
 import { submitBulkIndexNow } from "@/lib/indexnow";
-import { listVenues, type VenueListFilter } from "@/db/repo/venues";
+import { listPublicVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 
 export const dynamic = "force-dynamic";
@@ -48,9 +48,9 @@ export async function GET(req: Request) {
   try {
     // 2. THE REAL DB SWEEP: Parallel fetching with explicit per-collection cap
     const [venues, blogs, cities] = await Promise.all([
-      listVenues({ status: "published", limit: MAX_DOCS_PER_COLLECTION } as VenueListFilter),
+      listPublicVenues({ limit: MAX_DOCS_PER_COLLECTION }),
       listPublishedBlogs({ limit: MAX_DOCS_PER_COLLECTION }),
-      listVenues({ limit: MAX_DOCS_PER_COLLECTION } as VenueListFilter).then((vs) =>
+      listPublicVenues({ limit: MAX_DOCS_PER_COLLECTION }).then((vs) =>
         Array.from(new Set(vs.map((v: any) => v.city).filter(Boolean))) as string[]
       ),
     ]);

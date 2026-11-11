@@ -47,6 +47,7 @@ export interface Venue {
 
   category:       VenueCategory;
   listingType?:   ListingType;
+  propertyType?:   VenueCategory;
   
   // 📍 Geo Data & Origin
   dataSource?:    "OSM_unverified" | "user_generated"; 
@@ -59,7 +60,7 @@ export interface Venue {
 
   // 💰 Transparent Pricing
   price:          number;           
-  priceUnit?:     "day" | "night" | "event" | "hour";
+  priceUnit?:     string;
   pricingBreakdown?: {              
     basePrice:       number;
     securityDeposit: number;
@@ -100,6 +101,8 @@ export interface Venue {
 
   // 🛡️ Governance, SEO, & Analytics
   status:             VenueStatus;
+  verified?:          boolean;
+  isClaimed?:          boolean;
   aiVerified?:        boolean;
   aiScore?:           number | string;
   rating?:            number; 

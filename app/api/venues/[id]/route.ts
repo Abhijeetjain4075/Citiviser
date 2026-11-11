@@ -6,30 +6,12 @@
 // public, guest-safe fields are returned.
 
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/db/client";
-import { venues } from "@/db/schema";
-import { eq, isNull, and, sql } from "drizzle-orm";
+import { getPublicVenueById } from "@/db/repo/venues";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const PUBLIC_COLUMNS = {
-  id:             venues.id,
-  slug:           venues.slug,
-  propertyName:   venues.propertyName,
-  propertyType:   venues.propertyType,
-  listingType:    venues.listingType,
-  city:           venues.city,
-  state:          venues.state,
-  price:          venues.price,
-  minGuestCapacity: venues.minGuestCapacity,
-  maxGuestCapacity: venues.maxGuestCapacity,
-  coverImage:     venues.coverImage,
-  images:         venues.images,
-  amenities:      venues.amenities,
-  description:    venues.description,
-  status:         venues.status,
-};
+
 
 export async function GET(
   _req: NextRequest,
@@ -40,13 +22,7 @@ export async function GET(
     return NextResponse.json({ error: "Invalid venue id" }, { status: 400 });
   }
   try {
-    const db = getDb();
-    const rows = await db
-      .select(PUBLIC_COLUMNS)
-      .from(venues)
-      .where(and(eq(venues.id, id), eq(venues.status, "published"), sql`${venues.ownerUid} IS NOT NULL`, isNull(venues.deletedAt)))
-      .limit(1);
-    const venue = rows[0];
+    const venue = await getPublicVenueById(id);
     if (!venue) {
       return NextResponse.json({ error: "Venue not found" }, { status: 404 });
     }

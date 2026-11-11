@@ -8,12 +8,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 // No more adminDb. Data via Drizzle repos.
-import { listVenues, getVenueById, getVenuesByIds } from "@/db/repo/venues";
+import { listPublicVenues, getPublicVenueById } from "@/db/repo/venues";
 import { runAssistantTurn, venueRAGAnswer, suggestPrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
-import type { Venue } from "@/types";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
@@ -52,14 +51,13 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const maxGuests = Number(args.maxGuests) || 0;
         const baseBudget = Number(args.maxBudget) || 999_999_999;
         const maxBudget  = baseBudget;
-        const rows = await listVenues({
+        const rows = await listPublicVenues({
           city: city || undefined,
           propertyType: category || undefined,
-          status: "published",
           limit: 15,
         });
         let venues = rows;
-        if (maxGuests > 0) venues = venues.filter((v: any) => Number(v.maxGuestCapacity || v.capacity || 0) >= maxGuests);
+        if (maxGuests > 0) venues = venues.filter((v) => Number(v.maxGuestCapacity ?? v.minGuestCapacity ?? 0) >= maxGuests);
         if (maxBudget < 999_999_999) venues = venues.filter((v: any) => {
           const listedPrice = Number(v.price);
           return Number.isFinite(listedPrice) && listedPrice > 0 && listedPrice <= maxBudget;
@@ -69,9 +67,12 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
           found: venues.length,
           venues: venues.slice(0, 5).map((v: any) => ({
             id: v.id, name: v.propertyName, slug: v.slug, category: v.propertyType,
-            city: v.city, price: Number(v.price) > 0 ? Number(v.price) : null,
-            minGuestCapacity: Number(v.minGuestCapacity || v.capacity) > 0 ? Number(v.minGuestCapacity || v.capacity) : null,
-            maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity) > 0 ? Number(v.maxGuestCapacity || v.capacity) : null,
+            city: v.city, price: v.price,
+            minGuestCapacity: v.minGuestCapacity,
+            maxGuestCapacity: v.maxGuestCapacity,
+            amenities: Array.isArray(v.amenities) ? v.amenities : [],
+            description: String(v.description || "Verified host-listed venue; confirm current details directly with the host."),
+            priceUnit: v.priceUnit || null,
             url: `/venues/${v.slug}`,
           })),
         });
@@ -80,15 +81,19 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
     case "get_venue_details": {
       try {
         if (!args.venueId) return JSON.stringify({ error: "No venue ID." });
-        const v = await getVenueById(String(args.venueId));
-        if (!v || v.deletedAt || v.status !== "published" || !v.ownerUid) return JSON.stringify({ error: "Published venue not found." });
+        const v = await getPublicVenueById(String(args.venueId));
+        if (!v) return JSON.stringify({ error: "Verified published venue not found." });
         return JSON.stringify({
-          name: (v as any).propertyName, category: (v as any).propertyType, city: (v as any).city,
-          price: Number((v as any).price) > 0 ? Number((v as any).price) : null,
-          minGuestCapacity: Number((v as any).minGuestCapacity || (v as any).capacity) > 0 ? Number((v as any).minGuestCapacity || (v as any).capacity) : null,
-          maxGuestCapacity: Number((v as any).maxGuestCapacity || (v as any).capacity) > 0 ? Number((v as any).maxGuestCapacity || (v as any).capacity) : null,
-          amenities: (v as any).amenities || [], description: (v as any).description || "",
-          url: `/venues/${(v as any).slug}`,
+          name: v.propertyName,
+          category: v.propertyType,
+          city: v.city,
+          price: v.price !== null && v.price > 0 ? v.price : null,
+          minGuestCapacity: v.minGuestCapacity,
+          maxGuestCapacity: v.maxGuestCapacity,
+          amenities: v.amenities,
+          description: v.description,
+          priceUnit: v.priceUnit ?? null,
+          url: `/venues/${v.slug}`,
         });
       } catch { return JSON.stringify({ error: "Could not fetch venue details." }); }
     }
@@ -97,8 +102,8 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         if (!args.venueId || !args.date) return JSON.stringify({ error: "Missing venue or date." });
         const date = String(args.date);
         if (indiaLocalDateTimeToEpoch(date, "00:00") === null) return JSON.stringify({ error: "Use a valid event date in YYYY-MM-DD format." });
-        const venue = await getVenueById(String(args.venueId));
-        if (!venue || venue.deletedAt || venue.status !== "published" || !venue.ownerUid) {
+        const venue = await getPublicVenueById(String(args.venueId));
+        if (!venue) {
           return JSON.stringify({ error: "Published venue not found." });
         }
         const { checkDateAvailability } = await import("@/db/repo/bookings");
@@ -223,24 +228,24 @@ ${platformData}`,
             const rawResult = await executeTool(name as ExtendedToolName, args);
             const parsed    = JSON.parse(rawResult) as Record<string, unknown>;
             if (name === "search_venues" && Array.isArray(parsed.venues) && parsed.venues.length > 0) {
-              const venueList      = parsed.venues as any[];
-              // Single IN-query instead of N per-hit lookups (was N+1).
-              const snaps = await getVenuesByIds(venueList.map((v: any) => String(v.id)).slice(0, 15)).catch(() => []);
-              const byId = new Map((snaps as any[]).map((s: any) => [s.id, s]));
-              const venueContexts: VenueContext[] = venueList.slice(0, 15).map((v: any) => {
-                  const d: any = byId.get(v.id) || {};
-                  return {
-                    id: v.id, propertyName: String(d.propertyName || v.name || "Venue"),
-                    category: String(d.category || v.category || "Venue"), city: String(d.city || v.city || ""),
-                    price: Number(d.price || v.price || 0),
-                    minGuestCapacity: Number(d.minGuestCapacity || d.capacity || 0),
-                    maxGuestCapacity: Number(d.maxGuestCapacity || d.capacity || 0),
-                    amenities: (Array.isArray(d.amenities) ? d.amenities : []) as string[],
-                    description: String(d.aiDescription || d.description || ""),
-                    rating: Number(d.rating || v.rating || 0), bookingCount: Number(d.bookingCount || 0),
-                    slug: String(d.slug || v.slug || ""),
-                  };
-                });
+              const venueList = parsed.venues as any[];
+              // Reuse the allowlisted result from the same verified query.
+              // A second broad ID lookup would introduce a time-of-check/time-
+              // of-use window and fetch fields the public assistant does not need.
+              const venueContexts: VenueContext[] = venueList.slice(0, 15).map((v: any) => ({
+                id: String(v.id),
+                propertyName: String(v.name || "Venue"),
+                category: String(v.category || "Venue"),
+                city: String(v.city || ""),
+                price: typeof v.price === "number" ? v.price : null,
+                minGuestCapacity: Number(v.minGuestCapacity || 0),
+                maxGuestCapacity: Number(v.maxGuestCapacity || 0),
+                amenities: (Array.isArray(v.amenities) ? v.amenities : []) as string[],
+                description: String(v.description || ""),
+                rating: null,
+                bookingCount: null,
+                slug: String(v.slug || v.id),
+              }));
               const lastUser = [...mutableMessages].reverse().find(m => m.role === "user")?.content ?? "";
               const rag = await venueRAGAnswer({ question: lastUser, venues: venueContexts, city: String(args.city || "") });
               sse("rag_result", { answer: rag.answer, suggestedVenues: rag.suggestedVenues });

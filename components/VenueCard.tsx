@@ -1,26 +1,32 @@
 import Link  from "next/link";
 import Image from "next/image";
-import type { Venue } from "@/types";
+import type { PublicVenue } from "@/db/repo/venues";
+import { getPriceUnitLabel } from "@/lib/pricing";
 import { AMENITY_ICONS } from "@/lib/utils";
 import { MapPin, Users, Star, Calendar, ShieldCheck, Lock } from "lucide-react";
 import { generateVoiceProps } from "@/lib/rankEngine";
 
 interface Props {
-  venue:    Venue;
+  venue:    PublicVenue;
   priority?: boolean;
 }
+
+
 
 export default function VenueCard({ venue, priority = false }: Props) {
   // Safe Fallbacks
   const cover        = venue.coverImage || venue.images?.[0] || "";
   const venueUrl     = `/venues/${venue.slug || venue.id}`;
-  const safeRating   = venue.rating || 0;
-  const safeCapacity = venue.maxGuestCapacity || venue.capacity || 0;
+  const safeRating   = venue.rating ?? 0;
+  const safeCapacity = venue.maxGuestCapacity ?? venue.minGuestCapacity ?? 0;
 
-  // 🌟 PEAK LOGIC: The State Machine Trigger (price is a numeric string —
-  // strict === 0 / !price never match "0", so coerce explicitly)
-  const numericPrice = Number((venue as any).price ?? 0);
-  const isUnclaimed = venue.status === "unclaimed" || !(numericPrice > 0);
+  // Claim status is determined by ownership/verification, never by price.
+  // An approved host may request a quote even when no rate is listed.
+  const numericPrice = Number(venue.price ?? 0);
+  const isUnclaimed = venue.status === "unclaimed" ||
+    venue.verified !== true ||
+    venue.isClaimed !== true;
+  const priceUnitLabel = getPriceUnitLabel(venue.priceUnit);
 
   return (
     <article
@@ -105,8 +111,10 @@ export default function VenueCard({ venue, priority = false }: Props) {
               <span className="text-[15px] font-black text-gray-900">Price on request</span>
             ) : (
               <p className="text-[15px] font-black text-gray-900 leading-tight">
-                {Number.isFinite(numericPrice) ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on request"}
-                <span className="text-xs font-bold text-gray-400"> / day</span>
+                {Number.isFinite(numericPrice) && numericPrice > 0 ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on host quote"}
+                {numericPrice > 0 && (
+                  <span className="text-xs font-bold text-gray-400">{priceUnitLabel ? ` / ${priceUnitLabel}` : " (host-listed rate)"}</span>
+                )}
                 <span className="block text-[11px] font-bold text-emerald-600">₹0 Citiviser fee</span>
               </p>
             )}

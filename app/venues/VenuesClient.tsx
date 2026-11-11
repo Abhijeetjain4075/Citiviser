@@ -8,7 +8,7 @@ import { useEscapeKey } from "@/hooks/useEscapeKey";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import VenueCard from "@/components/VenueCard"; // Ensure this path points to your components folder
-import type { Venue } from "@/types";
+import type { PublicVenue } from "@/db/repo/venues";
 import { VENUE_CATEGORIES, INDIAN_CITIES, formatINR } from "@/lib/utils";
 import { Search, SlidersHorizontal, X, ShieldCheck } from "lucide-react";
 
@@ -27,7 +27,7 @@ const DEFAULT_FILTERS: Filters = {
 };
 
 interface VenuesClientProps {
-  initialVenues: Venue[];
+  initialVenues: PublicVenue[];
   inventoryState: "available" | "empty" | "unavailable";
   serverCity:    string;
   initialParams: { category?: string; city?: string; q?: string };
@@ -105,42 +105,41 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
       const passesCity = !filters.city || filters.city === "All Cities" || v.city === filters.city;
       const passesCat  = !filters.category || filters.category === "All Venues" || v.category === filters.category;
       
-      const vCap = v.maxGuestCapacity || v.capacity || 0;
+      const vCap = v.maxGuestCapacity ?? v.minGuestCapacity ?? 0;
       const passesCap  = vCap >= filters.minCap;
       
-      // 🌟 THE UNCLAIMED BUDGET TRAP FIX
-      // If a venue is unclaimed (scraped), its price is 0. 
-      const isUnclaimed = v.status === "unclaimed" || !v.price || v.price === 0;
-      
-      // If the slider is at max (500k), let unclaimed venues show up to capture leads.
-      // If the user actively slides the budget down, aggressively hide 0-price venues to protect trust.
-      const passesBudget = filters.maxBudget >= 500000 
-        ? true 
-        : (!isUnclaimed && (v.price || 0) <= filters.maxBudget);
+      // Unknown host rates are not zero-price offers and cannot be asserted to
+      // fit an actively selected budget. Keep them visible only at the default
+      // broad budget, with the card explicitly showing "Price on host quote".
+      const listedPrice = Number(v.price);
+      const hasListedPrice = Number.isFinite(listedPrice) && listedPrice > 0;
+      const passesBudget = filters.maxBudget >= 500000
+        ? true
+        : (hasListedPrice && listedPrice <= filters.maxBudget);
 
       // Strict toggle for active venues only
-      const passesVerified = !filters.verifiedOnly || v.status === "published";
+      const passesVerified = !filters.verifiedOnly || v.verified === true;
 
       return passesSearch && passesCity && passesCat && passesCap && passesBudget && passesVerified;
     });
 
     // 🌟 THE SORTING SHIELD FIX
     filtered.sort((a, b) => {
-      const aUnclaimed = a.status === "unclaimed" || !a.price;
-      const bUnclaimed = b.status === "unclaimed" || !b.price;
+      const aHasListedPrice = Number.isFinite(Number(a.price)) && Number(a.price) > 0;
+      const bHasListedPrice = Number.isFinite(Number(b.price)) && Number(b.price) > 0;
 
       if (filters.sort === "price_asc") {
-        // If sorting "Low to High", push scraped 0-price venues to the absolute bottom (Infinity)
-        const priceA = aUnclaimed ? Infinity : a.price;
-        const priceB = bUnclaimed ? Infinity : b.price;
+        // Unknown rates sort last; they must never be represented as free.
+        const priceA = aHasListedPrice ? Number(a.price) : Infinity;
+        const priceB = bHasListedPrice ? Number(b.price) : Infinity;
         return priceA - priceB;
       }
       if (filters.sort === "price_desc") {
         return (b.price || 0) - (a.price || 0);
       }
       if (filters.sort === "capacity_desc") {
-        const capA = a.maxGuestCapacity || a.capacity || 0;
-        const capB = b.maxGuestCapacity || b.capacity || 0;
+        const capA = a.maxGuestCapacity ?? a.minGuestCapacity ?? 0;
+        const capB = b.maxGuestCapacity ?? b.minGuestCapacity ?? 0;
         return capB - capA;
       }
       return 0; // fallback to relevance
