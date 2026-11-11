@@ -11,7 +11,7 @@ import { NextRequest, NextResponse }        from "next/server";
 import { agentPlanSearch, agentRankVenues } from "@/lib/groq";
 import type { VenueContext }                from "@/lib/groq";
 import { checkRateLimit, getClientIP }      from "@/lib/rateLimit";
-import type { Venue }                       from "@/types";
+import type { PublicVenue }                 from "@/db/repo/venues";
 import { z }                                  from "zod";
 import { readJsonWithinLimit }                from "@/lib/requestBody";
 import { rateLimitFailureResponse }            from "@/lib/rateLimitResponse";
@@ -19,13 +19,6 @@ import { rateLimitFailureResponse }            from "@/lib/rateLimitResponse";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// 🌟 PERMANENT FIX: LOCAL TYPE EXTENSION
-// Guarantees the compiler always knows these fields exist in this file,
-// making it mathematically immune to Vercel build crashes.
-type AgentVenue = Venue & { 
-  bookingCount?: number; 
-  capacity?:     number; 
-};
 export async function POST(req: NextRequest) {
   // FIX P1-1 + MED-5: Distributed rate limiting — 30 searches per hour per IP.
   const rl = await checkRateLimit({ key: `agent-search:${getClientIP(req)}`, max: 30, failClosed: true, windowMs: 60 * 60 * 1000 });
@@ -46,7 +39,7 @@ export async function POST(req: NextRequest) {
 
     // ── Step 2: Postgres query (was Firestore) ─────────────────────
     const { listPublicVenues } = await import("@/db/repo/venues");
-    let venues: any[] = await listPublicVenues({
+    let venues: PublicVenue[] = await listPublicVenues({
       city:         plan.city ?? undefined,
       propertyType: plan.category ?? undefined,
       limit:        30,
@@ -55,32 +48,23 @@ export async function POST(req: NextRequest) {
     // SMART FALLBACK: if too strict, drop the category
     if (venues.length === 0 && plan.city && plan.category) {
       console.warn(`[Agent Search] 0 results for ${plan.category} in ${plan.city}. Running fallback query...`);
-      venues = (await listPublicVenues({ city: plan.city, limit: 30 })) as any[];
+      venues = await listPublicVenues({ city: plan.city, limit: 30 });
       plan.category = "";
     }
 
-    venues = venues.map((v: any) => ({ ...v, id: v.id } as AgentVenue));
                                                                        
-    // ── Step 3: PROFESSIONAL COMPOSITE RANKING ALGORITHM ──────────────────
-    // Instead of just sorting by 'bookingCount', we calculate a composite score.
-    // 1 booking = 1 point. 1 star rating = 2 points. 
-    // NEW VENUE BOOST: If it has 0 bookings, we artificially give it 5 base points so it isn't buried.
-    venues.sort((a, b) => {
-      const aBookings = Number(a.bookingCount) || 0;
-      const bBookings = Number(b.bookingCount) || 0;
-      
-      const aRating = Number(a.rating) || 0;
-      const bRating = Number(b.rating) || 0;
-
-      const aScore = (aBookings * 1) + (aRating * 2);
-      const bScore = (bBookings * 1) + (bRating * 2);
-
-      return bScore - aScore; // Highest score goes first
-    });
+    // The public projection does not contain booking counts or reviewed
+    // ratings. Rank only by source-backed featured status, then listing age.
+    // The repository already orders newest first; this keeps that order stable
+    // within each featured tier without manufacturing engagement metrics.
+    venues.sort((a, b) =>
+      Number(b.featured) - Number(a.featured) ||
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
 
     // ── Step 4: Server-side capacity and budget filters ────────────────────
     if (plan.minCapacity > 0) {
-      venues = venues.filter(v => (Number(v.maxGuestCapacity || v.capacity || 0)) >= plan.minCapacity);
+      venues = venues.filter(v => (Number(v.maxGuestCapacity ?? v.minGuestCapacity ?? 0)) >= plan.minCapacity);
     }
     
     // Treat the requested budget as a hard ceiling. Unknown/unlisted prices cannot
@@ -100,13 +84,13 @@ export async function POST(req: NextRequest) {
       city:             String(v.city || "Location not provided"),
       price:            v.price ?? null,
       
-      minGuestCapacity: Number(v.minGuestCapacity || v.capacity || 0),
-      maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity || 0),
+      minGuestCapacity: Number(v.minGuestCapacity ?? 0),
+      maxGuestCapacity: Number(v.maxGuestCapacity ?? v.minGuestCapacity ?? 0),
       
       amenities:        Array.isArray(v.amenities) ? v.amenities : [],
-      description:      String(v.aiDescription || v.description || "A published venue listing; confirm details with the host."),
-      rating:           Number(v.rating || 0),
-      bookingCount:     Number(v.bookingCount || 0),
+      description:      String(v.description || "A published venue listing; confirm details with the host."),
+      rating:           v.rating,
+      bookingCount:     null,
       slug:             String(v.slug || v.id),
     }));
 
