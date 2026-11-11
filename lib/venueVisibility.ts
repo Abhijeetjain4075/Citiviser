@@ -9,7 +9,7 @@ export interface VenueVisibilityState {
   status: string | null;
   verified?: unknown;
   ownerUid?: string | null;
-  deletedAt: Date | string | null;
+  deletedAt?: Date | string | null;
 }
 
 export function isVerifiedHostOwnedPublishedVenue(
