@@ -69,19 +69,41 @@ The read-only snapshot returned:
 | --- | ---: |
 | Active `public.users` rows | 12 |
 | Distinct profile primary keys | 12 |
-| Distinct non-null `supabase_uid` values | 1 |
+| Distinct non-blank `supabase_uid` values | 1 |
+| Duplicate `supabase_uid` groups | 1 |
+| Profiles in duplicate `supabase_uid` groups | 12 |
+| Maximum profiles per `supabase_uid` value | 12 |
 | Profiles where `id = supabase_uid` | 1 |
 | Profiles where `id <> supabase_uid` | 11 |
 | Active profiles with a Firebase UID | 11 |
-| Distinct Firebase UID values | 11 |
+| Distinct non-blank Firebase UID values | 11 |
+| Duplicate Firebase UID groups | 0 |
+| Maximum profiles per Firebase UID value | 1 |
+| Duplicate normalized profile-email groups | 0 |
+| Supabase UID values mapping to multiple Firebase UID values | 1 |
+| Firebase UID values mapping to multiple Supabase UID values | 0 |
 | Profile rows marked `email_verified = true` | 0 |
 | Supabase Auth users | 3 |
+| Auth users with exactly one profile ID match | 1 |
 | Auth users without an exact profile ID | 2 |
 | Auth users with no profile matching their `supabase_uid` | 2 |
 | Auth users whose subject matches multiple profile `supabase_uid` rows | 1 |
 | Auth subjects with exactly one profile matched by `supabase_uid` | 0 |
 
 The `users_supabase_uid_idx` index is non-unique. No valid single-column unique index on `users.supabase_uid` exists, so this ambiguity is not prevented by the database.
+
+### Identity mapping collision details
+
+The extended aggregate-only diagnostic was re-executed against Production on 11 November 2026 at 17:00 UTC. It confirmed:
+
+- All 12 active profiles share one non-blank `supabase_uid` value. This is one duplicated group involving all 12 rows (maximum multiplicity 12).
+- The 11 distinct Firebase UID values each occur on exactly one active profile, but the single Supabase UID value is associated with all 11 distinct Firebase UID values. This violates the intended one-Supabase-UID-to-one-Firebase-UID crosswalk invariant.
+- There are no duplicate normalized profile-email groups and no Firebase UID values mapped to multiple distinct Supabase UIDs in the current snapshot.
+- Of 3 Auth users, 1 has exactly one exact profile-ID match, 1 subject matches multiple profiles by `supabase_uid`, and 2 subjects match no profile by `supabase_uid`. No Auth subject has exactly one `supabase_uid` profile match.
+- Both Auth email-confirmed users with one normalized email candidate remain candidate-only; neither has a one-to-one UID match that would authorize linking.
+
+The expanded diagnostic normalizes whitespace for UID and email comparisons, counts duplicate groups and their affected profile rows, and continues to return only aggregate counts. The exact SQL ran successfully as a read-only Production query. The output contained no raw UID, email, name, phone, or profile values. This is evidence of ambiguity, not authorization to repair any mapping.
+
 
 ## Email evidence is candidate-only
 
