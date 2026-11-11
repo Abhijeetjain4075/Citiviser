@@ -8,8 +8,16 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+class IdentityMappingConflictError extends Error {
+  constructor() {
+    super("Supabase UID is already mapped to legacy profile(s)");
+    this.name = "IdentityMappingConflictError";
+  }
+}
+
 vi.mock("@/lib/supabase/mirror", () => ({
   ensureUserRow: mocks.ensureUserRow,
+  IdentityMappingConflictError,
 }));
 vi.mock("@/lib/supabase/server", () => ({
   getServerClaims: mocks.getServerClaims,
@@ -61,6 +69,36 @@ describe("canonical profile synchronization", () => {
       code: "PROFILE_SYNC_UNAVAILABLE",
       message: "Account setup is temporarily unavailable. Please try again.",
     });
+  });
+
+  it("returns a non-retryable manual-review error for identity mapping conflicts", async () => {
+    mocks.ensureUserRow.mockRejectedValue(new IdentityMappingConflictError());
+
+    await expect(requireAuth()).rejects.toMatchObject({
+      name: "AuthError",
+      code: "IDENTITY_REVIEW_REQUIRED",
+      message: "Your account needs a manual identity review before access can be restored. Please contact Citiviser support.",
+    });
+  });
+
+  it("maps identity mapping conflicts to 409 rather than a retryable 503", async () => {
+    mocks.ensureUserRow.mockRejectedValue(new IdentityMappingConflictError());
+    const logSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await requireApiAuth(new Request("https://citiviser.test/api/private"));
+    expect(response).toBeInstanceOf(Response);
+    const apiResponse = response as Response;
+    expect(apiResponse.status).toBe(409);
+    expect(apiResponse.headers.get("Retry-After")).toBeNull();
+    expect(apiResponse.headers.get("Cache-Control")).toBe("no-store");
+
+    await expect(apiResponse.json()).resolves.toMatchObject({
+      ok: false,
+      code: "IDENTITY_REVIEW_REQUIRED",
+      error: "Your account needs a manual identity review before access can be restored. Please contact Citiviser support.",
+    });
+    expect(logSpy.mock.calls.flat().join(" ")).not.toContain(claims.uid);
+    logSpy.mockRestore();
   });
 
   it("maps profile synchronization outages to retryable 503 responses without leaking details", async () => {
