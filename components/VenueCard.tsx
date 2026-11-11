@@ -10,6 +10,17 @@ interface Props {
   priority?: boolean;
 }
 
+const PRICE_UNIT_LABELS: Record<string, string> = {
+  day: "day",
+  per_day: "day",
+  night: "night",
+  per_night: "night",
+  event: "event",
+  per_event: "event",
+  hour: "hour",
+  per_hour: "hour",
+};
+
 export default function VenueCard({ venue, priority = false }: Props) {
   // Safe Fallbacks
   const cover        = venue.coverImage || venue.images?.[0] || "";
@@ -17,10 +28,13 @@ export default function VenueCard({ venue, priority = false }: Props) {
   const safeRating   = venue.rating || 0;
   const safeCapacity = venue.maxGuestCapacity || venue.capacity || 0;
 
-  // 🌟 PEAK LOGIC: The State Machine Trigger (price is a numeric string —
-  // strict === 0 / !price never match "0", so coerce explicitly)
-  const numericPrice = Number((venue as any).price ?? 0);
-  const isUnclaimed = venue.status === "unclaimed" || !(numericPrice > 0);
+  // Claim status is determined by ownership/verification, never by price.
+  // An approved host may request a quote even when no rate is listed.
+  const numericPrice = Number(venue.price ?? 0);
+  const isUnclaimed = venue.status === "unclaimed" ||
+    venue.verified !== true ||
+    venue.isClaimed !== true;
+  const priceUnitLabel = PRICE_UNIT_LABELS[String(venue.priceUnit ?? "").toLowerCase()];
 
   return (
     <article
@@ -106,7 +120,7 @@ export default function VenueCard({ venue, priority = false }: Props) {
             ) : (
               <p className="text-[15px] font-black text-gray-900 leading-tight">
                 {Number.isFinite(numericPrice) ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on request"}
-                <span className="text-xs font-bold text-gray-400"> / day</span>
+                <span className="text-xs font-bold text-gray-400">{priceUnitLabel ? ` / ${priceUnitLabel}` : " (host-listed rate)"}</span>
                 <span className="block text-[11px] font-bold text-emerald-600">₹0 Citiviser fee</span>
               </p>
             )}
