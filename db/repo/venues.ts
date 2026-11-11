@@ -85,18 +85,45 @@ export async function listPublicVenues(filter: PublicVenueListFilter = {}) {
     .limit(safeLimit)
     .offset(safeOffset);
 
-  return rows.map((row) => {
-    const parsedPrice = Number(row.price);
-    return {
-      ...row,
-      city: row.city ?? "",
-      description: row.description ?? "",
-      images: row.images ?? [],
-      amenities: row.amenities ?? [],
-      price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0,
-      priceUnit: row.priceUnit ?? undefined,
-    };
-  });
+  return rows.map(toPublicVenue);
+}
+
+function toPublicVenue(row: typeof PUBLIC_VENUE_COLUMNS extends never ? never : {
+  id: string;
+  slug: string | null;
+  propertyName: string;
+  propertyType: string | null;
+  category: string | null;
+  listingType: string | null;
+  city: string | null;
+  state: string | null;
+  price: string | null;
+  priceUnit: string | null;
+  minGuestCapacity: number | null;
+  maxGuestCapacity: number | null;
+  coverImage: string | null;
+  images: string[] | null;
+  amenities: string[] | null;
+  description: string | null;
+  shortDesc: string | null;
+  verified: boolean;
+  featured: boolean;
+  cancellationPolicy: string | null;
+  status: string;
+  createdAt: Date;
+  updatedAt: Date;
+  isClaimed: boolean;
+}) {
+  const parsedPrice = Number(row.price);
+  return {
+    ...row,
+    city: row.city ?? "",
+    description: row.description ?? "",
+    images: row.images ?? [],
+    amenities: row.amenities ?? [],
+    price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0,
+    priceUnit: row.priceUnit ?? undefined,
+  };
 }
 
 export async function listVenues(filter: VenueListFilter = {}) {
@@ -279,4 +306,28 @@ export async function updateVenue(id: string, patch: UpdateVenueInput): Promise<
   const db = getDb();
   const { eq } = await import("drizzle-orm");
   await db.update(venues).set({ ...patch, updatedAt: new Date() } as any).where(eq(venues.id, id));
+}
+
+
+
+/**
+ * Resolve one guest-visible venue by ID using exactly the same eligibility
+ * predicate and guest-safe projection as public discovery. This prevents
+ * public detail APIs and assistants from fetching full host-private rows.
+ */
+export async function getPublicVenueById(id: string) {
+  const db = getDb();
+  const rows = await db
+    .select(PUBLIC_VENUE_COLUMNS)
+    .from(venues)
+    .where(and(
+      eq(venues.id, id),
+      isNull(venues.deletedAt),
+      eq(venues.status, "published"),
+      eq(venues.verified, true),
+      sql`NULLIF(BTRIM(${venues.ownerUid}), '') IS NOT NULL`,
+      sql`${venues.listingType} IN ('Venue', 'Stay')`,
+    ))
+    .limit(1);
+  return rows[0] ? toPublicVenue(rows[0]) : null;
 }
