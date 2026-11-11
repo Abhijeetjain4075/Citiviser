@@ -44,7 +44,13 @@ export async function GET(
     const rows = await db
       .select(PUBLIC_COLUMNS)
       .from(venues)
-      .where(and(eq(venues.id, id), eq(venues.status, "published"), sql`${venues.ownerUid} IS NOT NULL`, isNull(venues.deletedAt)))
+      .where(and(
+        eq(venues.id, id),
+        eq(venues.status, "published"),
+        eq(venues.verified, true),
+        sql`NULLIF(BTRIM(${venues.ownerUid}), '') IS NOT NULL`,
+        isNull(venues.deletedAt),
+      ))
       .limit(1);
     const venue = rows[0];
     if (!venue) {
