@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   isLegacyClaimPageVenue,
   isVerifiedHostOwnedPublishedVenue,
+  isLegacyClaimOnlyPublicDetail,
+  isVerifiedHostOwnedPublicDetail,
   type VenueVisibilityState,
 } from "./venueVisibility";
 
@@ -57,6 +59,40 @@ describe("venue visibility policy", () => {
     })).toBe(false);
     expect(isLegacyClaimPageVenue({
       status: "published", ownerUid: null,
+    })).toBe(false);
+  });
+});
+
+
+describe("public venue detail visibility", () => {
+  it("allows only verified host-owned published Venue and Stay details to request quotes", () => {
+    expect(isVerifiedHostOwnedPublicDetail({
+      status: "published", listingType: "Venue", verified: true, isClaimed: true,
+    })).toBe(true);
+    expect(isVerifiedHostOwnedPublicDetail({
+      status: "published", listingType: "Stay", verified: true, isClaimed: true,
+    })).toBe(true);
+  });
+
+  it.each([
+    { status: "published", listingType: "Venue", verified: false, isClaimed: true },
+    { status: "published", listingType: "Venue", verified: true, isClaimed: false },
+    { status: "unclaimed", listingType: "Venue", verified: true, isClaimed: true },
+    { status: "published", listingType: "Unknown", verified: true, isClaimed: true },
+    { status: "pending", listingType: "Stay", verified: true, isClaimed: true },
+  ])("fails closed for an invalid public quote state: %o", (state) => {
+    expect(isVerifiedHostOwnedPublicDetail(state)).toBe(false);
+  });
+
+  it("preserves ownerless published/unclaimed records only in the claim-only state", () => {
+    expect(isLegacyClaimOnlyPublicDetail({
+      status: "published", listingType: "Venue", isClaimed: false,
+    })).toBe(true);
+    expect(isLegacyClaimOnlyPublicDetail({
+      status: "unclaimed", listingType: "Stay", isClaimed: false,
+    })).toBe(true);
+    expect(isLegacyClaimOnlyPublicDetail({
+      status: "published", listingType: "Venue", isClaimed: true,
     })).toBe(false);
   });
 });
