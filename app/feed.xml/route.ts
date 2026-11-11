@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getBaseUrl } from "@/lib/site";
 import { listPublishedBlogs } from '@/db/repo/blogs';
-import { listVenues } from '@/db/repo/venues';
+import { listPublicVenues } from '@/db/repo/venues';
 
 // 🌟 FORCE DYNAMIC: Never cache stale data. Always serve real-time DB states.
 export const dynamic = 'force-dynamic';
@@ -95,7 +95,7 @@ export async function GET() {
     const [blogsSnap, venuesSnap, settingsSnap] = await Promise.all([
       listPublishedBlogs({ limit: 100 }),
       // Published + claimed only: unclaimed scrapes must not ship as feed items.
-      listVenues({ status: "published", limit: 200 }),
+      listPublicVenues({ limit: 200 }),
       // system_settings not yet ported
       Promise.resolve(null)
     ]);
