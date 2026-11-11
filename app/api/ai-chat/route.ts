@@ -242,8 +242,8 @@ ${platformData}`,
                 maxGuestCapacity: Number(v.maxGuestCapacity || 0),
                 amenities: (Array.isArray(v.amenities) ? v.amenities : []) as string[],
                 description: String(v.description || ""),
-                rating: 0,
-                bookingCount: 0,
+                rating: null,
+                bookingCount: null,
                 slug: String(v.slug || v.id),
               }));
               const lastUser = [...mutableMessages].reverse().find(m => m.role === "user")?.content ?? "";
