@@ -104,6 +104,9 @@ function toPublicVenue(row: PublicVenueRow) {
     description: row.description ?? "",
     images: row.images ?? [],
     amenities: row.amenities ?? [],
+    // Public listings do not have a trustworthy aggregate rating in this query.
+    // null means "not supplied", not a zero-star rating.
+    rating: null as null,
     price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null,
     priceUnit: row.priceUnit ?? undefined,
   };
