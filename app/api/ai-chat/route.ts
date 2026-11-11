@@ -13,7 +13,6 @@ import { runAssistantTurn, venueRAGAnswer, suggestPrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
-import type { Venue } from "@/types";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
@@ -58,7 +57,7 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
           limit: 15,
         });
         let venues = rows;
-        if (maxGuests > 0) venues = venues.filter((v: any) => Number(v.maxGuestCapacity || v.capacity || 0) >= maxGuests);
+        if (maxGuests > 0) venues = venues.filter((v) => Number(v.maxGuestCapacity ?? v.minGuestCapacity ?? 0) >= maxGuests);
         if (maxBudget < 999_999_999) venues = venues.filter((v: any) => {
           const listedPrice = Number(v.price);
           return Number.isFinite(listedPrice) && listedPrice > 0 && listedPrice <= maxBudget;
@@ -68,9 +67,9 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
           found: venues.length,
           venues: venues.slice(0, 5).map((v: any) => ({
             id: v.id, name: v.propertyName, slug: v.slug, category: v.propertyType,
-            city: v.city, price: Number(v.price) > 0 ? Number(v.price) : null,
-            minGuestCapacity: Number(v.minGuestCapacity || v.capacity) > 0 ? Number(v.minGuestCapacity || v.capacity) : null,
-            maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity) > 0 ? Number(v.maxGuestCapacity || v.capacity) : null,
+            city: v.city, price: v.price,
+            minGuestCapacity: v.minGuestCapacity,
+            maxGuestCapacity: v.maxGuestCapacity,
             amenities: Array.isArray(v.amenities) ? v.amenities : [],
             description: String(v.description || "Verified host-listed venue; confirm current details directly with the host."),
             priceUnit: v.priceUnit || null,
