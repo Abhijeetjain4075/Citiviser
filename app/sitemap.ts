@@ -15,7 +15,7 @@
 
 import type { MetadataRoute } from "next";
 import { getBaseUrl } from "@/lib/site";
-import { listVenues } from "@/db/repo/venues";
+import { listPublicVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import { dedupeSitemapEntries } from "@/lib/sitemapUtils";
 
@@ -70,7 +70,7 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
     // later published listings are not silently omitted from the sitemap.
     const rows: any[] = [];
     for (let offset = 0; offset < 5000; offset += 100) {
-      const page = await listVenues({ status: "published" as const, limit: 100, offset });
+      const page = await listPublicVenues({ limit: 100, offset });
       rows.push(...page);
       if (page.length < 100) break;
     }
@@ -130,7 +130,7 @@ async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
   try {
     const rows: any[] = [];
     for (let offset = 0; offset < 5000; offset += 100) {
-      const page = await listVenues({ status: "published" as const, limit: 100, offset });
+      const page = await listPublicVenues({ limit: 100, offset });
       rows.push(...page);
       if (page.length < 100) break;
     }
