@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/site', () => ({ getBaseUrl: () => 'https://citiviser.vercel.app/' }));
 vi.mock('@/db/repo/blogs', () => ({ listPublishedBlogs: vi.fn() }));
-vi.mock('@/db/repo/venues', () => ({ listVenues: vi.fn() }));
+vi.mock('@/db/repo/venues', () => ({ listPublicVenues: vi.fn() }));
 
 import { listPublishedBlogs } from '@/db/repo/blogs';
-import { listVenues } from '@/db/repo/venues';
+import { listPublicVenues } from '@/db/repo/venues';
 import { GET } from './route';
 
 describe('Atom feed', () => {
@@ -13,7 +13,7 @@ describe('Atom feed', () => {
 
   it('publishes a stable Citiviser feed with canonical links and no cross-domain entries', async () => {
     vi.mocked(listPublishedBlogs).mockResolvedValue([] as never);
-    vi.mocked(listVenues).mockResolvedValue([] as never);
+    vi.mocked(listPublicVenues).mockResolvedValue([] as never);
 
     const response = await GET();
     const xml = await response.text();
@@ -36,7 +36,7 @@ describe('Atom feed', () => {
       publishedAt: '2026-01-02T00:00:00.000Z',
       updatedAt: '2026-02-03T00:00:00.000Z',
     }] as never);
-    vi.mocked(listVenues).mockResolvedValue([] as never);
+    vi.mocked(listPublicVenues).mockResolvedValue([] as never);
 
     const response = await GET();
     const xml = await response.text();
@@ -52,7 +52,7 @@ describe('Atom feed', () => {
       slug: 'undated-post',
       title: 'Undated',
     }] as never);
-    vi.mocked(listVenues).mockResolvedValue([{
+    vi.mocked(listPublicVenues).mockResolvedValue([{
       slug: 'undated-venue',
       propertyName: 'Undated venue',
     }] as never);
