@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
       propertyName:     String(v.propertyName || "Unnamed Venue"),
       category:         String(v.category || "Venue Space"),
       city:             String(v.city || "Location not provided"),
-      price:            Number(v.price || 0),
+      price:            v.price ?? null,
       
       minGuestCapacity: Number(v.minGuestCapacity || v.capacity || 0),
       maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity || 0),
