@@ -2,7 +2,18 @@ import { describe, expect, it } from "vitest";
 import {
   isLegacyClaimPageVenue,
   isVerifiedHostOwnedPublishedVenue,
+  type VenueVisibilityState,
 } from "./venueVisibility";
+
+const rejectedStates: Array<{ name: string; state: VenueVisibilityState }> = [
+  { name: "unverified", state: { status: "published", verified: false, ownerUid: "host-123", deletedAt: null } },
+  { name: "missing verification flag", state: { status: "published", ownerUid: "host-123", deletedAt: null } },
+  { name: "unclaimed", state: { status: "unclaimed", verified: true, ownerUid: null, deletedAt: null } },
+  { name: "empty owner", state: { status: "published", verified: true, ownerUid: "   ", deletedAt: null } },
+  { name: "missing owner", state: { status: "published", verified: true, ownerUid: null, deletedAt: null } },
+  { name: "soft deleted", state: { status: "published", verified: true, ownerUid: "host-123", deletedAt: new Date() } },
+  { name: "pending", state: { status: "pending", verified: true, ownerUid: "host-123", deletedAt: null } },
+];
 
 describe("venue visibility policy", () => {
   it("allows a published, verified, host-owned, non-deleted listing", () => {
@@ -14,22 +25,14 @@ describe("venue visibility policy", () => {
     })).toBe(true);
   });
 
-  it.each([
-    ["unverified", { status: "published", verified: false, ownerUid: "host-123", deletedAt: null }],
-    ["missing verification flag", { status: "published", ownerUid: "host-123", deletedAt: null }],
-    ["unclaimed", { status: "unclaimed", verified: true, ownerUid: null, deletedAt: null }],
-    ["empty owner", { status: "published", verified: true, ownerUid: "   ", deletedAt: null }],
-    ["missing owner", { status: "published", verified: true, ownerUid: null, deletedAt: null }],
-    ["soft deleted", { status: "published", verified: true, ownerUid: "host-123", deletedAt: new Date() }],
-    ["pending", { status: "pending", verified: true, ownerUid: "host-123", deletedAt: null }],
-  ])("fails closed for %s", (_label, state) => {
+  it.each(rejectedStates)("fails closed for $name", ({ state }) => {
     expect(isVerifiedHostOwnedPublishedVenue(state)).toBe(false);
   });
 
   it.each([
-    ["ownerless published legacy import", "published"],
-    ["explicit unclaimed legacy import", "unclaimed"],
-  ])("preserves %s only as a claim-page resource", (_label, status) => {
+    { name: "ownerless published legacy import", status: "published" },
+    { name: "explicit unclaimed legacy import", status: "unclaimed" },
+  ])("preserves $name only as a claim-page resource", ({ status }) => {
     expect(isLegacyClaimPageVenue({
       status,
       verified: false,
