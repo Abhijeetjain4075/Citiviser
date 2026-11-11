@@ -104,10 +104,12 @@ function toPublicVenue(row: PublicVenueRow) {
     description: row.description ?? "",
     images: row.images ?? [],
     amenities: row.amenities ?? [],
-    price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0,
+    price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null,
     priceUnit: row.priceUnit ?? undefined,
   };
 }
+
+export type PublicVenue = ReturnType<typeof toPublicVenue>;
 
 export async function listVenues(filter: VenueListFilter = {}) {
   const db  = getDb();
