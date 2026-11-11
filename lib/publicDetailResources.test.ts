@@ -20,8 +20,10 @@ function blogRow(
 function venueRow(
   status: VenueRow["status"] = "published",
   deletedAt: VenueRow["deletedAt"] = null,
+  verified = false,
+  ownerUid: string | null = null,
 ): VenueRow {
-  return { status, deletedAt } as unknown as VenueRow;
+  return { status, deletedAt, verified, ownerUid } as unknown as VenueRow;
 }
 
 describe("public detail resource visibility", () => {
@@ -51,23 +53,34 @@ describe("public detail resource visibility", () => {
     await expect(getPublicBlogBySlug("article", lookup)).rejects.toBe(failure);
   });
 
-  it("allows published and unclaimed venues, without making unclaimed rows bookable", async () => {
-    const published = venueRow("published");
-    const unclaimed = venueRow("unclaimed");
+  it("allows only verified host-owned published listings into public detail", async () => {
+    const published = venueRow("published", null, true, "host-uid");
     const publishedLookup: VenueLookup = async () => published;
-    const unclaimedLookup: VenueLookup = async () => unclaimed;
 
     await expect(getPublicVenueBySlug("published-venue", publishedLookup)).resolves.toBe(published);
-    await expect(getPublicVenueBySlug("unclaimed-venue", unclaimedLookup)).resolves.toBe(unclaimed);
+  });
+
+  it("preserves legacy ownerless records only as claim-page resources", async () => {
+    const publishedOwnerless = venueRow("published", null, false, null);
+    const unclaimed = venueRow("unclaimed", null, false, null);
+    const publishedLookup: VenueLookup = async () => publishedOwnerless;
+    const unclaimedLookup: VenueLookup = async () => unclaimed;
+
+    await expect(getPublicVenueBySlug("published-claim", publishedLookup)).resolves.toBe(publishedOwnerless);
+    await expect(getPublicVenueBySlug("unclaimed-claim", unclaimedLookup)).resolves.toBe(unclaimed);
   });
 
   it("hides missing, non-public, and soft-deleted venues", async () => {
     const missing: VenueLookup = async () => null;
     const pending: VenueLookup = async () => venueRow("pending");
-    const deleted: VenueLookup = async () => venueRow("published", new Date());
+    const unverifiedOwned: VenueLookup = async () => venueRow("published", null, false, "host-uid");
+    const ownerlessUnclaimedStateMismatch: VenueLookup = async () => venueRow("unclaimed", null, false, "host-uid");
+    const deleted: VenueLookup = async () => venueRow("published", new Date(), true, "host-uid");
 
     await expect(getPublicVenueBySlug("missing", missing)).resolves.toBeNull();
     await expect(getPublicVenueBySlug("pending", pending)).resolves.toBeNull();
+    await expect(getPublicVenueBySlug("unverified", unverifiedOwned)).resolves.toBeNull();
+    await expect(getPublicVenueBySlug("state-mismatch", ownerlessUnclaimedStateMismatch)).resolves.toBeNull();
     await expect(getPublicVenueBySlug("deleted", deleted)).resolves.toBeNull();
   });
 
