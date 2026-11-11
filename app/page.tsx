@@ -23,12 +23,12 @@
 import { Suspense, cache } from "react";
 import type { Metadata, Viewport } from "next";
 import Link                from "next/link";
-import { listPublicVenues } from "@/db/repo/venues";
+import { listPublicVenues, type PublicVenue } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { bookings } from "@/db/schema";
-import type { Venue, Blog } from "@/types";
+import type { Blog } from "@/types";
 
 // 🌟 YOUR MODULAR COMPONENTS
 import HeroSection   from "@/components/HeroSection";
@@ -94,7 +94,7 @@ export const metadata: Metadata = {
 type HomeVenueState = "available" | "empty" | "unavailable";
 
 const fetchHomeData = cache(async (): Promise<{
-  venues: Venue[];
+  venues: PublicVenue[];
   blogs: Blog[];
   venueState: HomeVenueState;
 }> => {
@@ -106,8 +106,8 @@ const fetchHomeData = cache(async (): Promise<{
     listPublishedBlogs({ limit: 3 }),
   ]);
 
-  const venues = venuesResult.status === "fulfilled"
-    ? (venuesResult.value as any[]).map((v) => ({ ...v, id: v.id } as Venue))
+  const venues: PublicVenue[] = venuesResult.status === "fulfilled"
+    ? venuesResult.value
     : [];
   const blogs = blogsResult.status === "fulfilled"
     ? (blogsResult.value as any[]).map((b) => ({ ...b, id: b.id } as Blog))
