@@ -31,3 +31,31 @@ export function isLegacyClaimPageVenue(
     venue.ownerUid === null &&
     venue.deletedAt === null;
 }
+
+export interface PublicVenueDetailVisibilityState {
+  status: string | null;
+  listingType?: string | null;
+  verified?: unknown;
+  isClaimed?: unknown;
+}
+
+/**
+ * Client-safe detail gate. The repository query independently enforces
+ * deleted_at IS NULL and the same status/type/owner predicate.
+ */
+export function isVerifiedHostOwnedPublicDetail(
+  venue: PublicVenueDetailVisibilityState,
+): boolean {
+  return venue.status === "published" &&
+    (venue.listingType === "Venue" || venue.listingType === "Stay") &&
+    venue.verified === true &&
+    venue.isClaimed === true;
+}
+
+export function isLegacyClaimOnlyPublicDetail(
+  venue: PublicVenueDetailVisibilityState,
+): boolean {
+  return (venue.status === "published" || venue.status === "unclaimed") &&
+    (venue.listingType === "Venue" || venue.listingType === "Stay") &&
+    venue.isClaimed === false;
+}
