@@ -15,6 +15,87 @@ export interface VenueListFilter {
   offset?:       number;
 }
 
+export interface PublicVenueListFilter {
+  city?: string;
+  propertyType?: string;
+  limit?: number;
+  offset?: number;
+}
+
+// Public listing projection: deliberately excludes owner UID, personal contact
+// details, UPI identifiers, moderation notes, and other host-private fields.
+// Keep the eligibility predicate aligned with isVerifiedHostOwnedPublishedVenue.
+const PUBLIC_VENUE_COLUMNS = {
+  id: venues.id,
+  slug: venues.slug,
+  propertyName: venues.propertyName,
+  propertyType: venues.propertyType,
+  category: venues.propertyType,
+  listingType: venues.listingType,
+  city: venues.city,
+  state: venues.state,
+  price: venues.price,
+  priceUnit: venues.priceUnit,
+  minGuestCapacity: venues.minGuestCapacity,
+  maxGuestCapacity: venues.maxGuestCapacity,
+  coverImage: venues.coverImage,
+  images: venues.images,
+  amenities: venues.amenities,
+  description: venues.description,
+  shortDesc: venues.shortDesc,
+  verified: venues.verified,
+  featured: venues.featured,
+  cancellationPolicy: venues.cancellationPolicy,
+  status: venues.status,
+  createdAt: venues.createdAt,
+  updatedAt: venues.updatedAt,
+  isClaimed: sql<boolean>`NULLIF(BTRIM(${venues.ownerUid}), '') IS NOT NULL`,
+} as const;
+
+/**
+ * Canonical public discovery read.
+ *
+ * Only non-deleted, published, admin-verified records with a non-empty owner
+ * identity can enter discovery, feeds, indexes, or agent search. This query
+ * returns an explicit guest-safe projection rather than serializing full DB
+ * rows into browser props.
+ */
+export async function listPublicVenues(filter: PublicVenueListFilter = {}) {
+  const db = getDb();
+  const conds = [
+    isNull(venues.deletedAt),
+    eq(venues.status, "published"),
+    eq(venues.verified, true),
+    sql`NULLIF(BTRIM(${venues.ownerUid}), '') IS NOT NULL`,
+  ];
+
+  if (filter.city) conds.push(eq(venues.city, filter.city));
+  if (filter.propertyType) conds.push(eq(venues.propertyType, filter.propertyType as any));
+
+  const safeLimit = Math.max(1, Math.min(Math.floor(filter.limit ?? 50), 100));
+  const safeOffset = Math.max(0, Math.floor(filter.offset ?? 0));
+  const rows = await db
+    .select(PUBLIC_VENUE_COLUMNS)
+    .from(venues)
+    .where(and(...conds))
+    .orderBy(desc(venues.createdAt))
+    .limit(safeLimit)
+    .offset(safeOffset);
+
+  return rows.map((row) => {
+    const parsedPrice = Number(row.price);
+    return {
+      ...row,
+      city: row.city ?? "",
+      description: row.description ?? "",
+      images: row.images ?? [],
+      amenities: row.amenities ?? [],
+      price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0,
+      priceUnit: row.priceUnit ?? undefined,
+    };
+  });
+}
+
 export async function listVenues(filter: VenueListFilter = {}) {
   const db  = getDb();
   const conds: any[] = [isNull(venues.deletedAt)];
