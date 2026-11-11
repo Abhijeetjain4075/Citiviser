@@ -105,7 +105,7 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
       const passesCity = !filters.city || filters.city === "All Cities" || v.city === filters.city;
       const passesCat  = !filters.category || filters.category === "All Venues" || v.category === filters.category;
       
-      const vCap = v.maxGuestCapacity || v.capacity || 0;
+      const vCap = v.maxGuestCapacity ?? v.minGuestCapacity ?? 0;
       const passesCap  = vCap >= filters.minCap;
       
       // Unknown host rates are not zero-price offers and cannot be asserted to
@@ -138,8 +138,8 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
         return (b.price || 0) - (a.price || 0);
       }
       if (filters.sort === "capacity_desc") {
-        const capA = a.maxGuestCapacity || a.capacity || 0;
-        const capB = b.maxGuestCapacity || b.capacity || 0;
+        const capA = a.maxGuestCapacity ?? a.minGuestCapacity ?? 0;
+        const capB = b.maxGuestCapacity ?? b.minGuestCapacity ?? 0;
         return capB - capA;
       }
       return 0; // fallback to relevance
