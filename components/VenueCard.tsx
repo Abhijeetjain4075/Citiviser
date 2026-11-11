@@ -1,25 +1,17 @@
 import Link  from "next/link";
 import Image from "next/image";
-import type { Venue } from "@/types";
+import type { PublicVenue } from "@/db/repo/venues";
+import { getPriceUnitLabel } from "@/lib/pricing";
 import { AMENITY_ICONS } from "@/lib/utils";
 import { MapPin, Users, Star, Calendar, ShieldCheck, Lock } from "lucide-react";
 import { generateVoiceProps } from "@/lib/rankEngine";
 
 interface Props {
-  venue:    Venue;
+  venue:    PublicVenue;
   priority?: boolean;
 }
 
-const PRICE_UNIT_LABELS: Record<string, string> = {
-  day: "day",
-  per_day: "day",
-  night: "night",
-  per_night: "night",
-  event: "event",
-  per_event: "event",
-  hour: "hour",
-  per_hour: "hour",
-};
+
 
 export default function VenueCard({ venue, priority = false }: Props) {
   // Safe Fallbacks
@@ -34,7 +26,7 @@ export default function VenueCard({ venue, priority = false }: Props) {
   const isUnclaimed = venue.status === "unclaimed" ||
     venue.verified !== true ||
     venue.isClaimed !== true;
-  const priceUnitLabel = PRICE_UNIT_LABELS[String(venue.priceUnit ?? "").toLowerCase()];
+  const priceUnitLabel = getPriceUnitLabel(venue.priceUnit);
 
   return (
     <article
