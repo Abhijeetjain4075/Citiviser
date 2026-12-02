@@ -21,7 +21,7 @@ Set from `.env.example` — never commit real values. Required: Supabase URL/ano
 
 ## 3. Crons (Hobby: max 2)
 
-`vercel.json` keeps `/api/cron/runPipeline 0 4 * * *` + `/api/seo/index-all 0 14 * * *`. Each requires `Authorization: Bearer CRON_SECRET` (Vercel Cron cannot set headers — trigger via external scheduler with header or Vercel Cron + secret query migration). Disabled: `fuel-pump`, `auto-blog` (run manually with header).
+`vercel.json` schedules exactly two entries — the Hobby plan maximum: `/api/cron/retention 30 2 * * *` + `/api/seo/index-all 0 14 * * *`. Each requires `Authorization: Bearer CRON_SECRET`. Not scheduled: `/api/cron/runPipeline`, `/api/cron/auto-blog`, `/api/scraper/fuel-pump` — the routes still exist and authenticate identically, so trigger them from an external scheduler with the bearer header (or add them to `vercel.json` after upgrading the plan). Do not assume the lead pipeline runs on its own.
 
 ## 4. Verify
 

@@ -338,14 +338,20 @@ Copy `.env.example` to `.env.local` and fill in the values.
 
 ## Deployment
 
-The app deploys automatically to Vercel on push to `main`. Scheduled jobs run via Vercel Cron (see `vercel.json`):
+The app deploys automatically to Vercel on push to `main`. `vercel.json` is the source of truth for scheduling; the Vercel Hobby plan allows **two** cron entries, and both slots are in use:
 
 | Path | Schedule | Job |
 |---|---|---|
-| `/api/scraper/fuel-pump` | Mon/Wed/Fri 03:00 UTC | OSM venue discovery (SSRF-guarded) |
+| `/api/cron/retention` | Daily 02:30 UTC | Data-retention sweep (expired leads, PII scrubbing) |
+| `/api/seo/index-all` | Daily 14:00 UTC | IndexNow submission |
+
+These routes exist and are hardened with the same `CRON_SECRET` bearer check, but are **not scheduled** on the current plan. Trigger them from an external scheduler (or after upgrading the Vercel plan) by sending `Authorization: Bearer $CRON_SECRET`:
+
+| Path | Intended schedule | Job |
+|---|---|---|
 | `/api/cron/runPipeline` | Daily 04:00 UTC | Lead pipeline → Google Sheets |
 | `/api/cron/auto-blog` | Daily 13:15 UTC | AI blog generation + verification gate |
-| `/api/seo/index-all` | Daily 14:00 UTC | IndexNow submission |
+| `/api/scraper/fuel-pump` | Mon/Wed/Fri 03:00 UTC | OSM venue discovery (SSRF-guarded) |
 
 ### Crawl-budget discipline (the Airbnb pattern)
 
