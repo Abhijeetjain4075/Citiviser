@@ -15,6 +15,15 @@ export default defineConfig({
       provider: "v8",
       include: ["lib/**/*.ts", "app/actions/**/*.ts"],
       exclude: ["**/*.test.ts"],
+      // Ratchet: measured baseline is 43.8/39.9/38.7/45.6, so CI fails on a
+      // regression instead of on an aspirational number nobody has met. Raise
+      // these as coverage improves; never lower them to make a build pass.
+      thresholds: {
+        statements: 43,
+        branches: 39,
+        functions: 38,
+        lines: 45,
+      },
     },
   },
   resolve: {

@@ -55,8 +55,8 @@ jobs:
           }, null, 2));
           NODE
           echo "Full npm audit exit code (moderate development advisories may remain): $audit_status"
-      - name: Unit tests
-        run: npm test -- --reporter=dot
+      - name: Unit tests (coverage thresholds enforced)
+        run: npm run test:coverage -- --reporter=dot
       - name: Lint
         run: npm run lint
       - name: Type check
@@ -274,3 +274,97 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
         run: npm test -- db/schema.integration.test.ts
+  auth-boundary:
+    name: Auth boundary (real JWT verification)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: citiviser_auth
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d citiviser_auth"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_auth
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: ci-service-role-key
+      NEXT_PUBLIC_BASE_URL: https://citiviser.test
+      NEXT_PUBLIC_SITE_URL: https://citiviser.test
+      ADMIN_EMAIL: owner@citiviser.test
+      E2E_AUTH_STUB: "1"
+      E2E_AUTH_STUB_KEYS: ${{ runner.temp }}/citiviser-auth-stub-keys.json
+      AUTH_STUB_KEYS: ${{ runner.temp }}/citiviser-auth-stub-keys.json
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+      - name: Prepare the database
+        run: |
+          set -euo pipefail
+          npm run db:bootstrap
+          npm run db:migrate
+      - name: Build against the local auth stub
+        run: npm run build
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Start the auth stub and the application
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          node test/support/supabase-auth-stub.mjs > "$RUNNER_TEMP/auth-stub.log" 2>&1 &
+          echo "AUTH_STUB_PID=$!" >> "$GITHUB_ENV"
+          npm run start -- --hostname 127.0.0.1 > "$RUNNER_TEMP/app.log" 2>&1 &
+          echo "APP_PID=$!" >> "$GITHUB_ENV"
+
+          for _ in $(seq 1 45); do
+            if curl --silent --fail http://127.0.0.1:3000/ -o /dev/null \
+               && curl --silent --fail http://127.0.0.1:54321/health -o /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/app.log" "$RUNNER_TEMP/auth-stub.log"
+          echo "::error::Auth stub or application did not become ready."
+          exit 1
+      - name: Run the auth-boundary suite
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+        run: npm test -- --reporter=dot > /dev/null && npx playwright test tests/e2e/auth-boundary.spec.ts --reporter=line
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: citiviser-auth-boundary-evidence
+          path: |
+            ${{ runner.temp }}/app.log
+            ${{ runner.temp }}/auth-stub.log
+            test-results/**
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Stop background processes
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          [ -n "${APP_PID:-}" ] && kill "$APP_PID" 2>/dev/null
+          [ -n "${AUTH_STUB_PID:-}" ] && kill "$AUTH_STUB_PID" 2>/dev/null
+          exit 0
