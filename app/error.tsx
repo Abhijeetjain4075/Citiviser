@@ -126,7 +126,7 @@ export default function GlobalError({
               Trace: {error.digest}
             </div>
           )}
-          <span className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">
+          <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">
             Citiviser Server Protocol
           </span>
         </div>

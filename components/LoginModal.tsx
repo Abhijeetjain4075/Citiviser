@@ -152,7 +152,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
             </div>
           )}
 
-          <p className="mb-2 text-center text-[11px] font-bold text-slate-400">Choose where to go after sign-in — listing a venue promotes you to host.</p>
+          <p className="mb-2 text-center text-[11px] font-bold text-slate-500">Choose where to go after sign-in — listing a venue promotes you to host.</p>
           <div className="flex p-1 bg-slate-100 rounded-xl mb-6">
             <button
               type="button"
@@ -189,7 +189,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
 
           <div className="flex items-center gap-3 my-5">
             <div className="flex-1 h-px bg-slate-200" />
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">or email</span>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">or email</span>
             <div className="flex-1 h-px bg-slate-200" />
           </div>
 
@@ -248,7 +248,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
             </button>
           </div>
 
-          <p className="mt-4 text-[0.65rem] text-center text-slate-400 leading-relaxed">
+          <p className="mt-4 text-[0.65rem] text-center text-slate-500 leading-relaxed">
             We&apos;ll email you a one-time sign-in link. No password to remember.<br />
             By continuing you agree to our <Link href="/terms" className="underline hover:text-slate-600">Terms</Link> and <Link href="/privacy" className="underline hover:text-slate-600">Privacy Policy</Link>.
           </p>

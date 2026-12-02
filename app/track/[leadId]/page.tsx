@@ -57,7 +57,7 @@ export default async function GuestTrackingPortal({
         <div className="text-center mb-8">
           <ShieldCheck className="w-12 h-12 text-[#0A4D92] mx-auto mb-3" strokeWidth={1.5} aria-hidden="true" />
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">Request Tracker</h1>
-          <p className="text-xs font-bold text-slate-400 mt-2 uppercase tracking-widest">
+          <p className="text-xs font-bold text-slate-500 mt-2 uppercase tracking-widest">
             Reference: {shortId}
           </p>
           {level >= 0 && (
@@ -74,22 +74,22 @@ export default async function GuestTrackingPortal({
 
         {/* Request context */}
         <section aria-labelledby="ctx-heading" className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
-          <h2 id="ctx-heading" className="text-xs font-black text-slate-400 mb-4 uppercase tracking-widest border-b border-slate-100 pb-3">Your Request</h2>
+          <h2 id="ctx-heading" className="text-xs font-black text-slate-500 mb-4 uppercase tracking-widest border-b border-slate-100 pb-3">Your Request</h2>
           <dl className="grid grid-cols-2 gap-5 text-sm">
             <div>
-              <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Venue</dt>
+              <dt className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Venue</dt>
               <dd className="font-bold text-slate-900 truncate">{lead.venueName || "Selected venue"}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Event Date</dt>
+              <dt className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Event Date</dt>
               <dd className="font-bold text-slate-900">{lead.eventDate}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Guests</dt>
+              <dt className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Guests</dt>
               <dd className="font-bold text-slate-900">{lead.guestCount}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Status</dt>
+              <dt className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Status</dt>
               <dd className={`font-black uppercase tracking-wider text-[11px] ${level === -1 ? "text-red-600" : "text-[#0A4D92]"}`}>
                 {String(lead.status).replace("_", " ")}
               </dd>
@@ -122,13 +122,13 @@ export default async function GuestTrackingPortal({
               {/* Step 1 — logged */}
               <li className="flex gap-5">
                 <div className="flex flex-col items-center">
-                  <span className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${level >= 1 ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400"}`}>
+                  <span className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${level >= 1 ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-500"}`}>
                     <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
                   </span>
                   <span className={`w-0.5 h-full my-2 ${level >= 2 ? "bg-emerald-500" : "bg-slate-100"}`} aria-hidden="true" />
                 </div>
                 <div className="pb-4">
-                  <h3 className={`font-black text-lg ${level >= 1 ? "text-slate-900" : "text-slate-400"}`}>Request Logged</h3>
+                  <h3 className={`font-black text-lg ${level >= 1 ? "text-slate-900" : "text-slate-500"}`}>Request Logged</h3>
                   <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">Your request is saved. The host may review it and send a quote; response times vary.</p>
                 </div>
               </li>
@@ -156,13 +156,13 @@ export default async function GuestTrackingPortal({
                   <span className={`w-0.5 h-full my-2 ${level >= 4 ? "bg-emerald-500" : "bg-slate-100"}`} aria-hidden="true" />
                 </div>
                 <div className="pb-4 w-full">
-                  <h3 className={`font-black text-lg ${level >= 3 ? "text-slate-900" : "text-slate-400"}`}>Quote Ready</h3>
+                  <h3 className={`font-black text-lg ${level >= 3 ? "text-slate-900" : "text-slate-500"}`}>Quote Ready</h3>
                   {level === 3 && quoteAmount > 0 ? (
                     <div className="mt-4 bg-[#0A4D92]/[0.04] border border-[#0A4D92]/20 p-5 rounded-2xl w-full">
                       <p className="text-sm font-bold text-[#0A4D92] mb-2">The host sent a verified quote for your dates.</p>
                       <p className="text-3xl font-black text-gray-900 tracking-tight mb-4">
                         ₹{quoteAmount.toLocaleString("en-IN")}
-                        <span className="text-sm text-slate-400 font-bold"> total · pay 20% advance to confirm</span>
+                        <span className="text-sm text-slate-500 font-bold"> total · pay 20% advance to confirm</span>
                       </p>
                       <Link
                         href={`/booking/${lead.venueId}?leadId=${lead.id}`}
@@ -185,12 +185,12 @@ export default async function GuestTrackingPortal({
                   </span>
                 </div>
                 <div>
-                  <h3 className={`font-black text-lg ${level >= 4 ? "text-slate-900" : "text-slate-400"}`}>Payment &amp; Confirmation</h3>
+                  <h3 className={`font-black text-lg ${level >= 4 ? "text-slate-900" : "text-slate-500"}`}>Payment &amp; Confirmation</h3>
                   {level === 4 && (
                     <p className="text-sm font-medium text-amber-600 mt-1 leading-relaxed">Advance UTR received — the host is verifying your bank transfer.</p>
                   )}
                   {level >= 5 && (
-                    <p className="text-sm font-bold text-emerald-600 mt-1">The host confirmed this booking. If the exact event time is not shown, agree it directly with the host.</p>
+                    <p className="text-sm font-bold text-emerald-700 mt-1">The host confirmed this booking. If the exact event time is not shown, agree it directly with the host.</p>
                   )}
                   {level < 4 && (
                     <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">Pay the 20% advance via UPI once you accept the quote.</p>

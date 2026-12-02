@@ -6,7 +6,6 @@ import type { Blog } from "@/types";
 import { resolveCover } from "@/lib/cover";
 
 // 🌟 THE RANK ENGINE IMPORT
-import { generateVoiceProps } from "@/lib/rankEngine";
 
 // ── Bulletproof Date Helper ──
 function getSafeDate(val: unknown): string {
@@ -27,7 +26,6 @@ export default function BlogCard({ blog }: { blog: Blog }) {
     <Link 
       href={`/blog/${blog.slug}`} 
       className="group block h-full focus:outline-none focus:ring-2 focus:ring-blue focus:ring-offset-2 rounded-3xl"
-      {...generateVoiceProps("Read article", blog.title)}
     >
       {/* 2. SEO, AEO & GEO + 4. SSO (Semantic Search) */}
       <article 
@@ -69,7 +67,7 @@ export default function BlogCard({ blog }: { blog: Blog }) {
               >
                 {blog.category}
               </span>
-              <span className="flex items-center gap-1.5 text-[11px] text-slate-400 font-bold uppercase tracking-tight">
+              <span className="flex items-center gap-1.5 text-[11px] text-slate-500 font-bold uppercase tracking-tight">
                 <Clock className="w-3 h-3 text-blue/60" aria-hidden="true" /> 
                 <span itemProp="timeRequired">{blog.readTimeMin || 1} min read</span>
               </span>
@@ -110,7 +108,7 @@ export default function BlogCard({ blog }: { blog: Blog }) {
               {/* 1. TECHNICAL SEO (Valid DateTime format for parsers) */}
               <time 
                 dateTime={safeDate} 
-                className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter"
+                className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter"
                 itemProp="datePublished"
               >
                 {formatDate(safeDate)}

@@ -59,9 +59,9 @@ function AgentCard({ result }: { result: AgentResult }) {
           <div className="flex-1 min-w-0">
             <p className="text-xs font-bold text-slate-900 leading-snug group-hover:text-[#0A4D92] transition-colors">{rec.name}</p>
             <p className="text-[0.65rem] text-slate-500 mt-0.5">{rec.priceNote}</p>
-            <p className="text-[0.6rem] text-slate-400 mt-0.5 line-clamp-1">{rec.reasoning}</p>
+            <p className="text-[0.6rem] text-slate-500 mt-0.5 line-clamp-1">{rec.reasoning}</p>
           </div>
-          <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-[#0A4D92] flex-shrink-0 mt-0.5" />
+          <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-[#0A4D92] flex-shrink-0 mt-0.5" />
         </Link>
       ))}
       <p className="text-[0.65rem] text-[#0A4D92] font-semibold">{result.nextStep}</p>
@@ -546,7 +546,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
             </div>
           )}
 
-          <p className="px-4 pt-2 text-[11px] text-slate-400">AI may be wrong — confirm price and availability with the host before paying.</p>
+          <p className="px-4 pt-2 text-[11px] text-slate-500">AI may be wrong — confirm price and availability with the host before paying.</p>
           <div className="bg-white p-3 flex items-end gap-2 border-t border-slate-200">
             <button onClick={toggleListening} className={`p-2.5 rounded-xl transition-colors ${isListening ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} title="Voice Search">
               {isListening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
@@ -559,7 +559,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
               placeholder={isListening ? "Listening..." : (pathname.includes('/venues/') ? "Ask about this venue..." : "Ask Civi to find listings or suggest a price...") }
               disabled={loading} 
               rows={1} 
-              className="flex-1 text-sm bg-slate-100 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-[#0A4D92]/30 placeholder:text-slate-400 disabled:opacity-50 resize-none overflow-hidden" 
+              className="flex-1 text-sm bg-slate-100 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-[#0A4D92]/30 placeholder:text-slate-500 disabled:opacity-50 resize-none overflow-hidden" 
             />
             <button onClick={() => handleSubmit(input)} disabled={!input.trim() || loading} className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0A4D92] to-[#F26B21] flex items-center justify-center flex-shrink-0 disabled:opacity-40 hover:shadow-lg transition-all">
               {loading ? <Loader2 className="w-4 h-4 text-white animate-spin" /> : <Send className="w-4 h-4 text-white ml-0.5" />}

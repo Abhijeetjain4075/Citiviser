@@ -74,7 +74,9 @@ function NavbarContent() {
 
           <div className="flex items-center gap-3">
             {authLoading ? (
-              <div className="w-28 h-10 rounded-xl bg-slate-100 animate-pulse" aria-label="Loading account" />
+              <div className="w-28 h-10 rounded-xl bg-slate-100 animate-pulse" role="status">
+                <span className="sr-only">Loading account</span>
+              </div>
             ) : !user ? (
               <>
                 <Link href="/host" className="hidden md:flex text-sm font-bold text-[#0A4D92] hover:text-[#06305e] transition-colors">List your Venue</Link>

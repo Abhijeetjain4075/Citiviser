@@ -104,7 +104,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       
-      <body className={`min-h-screen flex flex-col bg-white text-[#0d2137] font-sans antialiased selection:bg-[#F26B21] selection:text-white ${sora.variable} ${jakarta.variable}`}>
+      <body className={`min-h-screen flex flex-col bg-white text-[#0d2137] font-sans antialiased selection:bg-[#c2410c] selection:text-white ${sora.variable} ${jakarta.variable}`}>
 
         {/* ACCESSIBILITY (WCAG 2.4.1): hidden keyboard skip-link */}
         <SkipLink />

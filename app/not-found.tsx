@@ -47,7 +47,7 @@ export default function NotFound() {
         </div>
 
         {/* Popular city links for SEO */}
-        <p className="text-xs text-slate-400 mb-3 font-semibold uppercase tracking-widest">
+        <p className="text-xs text-slate-500 mb-3 font-semibold uppercase tracking-widest">
           Popular cities
         </p>
         <div className="flex flex-wrap gap-2 justify-center">

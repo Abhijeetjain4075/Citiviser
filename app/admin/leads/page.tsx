@@ -194,7 +194,7 @@ ${magicLink}
             <h1 className="text-2xl font-black text-white tracking-tight flex items-center gap-2">
               <ShieldAlert className="w-6 h-6 text-blue-500" /> Lead Triage
             </h1>
-            <p className="text-xs text-slate-400 mt-1 font-bold uppercase tracking-widest">Postgres-backed. Realtime-ready.</p>
+            <p className="text-xs text-slate-500 mt-1 font-bold uppercase tracking-widest">Postgres-backed. Realtime-ready.</p>
           </div>
           <button
             onClick={fetchLeads}
@@ -213,7 +213,7 @@ ${magicLink}
             </div>
           ) : leads.length === 0 && !loading ? (
             <div className="text-center py-12 bg-slate-800 rounded-2xl border border-slate-700">
-              <p className="text-slate-400 font-bold">No active leads in the pipeline.</p>
+              <p className="text-slate-500 font-bold">No active leads in the pipeline.</p>
             </div>
           ) : (
             leads.map((lead) => (
@@ -223,7 +223,7 @@ ${magicLink}
                 <div className="flex justify-between items-start mb-4">
                   <div className="min-w-0 pr-4">
                     <h2 className="text-lg font-black text-white truncate">{lead.venueName ?? "Venue"}</h2>
-                    <p className="text-xs text-slate-400 font-medium mt-1">Lead ID: <span className="font-mono text-slate-300">{lead.id.split("_")[2]?.toUpperCase() ?? lead.id}</span></p>
+                    <p className="text-xs text-slate-500 font-medium mt-1">Lead ID: <span className="font-mono text-slate-300">{lead.id.split("_")[2]?.toUpperCase() ?? lead.id}</span></p>
                   </div>
                   <div className="flex-shrink-0">{getStatusBadge(lead.status)}</div>
                 </div>
@@ -241,7 +241,7 @@ ${magicLink}
 
                 {lead.status === "new" && (
                   <div className="pt-4 border-t border-slate-700">
-                    <label className="text-[10px] text-slate-400 font-black uppercase tracking-widest block mb-2">
+                    <label className="text-[10px] text-slate-500 font-black uppercase tracking-widest block mb-2">
                       Vendor WhatsApp Target
                     </label>
                     <div className="flex flex-col gap-3 sm:flex-row">
@@ -319,7 +319,7 @@ ${magicLink}
               {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
               Load older leads
             </button>
-            <p className="text-[11px] text-slate-400">Older records are loaded in stable pages of 100.</p>
+            <p className="text-[11px] text-slate-500">Older records are loaded in stable pages of 100.</p>
           </div>
         )}
       </div>

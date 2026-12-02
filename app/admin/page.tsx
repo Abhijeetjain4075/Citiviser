@@ -235,7 +235,7 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
 
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
         <StatCard icon={Database} label="Venues" count={data.venues.length} color="text-blue-600" />
-        <StatCard icon={Activity} label="Bookings" count={data.bookings.length} color="text-emerald-600" />
+        <StatCard icon={Activity} label="Bookings" count={data.bookings.length} color="text-emerald-700" />
         <StatCard icon={Megaphone} label="Blog Posts" count={data.blogs.length} color="text-amber-600" />
       </div>
 
@@ -286,7 +286,7 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                     <form action={setVenueStatus} className="inline">
                       <input type="hidden" name="venueId" value={v.id} />
                       <input type="hidden" name="status" value="published" />
-                      <button type="submit" className="text-xs text-emerald-600"><CheckCircle className="w-4 h-4 inline" /> Approve</button>
+                      <button type="submit" className="text-xs text-emerald-700"><CheckCircle className="w-4 h-4 inline" /> Approve</button>
                     </form>
                     <form action={setVenueStatus} className="inline">
                       <input type="hidden" name="venueId" value={v.id} />

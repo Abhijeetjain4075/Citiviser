@@ -248,7 +248,7 @@ export default function GuestPage() {
                       </div>
                       
                       {b.utr && (
-                        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                        <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
                           <ShieldCheck className="w-3.5 h-3.5 text-green-500" /> UTR submitted{b.utrVerified ? " · host reports transfer checked" : " · awaiting host check"}: <span className="font-mono text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{b.utr}</span>
                         </p>
                       )}
@@ -271,7 +271,7 @@ export default function GuestPage() {
                         <span className={`${b.utrVerified ? "text-green-700 bg-green-50" : "text-amber-700 bg-amber-50"} px-2 py-0.5 rounded`}>{formatINR(b.advanceAmount)}</span>
                       </div>
                       <div className="flex justify-between items-center pt-3 border-t border-slate-200">
-                        <span className="text-xs font-black uppercase tracking-widest text-slate-400">Remaining under quote</span>
+                        <span className="text-xs font-black uppercase tracking-widest text-slate-500">Remaining under quote</span>
                         {/* 🌟 CRITICAL BUSINESS FIX: Strictly displays Balance Amount */}
                         <span className="text-lg font-black text-ember">{formatINR(b.balanceAmount || (b.totalAmount - b.advanceAmount))}</span>
                       </div>

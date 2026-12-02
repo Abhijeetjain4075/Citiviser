@@ -54,7 +54,7 @@ export function AppImage({
       <div
         role="img"
         aria-label={alt}
-        className={`flex items-center justify-center bg-slate-100 text-slate-400 ${aspectClass ?? ""} ${className}`}
+        className={`flex items-center justify-center bg-slate-100 text-slate-500 ${aspectClass ?? ""} ${className}`}
       >
         <ImageOff className="w-8 h-8" aria-hidden="true" />
       </div>

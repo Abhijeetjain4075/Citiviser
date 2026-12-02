@@ -18,7 +18,7 @@ export default function RejectUTRModal({ onCancel, onConfirm, processing }: Prop
   return (
     <>
       <label className="block">
-        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Reason (shared with the guest)</span>
+        <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Reason (shared with the guest)</span>
         <textarea
           value={reason}
           onChange={e => setReason(e.target.value.slice(0, 200))}

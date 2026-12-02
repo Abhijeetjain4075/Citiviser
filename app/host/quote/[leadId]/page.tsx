@@ -136,7 +136,7 @@ export default function HostQuoteGateway() {
       <div className="bg-slate-800 p-8 rounded-3xl border border-red-500/30 text-center max-w-md w-full shadow-2xl">
         <ShieldAlert className="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h2 className="text-xl font-black text-white mb-2">Access Denied</h2>
-        <p className="text-slate-400 text-sm mb-6">{error}</p>
+        <p className="text-slate-500 text-sm mb-6">{error}</p>
         <button onClick={() => router.push(verifiedUser ? "/host/bookings" : "/")} className="w-full py-4 bg-slate-700 text-white font-bold rounded-xl">{verifiedUser ? "Back to Bookings" : "Go to Homepage"}</button>
       </div>
     </div>
@@ -147,7 +147,7 @@ export default function HostQuoteGateway() {
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5 text-center">
       <Clock className="w-16 h-16 text-amber-500 mx-auto mb-6" />
       <h2 className="text-3xl font-black text-white mb-3">Lead Expired</h2>
-      <p className="text-slate-400 text-sm max-w-md mx-auto mb-8">The timeframe to submit a quote for this guest has elapsed.</p>
+      <p className="text-slate-500 text-sm max-w-md mx-auto mb-8">The timeframe to submit a quote for this guest has elapsed.</p>
       <button onClick={() => router.push("/host/bookings")} className="px-8 py-3 bg-slate-800 text-white font-bold rounded-xl border border-slate-700">Back to Bookings</button>
     </div>
   );
@@ -157,7 +157,7 @@ export default function HostQuoteGateway() {
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 p-5 text-center">
       <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-6" />
       <h2 className="text-3xl font-black text-white mb-3">Quote Submitted</h2>
-      <p className="text-slate-400 text-sm max-w-md mx-auto mb-8">Your quote has been sent to the guest. If they submit a payment reference, check the transfer against your bank statement before confirming the booking.</p>
+      <p className="text-slate-500 text-sm max-w-md mx-auto mb-8">Your quote has been sent to the guest. If they submit a payment reference, check the transfer against your bank statement before confirming the booking.</p>
       <button onClick={() => router.push("/host/bookings")} className="px-8 py-3 bg-slate-800 text-white font-bold rounded-xl border border-slate-700">Back to Bookings</button>
     </div>
   );
@@ -169,7 +169,7 @@ export default function HostQuoteGateway() {
       <div className="bg-slate-800 p-8 rounded-3xl border border-blue-500/30 text-center max-w-md w-full shadow-2xl">
         <Shield className="w-12 h-12 text-blue-500 mx-auto mb-4" />
         <h2 className="text-xl font-black text-white mb-2">Host Login Required</h2>
-        <p className="text-slate-400 text-sm mb-6">
+        <p className="text-slate-500 text-sm mb-6">
           Sign in to access quotes for a published listing assigned to your account. To claim an existing property, use the Host Portal to submit a separate request for administrator review.
         </p>
         <button
@@ -193,7 +193,7 @@ export default function HostQuoteGateway() {
             <span className="text-[10px] font-black text-green-400 uppercase tracking-widest bg-green-500/10 px-3 py-1 rounded-full border border-green-500/20">
               ✓ Signed in
             </span>
-            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-800 px-3 py-1 rounded-full border border-slate-700">
+            <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest bg-slate-800 px-3 py-1 rounded-full border border-slate-700">
               0% Commission
             </span>
           </div>
@@ -202,7 +202,7 @@ export default function HostQuoteGateway() {
 
         {lead && (
           <div className="bg-slate-800 rounded-3xl border border-slate-700 p-6 sm:p-8 shadow-2xl">
-            <h2 className="text-xs font-black text-slate-400 mb-5 uppercase tracking-widest">Guest Requirements</h2>
+            <h2 className="text-xs font-black text-slate-500 mb-5 uppercase tracking-widest">Guest Requirements</h2>
             <div className="grid grid-cols-2 gap-6 bg-slate-900 p-6 rounded-2xl border border-slate-700/50">
               <div className="col-span-2 pb-4 border-b border-slate-800">
                 <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><PartyPopper className="w-3.5 h-3.5" /> Event Type</p>
@@ -237,7 +237,7 @@ export default function HostQuoteGateway() {
                 <IndianRupee className="w-4 h-4 text-blue-500" /> Your Total Quote (₹)
               </label>
               <div className="relative">
-                <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 font-black text-2xl">₹</span>
+                <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500 font-black text-2xl">₹</span>
                 <input
                   type="number" required min={500} inputMode="numeric"
                   value={quoteAmount}

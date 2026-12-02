@@ -16,7 +16,6 @@ import { MapPin, Star, ShieldCheck, Building2, ArrowRight, CheckCircle2, Trendin
 
 // 🌟 FULL RANK ENGINE INTEGRATION
 import {
-  generateVoiceProps,
   generateGodLevelSchema,
   generateRankMetadata,
   getSpiderwebLinks,
@@ -172,7 +171,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
               : <>There are no published listings in {cityName} yet. Check back later, or submit your property for review.</>}
           </p>
 
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 mt-8" {...generateVoiceProps("Listings", "Citiviser listing status")}>
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 mt-8">
             <span className="flex items-center gap-2 text-xs font-bold text-slate-100 bg-blue-900/40 border border-blue-400/30 px-4 py-2 rounded-xl backdrop-blur-md shadow-sm">
               <ShieldCheck className="w-4 h-4 text-green-400" /> {venues.length > 0 ? "Published Listings" : "No Published Listings Yet"}
             </span>
@@ -209,7 +208,6 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
                 href={`/venues/${venue.slug || venue.id}`}
                 key={venue.id}
                 className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:border-blue-300 hover:shadow-lg transition-all duration-300 flex flex-col group cursor-pointer"
-                {...generateVoiceProps("View Venue", `View ${venue.propertyName}`)}
               >
                 <div className="relative h-64 bg-slate-100 overflow-hidden">
                   {venue.coverImage || (venue.images && venue.images[0]) ? (
@@ -292,7 +290,6 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
                   key={c}
                   href={links[0].href}
                   className="text-sm font-semibold text-slate-700 bg-white border border-slate-200 px-5 py-2.5 rounded-full hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 transition-all shadow-sm"
-                  {...generateVoiceProps("Explore", `venues in ${c}`)}
                 >
                   Venues in {c}
                 </Link>

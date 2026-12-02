@@ -14,7 +14,7 @@ import { getBaseUrl } from "@/lib/site";
 import Link from "next/link";
 import Image from "next/image";
 import { listPublishedBlogs } from "@/db/repo/blogs";
-import { generateRankMetadata, generateVoiceProps } from "@/lib/rankEngine";
+import { generateRankMetadata } from "@/lib/rankEngine";
 import { Share2, ArrowRight, ShieldCheck, Building2, ArrowUpRight } from "lucide-react";
 
 // ── 1. TECHNICAL SEO & EDGE CACHING ──────────────────────────────────────────
@@ -121,11 +121,10 @@ export default async function AnnouncementsPage() {
               <h1 
                 className="text-4xl md:text-6xl font-black text-white tracking-tight mb-4"
                 itemProp="name"
-                {...generateVoiceProps("Newsroom Headline", "Citiviser Updates and Announcements")}
               >
                 Newsroom & Announcements
               </h1>
-              <p className="text-slate-400 text-lg md:text-xl max-w-2xl leading-relaxed" itemProp="description">
+              <p className="text-slate-500 text-lg md:text-xl max-w-2xl leading-relaxed" itemProp="description">
                 Public updates posted by Citiviser. We will show published announcements here.
               </p>
             </div>
@@ -242,7 +241,7 @@ export default async function AnnouncementsPage() {
                       {/* Grid Content */}
                       <div className="flex flex-col flex-grow px-2 pb-2">
                         <div className="flex items-center justify-between mb-3">
-                          <span className="text-[0.65rem] font-black text-slate-400 uppercase tracking-widest border border-slate-200 px-2 py-0.5 rounded">
+                          <span className="text-[0.65rem] font-black text-slate-500 uppercase tracking-widest border border-slate-200 px-2 py-0.5 rounded">
                             Official
                           </span>
                           <time className="text-xs font-bold text-slate-500" itemProp="datePublished" dateTime={isoDate}>
@@ -260,7 +259,7 @@ export default async function AnnouncementsPage() {
                         </Link>
 
                         <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between">
-                          <a href={`https://api.whatsapp.com/send?text=${encodeURIComponent(post.title)}%20-%20${encodeURIComponent(`${BASE_URL}/blog/${post.slug}`)}`} target="_blank" rel="noopener noreferrer" className="text-slate-400 hover:text-green-600 transition-colors">
+                          <a href={`https://api.whatsapp.com/send?text=${encodeURIComponent(post.title)}%20-%20${encodeURIComponent(`${BASE_URL}/blog/${post.slug}`)}`} target="_blank" rel="noopener noreferrer" className="text-slate-500 hover:text-green-600 transition-colors">
                             <Share2 className="w-4 h-4" />
                           </a>
                           <Link href={`/blog/${post.slug}`} className="text-xs font-black text-[#0A4D92] uppercase tracking-wider group-hover:text-blue-800 transition-colors inline-flex items-center gap-1">

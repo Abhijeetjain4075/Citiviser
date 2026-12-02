@@ -9,7 +9,6 @@ import { calcBookingAmounts } from "@/lib/utils";
 import { ArrowRight, QrCode, Smartphone, Loader2, AlertTriangle } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
 import UpiQr from "@/components/UpiQr";
-import * as RankEngine from "@/lib/rankEngine";
 
 type Step = 1 | 2 | 3;
 
@@ -181,7 +180,7 @@ function BookingPaymentGateway() {
                 }`}>
                   {step > i + 1 ? "✓" : i + 1}
                 </div>
-                <span className={`text-xs font-bold hidden sm:block ${step === i + 1 ? "text-blue-600" : "text-slate-400"}`}>
+                <span className={`text-xs font-bold hidden sm:block ${step === i + 1 ? "text-blue-600" : "text-slate-500"}`}>
                   {label}
                 </span>
                 {i < STEPS.length - 1 && (
@@ -239,7 +238,6 @@ function BookingPaymentGateway() {
               <button
                 onClick={() => setStep(2)}
                 className="w-full py-5 bg-slate-900 text-white font-black rounded-xl hover:-translate-y-1 active:scale-95 transition-all text-base shadow-lg hover:shadow-xl"
-                {...RankEngine.generateVoiceProps("Proceed to Payment", "Checkout Process")}
               >
                 Continue to Direct UPI Transfer <ArrowRight className="w-5 h-5 inline-block ml-2 -mt-0.5" />
               </button>
@@ -259,7 +257,7 @@ function BookingPaymentGateway() {
 
               <div className="hidden sm:block mx-auto w-fit p-4 bg-white border-2 border-dashed border-slate-200 rounded-3xl mt-6">
                 <UpiQr uri={upiUri} size={192} />
-                <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mt-4">Scan with any UPI App</p>
+                <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest mt-4">Scan with any UPI App</p>
                 {venue?.hostUpiId ? (
                   <button onClick={copyUPI} className="mt-2 text-xs font-bold text-[#0A4D92] underline underline-offset-2" aria-live="polite">
                     {copied ? "Copied!" : `Copy UPI ID: ${venue.hostUpiId}`}
@@ -268,7 +266,7 @@ function BookingPaymentGateway() {
               </div>
 
               <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
-                <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">Pay this amount directly to the host</p>
+                <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-2">Pay this amount directly to the host</p>
                 <p className="text-5xl font-black text-blue-600 tracking-tight">₹{amounts.advanceAmount.toLocaleString("en-IN")}</p>
               </div>
 
@@ -324,7 +322,7 @@ function BookingPaymentGateway() {
                   onChange={e => setUtr(e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase())}
                   className="w-full border-2 border-slate-200 rounded-2xl px-4 py-6 text-3xl font-mono font-black text-center tracking-[0.25em] outline-none focus:border-blue-600 bg-slate-50 focus:bg-white transition-all shadow-inner"
                 />
-                <p className={`text-xs font-black text-center mt-4 uppercase tracking-widest ${utr.length === 12 ? 'text-green-500' : 'text-slate-400'}`}>
+                <p className={`text-xs font-black text-center mt-4 uppercase tracking-widest ${utr.length === 12 ? 'text-green-500' : 'text-slate-500'}`}>
                   {utr.length}/12 Characters Entered
                 </p>
               </div>

@@ -259,7 +259,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                     <div key={s.label} className="bg-white rounded-[1.5rem] border border-gray-100 p-5 flex flex-col items-center text-center shadow-sm hover:border-blue-200 transition-colors">
                       <div className="bg-blue-50 p-3 rounded-full mb-3">{s.icon}</div>
                       <p className="font-black text-gray-900 text-sm">{s.value}</p>
-                      <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mt-1">{s.label}</p>
+                      <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mt-1">{s.label}</p>
                     </div>
                   ))}
                 </div>
@@ -388,7 +388,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               <section>
                 <h2 className="text-2xl font-black text-gray-900 mb-6">
                   What guests say
-                  {reviews.length > 0 ? <span className="text-gray-400 font-bold text-lg ml-2">· {(reviews.reduce((sum, review) => sum + Number(review.rating || 0), 0) / reviews.length).toFixed(1)} ★ from {reviews.length} {reviews.length === 1 ? "review" : "reviews"}</span> : null}
+                  {reviews.length > 0 ? <span className="text-gray-500 font-bold text-lg ml-2">· {(reviews.reduce((sum, review) => sum + Number(review.rating || 0), 0) / reviews.length).toFixed(1)} ★ from {reviews.length} {reviews.length === 1 ? "review" : "reviews"}</span> : null}
                 </h2>
                 <div className="space-y-5">
                   {reviews.map((review) => (

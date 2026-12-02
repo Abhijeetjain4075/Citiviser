@@ -131,7 +131,7 @@ export default function HelpCenterClient() {
 
           <div className="relative max-w-2xl mx-auto group">
             <div className="absolute inset-y-0 left-5 flex items-center pointer-events-none">
-              <Search className="h-6 w-6 text-slate-400 group-focus-within:text-[#F26B21] transition-colors" aria-hidden="true" />
+              <Search className="h-6 w-6 text-slate-500 group-focus-within:text-[#F26B21] transition-colors" aria-hidden="true" />
             </div>
             <input
               type="text"
@@ -183,7 +183,7 @@ export default function HelpCenterClient() {
                       <span className="text-[0.65rem] font-bold tracking-wider text-[#F26B21] uppercase mb-1 block">{faq.category}</span>
                       <h3 className="text-lg md:text-xl font-bold text-slate-800 pr-4 leading-snug">{faq.question}</h3>
                     </div>
-                    <ChevronDown className={`w-6 h-6 text-slate-400 flex-shrink-0 transition-transform duration-300 ${openFaq === idx ? 'rotate-180 text-[#0A4D92]' : ''}`} aria-hidden="true" />
+                    <ChevronDown className={`w-6 h-6 text-slate-500 flex-shrink-0 transition-transform duration-300 ${openFaq === idx ? 'rotate-180 text-[#0A4D92]' : ''}`} aria-hidden="true" />
                   </button>
 
                   <div className={`px-6 grid transition-all duration-300 ease-in-out ${openFaq === idx ? 'grid-rows-[1fr] pb-6 opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
@@ -212,7 +212,7 @@ export default function HelpCenterClient() {
                 <Smartphone className="w-7 h-7 text-white" />
               </div>
               <h3 className="text-2xl font-black text-white mb-3">Add Citiviser to your home screen</h3>
-              <p className="text-slate-400 mb-8 leading-relaxed">Citiviser is a website with an installable web-app shell on supported browsers. There is no native app-store app, offline booking, or mobile-only discount. Bookings require internet access.</p>
+              <p className="text-slate-500 mb-8 leading-relaxed">Citiviser is a website with an installable web-app shell on supported browsers. There is no native app-store app, offline booking, or mobile-only discount. Bookings require internet access.</p>
             </div>
             <button
               onClick={handleAppDownloadClick}

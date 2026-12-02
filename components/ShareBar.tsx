@@ -27,7 +27,7 @@ export default function ShareBar({ url, title }: Props) {
 
   return (
     <div className="flex flex-wrap items-center gap-2 py-5 border-y border-slate-200 mb-8">
-      <span className="flex items-center gap-1.5 text-xs font-black text-slate-400 uppercase tracking-widest mr-1">
+      <span className="flex items-center gap-1.5 text-xs font-black text-slate-500 uppercase tracking-widest mr-1">
         <Share2 className="w-3.5 h-3.5" /> Share
       </span>
 

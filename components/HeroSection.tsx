@@ -141,7 +141,7 @@ export default function HeroSection({ venueCount }: Props) {
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="Where do you need a venue?"
-                  className="w-full bg-transparent text-sm font-bold text-slate-900 placeholder:text-slate-400 outline-none"
+                  className="w-full bg-transparent text-sm font-bold text-slate-900 placeholder:text-slate-500 outline-none"
                 />
                 <datalist id="hero-city-list">
                   {SEARCH_CITIES.map((c) => <option key={c} value={c} />)}

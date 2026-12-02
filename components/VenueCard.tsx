@@ -3,7 +3,6 @@ import Image from "next/image";
 import type { Venue } from "@/types";
 import { AMENITY_ICONS } from "@/lib/utils";
 import { MapPin, Users, Star, Calendar, ShieldCheck, Lock } from "lucide-react";
-import { generateVoiceProps } from "@/lib/rankEngine";
 
 interface Props {
   venue:    Venue;
@@ -106,8 +105,8 @@ export default function VenueCard({ venue, priority = false }: Props) {
             ) : (
               <p className="text-[15px] font-black text-gray-900 leading-tight">
                 {Number.isFinite(numericPrice) ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on request"}
-                <span className="text-xs font-bold text-gray-400"> / day</span>
-                <span className="block text-[11px] font-bold text-emerald-600">₹0 Citiviser fee</span>
+                <span className="text-xs font-bold text-gray-500"> / day</span>
+                <span className="block text-[11px] font-bold text-emerald-700">₹0 Citiviser fee</span>
               </p>
             )}
           </div>
@@ -120,7 +119,6 @@ export default function VenueCard({ venue, priority = false }: Props) {
                 ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 : "bg-[#0A4D92] text-white hover:bg-[#083d75] shadow-md shadow-[#0A4D92]/20"
             }`}
-            {...generateVoiceProps(isUnclaimed ? "Check Details" : "Request to Book", venue.propertyName, venue.price || 0)}
           >
             {!isUnclaimed && <Calendar className="w-3.5 h-3.5" aria-hidden="true" />}
             {isUnclaimed ? "View details" : "Request to book"}

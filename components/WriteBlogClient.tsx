@@ -93,7 +93,7 @@ export default function WriteBlogClient() {
 
             <div>
               <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-1.5">
-                Full Article * <span className="text-slate-400 font-normal normal-case">({form.body.split(/\s+/).filter(Boolean).length} words — min 200)</span>
+                Full Article * <span className="text-slate-500 font-normal normal-case">({form.body.split(/\s+/).filter(Boolean).length} words — min 200)</span>
               </label>
               <textarea value={form.body} rows={10} onChange={e => setF("body", e.target.value)}
                 placeholder="Write your full article here…"

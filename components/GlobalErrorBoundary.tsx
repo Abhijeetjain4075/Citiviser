@@ -79,7 +79,7 @@ export default class GlobalErrorBoundary extends Component<Props, State> {
               </button>
             </div>
             {!isChunkError && (
-              <p className="text-xs text-slate-400 mt-4">
+              <p className="text-xs text-slate-500 mt-4">
                 Our team has a record of this failure and will investigate.
               </p>
             )}

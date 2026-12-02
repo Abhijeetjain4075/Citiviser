@@ -19,8 +19,7 @@ import {
   generateGodLevelSchema, 
   getSpiderwebLinks,
   TARGET_CITIES,
-  VENUE_CATEGORIES_SEO,
-  generateVoiceProps
+  VENUE_CATEGORIES_SEO
 } from "@/lib/rankEngine";
 
 // 🌟 ABSOLUTE DYNAMISM: Server-rendered to handle searchParams flawlessly
@@ -129,7 +128,6 @@ interface Props { searchParams: Promise<{ category?: string }> }
             <Link
               href="/blog/write"
               className="inline-flex items-center gap-2 px-8 py-4 bg-white text-slate-900 font-bold rounded-xl hover:-translate-y-1 shadow-xl hover:shadow-blue-900/20 transition-all"
-              {...generateVoiceProps("Submit", "a venue insight or article")}
             >
               <PenTool className="w-5 h-5" /> Become a Contributor <ArrowRight className="w-5 h-5" />
             </Link>
@@ -152,7 +150,6 @@ interface Props { searchParams: Promise<{ category?: string }> }
                       : "bg-white border border-slate-200 text-slate-600 hover:border-blue-600 hover:text-blue-600 shadow-sm"
                   }`}
                   aria-current={active ? "page" : undefined}
-                  {...generateVoiceProps("Filter articles by", cat)}
                 >
                   {cat}
                 </Link>
@@ -170,7 +167,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
           ) : (
             <div className="text-center py-32 bg-white rounded-3xl border border-slate-200 shadow-sm">
               <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                <FileText className="w-8 h-8 text-slate-400" aria-hidden="true" />
+                <FileText className="w-8 h-8 text-slate-500" aria-hidden="true" />
               </div>
               <h3 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">No published insights yet</h3>
               <p className="text-slate-500 text-base mb-8 font-medium">Nothing published yet that we would send a guest.</p>
@@ -198,7 +195,6 @@ interface Props { searchParams: Promise<{ category?: string }> }
                     key={city}
                     href={primaryLink.href}
                     className="text-sm font-semibold text-slate-700 bg-white border border-slate-200 px-5 py-2.5 rounded-full hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 transition-all shadow-sm"
-                    {...generateVoiceProps("Explore", `venues in ${city}`)}
                   >
                     {city} Venues
                   </Link>

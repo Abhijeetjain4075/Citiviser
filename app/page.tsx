@@ -46,8 +46,7 @@ import {
   generateGodLevelSchema,
   getSpiderwebLinks,
   TARGET_CITIES,
-  VENUE_CATEGORIES_SEO,
-  generateVoiceProps 
+  VENUE_CATEGORIES_SEO
 } from "@/lib/rankEngine";
 
 export const dynamic = "force-dynamic";
@@ -201,7 +200,6 @@ async function VenueGrid() {
           <Link
             href="/host"
             className="px-8 py-3 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 transition-colors"
-            {...generateVoiceProps("Partner with", "Citiviser to list your venue")}
           >
             List or claim a property
           </Link>
@@ -237,7 +235,6 @@ async function BlogTeaser() {
         <Link
           href="/blog"
           className="text-sm font-semibold text-slate-900 hover:text-blue-600 transition-colors"
-          {...generateVoiceProps("View all", "Citiviser industry insight articles")}
         >
           View all articles &rarr;
         </Link>
@@ -270,7 +267,6 @@ function SpiderwebDirectory() {
                 key={city} 
                 href={primaryLink.href}
                 className="text-sm font-medium text-slate-600 hover:text-blue-600 transition-colors"
-                {...generateVoiceProps("Explore", `${primaryCategory}s in ${city}`)}
               >
                 {primaryLink.label}
               </Link>
@@ -335,7 +331,6 @@ export default async function HomePage() {
           <Link
             href="/host"
             className="text-sm font-bold text-white hover:text-blue-400 underline underline-offset-4 ml-1 transition-colors"
-            {...generateVoiceProps("Become a", "Citiviser Partner")}
           >
             Become a Citiviser Partner &rarr;
           </Link>

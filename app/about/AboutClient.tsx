@@ -90,7 +90,7 @@ export default function AboutClient() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
                 {GUEST_STEPS.map(s => (
                   <div key={s.n} className="flex gap-4">
-                    <span className="font-display font-black text-3xl text-[#dddddd] flex-shrink-0 w-10">{s.n}</span>
+                    <span className="font-display font-black text-3xl text-[#8a8a8a] flex-shrink-0 w-10">{s.n}</span>
                     <div>
                       <h3 className="font-semibold text-[#222222] text-base mb-1">{s.title}</h3>
                       <p className="text-[#6a6a6a] text-sm leading-relaxed">{s.body}</p>

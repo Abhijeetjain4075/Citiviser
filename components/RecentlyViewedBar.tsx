@@ -54,7 +54,7 @@ function RecentCard({
           </p>
           <p className="text-[0.65rem] text-slate-500 mt-0.5">{venue.city}</p>
           <p className="text-[0.7rem] font-black text-blue mt-1">
-            {formatINR(venue.price)}<span className="font-normal text-slate-400">/day</span>
+            {formatINR(venue.price)}<span className="font-normal text-slate-500">/day</span>
           </p>
         </div>
       </Link>
@@ -86,12 +86,12 @@ export default function RecentlyViewedBar() {
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <h2 className="flex items-center gap-2 font-display font-black text-base text-slate-900">
-          <Clock className="w-4 h-4 text-slate-400" />
+          <Clock className="w-4 h-4 text-slate-500" />
           Recently Viewed
         </h2>
         <button
           onClick={clear}
-          className="text-xs text-slate-400 hover:text-red-500 font-semibold transition-colors"
+          className="text-xs text-slate-500 hover:text-red-500 font-semibold transition-colors"
         >
           Clear all
         </button>

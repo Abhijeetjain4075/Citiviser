@@ -27,7 +27,6 @@ import Footer            from "@/components/Footer";
 import { 
   generateRankMetadata, 
   generateGodLevelSchema, 
-  generateVoiceProps,
   getSpiderwebLinks,
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO
@@ -282,7 +281,7 @@ export default async function BlogDetailPage({ params }: Props) {
             <span className="hidden sm:block w-px h-4 bg-slate-300" />
             <span className="flex items-center gap-1.5 text-slate-500">
               <Clock className="w-4 h-4" />
-              <span {...generateVoiceProps("Estimated reading time", `${readTime} minutes`)}>{readTime} min read</span>
+              <span>{readTime} min read</span>
             </span>
           </div>
         </div>
@@ -379,7 +378,7 @@ export default async function BlogDetailPage({ params }: Props) {
                   <div>
                     {prev && (
                       <Link href={`/blog/${prev.slug}`} className="group flex flex-col gap-2 p-6 bg-white border border-slate-200 rounded-2xl hover:border-blue-300 hover:shadow-md transition-all h-full">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5"><ArrowLeft className="w-3 h-3" /> Previous</span>
+                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5"><ArrowLeft className="w-3 h-3" /> Previous</span>
                         <span className="text-base font-semibold text-slate-700 group-hover:text-blue-600 transition-colors leading-snug line-clamp-2">{prev.title}</span>
                       </Link>
                     )}
@@ -387,7 +386,7 @@ export default async function BlogDetailPage({ params }: Props) {
                   <div>
                     {next && (
                       <Link href={`/blog/${next.slug}`} className="group flex flex-col items-end text-right gap-2 p-6 bg-white border border-slate-200 rounded-2xl hover:border-blue-300 hover:shadow-md transition-all h-full">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">Next <ArrowRight className="w-3 h-3" /></span>
+                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">Next <ArrowRight className="w-3 h-3" /></span>
                         <span className="text-base font-semibold text-slate-700 group-hover:text-blue-600 transition-colors leading-snug line-clamp-2">{next.title}</span>
                       </Link>
                     )}
@@ -410,7 +409,6 @@ export default async function BlogDetailPage({ params }: Props) {
                 <Link
                   href="/venues"
                   className="flex items-center justify-center w-full py-4 bg-blue-600 text-white font-bold rounded-xl text-sm hover:-translate-y-1 hover:bg-blue-700 hover:shadow-lg transition-all"
-                  {...generateVoiceProps("Browse", "Published Venue Listings")}
                 >
                   Explore Venues →
                 </Link>
@@ -430,7 +428,6 @@ export default async function BlogDetailPage({ params }: Props) {
                     key={city} 
                     href={primaryLink.href}
                     className="text-center py-3 px-4 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 hover:text-blue-600 hover:border-blue-200 transition-colors"
-                    {...generateVoiceProps("Explore", `Venues in ${city}`)}
                   >
                     {city}
                   </Link>

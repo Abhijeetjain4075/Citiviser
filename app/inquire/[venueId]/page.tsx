@@ -126,12 +126,12 @@ export default function InquiryPage() {
             <Link href={venue?.slug ? `/venues/${venue.slug}` : "#"} className="hover:text-[#0A4D92] transition-colors hover:underline underline-offset-2">
               {venueName}
             </Link>
-            {venue?.city && <span className="text-gray-400">•</span>}
+            {venue?.city && <span className="text-gray-500">•</span>}
             {venue?.city && <span>{venue.city}</span>}
           </div>
           {(showPrice || capHint) && (
             <div className="flex items-center justify-center gap-3 mt-3 text-sm font-bold text-gray-500">
-              {showPrice && <span className="text-gray-900">{formatINR(venue!.price!)}<span className="text-gray-400 font-semibold"> / day</span></span>}
+              {showPrice && <span className="text-gray-900">{formatINR(venue!.price!)}<span className="text-gray-500 font-semibold"> / day</span></span>}
               {capHint && <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{capHint}</span>}
             </div>
           )}
@@ -257,7 +257,7 @@ export default function InquiryPage() {
                   <>Request Direct Quote <ArrowRight className="w-5 h-5" aria-hidden="true" /></>
                 )}
               </button>
-              <p className="text-center text-xs font-semibold text-gray-400 flex items-center justify-center gap-1.5">
+              <p className="text-center text-xs font-semibold text-gray-500 flex items-center justify-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5" /> No payment is required to send an inquiry.
               </p>
             </div>

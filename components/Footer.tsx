@@ -108,10 +108,10 @@ export default function Footer() {
 
         {spiderLinks.length > 0 && (
           <div className="border-t border-white/5 pt-8 mb-8">
-            <p className="text-[11px] font-bold text-slate-600 uppercase tracking-widest mb-4">Popular Searches</p>
+            <p className="text-[11px] font-bold text-slate-300 uppercase tracking-widest mb-4">Popular Searches</p>
             <div className="flex flex-wrap gap-x-4 gap-y-2">
               {spiderLinks.slice(0, 20).map(link => (
-                <Link key={link.href} href={link.href} className="text-[11px] text-slate-600 hover:text-slate-400 transition-colors">
+                <Link key={link.href} href={link.href} className="text-[11px] text-slate-300 hover:text-slate-400 transition-colors">
                   {link.label}
                 </Link>
               ))}
@@ -120,10 +120,10 @@ export default function Footer() {
         )}
 
         <div className="border-t border-white/5 pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-xs text-slate-600 text-center md:text-left">
+          <p className="text-xs text-slate-300 text-center md:text-left">
             © {currentYear} Citiviser. Built in Bharat, for Bharat. All rights reserved.
           </p>
-          <div className="flex flex-wrap justify-center items-center gap-4 text-xs text-slate-600">
+          <div className="flex flex-wrap justify-center items-center gap-4 text-xs text-slate-300">
             <span>0% booking commission</span>
             <span>·</span>
             <span>Direct-to-host UPI</span>

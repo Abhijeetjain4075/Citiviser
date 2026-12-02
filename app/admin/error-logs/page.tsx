@@ -183,7 +183,7 @@ export default async function ErrorLogsPage() {
                   </form>
                 </div>
                 <p className="text-sm font-mono text-slate-800 break-all">{log.message}</p>
-                {log.url && <p className="text-xs text-slate-400 mt-1">{log.url}</p>}
+                {log.url && <p className="text-xs text-slate-500 mt-1">{log.url}</p>}
                 {log.stack && (
                   <details className="mt-2">
                     <summary className="text-xs text-slate-500 cursor-pointer">Stack trace</summary>

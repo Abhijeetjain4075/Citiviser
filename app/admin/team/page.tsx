@@ -77,7 +77,7 @@ export default function AdminTeamPage() {
   };
 
   if (authLoading) {
-    return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-400" /></div>;
+    return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-500" /></div>;
   }
 
   if (!user || !isAdmin) {
@@ -128,7 +128,7 @@ export default function AdminTeamPage() {
           {status && (
             <div className={`rounded-xl p-4 mb-4 flex items-center justify-between ${status.isAdmin ? "bg-green-50 border border-green-200" : "bg-slate-50 border border-slate-200"}`}>
               <div className="flex items-center gap-2">
-                {status.isAdmin ? <ShieldCheck className="w-5 h-5 text-green-600" /> : <ShieldOff className="w-5 h-5 text-slate-400" />}
+                {status.isAdmin ? <ShieldCheck className="w-5 h-5 text-green-600" /> : <ShieldOff className="w-5 h-5 text-slate-500" />}
                 <span className="text-sm font-medium text-slate-700">
                   {status.isAdmin ? "Currently an admin" : "Not currently an admin"}
                 </span>
@@ -153,7 +153,7 @@ export default function AdminTeamPage() {
           )}
 
           <div className="mt-6 pt-6 border-t border-slate-100">
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               Note: the account matching the <code className="bg-slate-100 px-1 rounded">ADMIN_EMAIL</code> environment variable always retains admin access as a bootstrap fallback, even if its custom claim is ever removed or lost — see <code className="bg-slate-100 px-1 rounded">lib/auth.ts</code>.
             </p>
           </div>

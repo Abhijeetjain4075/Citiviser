@@ -144,20 +144,20 @@ export default async function VenueClaimReviewsPage() {
                 <article key={request.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Request {request.id}</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Request {request.id}</p>
                       <h2 className="mt-2 text-xl font-black text-slate-900">{venue?.propertyName ?? "Listing no longer available"}</h2>
                       <p className="mt-1 text-sm text-slate-500">{[venue?.city, venue?.state].filter(Boolean).join(", ") || "Location unavailable"}</p>
                       <p className="mt-3 text-xs text-slate-500">Submitted {request.createdAt.toISOString()}</p>
                     </div>
                     <div className="rounded-xl bg-slate-50 px-4 py-3 text-sm">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Claim state</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Claim state</p>
                       <p className="mt-1 font-bold text-slate-800">{stillClaimable ? "Ownerless · awaiting evidence review" : "Not currently claimable"}</p>
                     </div>
                   </div>
 
                   <div className="mt-5 grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
                     <div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Claimant</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Claimant</p>
                       <p className="mt-1 text-sm font-bold text-slate-900">{claimant?.name || "Name not provided"}</p>
                       <p className="text-sm text-slate-600">{claimantEmail || "Email unavailable"}</p>
                       <p className="mt-1 text-xs text-slate-500">
@@ -167,7 +167,7 @@ export default async function VenueClaimReviewsPage() {
                       </p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Claimant declaration</p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Claimant declaration</p>
                       <p className="mt-1 text-sm font-semibold text-slate-800">{relationshipLabels[scores.authorityRelationship ?? ""] ?? "Not specified"}</p>
                       <p className="mt-1 text-sm leading-relaxed text-slate-600">The claimant declared that they can provide independent evidence of authority. This is a self-declaration, not independent verification.</p>
                     </div>
@@ -202,7 +202,7 @@ export default async function VenueClaimReviewsPage() {
           </section>
         )}
 
-        <p className="mt-8 text-xs text-slate-400">
+        <p className="mt-8 text-xs text-slate-500">
           Showing up to 500 most recent request events. All decisions are recorded as separate moderation events and privileged audit actions.
         </p>
       </div>

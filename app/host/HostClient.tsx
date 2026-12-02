@@ -21,7 +21,6 @@ import {
   CheckCircle, Building2, Plus, Zap, 
   ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard, Search
 } from "lucide-react";
-import * as RankEngine from "@/lib/rankEngine";
 
 const AMENITIES_LIST = ["Parking","AC","Catering","DJ Setup","Pool","WiFi","Power Backup","Security","Decor","Projector","Lawn","Stage","Valet","Bar","CCTV","Changing Room","Bridal Suite"];
 
@@ -372,7 +371,6 @@ function HostAcquisitionPortal() {
           <button 
             onClick={() => setShowLogin(true)} 
             className="px-8 py-4 bg-gradient-to-r from-[#0A4D92] to-[#125ba8] text-white font-black text-lg rounded-2xl shadow-[0_8px_16px_-6px_rgba(10,77,146,0.4)] hover:-translate-y-1 transition-all"
-            {...RankEngine.generateVoiceProps("Sign In", "Access Host Portal")}
           >
             Access Host Portal
           </button>
@@ -393,20 +391,18 @@ function HostAcquisitionPortal() {
           <div className="container px-5 mx-auto max-w-7xl relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div>
               <h1 className="font-display font-black text-3xl text-white tracking-tight">Host Dashboard</h1>
-              <p className="text-slate-400 text-sm mt-2 font-medium">Manage your portfolio, track bookings, and generate quotes.</p>
+              <p className="text-slate-500 text-sm mt-2 font-medium">Manage your portfolio, track bookings, and generate quotes.</p>
             </div>
             <div className="flex gap-4 w-full md:w-auto">
               <Link 
                 href="/host/listings"
                 className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl border border-slate-700 transition-all"
-                {...RankEngine.generateVoiceProps("Portfolio", "View existing properties")}
               >
                 <LayoutDashboard className="w-4 h-4" /> Portfolio
               </Link>
               <button 
                 onClick={() => setFormOpen(true)}
                 className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-[#F26B21] hover:bg-[#d95a18] text-white font-bold rounded-xl shadow-[0_8px_16px_-6px_rgba(242,107,33,0.4)] hover:-translate-y-0.5 transition-all"
-                {...RankEngine.generateVoiceProps("List Property", "Open new venue listing form")}
               >
                 <Plus className="w-4 h-4" /> List New
               </button>
@@ -446,7 +442,7 @@ function HostAcquisitionPortal() {
                 minLength={3}
                 maxLength={80}
                 placeholder="Enter property name or city (at least 3 characters)"
-                className="min-h-12 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-900 outline-none transition-colors placeholder:font-normal placeholder:text-slate-400 focus:border-[#0A4D92] focus:bg-white focus:ring-2 focus:ring-[#0A4D92]/10"
+                className="min-h-12 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-900 outline-none transition-colors placeholder:font-normal placeholder:text-slate-500 focus:border-[#0A4D92] focus:bg-white focus:ring-2 focus:ring-[#0A4D92]/10"
               />
               <button
                 type="submit"
@@ -522,7 +518,7 @@ function HostAcquisitionPortal() {
 
           <div className="flex items-center justify-between mb-6">
             <h2 className="font-black text-xl text-slate-900 tracking-tight">Recent Additions</h2>
-            <span className="text-sm font-bold text-slate-400 bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm">{venues.length} Active</span>
+            <span className="text-sm font-bold text-slate-500 bg-white px-3 py-1 rounded-lg border border-slate-200 shadow-sm">{venues.length} Active</span>
           </div>
 
           {loading ? (
@@ -570,11 +566,11 @@ function HostAcquisitionPortal() {
                     <p className="text-xs font-semibold text-slate-500 mb-4 uppercase tracking-wider">📍 {v.city} · {v.category}</p>
                     <div className="flex items-end justify-between pt-4 border-t border-slate-100">
                       <div>
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Base Price</p>
-                        <p className="font-black text-xl text-slate-900">{formatINR(v.price)}<span className="text-sm text-slate-400 font-semibold">/{v.priceUnit || 'day'}</span></p>
+                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Base Price</p>
+                        <p className="font-black text-xl text-slate-900">{formatINR(v.price)}<span className="text-sm text-slate-500 font-semibold">/{v.priceUnit || 'day'}</span></p>
                       </div>
                       <div className="text-right">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Capacity</p>
+                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Capacity</p>
                         <p className="text-sm font-bold text-[#0A4D92] bg-[#0A4D92]/5 px-2 py-1 rounded-lg">Up to {v.capacity || v.maxGuestCapacity || '—'}</p>
                       </div>
                     </div>
@@ -596,7 +592,7 @@ function HostAcquisitionPortal() {
                       {isClaimMode ? "Administrator review required" : "Network Entry Form"}
                     </p>
                   </div>
-                  <button onClick={closeForm} aria-label="Close modal" className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-400 hover:text-slate-900 hover:border-slate-300 hover:shadow-sm transition-all">✕</button>
+                  <button onClick={closeForm} aria-label="Close modal" className="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-500 hover:text-slate-900 hover:border-slate-300 hover:shadow-sm transition-all">✕</button>
                 </div>
 
                 <form className="p-8 space-y-8" onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
@@ -690,13 +686,13 @@ function HostAcquisitionPortal() {
                       {coverImageUrl ? (
                         <CheckCircle className="w-8 h-8 mb-3 text-green-500" />
                       ) : (
-                        <Upload className={`w-8 h-8 mb-3 ${uploadingImage ? "text-[#0A4D92] animate-bounce" : "text-slate-400"}`} />
+                        <Upload className={`w-8 h-8 mb-3 ${uploadingImage ? "text-[#0A4D92] animate-bounce" : "text-slate-500"}`} />
                       )}
                       
                       <span className={`text-sm font-bold ${coverImageUrl ? "text-green-700" : "text-slate-700"}`}>
                         {coverImageUrl ? "Cover Image Uploaded Successfully" : uploadingImage ? "Uploading Securely..." : "Upload High-Res Cover Photo"}
                       </span>
-                      {!coverImageUrl && <span className="text-xs font-medium text-slate-400 mt-1">JPEG, PNG under 5MB</span>}
+                      {!coverImageUrl && <span className="text-xs font-medium text-slate-500 mt-1">JPEG, PNG under 5MB</span>}
                       
                       <input id="coverImageUpload" type="file" accept="image/*" className="hidden" disabled={uploadingImage} onChange={e => { if (e.target.files?.[0]) handleImageUpload(e.target.files[0]); e.target.value = ""; }} />
                     </label>
@@ -764,7 +760,7 @@ function HostAcquisitionPortal() {
                       <div>
                         <label htmlFor="price" className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-2">Base Price (₹) <span className="text-red-500">*</span></label>
                         <div className="relative">
-                          <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                          <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500 font-bold">₹</span>
                           <input id="price" type="number" min="1" inputMode="numeric" value={form.price} onChange={e => setForm(f=>({...f,price:e.target.value}))}
                             placeholder="50000"
                             className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-9 pr-5 py-4 text-sm font-semibold outline-none focus:bg-white focus:border-[#0A4D92] transition-colors" />
@@ -833,10 +829,6 @@ function HostAcquisitionPortal() {
                     <button type="button" onClick={closeForm} className="px-8 py-4 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-600 transition-colors">Cancel</button>
                     <button type="submit" disabled={submitting || uploadingImage}
                       className="flex-1 py-4 bg-[#0A4D92] hover:bg-[#083d75] text-white font-black text-lg rounded-xl shadow-[0_8px_16px_-6px_rgba(10,77,146,0.4)] hover:-translate-y-1 transition-all disabled:opacity-50 disabled:hover:translate-y-0 flex items-center justify-center gap-2"
-                      {...RankEngine.generateVoiceProps(
-                        isClaimMode ? "Submit claim request" : "Submit property",
-                        isClaimMode ? "Request administrator review; ownership is not transferred" : "Submit property to network",
-                      )}
                     >
                       {submitting ? (
                         <><Loader2 className="w-5 h-5 animate-spin" /> Processing Matrix...</>

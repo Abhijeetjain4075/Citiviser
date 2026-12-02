@@ -155,7 +155,7 @@ export default function VenueImageAnalysis({ imageUrl, autoRun = false }: Props)
 
           {/* Quality score */}
           <div>
-            <p className="text-[0.65rem] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+            <p className="text-[0.65rem] font-black text-slate-500 uppercase tracking-widest mb-1.5">
               Quality Score
             </p>
             <ScoreBar score={result.qualityScore} />
@@ -177,7 +177,7 @@ export default function VenueImageAnalysis({ imageUrl, autoRun = false }: Props)
           {/* Issues */}
           {result.issues.length > 0 && (
             <div>
-              <p className="text-[0.65rem] font-black text-slate-400 uppercase tracking-widest mb-2">Critical Issues</p>
+              <p className="text-[0.65rem] font-black text-slate-500 uppercase tracking-widest mb-2">Critical Issues</p>
               <ul className="space-y-1.5 bg-red-50/50 p-3 rounded-xl border border-red-100">
                 {result.issues.map((issue, i) => (
                   <li key={i} className="flex items-start gap-2 text-xs text-red-700 font-semibold">
@@ -192,7 +192,7 @@ export default function VenueImageAnalysis({ imageUrl, autoRun = false }: Props)
           {/* Suggestions */}
           {result.suggestions.length > 0 && (
             <div>
-              <p className="text-[0.65rem] font-black text-slate-400 uppercase tracking-widest mb-2">Pro Tips</p>
+              <p className="text-[0.65rem] font-black text-slate-500 uppercase tracking-widest mb-2">Pro Tips</p>
               <ul className="space-y-1.5 bg-blue-50/50 p-3 rounded-xl border border-[#0A4D92]/10">
                 {result.suggestions.map((s, i) => (
                   <li key={i} className="flex items-start gap-2 text-xs text-[#0A4D92] font-semibold">

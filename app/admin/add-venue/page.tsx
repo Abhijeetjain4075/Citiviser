@@ -87,17 +87,17 @@ export default async function AddVenuePage() {
           
           <div className="grid grid-cols-2 gap-6">
             <div className="col-span-2">
-              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Property Name</label>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Property Name</label>
               <input required type="text" name="propertyName" placeholder="e.g. Shapes Of You Fitness Club" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">City / Area</label>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-2">City / Area</label>
               <input required type="text" name="city" placeholder="e.g. Okhla, New Delhi" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Category</label>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Category</label>
               <select required name="category" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors appearance-none">
                 <option value="fitness">Fitness Club</option>
                 <option value="banquet">Banquet Hall</option>
@@ -107,17 +107,17 @@ export default async function AddVenuePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Price (per session/day)</label>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Price (per session/day)</label>
               <input required type="number" name="price" placeholder="e.g. 1500" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Owner Phone</label>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Owner Phone</label>
               <input required type="text" name="ownerPhone" placeholder="e.g. 9876543210" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
             </div>
 
             <div className="col-span-2">
-              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Owner Email (Binds Venue to their Account)</label>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Owner Email (Binds Venue to their Account)</label>
               <input required type="email" name="ownerEmail" placeholder="gym.owner@email.com" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
             </div>
           </div>

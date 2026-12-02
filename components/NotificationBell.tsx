@@ -53,7 +53,7 @@ function NotificationItem({
         <p className="text-xs text-slate-500 mt-0.5 leading-relaxed line-clamp-2">
           {notif.message}
         </p>
-        <p className="text-[0.65rem] text-slate-400 font-semibold mt-1">
+        <p className="text-[0.65rem] text-slate-500 font-semibold mt-1">
           {formatDate(notif.createdAt)}
         </p>
       </div>
@@ -147,7 +147,7 @@ export default function NotificationBell() {
             {notifications.length === 0 ? (
               <div className="py-10 text-center">
                 <Bell className="w-8 h-8 text-slate-200 mx-auto mb-3" />
-                <p className="text-sm font-semibold text-slate-400">No notifications yet</p>
+                <p className="text-sm font-semibold text-slate-500">No notifications yet</p>
               </div>
             ) : (
               notifications.map(n => (

@@ -55,7 +55,7 @@ function NotifCard({ notif, onRead }: { notif: Notification; onRead: (id: string
           <span className="text-xs font-black text-blue uppercase tracking-widest">
             {TYPE_LABEL[notif.type] ?? "Update"}
           </span>
-          <span className="text-xs text-slate-400 font-semibold flex-shrink-0">
+          <span className="text-xs text-slate-500 font-semibold flex-shrink-0">
             {formatDate(notif.createdAt)}
           </span>
         </div>
@@ -190,7 +190,7 @@ export default function NotificationsPage() {
               <h3 className="font-bold text-slate-600 mb-2">
                 {filter === "unread" ? "All caught up!" : "No notifications yet"}
               </h3>
-              <p className="text-slate-400 text-sm">
+              <p className="text-slate-500 text-sm">
                 {filter === "unread"
                   ? "You have no unread notifications."
                   : "Booking updates, venue approvals, and alerts will appear here."}

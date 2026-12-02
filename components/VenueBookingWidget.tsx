@@ -83,12 +83,12 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
         {hasPrice ? (
           <p className="text-[1.65rem] leading-none font-black text-gray-900 tracking-tight">
             {formatINR(listedPrice)}
-            <span className="text-sm font-bold text-gray-400">{unitLabel}</span>
+            <span className="text-sm font-bold text-gray-500">{unitLabel}</span>
           </p>
         ) : (
           <p className="text-xl font-black text-gray-900 tracking-tight">Price on host quote</p>
         )}
-        <span className="flex items-center gap-1 text-[11px] font-black text-emerald-600 bg-emerald-50 border border-emerald-100 px-2 py-1 rounded-full uppercase tracking-wider">
+        <span className="flex items-center gap-1 text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-1 rounded-full uppercase tracking-wider">
           <BadgeIndianRupee className="w-3 h-3" aria-hidden="true" /> ₹0 Citiviser booking fee
         </span>
       </div>
@@ -138,7 +138,7 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
               <Plus className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
-          {maxG !== null && <p className="text-[11px] font-semibold text-gray-400 px-1">Listed capacity: {minG.toLocaleString("en-IN")}–{maxG.toLocaleString("en-IN")} guests</p>}
+          {maxG !== null && <p className="text-[11px] font-semibold text-gray-500 px-1">Listed capacity: {minG.toLocaleString("en-IN")}–{maxG.toLocaleString("en-IN")} guests</p>}
         </div>
 
         <p className="rounded-xl bg-slate-50 border border-slate-100 p-4 text-xs font-medium leading-relaxed text-gray-600">
@@ -168,7 +168,7 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
           {isSubmitting ? <>Sending request <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /></> : <>Request a quote <ArrowRight className="w-4.5 h-4.5" aria-hidden="true" /></>}
         </button>
 
-        <p className="text-center text-[11px] font-bold text-gray-400 flex items-center justify-center gap-1.5">
+        <p className="text-center text-[11px] font-bold text-gray-500 flex items-center justify-center gap-1.5">
           <BadgeIndianRupee className="w-3.5 h-3.5" aria-hidden="true" />
           No payment is taken with this inquiry. If you accept a quote, you pay the host directly.
         </p>

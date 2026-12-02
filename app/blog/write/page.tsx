@@ -19,7 +19,7 @@ import "react-quill-new/dist/quill.snow.css";
 const ReactQuill = dynamic(() => import("react-quill-new"), { 
   ssr: false, 
   loading: () => (
-    <div className="h-[50vh] flex flex-col items-center justify-center text-slate-400 font-bold animate-pulse bg-slate-50/50 rounded-[2rem] mt-4 border border-slate-100" role="status" aria-label="Loading Editor">
+    <div className="h-[50vh] flex flex-col items-center justify-center text-slate-500 font-bold animate-pulse bg-slate-50/50 rounded-[2rem] mt-4 border border-slate-100" role="status" aria-label="Loading Editor">
       <div className="w-8 h-8 border-4 border-[#0A4D92]/20 border-t-[#0A4D92] rounded-full animate-spin mb-4" />
       Initializing Editor...
     </div>
@@ -240,7 +240,7 @@ export default function MediumStyleWritingStudio() {
               <BarChart className="w-4 h-4 text-[#0A4D92]" /> {wordCount} words
             </span>
             {lastSaved && (
-              <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+              <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
                 <Save className="w-3.5 h-3.5" /> Saved {lastSaved}
               </span>
             )}
@@ -270,7 +270,7 @@ export default function MediumStyleWritingStudio() {
             aria-label="Article Title"
             className="w-full text-4xl md:text-5xl lg:text-6xl font-black text-slate-900 placeholder:text-slate-200 border-none outline-none resize-none leading-[1.1] bg-transparent tracking-tight"
           />
-          <div className={`absolute -bottom-6 left-0 text-[10px] font-bold uppercase tracking-widest transition-opacity duration-300 ${title.length > 0 ? 'opacity-100' : 'opacity-0'} ${title.length > 60 ? 'text-red-500' : 'text-slate-400'}`}>
+          <div className={`absolute -bottom-6 left-0 text-[10px] font-bold uppercase tracking-widest transition-opacity duration-300 ${title.length > 0 ? 'opacity-100' : 'opacity-0'} ${title.length > 60 ? 'text-red-500' : 'text-slate-500'}`}>
             {title.length} / 60 SEO Characters {title.length > 60 && " (Too long for Google)"}
           </div>
         </div>
@@ -292,7 +292,7 @@ export default function MediumStyleWritingStudio() {
           <div className="max-w-6xl mx-auto px-5 py-8 md:py-16 relative">
             <button 
               onClick={() => setShowPublishOverlay(false)}
-              className="absolute top-4 right-4 md:top-8 md:right-8 p-3 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-full transition-colors z-10"
+              className="absolute top-4 right-4 md:top-8 md:right-8 p-3 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-full transition-colors z-10"
               aria-label="Close publish overlay"
             >
               <X className="w-6 h-6" />
@@ -311,18 +311,18 @@ export default function MediumStyleWritingStudio() {
                     <p className="text-sm font-bold text-slate-700 flex items-center gap-1.5"><Info className="w-4 h-4 text-[#0A4D92]" /> This is an editorial aid, not a search-ranking prediction.</p>
                   </div>
                   <div className={`text-3xl font-black ${seoScore === 100 ? 'text-green-600' : seoScore > 70 ? 'text-[#0A4D92]' : 'text-[#F26B21]'}`}>
-                    {seoScore}<span className="text-lg text-slate-400">/100</span>
+                    {seoScore}<span className="text-lg text-slate-500">/100</span>
                   </div>
                 </div>
 
                 <div className="bg-white rounded-3xl overflow-hidden border border-slate-200 mb-6 shadow-2xl shadow-slate-200/50">
-                  <div className="aspect-[1.9/1] bg-slate-100 relative flex items-center justify-center text-slate-400">
+                  <div className="aspect-[1.9/1] bg-slate-100 relative flex items-center justify-center text-slate-500">
                     {isValidUrl(coverImage) && coverImage ? (
                       <Image src={coverImage} alt="Cover Preview" width={1200} height={630} unoptimized className="w-full h-full object-cover" />
                     ) : (
                       <div className="text-center p-6">
                         <ImageIcon className="w-10 h-10 mx-auto mb-3 opacity-40 text-[#0A4D92]" />
-                        <span className="text-sm font-bold uppercase tracking-widest text-slate-400">No Image Provided</span>
+                        <span className="text-sm font-bold uppercase tracking-widest text-slate-500">No Image Provided</span>
                       </div>
                     )}
                   </div>
@@ -365,14 +365,14 @@ export default function MediumStyleWritingStudio() {
                   </div>
 
                   <div>
-                    <label htmlFor="authorBio" className="block text-xs font-black text-slate-900 uppercase tracking-widest mb-2">Your Bio <span className="text-slate-400 font-semibold normal-case">(Helps build trust)</span></label>
+                    <label htmlFor="authorBio" className="block text-xs font-black text-slate-900 uppercase tracking-widest mb-2">Your Bio <span className="text-slate-500 font-semibold normal-case">(Helps build trust)</span></label>
                     <input id="authorBio" type="text" value={authorBio} onChange={e => setAuthorBio(e.target.value)} className="w-full border-b-2 border-slate-200 py-2.5 text-base text-slate-900 focus:outline-none focus:border-[#0A4D92] bg-transparent transition-colors" placeholder="e.g. Event Planner with 5 years experience in Mumbai." />
                   </div>
 
                   <div>
                     <div className="flex justify-between items-end mb-2">
-                      <label htmlFor="excerpt" className="block text-xs font-black text-slate-900 uppercase tracking-widest">Story Summary <span className="text-slate-400 font-semibold normal-case">(For Google)</span></label>
-                      <span className={`text-[10px] font-bold ${excerpt.length > 160 ? 'text-red-500' : 'text-slate-400'}`}>{excerpt.length}/160 chars</span>
+                      <label htmlFor="excerpt" className="block text-xs font-black text-slate-900 uppercase tracking-widest">Story Summary <span className="text-slate-500 font-semibold normal-case">(For Google)</span></label>
+                      <span className={`text-[10px] font-bold ${excerpt.length > 160 ? 'text-red-500' : 'text-slate-500'}`}>{excerpt.length}/160 chars</span>
                     </div>
                     <textarea id="excerpt" value={excerpt} onChange={e => setExcerpt(e.target.value)} rows={2} className="w-full border-b-2 border-slate-200 py-2.5 text-base text-slate-900 focus:outline-none focus:border-[#0A4D92] bg-transparent resize-none transition-colors" placeholder="Write 1-2 compelling sentences summarizing your article..." />
                   </div>
@@ -385,7 +385,7 @@ export default function MediumStyleWritingStudio() {
                   <div>
                     <label htmlFor="tags" className="block text-xs font-black text-slate-900 uppercase tracking-widest mb-2">Search Tags</label>
                     <input id="tags" type="text" value={tags} onChange={e => setTags(e.target.value)} className="w-full border-b-2 border-slate-200 py-2.5 text-base text-slate-900 focus:outline-none focus:border-[#0A4D92] bg-transparent transition-colors" placeholder="wedding venues, delhi, budget" />
-                    <p className="text-[10px] font-bold text-slate-400 mt-1.5 uppercase tracking-widest">Separate with commas. No hashtags needed.</p>
+                    <p className="text-[10px] font-bold text-slate-500 mt-1.5 uppercase tracking-widest">Separate with commas. No hashtags needed.</p>
                   </div>
                 </div>
 
