@@ -1,9 +1,11 @@
 // db/repo/bookings.ts — Bookings + leads data access
-import { and, desc, eq, isNull, sql, inArray, or } from "drizzle-orm";
-import { getDb, schema } from "../client";
-import { bookings, leads, venues, users, pipelineSaves } from "../schema";
+import { and, desc, eq, isNull, sql, inArray, type SQL } from "drizzle-orm";
+import type { BookingStatus, LeadStatus } from "@/types";
+import { getDb } from "../client";
+import { bookings, leads, venues, pipelineSaves } from "../schema";
 import { generateId } from "@/lib/id";
 import { calcBookingAmounts } from "@/lib/utils";
+import { PLATFORM_ADVANCE_PERCENTAGE } from "@/lib/bookingPolicy";
 
 // ────────────────────────────────────────────────────────────────────────
 // Leads
@@ -50,13 +52,13 @@ export async function getLead(id: string) {
   return rows[0] ?? null;
 }
 
-export async function listLeads(filter: { ownerUid?: string; guestUid?: string; venueId?: string; status?: string; limit?: number } = {}) {
+export async function listLeads(filter: { ownerUid?: string; guestUid?: string; venueId?: string; status?: LeadStatus; limit?: number } = {}) {
   const db = getDb();
-  const conds: any[] = [isNull(leads.deletedAt)];
+  const conds: SQL[] = [isNull(leads.deletedAt)];
   if (filter.ownerUid) conds.push(eq(leads.ownerUid, filter.ownerUid));
   if (filter.guestUid) conds.push(eq(leads.guestUid, filter.guestUid));
   if (filter.venueId)  conds.push(eq(leads.venueId,  filter.venueId));
-  if (filter.status)   conds.push(eq(leads.status,   filter.status as any));
+  if (filter.status)   conds.push(eq(leads.status,   filter.status));
   return db
     .select()
     .from(leads)
@@ -131,7 +133,7 @@ export async function createBooking(input: CreateBookingInput) {
     eventType:  input.eventType,
     specialRequests: input.specialRequests ?? null,
     totalAmount:     String(input.totalAmount),
-    advancePercentage: 20,
+    advancePercentage: PLATFORM_ADVANCE_PERCENTAGE,
     advanceAmount:     String(advanceAmount),
     balanceAmount:     String(balanceAmount),
     platformFee:       0,
@@ -146,12 +148,12 @@ export async function getBooking(id: string) {
   return rows[0] ?? null;
 }
 
-export async function listBookings(filter: { ownerUid?: string; guestUid?: string; status?: string; limit?: number } = {}) {
+export async function listBookings(filter: { ownerUid?: string; guestUid?: string; status?: BookingStatus; limit?: number } = {}) {
   const db = getDb();
-  const conds: any[] = [isNull(bookings.deletedAt)];
+  const conds: SQL[] = [isNull(bookings.deletedAt)];
   if (filter.ownerUid) conds.push(eq(bookings.ownerUid, filter.ownerUid));
   if (filter.guestUid) conds.push(eq(bookings.guestUid, filter.guestUid));
-  if (filter.status)   conds.push(eq(bookings.status,   filter.status as any));
+  if (filter.status)   conds.push(eq(bookings.status,   filter.status));
   return db
     .select()
     .from(bookings)

@@ -1,87 +1,86 @@
 // app/api/seo/index-all/route.ts
+//
+// Daily IndexNow sweep (see vercel.json). Submits the public, indexable URL set
+// to Bing/Yandex: static marketing pages, published venue pages, published
+// articles, and city landing pages that actually have published inventory.
+//
+// Correctness notes (previously wrong):
+//   • The route advertised a 2,500-document cap but called listVenues(), which
+//     clamps every query to 100 rows — so only the newest 100 venues were ever
+//     submitted. Slug-only projections now carry the documented cap.
+//   • City URLs were derived from an unfiltered venue sweep, so cities whose
+//     only rows were unpublished/unclaimed produced dead landing-page URLs.
+//   • Auth-gated routes (/host, /host/listings) are search engines' problem,
+//     not indexable content: they are excluded exactly as app/sitemap.ts does.
+
 import { NextResponse } from "next/server";
 import { getBaseUrl } from "@/lib/site";
 import { submitBulkIndexNow } from "@/lib/indexnow";
-import { listVenues, type VenueListFilter } from "@/db/repo/venues";
-import { listPublishedBlogs } from "@/db/repo/blogs";
+import { listPublishedVenueSlugs, listPublishedVenueCities } from "@/db/repo/venues";
+import { listPublishedBlogSlugs } from "@/db/repo/blogs";
+import { checkCronAuth } from "@/lib/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-
-// FIX: Cap to a sane upper bound. Previously the route called `.get()` on
-// venues/blogs/cities, which fetches the ENTIRE collection in one round-trip.
-// On a growing platform, this can hit 100k+ docs and exhaust both the
-// function's memory and the IndexNow 10k-URL daily limit. 2500 venues is far
-// more than any reasonable initial-indexing batch; paginate beyond that by
-// triggering this route multiple times from a coordinator (not done here).
+// Cap per collection. IndexNow accepts 10,000 URLs per request; 2,500 per
+// collection leaves room for the static pages and city URLs inside that budget.
 const MAX_DOCS_PER_COLLECTION = 2500;
-const MAX_INDEXNOW_URLS       = 9000;
+const MAX_CITY_URLS          = 500;
+const MAX_INDEXNOW_URLS      = 9000;
+
+/** Public, indexable routes. Keep in sync with app/sitemap.ts. */
+const STATIC_PATHS = [
+  "/",
+  "/venues",
+  "/blog",
+  "/about",
+  "/contact",
+  "/terms",
+  "/privacy",
+  "/help-center",
+] as const;
 
 export async function GET(req: Request) {
-
-  if (!process.env.CRON_SECRET) {
-    return NextResponse.json({ error: "CRON_SECRET not configured." }, { status: 500 });
-  }
-
-  // 🔒 SECURITY LOCK: Only Vercel Cron can trigger this
-  const authHeader = req.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: "Unauthorized access. Cron secret required." }, { status: 401 });
+  const cronAuth = checkCronAuth(req);
+  if (!cronAuth.ok) {
+    return NextResponse.json({ error: cronAuth.error }, { status: cronAuth.status });
   }
 
   const baseUrl = getBaseUrl();
-
-  // 1. THE FOUNDATION: Core Static Pages
-  const allUrls: string[] = [
-    `${baseUrl}/`,
-    `${baseUrl}/venues`,
-    `${baseUrl}/blog`,
-    `${baseUrl}/host`,
-    `${baseUrl}/about`,
-    `${baseUrl}/contact`,
-    `${baseUrl}/terms`,
-    `${baseUrl}/privacy`,
-    `${baseUrl}/host/listings`
-  ];
+  const allUrls: string[] = STATIC_PATHS.map((path) => `${baseUrl}${path}`);
 
   try {
-    // 2. THE REAL DB SWEEP: Parallel fetching with explicit per-collection cap
     const [venues, blogs, cities] = await Promise.all([
-      listVenues({ status: "published", limit: MAX_DOCS_PER_COLLECTION } as VenueListFilter),
-      listPublishedBlogs({ limit: MAX_DOCS_PER_COLLECTION }),
-      listVenues({ limit: MAX_DOCS_PER_COLLECTION } as VenueListFilter).then((vs) =>
-        Array.from(new Set(vs.map((v: any) => v.city).filter(Boolean))) as string[]
-      ),
+      listPublishedVenueSlugs(MAX_DOCS_PER_COLLECTION),
+      listPublishedBlogSlugs(MAX_DOCS_PER_COLLECTION),
+      listPublishedVenueCities(MAX_CITY_URLS),
     ]);
 
-    // 3. THE ASSEMBLY: Map the live Firebase data to URLs (with hard cap on
-    //    total URLs to stay under IndexNow's daily limit).
     let dropped = 0;
     const pushIfRoom = (url: string) => {
       if (allUrls.length < MAX_INDEXNOW_URLS) allUrls.push(url);
       else dropped++;
     };
-    venues.forEach((v: any) => {
-      if (typeof v.slug === "string" && v.slug) pushIfRoom(`${baseUrl}/venues/${v.slug}`);
-    });
-    blogs.forEach((b: any) => {
-      if (typeof b.slug === "string" && b.slug) pushIfRoom(`${baseUrl}/blog/${b.slug}`);
-    });
-    cities.forEach((city: string) => {
+
+    for (const venue of venues) {
+      if (typeof venue.slug === "string" && venue.slug) pushIfRoom(`${baseUrl}/venues/${venue.slug}`);
+    }
+    for (const blog of blogs) {
+      if (typeof blog.slug === "string" && blog.slug) pushIfRoom(`${baseUrl}/blog/${blog.slug}`);
+    }
+    for (const city of cities) {
       const slug = city.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
       if (slug) pushIfRoom(`${baseUrl}/${slug}`);
-    });
+    }
 
-    // 4. THE PING: Send the combined list to IndexNow
     console.log(`Preparing to send ${allUrls.length} live URLs to IndexNow...`);
     const result = await submitBulkIndexNow(allUrls);
 
-    // 5. THE RECEIPT: Return the exact breakdown of live data
     return NextResponse.json({
-      message: `🚀 Success! Sent ${allUrls.length} total live pages to Bing.`,
+      message: `Sent ${allUrls.length} live pages to Bing.`,
       breakdown: {
-        staticPages: 9,
+        staticPages: STATIC_PATHS.length,
         liveVenues: venues.length,
         liveBlogs: blogs.length,
         liveCities: cities.length,
@@ -90,9 +89,8 @@ export async function GET(req: Request) {
       },
       bingResponse: result,
     });
-
-  } catch (error: any) {
-    console.error("Firebase Indexing Error:", error);
+  } catch (error: unknown) {
+    console.error("[seo] index-all failed:", error instanceof Error ? error.name : typeof error);
     return NextResponse.json({ error: "Failed to compile and submit live DB URL list" }, { status: 500 });
   }
 }

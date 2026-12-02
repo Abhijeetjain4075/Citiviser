@@ -13,7 +13,6 @@ import { runAssistantTurn, venueRAGAnswer, suggestPrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
-import type { Venue } from "@/types";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
@@ -59,19 +58,19 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
           limit: 15,
         });
         let venues = rows;
-        if (maxGuests > 0) venues = venues.filter((v: any) => Number(v.maxGuestCapacity || v.capacity || 0) >= maxGuests);
-        if (maxBudget < 999_999_999) venues = venues.filter((v: any) => {
+        if (maxGuests > 0) venues = venues.filter((v) => Number(v.maxGuestCapacity || 0) >= maxGuests);
+        if (maxBudget < 999_999_999) venues = venues.filter((v) => {
           const listedPrice = Number(v.price);
           return Number.isFinite(listedPrice) && listedPrice > 0 && listedPrice <= maxBudget;
         });
         if (!venues.length) return JSON.stringify({ found: 0, message: "No venues found matching those criteria." });
         return JSON.stringify({
           found: venues.length,
-          venues: venues.slice(0, 5).map((v: any) => ({
+          venues: venues.slice(0, 5).map((v) => ({
             id: v.id, name: v.propertyName, slug: v.slug, category: v.propertyType,
             city: v.city, price: Number(v.price) > 0 ? Number(v.price) : null,
-            minGuestCapacity: Number(v.minGuestCapacity || v.capacity) > 0 ? Number(v.minGuestCapacity || v.capacity) : null,
-            maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity) > 0 ? Number(v.maxGuestCapacity || v.capacity) : null,
+            minGuestCapacity: Number(v.minGuestCapacity) > 0 ? Number(v.minGuestCapacity) : null,
+            maxGuestCapacity: Number(v.maxGuestCapacity) > 0 ? Number(v.maxGuestCapacity) : null,
             url: `/venues/${v.slug}`,
           })),
         });
@@ -83,12 +82,12 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const v = await getVenueById(String(args.venueId));
         if (!v || v.deletedAt || v.status !== "published" || !v.ownerUid) return JSON.stringify({ error: "Published venue not found." });
         return JSON.stringify({
-          name: (v as any).propertyName, category: (v as any).propertyType, city: (v as any).city,
-          price: Number((v as any).price) > 0 ? Number((v as any).price) : null,
-          minGuestCapacity: Number((v as any).minGuestCapacity || (v as any).capacity) > 0 ? Number((v as any).minGuestCapacity || (v as any).capacity) : null,
-          maxGuestCapacity: Number((v as any).maxGuestCapacity || (v as any).capacity) > 0 ? Number((v as any).maxGuestCapacity || (v as any).capacity) : null,
-          amenities: (v as any).amenities || [], description: (v as any).description || "",
-          url: `/venues/${(v as any).slug}`,
+          name: v.propertyName, category: v.propertyType, city: v.city,
+          price: Number(v.price) > 0 ? Number(v.price) : null,
+          minGuestCapacity: Number(v.minGuestCapacity) > 0 ? Number(v.minGuestCapacity) : null,
+          maxGuestCapacity: Number(v.maxGuestCapacity) > 0 ? Number(v.maxGuestCapacity) : null,
+          amenities: v.amenities ?? [], description: v.description ?? "",
+          url: `/venues/${v.slug}`,
         });
       } catch { return JSON.stringify({ error: "Could not fetch venue details." }); }
     }
@@ -223,22 +222,25 @@ ${platformData}`,
             const rawResult = await executeTool(name as ExtendedToolName, args);
             const parsed    = JSON.parse(rawResult) as Record<string, unknown>;
             if (name === "search_venues" && Array.isArray(parsed.venues) && parsed.venues.length > 0) {
-              const venueList      = parsed.venues as any[];
+              const venueList = parsed.venues as Array<{
+                id?: unknown; name?: unknown; category?: unknown; city?: unknown;
+                price?: unknown; slug?: unknown;
+              }>;
               // Single IN-query instead of N per-hit lookups (was N+1).
-              const snaps = await getVenuesByIds(venueList.map((v: any) => String(v.id)).slice(0, 15)).catch(() => []);
-              const byId = new Map((snaps as any[]).map((s: any) => [s.id, s]));
-              const venueContexts: VenueContext[] = venueList.slice(0, 15).map((v: any) => {
-                  const d: any = byId.get(v.id) || {};
+              const snaps = await getVenuesByIds(venueList.map((v) => String(v.id)).slice(0, 15)).catch(() => []);
+              const byId = new Map(snaps.map((s) => [s.id, s]));
+              const venueContexts: VenueContext[] = venueList.slice(0, 15).map((v) => {
+                  const d = byId.get(String(v.id));
                   return {
-                    id: v.id, propertyName: String(d.propertyName || v.name || "Venue"),
-                    category: String(d.category || v.category || "Venue"), city: String(d.city || v.city || ""),
-                    price: Number(d.price || v.price || 0),
-                    minGuestCapacity: Number(d.minGuestCapacity || d.capacity || 0),
-                    maxGuestCapacity: Number(d.maxGuestCapacity || d.capacity || 0),
-                    amenities: (Array.isArray(d.amenities) ? d.amenities : []) as string[],
-                    description: String(d.aiDescription || d.description || ""),
-                    rating: Number(d.rating || v.rating || 0), bookingCount: Number(d.bookingCount || 0),
-                    slug: String(d.slug || v.slug || ""),
+                    id: String(v.id), propertyName: String(d?.propertyName ?? v.name ?? "Venue"),
+                    category: String(d?.propertyType ?? v.category ?? "Venue"), city: String(d?.city ?? v.city ?? ""),
+                    price: Number(d?.price ?? v.price ?? 0),
+                    minGuestCapacity: Number(d?.minGuestCapacity ?? 0),
+                    maxGuestCapacity: Number(d?.maxGuestCapacity ?? 0),
+                    amenities: d?.amenities ?? [],
+                    description: String(d?.description ?? ""),
+                    rating: 0, bookingCount: 0,
+                    slug: String(d?.slug ?? v.slug ?? ""),
                   };
                 });
               const lastUser = [...mutableMessages].reverse().find(m => m.role === "user")?.content ?? "";

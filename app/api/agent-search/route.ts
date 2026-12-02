@@ -11,7 +11,6 @@ import { NextRequest, NextResponse }        from "next/server";
 import { agentPlanSearch, agentRankVenues } from "@/lib/groq";
 import type { VenueContext }                from "@/lib/groq";
 import { checkRateLimit, getClientIP }      from "@/lib/rateLimit";
-import type { Venue }                       from "@/types";
 import { z }                                  from "zod";
 import { readJsonWithinLimit }                from "@/lib/requestBody";
 import { rateLimitFailureResponse }            from "@/lib/rateLimitResponse";
@@ -19,13 +18,6 @@ import { rateLimitFailureResponse }            from "@/lib/rateLimitResponse";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// 🌟 PERMANENT FIX: LOCAL TYPE EXTENSION
-// Guarantees the compiler always knows these fields exist in this file,
-// making it mathematically immune to Vercel build crashes.
-type AgentVenue = Venue & { 
-  bookingCount?: number; 
-  capacity?:     number; 
-};
 export async function POST(req: NextRequest) {
   // FIX P1-1 + MED-5: Distributed rate limiting — 30 searches per hour per IP.
   const rl = await checkRateLimit({ key: `agent-search:${getClientIP(req)}`, max: 30, failClosed: true, windowMs: 60 * 60 * 1000 });
@@ -46,7 +38,7 @@ export async function POST(req: NextRequest) {
 
     // ── Step 2: Postgres query (was Firestore) ─────────────────────
     const { listVenues } = await import("@/db/repo/venues");
-    let venues: any[] = await listVenues({
+    let venues: Awaited<ReturnType<typeof listVenues>> = await listVenues({
       status:       "published",
       city:         plan.city ?? undefined,
       propertyType: plan.category ?? undefined,
@@ -56,32 +48,20 @@ export async function POST(req: NextRequest) {
     // SMART FALLBACK: if too strict, drop the category
     if (venues.length === 0 && plan.city && plan.category) {
       console.warn(`[Agent Search] 0 results for ${plan.category} in ${plan.city}. Running fallback query...`);
-      venues = (await listVenues({ status: "published", city: plan.city, limit: 30 })) as any[];
+      venues = await listVenues({ status: "published", city: plan.city, limit: 30 });
       plan.category = "";
     }
 
-    venues = venues.map((v: any) => ({ ...v, id: v.id } as AgentVenue));
+    
                                                                        
-    // ── Step 3: PROFESSIONAL COMPOSITE RANKING ALGORITHM ──────────────────
-    // Instead of just sorting by 'bookingCount', we calculate a composite score.
-    // 1 booking = 1 point. 1 star rating = 2 points. 
-    // NEW VENUE BOOST: If it has 0 bookings, we artificially give it 5 base points so it isn't buried.
-    venues.sort((a, b) => {
-      const aBookings = Number(a.bookingCount) || 0;
-      const bBookings = Number(b.bookingCount) || 0;
-      
-      const aRating = Number(a.rating) || 0;
-      const bRating = Number(b.rating) || 0;
-
-      const aScore = (aBookings * 1) + (aRating * 2);
-      const bScore = (bBookings * 1) + (bRating * 2);
-
-      return bScore - aScore; // Highest score goes first
-    });
+    // ── Step 3: ORDERING ─────────────────────────────────────────────────
+    // Rows arrive newest-first from the repository. Previous code re-sorted by
+    // `bookingCount`/`rating`, which are not columns on public.venues, so the
+    // comparator always returned 0 and merely discarded the database order.
 
     // ── Step 4: Server-side capacity and budget filters ────────────────────
     if (plan.minCapacity > 0) {
-      venues = venues.filter(v => (Number(v.maxGuestCapacity || v.capacity || 0)) >= plan.minCapacity);
+      venues = venues.filter((v) => Number(v.maxGuestCapacity ?? 0) >= plan.minCapacity);
     }
     
     // Treat the requested budget as a hard ceiling. Unknown/unlisted prices cannot
@@ -94,20 +74,22 @@ export async function POST(req: NextRequest) {
     }
         // ── Step 5: Strict Mapping to VenueContext (100% Crash-Proof) ─────────
     // We slice the top 15 results to save on Groq AI token costs
-    const venueContexts: VenueContext[] = venues.slice(0, 15).map(v => ({
+    const venueContexts: VenueContext[] = venues.slice(0, 15).map((v) => ({
       id:               v.id,
       propertyName:     String(v.propertyName || "Unnamed Venue"),
-      category:         String(v.category || "Venue Space"),
+      category:         String(v.propertyType || "Venue Space"),
       city:             String(v.city || "Location not provided"),
       price:            Number(v.price || 0),
-      
-      minGuestCapacity: Number(v.minGuestCapacity || v.capacity || 0),
-      maxGuestCapacity: Number(v.maxGuestCapacity || v.capacity || 0),
-      
+
+      minGuestCapacity: Number(v.minGuestCapacity ?? 0),
+      maxGuestCapacity: Number(v.maxGuestCapacity ?? 0),
+
       amenities:        Array.isArray(v.amenities) ? v.amenities : [],
-      description:      String(v.aiDescription || v.description || "A published venue listing; confirm details with the host."),
-      rating:           Number(v.rating || 0),
-      bookingCount:     Number(v.bookingCount || 0),
+      description:      String(v.description || "A published venue listing; confirm details with the host."),
+      // No review/booking counters exist on public.venues; these stay neutral
+      // rather than inventing an aggregate the ranking model would trust.
+      rating:           0,
+      bookingCount:     0,
       slug:             String(v.slug || v.id),
     }));
 

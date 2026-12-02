@@ -21,18 +21,22 @@
 
 import { z } from "zod";
 import { headers } from "next/headers";
-import { resolveCover } from "@/lib/cover";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { createBlog } from "@/db/repo/blogs";
 import { dbAtomic } from "@/db/client";
 import { auditLog, bookings, leads, venues } from "@/db/schema";
-import { eq, and, inArray, isNull, sql } from "drizzle-orm";
+import { eq, and, inArray, isNull } from "drizzle-orm";
 import { generateId } from "@/lib/id";
 import { sanitizeUserHtml } from "@/lib/sanitizeServer";
-import type { ActionResult } from "@/types";
-import { audit } from "@/lib/audit";
+import type { ActionResult, VenueCategory } from "@/types";
+
+const VENUE_CATEGORIES: readonly string[] = [
+  "Banquet Hall", "Farmhouse", "Resort", "Conference Room", "Marriage Garden",
+  "Homestay", "Rooftop", "Lawn", "Hotel", "Other",
+];
+import { ActionError, toActionError } from "@/lib/actionErrors";
 
 async function syncUserRoleRow(uid: string, patch: { isAdmin?: boolean; isHost?: boolean; role?: "customer" | "host" | "admin" }): Promise<void> {
   // Best-effort: public.users mirrors app_metadata for UI gating. A stale
@@ -84,11 +88,10 @@ async function setAppMetadataRole(userId: string, role: "admin" | "host" | null,
 
 // ── Grant admin access to another user by email ──────────────────────────────
 export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
-  let caller;
   try {
-    caller = await requireAdmin();
+    await requireAdmin();
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
   }
 
   const parsed = EmailSchema.safeParse({
@@ -110,8 +113,8 @@ export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
 
     return { success: true };
   } catch (e: unknown) {
-    console.error("[setAdminClaim] Failed:", e);
-    return { success: false, error: e instanceof Error ? e.message : "Failed to grant admin access. Please try again." };
+    console.error("[setAdminClaim] Failed:", e instanceof Error ? e.name : typeof e);
+    return { success: false, error: toActionError(e, "Failed to grant admin access. Please try again.", "admin.setAdminClaim") };
   }
 }
 
@@ -120,7 +123,7 @@ export async function setHostRole(formData: FormData): Promise<ActionResult> {
   try {
     await requireAdmin();
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
   }
 
   const parsed = EmailSchema.safeParse({
@@ -136,8 +139,8 @@ export async function setHostRole(formData: FormData): Promise<ActionResult> {
     await syncUserRoleRow(targetUser.id, { isHost: true, role: "host" });
     return { success: true };
   } catch (e: unknown) {
-    console.error("[setHostRole] Failed:", e);
-    return { success: false, error: e instanceof Error ? e.message : "Failed to grant host role." };
+    console.error("[setHostRole] Failed:", e instanceof Error ? e.name : typeof e);
+    return { success: false, error: toActionError(e, "Failed to grant host role.", "admin.setHostRole") };
   }
 }
 
@@ -148,7 +151,8 @@ async function getPreservedMetadata(userId: string): Promise<Record<string, unkn
   if (error || !data?.user) return {};
   const md = data.user.app_metadata as Record<string, unknown> | null;
   // Never propagate a stale role — it is set explicitly by the caller.
-  const { role, ...rest } = md ?? {};
+  const rest = { ...(md ?? {}) };
+  delete rest.role;
   return rest;
 }
 
@@ -158,7 +162,7 @@ export async function removeAdminClaim(formData: FormData): Promise<ActionResult
   try {
     caller = await requireAdmin();
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
   }
 
   const parsed = EmailSchema.safeParse({
@@ -200,8 +204,8 @@ export async function removeAdminClaim(formData: FormData): Promise<ActionResult
 
     return { success: true };
   } catch (e: unknown) {
-    console.error("[removeAdminClaim] Failed:", e);
-    return { success: false, error: e instanceof Error ? e.message : "Failed to revoke admin access. Please try again." };
+    console.error("[removeAdminClaim] Failed:", e instanceof Error ? e.name : typeof e);
+    return { success: false, error: toActionError(e, "Failed to revoke admin access. Please try again.", "admin.removeAdminClaim") };
   }
 }
 
@@ -210,7 +214,7 @@ export async function checkAdminStatus(formData: FormData): Promise<ActionResult
   try {
     await requireAdmin();
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
   }
 
   const targetEmail = formData.get("targetEmail")?.toString() || "";
@@ -281,12 +285,12 @@ export async function adminResetVenueClaim(formData: FormData): Promise<ActionRe
   try {
     await dbAtomic(async (tx) => {
       const rows = await tx.select().from(venues).where(eq(venues.id, parsed.data.venueId)).limit(1).for("update");
-      if (rows.length === 0) throw new Error("Venue not found.");
+      if (rows.length === 0) throw new ActionError("Venue not found.");
       const venue = rows[0];
       if (venue.deletedAt || venue.status === "deleted") {
-        throw new Error("Cannot reset a deleted listing. Restore it through the separate restore workflow.");
+        throw new ActionError("Cannot reset a deleted listing. Restore it through the separate restore workflow.");
       }
-      if (venue.ownerUid === null) throw new Error("Venue is already unclaimed.");
+      if (venue.ownerUid === null) throw new ActionError("Venue is already unclaimed.");
 
       const activeBookings = await tx
         .select({ id: bookings.id })
@@ -299,7 +303,7 @@ export async function adminResetVenueClaim(formData: FormData): Promise<ActionRe
         .limit(1)
         .for("update");
       if (activeBookings.length > 0) {
-        throw new Error("Venue has active bookings — resolve them before resetting the claim.");
+        throw new ActionError("Venue has active bookings — resolve them before resetting the claim.");
       }
 
       const activeLeads = await tx
@@ -313,7 +317,7 @@ export async function adminResetVenueClaim(formData: FormData): Promise<ActionRe
         .limit(1)
         .for("update");
       if (activeLeads.length > 0) {
-        throw new Error("Venue has active guest inquiries — resolve or transfer them before resetting the claim.");
+        throw new ActionError("Venue has active guest inquiries — resolve or transfer them before resetting the claim.");
       }
 
       await tx.update(venues).set({
@@ -350,7 +354,7 @@ export async function adminResetVenueClaim(formData: FormData): Promise<ActionRe
     return { success: true };
   } catch (e: unknown) {
     console.error("[adminResetVenueClaim] Failed:", e instanceof Error ? e.name : "UnknownError");
-    return { success: false, error: e instanceof Error ? e.message : "Failed to reset venue claim." };
+    return { success: false, error: toActionError(e, "Failed to reset venue claim.", "admin.resetVenueClaim") };
   }
 }
 // Replaces the legacy client-side Firestore addDoc in press-desk. The admin
@@ -370,7 +374,7 @@ export async function publishAnnouncement(formData: FormData): Promise<ActionRes
   try {
     caller = await requireAdmin();
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
   }
 
   const parsed = AnnouncementSchema.safeParse({
@@ -415,13 +419,7 @@ export async function publishAnnouncement(formData: FormData): Promise<ActionRes
     return { success: true, data: { slug } };
   } catch (e: unknown) {
     console.error("[publishAnnouncement] Failed:", e instanceof Error ? e.name : "UnknownError");
-    const message = e instanceof Error ? e.message : "";
-    return {
-      success: false,
-      error: message.startsWith("Blog publication blocked by content policy:")
-        ? message
-        : "Failed to publish announcement.",
-    };
+    return { success: false, error: toActionError(e, "Failed to publish announcement.", "admin.publishAnnouncement") };
   }
 }
 
@@ -442,7 +440,7 @@ export async function adminCreateVenue(formData: FormData): Promise<ActionResult
   try {
     await requireAdmin();
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Admin access required." };
+    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
   }
 
   const parsed = AdminVenueSchema.safeParse({
@@ -477,8 +475,8 @@ export async function adminCreateVenue(formData: FormData): Promise<ActionResult
         id,
         slug:         finalSlug,
         propertyName: data.propertyName,
-        propertyType: (data.category as any) in { "Banquet Hall":1,"Farmhouse":1,"Resort":1,"Conference Room":1,"Marriage Garden":1,"Homestay":1,"Rooftop":1,"Lawn":1,"Hotel":1,"Other":1 }
-          ? (data.category as any)
+        propertyType: VENUE_CATEGORIES.includes(data.category)
+          ? (data.category as VenueCategory)
           : "Other",
         city:         data.city,
         country:      "India",
@@ -506,7 +504,7 @@ export async function adminCreateVenue(formData: FormData): Promise<ActionResult
     revalidatePath("/admin");
     return { success: true, data: { venueId } };
   } catch (e: unknown) {
-    console.error("[adminCreateVenue] Failed:", e);
-    return { success: false, error: e instanceof Error ? e.message : "Failed to create venue." };
+    console.error("[adminCreateVenue] Failed:", e instanceof Error ? e.name : typeof e);
+    return { success: false, error: toActionError(e, "Failed to create venue.", "admin.createVenue") };
   }
 }

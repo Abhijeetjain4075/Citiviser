@@ -11,6 +11,7 @@ import { getDb } from "@/db/client";
 import { users } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import type { ActionResult, UserPreferences } from "@/types";
+import { toActionError } from "@/lib/actionErrors";
 
 export const DEFAULT_PREFS: UserPreferences = {
   preferredCity:        "",
@@ -39,7 +40,7 @@ export async function getMyPreferences(): Promise<ActionResult<UserPreferences>>
   try {
     caller = await requireAuth();
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Please sign in." };
+    return { success: false, error: toActionError(err, "Please sign in.", "preferences.auth") };
   }
 
   try {
@@ -80,7 +81,7 @@ export async function saveMyPreferences(updates: Partial<UserPreferences>): Prom
   try {
     caller = await requireAuth();
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Please sign in." };
+    return { success: false, error: toActionError(err, "Please sign in.", "preferences.auth") };
   }
 
   const parsed = PrefsSchema.safeParse({

@@ -7,6 +7,8 @@
  * content discusses UPI/UTR/advance payments.
  */
 
+import { ActionError } from "@/lib/actionErrors";
+
 export interface BlogPublicationInput {
   title: string;
   excerpt?: string | null;
@@ -109,7 +111,9 @@ export function evaluateBlogPublicationPolicy(input: BlogPublicationInput): Blog
 export function assertBlogPublicationAllowed(input: BlogPublicationInput): void {
   const result = evaluateBlogPublicationPolicy(input);
   if (!result.allowed) {
-    throw new Error(
+    // ActionError marks this as an intentional, user-facing rejection so the
+    // server action can surface the policy text instead of a generic fallback.
+    throw new ActionError(
       `Blog publication blocked by content policy: ${result.violations.map((violation) => violation.message).join(" ")}`,
     );
   }

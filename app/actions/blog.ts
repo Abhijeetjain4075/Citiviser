@@ -27,9 +27,9 @@ import { checkRateLimit } from "@/db/repo/rateLimit";
 import { sanitizeUserHtml } from "@/lib/sanitizeServer";
 import { pingWebSubHub } from "@/lib/rankEngine";
 import { headers } from "next/headers";
-import type { ActionResult, BlogAIResult } from "@/types";
+import type { ActionResult, BlogAIResult, BlogCategory } from "@/types";
 import { z } from "zod";
-import { resolveCover } from "@/lib/cover";
+import { toActionError } from "@/lib/actionErrors";
 
 const BlogSchema = z.object({
   title:       z.string().trim().min(10, "Title too short").max(80, "Title too long for SEO"),
@@ -57,7 +57,7 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
   try {
     caller = await requireAuth();
   } catch (err: unknown) {
-    return { success: false, error: err instanceof Error ? err.message : "Please sign in to submit an article." };
+    return { success: false, error: toActionError(err, "Please sign in to submit an article.", "blog.submit") };
   }
 
   // Parse and validate the body before consuming quotas or invoking an AI provider.
@@ -206,7 +206,7 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
         excerpt:     aiResult.improvedExcerpt || data.excerpt,
         body:        safeBody,                 // ← sanitized before persistence
         coverImage:  data.coverImage || null,
-        category:    data.category as any,
+        category:    data.category as BlogCategory,
         seoKeywords: tags,
         authorUid:   caller.uid,               // ← verified identity
         authorName,
@@ -247,7 +247,7 @@ export async function deleteBlog(slugOrId: string): Promise<ActionResult> {
   } catch (authErr: unknown) {
     return {
       success: false,
-      error: authErr instanceof Error ? authErr.message : "Unauthorized operation.",
+      error: toActionError(authErr, "Unauthorized operation.", "blog.delete"),
     };
   }
 
@@ -269,16 +269,41 @@ export async function deleteBlog(slugOrId: string): Promise<ActionResult> {
   }
 }
 
+// Public, unauthenticated analytics counter. Server actions are POST-invokable
+// by anyone, so this endpoint needs its own abuse budget: without it a single
+// script could inflate any article's view count without limit. Only published,
+// non-deleted rows are counted — drafts stay at zero.
 export async function incrementBlogViews(slugOrId: string): Promise<void> {
-  // Cheap guard: refuse obviously malformed slugs (view-count spam reduction)
+  // Cheap guard: refuse obviously malformed slugs (view-count spam reduction).
   if (!slugOrId || slugOrId.length > 120 || !/^[a-z0-9-]+$/.test(slugOrId)) return;
   try {
+    const requestHeaders = await headers();
+    const clientIp = (
+      requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+      requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      requestHeaders.get("x-real-ip") ||
+      "unknown"
+    ).slice(0, 45);
+    // 240 views/hour per IP is far above real reading traffic and far below
+    // anything that could move a metric. Fail-open on a limiter outage: a view
+    // counter must never break page rendering.
+    const rl = await checkRateLimit({
+      key: `blog-view:ip:${clientIp}`,
+      max: 240,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!rl.allowed) return;
+
     const db = getDb();
     await db
       .update(blogs)
       .set({ viewCount: sql`${blogs.viewCount} + 1` })
-      .where(and(eq(blogs.slug, slugOrId), sql`${blogs.deletedAt} IS NULL`));
+      .where(and(
+        eq(blogs.slug, slugOrId),
+        eq(blogs.status, "published"),
+        sql`${blogs.deletedAt} IS NULL`,
+      ));
   } catch (e: unknown) {
-    console.error(`[Blog Engine] Analytics pipeline failed for ${slugOrId}:`, e);
+    console.error(`[Blog Engine] Analytics pipeline failed for ${slugOrId}:`, e instanceof Error ? e.name : typeof e);
   }
 }

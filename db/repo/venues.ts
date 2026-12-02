@@ -1,7 +1,7 @@
 // db/repo/venues.ts — Venues data access
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb } from "../client";
-import { venues, venueReviews, users } from "../schema";
+import { venues, venueReviews } from "../schema";
 import { generateId } from "@/lib/id";
 import slugify from "slugify";
 
@@ -17,14 +17,16 @@ export interface VenueListFilter {
 
 export async function listVenues(filter: VenueListFilter = {}) {
   const db  = getDb();
-  const conds: any[] = [isNull(venues.deletedAt)];
+  const conds: SQL[] = [isNull(venues.deletedAt)];
   if (filter.status)     conds.push(eq(venues.status, filter.status));
   // Public published directory must be claimed inventory, not scraped halls.
   if (filter.status === "published") {
     conds.push(sql`${venues.ownerUid} IS NOT NULL`);
   }
   if (filter.city)       conds.push(eq(venues.city, filter.city));
-  if (filter.propertyType) conds.push(eq(venues.propertyType, filter.propertyType as any));
+  if (filter.propertyType) {
+    conds.push(eq(venues.propertyType, filter.propertyType as typeof venues.propertyType.enumValues[number]));
+  }
   if (filter.ownerUid)   conds.push(eq(venues.ownerUid, filter.ownerUid));
   if (filter.featuredOnly) conds.push(eq(venues.featured, true));
 
@@ -37,6 +39,55 @@ export async function listVenues(filter: VenueListFilter = {}) {
     .orderBy(desc(venues.createdAt))
     .limit(safeLimit)
     .offset(safeOffset);
+}
+
+/**
+ * Slug-only projection for sitemap / IndexNow sweeps.
+ *
+ * `listVenues()` deliberately clamps to 100 rows for page rendering, which
+ * silently capped SEO indexing at the newest 100 listings while
+ * /api/seo/index-all advertised a 2,500-document cap. These purpose-built
+ * projections carry their own bounded limit and select only what the consumer
+ * needs, so a real sweep is possible without changing pagination semantics.
+ */
+export async function listPublishedVenueSlugs(limit = 2500) {
+  const db = getDb();
+  const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 2500, 2500));
+  return db
+    .select({ slug: venues.slug })
+    .from(venues)
+    .where(and(
+      eq(venues.status, "published"),
+      isNull(venues.deletedAt),
+      sql`${venues.ownerUid} IS NOT NULL`,
+    ))
+    .orderBy(desc(venues.createdAt))
+    .limit(safeLimit);
+}
+
+/**
+ * Distinct cities that actually have published, claimed inventory.
+ *
+ * City landing pages were previously derived from an unfiltered venue sweep,
+ * so cities whose only rows were unpublished or unclaimed produced sitemap and
+ * IndexNow URLs for pages with no bookable inventory.
+ */
+export async function listPublishedVenueCities(limit = 500) {
+  const db = getDb();
+  const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 500, 1000));
+  const rows = await db
+    .selectDistinct({ city: venues.city })
+    .from(venues)
+    .where(and(
+      eq(venues.status, "published"),
+      isNull(venues.deletedAt),
+      sql`${venues.ownerUid} IS NOT NULL`,
+      sql`${venues.city} IS NOT NULL`,
+    ))
+    .limit(safeLimit);
+  return rows
+    .map((r) => r.city)
+    .filter((city): city is string => typeof city === "string" && city.length > 0);
 }
 
 export async function getVenueById(id: string) {
@@ -179,8 +230,8 @@ export interface UpdateVenueInput {
   maxGuestCapacity?: number | null;
   description?: string | null;
   coverImage?: string | null;
-  images?: any;
-  amenities?: any;
+  images?: string[];
+  amenities?: string[];
   ownerUid?: string | null;
   ownerName?: string | null;
   ownerPhone?: string | null;
@@ -194,5 +245,8 @@ export interface UpdateVenueInput {
 export async function updateVenue(id: string, patch: UpdateVenueInput): Promise<void> {
   const db = getDb();
   const { eq } = await import("drizzle-orm");
-  await db.update(venues).set({ ...patch, updatedAt: new Date() } as any).where(eq(venues.id, id));
+  await db
+    .update(venues)
+    .set({ ...patch, updatedAt: new Date() } as Partial<typeof venues.$inferInsert>)
+    .where(eq(venues.id, id));
 }

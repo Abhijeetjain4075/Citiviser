@@ -1,5 +1,5 @@
 // db/repo/users.ts — Users data access
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
 import { getDb } from "../client";
 import { users } from "../schema";
 
@@ -50,7 +50,7 @@ export async function upsertUser(p: {
     return getUserById(p.id);
   }
 
-  const patch: any = { updatedAt: now, lastSeenAt: now };
+  const patch: Partial<typeof users.$inferInsert> = { updatedAt: now, lastSeenAt: now };
   if (p.email !== undefined)  patch.email  = p.email;
   if (p.phone !== undefined)  patch.phone  = p.phone;
   if (p.name  !== undefined)  patch.name   = p.name;
@@ -76,7 +76,7 @@ export async function setUserRole(id: string, role: "customer" | "host" | "admin
 
 export async function listUsers(filter: { role?: "customer" | "host" | "admin"; limit?: number } = {}) {
   const db = getDb();
-  const conds: any[] = [isNull(users.deletedAt)];
+  const conds: SQL[] = [isNull(users.deletedAt)];
   if (filter.role) conds.push(eq(users.role, filter.role));
   return db
     .select()

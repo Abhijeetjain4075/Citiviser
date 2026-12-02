@@ -13,6 +13,7 @@ import { readJsonWithinLimit } from "@/lib/requestBody";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
 import { z } from "zod";
+import { isAllowedImageUrl } from "@/lib/imageHosts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,35 +23,12 @@ const MAX_BODY_BYTES = 16 * 1024;
 const MAX_IMAGES = 12;
 const MAX_URL_LENGTH = 500;
 
-// Match next.config.mjs images.remotePatterns exactly. The write API must
-// not persist URLs that the app's image renderer will reject.
-const ALLOWED_IMAGE_HOSTS = new Set([
-  "firebasestorage.googleapis.com",
-  "storage.googleapis.com",
-  "lh3.googleusercontent.com",
-  "lh4.googleusercontent.com",
-  "lh5.googleusercontent.com",
-  "lh6.googleusercontent.com",
-  "res.cloudinary.com",
-  "images.unsplash.com",
-  "www.gstatic.com",
-  "gen.pollinations.ai",
-]);
-
+// The allowlist itself lives in lib/imageHosts.ts (single source of truth,
+// shared with next.config.mjs remotePatterns, the venue write path, the blog
+// cover resolver and the image-analysis route). The write API must never
+// persist a URL the app's image renderer will reject.
 function isSafeImageUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === "https:" &&
-      ALLOWED_IMAGE_HOSTS.has(url.hostname.toLowerCase()) &&
-      (url.port === "" || url.port === "443") &&
-      url.username === "" &&
-      url.password === "" &&
-      url.hash === ""
-    );
-  } catch {
-    return false;
-  }
+  return isAllowedImageUrl(value);
 }
 
 async function hostListingsRateLimit(req: NextRequest, uid: string, action: "read" | "write") {

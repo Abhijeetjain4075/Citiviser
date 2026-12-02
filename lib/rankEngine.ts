@@ -13,7 +13,10 @@ const BRAND_NAME      = "Citiviser";
 // Falls back to the brand defaults below for local dev. Set
 //   NEXT_PUBLIC_TWITTER_HANDLE, NEXT_PUBLIC_FB_APP_ID, NEXT_PUBLIC_ENS_DOMAIN
 // in prod to override per environment.
-const TWITTER_HANDLE  = "@CITIVISER1";
+// The env override is read here (the previous build declared the variable in
+// .env.example and in the comment above but never actually consulted it, so
+// the documented override silently did nothing).
+const TWITTER_HANDLE  = (process.env.NEXT_PUBLIC_TWITTER_HANDLE ?? "").trim() || "@CITIVISER1";
 const DEFAULT_LOCALE  = "en_IN"; // 🌟 FIX: OpenGraph strictly requires an underscore
 
 // ── 2. GLOBAL TAXONOMY & NEURAL LSI MATRICES (For pSEO Dominance) ────────────

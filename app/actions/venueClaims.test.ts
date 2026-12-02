@@ -434,7 +434,7 @@ describe("secure venue claim request workflow", () => {
   it("transfers ownership using the audited Auth email when the profile email is detached", async () => {
     setupReviewQueries([[requestRow], [{ actorEmail: "host@example.test" }]]);
     mocks.getUserById.mockResolvedValue({ ...profile, email: null, emailVerified: false });
-    const { tx, insertValues, updateSet } = setupTransaction([
+    const { insertValues, updateSet } = setupTransaction([
       [venue],       // lock venue first
       [requestRow],  // lock claim request
       [],            // no prior review

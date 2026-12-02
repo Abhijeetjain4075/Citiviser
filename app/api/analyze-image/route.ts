@@ -7,22 +7,21 @@ import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { z } from "zod";
 import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
+import { isAllowedImageHost } from "@/lib/imageHosts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const ALLOWED_DOMAINS = [
-  "firebasestorage.googleapis.com",
-  "res.cloudinary.com",
-  "citiviser.vercel.app",
-];
+// Hosts come from lib/imageHosts.ts. `includeSiteHost` accepts the deployment's
+// own canonical origin (getBaseUrl()), which is what the previous hard-coded
+// "citiviser.vercel.app" entry was standing in for — that literal meant every
+// analysis request 422'd on a custom domain or preview hostname.
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const ImageRequestSchema = z.object({ imageUrl: z.string().trim().min(1).max(2048).url() }).strict();
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 function isHostAllowed(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  return ALLOWED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  return isAllowedImageHost(hostname, { includeSiteHost: true });
 }
 
 async function downloadImageAsDataUrl(url: string): Promise<string> {

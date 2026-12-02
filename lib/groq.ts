@@ -16,7 +16,70 @@
 // exactly as if Groq had timed out — no page ever crashes because of this file.
 
 import Groq from "groq-sdk";
+import { z } from "zod";
 import type { BlogAIResult, VenueAIResult } from "@/types";
+
+// ── Model-output validation ──────────────────────────────────────────────────
+// Every value that leaves this file is untrusted input: it is whatever the
+// model emitted. `JSON.parse(raw) as SomeResult` is a type ASSERTION, not a
+// check — a model that answered `"approved": "yes"`, renamed a field or omitted
+// `scores` would flow straight into persistence. Each JSON response is now
+// validated against a schema; anything that does not match is treated exactly
+// like a provider outage (safe fallback + manual review).
+
+const AiScoresSchema = z.object({
+  seo:         z.coerce.number().min(0).max(100),
+  aeo:         z.coerce.number().min(0).max(100),
+  geo:         z.coerce.number().min(0).max(100),
+  eeat:        z.coerce.number().min(0).max(100),
+  readability: z.coerce.number().min(0).max(100),
+  overall:     z.coerce.number().min(0).max(100),
+});
+
+const BlogAIResponseSchema = z.object({
+  approved:        z.boolean(),
+  reason:          z.string().max(2000),
+  improvedExcerpt: z.string().max(400),
+  seoTitle:        z.string().max(200),
+  seoKeywords:     z.array(z.string().trim().max(120)).max(30),
+  scores:          AiScoresSchema.partial().optional(),
+});
+
+const VenueAIResponseSchema = z.object({
+  approved:       z.boolean().optional(),
+  reason:         z.string().max(2000).optional(),
+  aiDescription:  z.string().max(8000).optional(),
+  seoTitle:       z.string().max(200).optional(),
+  seoDescription: z.string().max(400).optional(),
+  seoKeywords:    z.array(z.string().trim().max(120)).max(30).optional(),
+  score:          z.coerce.number().min(0).max(100).optional(),
+});
+
+const ReviewModerationSchema = z.object({
+  approved: z.boolean(),
+  reason:   z.string().max(1000),
+});
+
+/** Parse a model's JSON reply and validate its shape. Returns null on any mismatch. */
+function parseModelJson<T>(raw: string, schema: z.ZodType<T>, label: string): T | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    console.error(`[groq] ${label}: response was not valid JSON`);
+    return null;
+  }
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    console.error(`[groq] ${label}: response failed schema validation`, {
+      issues: parsed.error.issues.slice(0, 5).map((issue) => issue.path.join(".")),
+    });
+    return null;
+  }
+  return parsed.data;
+}
+
+const ZERO_SCORES = { seo: 0, aeo: 0, geo: 0, eeat: 0, readability: 0, overall: 0 };
 
 // ── Models ───────────────────────────────────────────────────────────────────
 // All model IDs are env-overridable so a Groq deprecation never requires a
@@ -54,11 +117,15 @@ export async function verifyBlog(params: {
   body: string;
   category: string;
 }): Promise<BlogAIResult> {
+  // Review the WHOLE submitted article. The previous slice(0, 4000) meant a
+  // 30,000-character submission had up to 26k characters the reviewer never
+  // saw, while the prompt still described the full word count. 30k is the
+  // submission cap enforced by the schema, so this is the complete text.
   const cleanBody = params.body
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 4000);
+    .slice(0, 30_000);
 
   const wordCount = cleanBody.split(/\s+/).filter(Boolean).length;
 
@@ -120,7 +187,25 @@ Respond with ONLY this exact JSON structure:
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw) as BlogAIResult;
+    const validated = parseModelJson(raw, BlogAIResponseSchema, "verifyBlog");
+    if (!validated) {
+      return {
+        approved:        false,
+        reason:          "AI review returned an unusable response — manual review is required.",
+        improvedExcerpt: params.excerpt,
+        seoTitle:        params.title,
+        seoKeywords:     [],
+        scores:          ZERO_SCORES,
+      };
+    }
+    return {
+      approved:        validated.approved,
+      reason:          validated.reason,
+      improvedExcerpt: validated.improvedExcerpt,
+      seoTitle:        validated.seoTitle,
+      seoKeywords:     validated.seoKeywords,
+      scores:          { ...ZERO_SCORES, ...(validated.scores ?? {}) },
+    };
   } catch (error) {
     console.error("verifyBlog AI Error:", error);
     return {
@@ -198,7 +283,28 @@ Respond ONLY with this exact JSON structure:
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw) as VenueAIResult;
+    const validated = parseModelJson(raw, VenueAIResponseSchema, "enhanceVenueListing");
+    if (!validated) {
+      return {
+        approved:       true,
+        reason:         "AI enhancement returned an unusable response; the host's own description is kept.",
+        aiDescription:  params.description,
+        seoTitle:       `${params.propertyName} — ${params.category} in ${params.city}`,
+        seoDescription: `Explore the ${params.propertyName} listing for ${params.category} in ${params.city} on Citiviser.`,
+        seoKeywords:    [params.category, params.city],
+        score:          50,
+      };
+    }
+    // Only fields the schema accepted survive; unknown keys are dropped.
+    return {
+      approved:       validated.approved ?? true,
+      reason:         validated.reason,
+      aiDescription:  validated.aiDescription,
+      seoTitle:       validated.seoTitle,
+      seoDescription: validated.seoDescription,
+      seoKeywords:    validated.seoKeywords,
+      score:          validated.score,
+    };
   } catch (error) {
     console.error("enhanceVenue AI Error:", error);
     return {
@@ -233,7 +339,8 @@ Respond ONLY with this exact JSON structure: {"approved": true, "reason": "Clear
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw);
+    const validated = parseModelJson(raw, ReviewModerationSchema, "moderateReview");
+    return validated ?? { approved: false, reason: "AI review unavailable — manual review is required." };
   } catch {
     return { approved: false, reason: "AI review unavailable — manual review is required." };
   }
@@ -316,7 +423,7 @@ export async function runAssistantTurn(messages: ChatMessage[], systemPrompt?: s
       temperature: 0.4,
       tools:       ASSISTANT_TOOLS,
       tool_choice: "auto",
-      messages:    [{ role: "system", content: system }, ...messages as any],
+      messages:    [{ role: "system", content: system }, ...messages] as Groq.Chat.Completions.ChatCompletionMessageParam[],
     });
 
     const choice = response.choices[0];
@@ -426,7 +533,7 @@ export async function analyzeVenueImage(imageUrl: string): Promise<ImageAnalysis
         content: [
           { type: "text", text: `Assess whether this image is usable as a venue-listing image and its visual quality only. You cannot verify the venue, owner, identity, location, image recency, or authenticity. Respond strictly with minified JSON: {"isVenue":true, "qualityScore":85, "issues":["low light"], "suggestions":["use natural light"], "approved":true, "summary":"Clear indoor venue image; authenticity not verified."}` },
           { type: "image_url", image_url: { url: imageUrl } },
-        ] as any,
+        ] as Groq.Chat.Completions.ChatCompletionContentPart[],
       }],
     });
     
@@ -569,11 +676,11 @@ export async function agentRankVenues(
     });
 
     const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(raw) as { recommendations?: Array<{ venueIndex?: unknown }> };
 
     const recs: AgentRecommendation[] = (parsed.recommendations ?? [])
-      .filter((r: any) => Number.isInteger(Number(r?.venueIndex)) && Number(r.venueIndex) >= 0 && Number(r.venueIndex) < venues.length)
-      .map((r: any, index: number) => {
+      .filter((r) => Number.isInteger(Number(r?.venueIndex)) && Number(r.venueIndex) >= 0 && Number(r.venueIndex) < venues.length)
+      .map((r, index: number) => {
         const v = venues[Number(r.venueIndex)];
         return {
           venueId: v.id,
@@ -645,107 +752,6 @@ export async function suggestPrice(params: {
     suggestedPrice,
     message: `Illustrative midpoint only for ${params.venueName}. This is not a host quote or negotiation; no message or offer was sent. Ask the host to confirm the final price and terms.`,
   };
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// 7. AUTOMATED INTAKE — The Fuel Pump Scrape Enricher (V4 IMMERSIVE UPGRADE)
-// ═══════════════════════════════════════════════════════════════════════════════
-
-export interface ScrapedVenueAIResult {
-  // Original baseline fields (Preserved for backwards compatibility)
-  approved: boolean;
-  refinedName: string;
-  inferredCapacity: string;
-  aiDescription: string;
-  seoTitle: string;
-  seoDescription: string;
-  
-  // 🌟 NEW: The "Potential Matrix" & "Exclusive Concierge" Fields
-  spatialVibe: string;
-  capacityTier: string;
-  idealFor: string[];
-}
-
-export async function verifyAndEnrichScrapedVenue(params: {
-  rawName: string;
-  tags: any;
-  location: string;
-  city: string;
-  category: string;
-}): Promise<ScrapedVenueAIResult> {
-  const prompt = `You are Citiviser's elite Data Ingestion Architect and Concierge AI. We just scraped a raw venue from OpenStreetMap. 
-Your job is to clean the data and generate a "Potential Matrix" that sells the experience WITHOUT inventing fake amenities.
-
-Raw Data:
-Name: ${params.rawName}
-Category: ${params.category}
-Location: ${params.location}, ${params.city}
-OSM Tags: ${JSON.stringify(params.tags)}
-
-STRICT RULES & LOGIC:
-1. Normalize the name (remove ALL CAPS, fix spacing).
-2. 'inferredCapacity': Do not guess capacity; return "Contact host for capacity" unless an explicit capacity exists in the supplied tags.
-3. 'capacityTier': Classify strictly as one of: "Intimate (Up to 50)", "Mid-Size (50-200)", or "Grand (200+)".
-4. 'aiDescription': Use only facts supplied in the OSM tags. If none are supplied, return an empty string. Do not infer quality, amenities, capacity, safety, availability, ownership, or operating status.
-5. 'spatialVibe': Write a highly atmospheric 2-sentence description of the vibe. NEGATIVE CONSTRAINT: You are STRICTLY FORBIDDEN from inventing or mentioning specific amenities (No WiFi, AC, Pools, Valet, or DJ). Focus ONLY on the architectural canvas and neighborhood energy.
-6. 'idealFor': Generate an array of 3-4 suitable event types based purely on the category (e.g., ["Corporate Offsites", "Pre-Wedding Shoots", "Intimate Receptions"]).
-7. SEO: Generate an SEO title (max 60 chars) and meta description (max 150 chars).
-
-Respond ONLY with valid JSON:
-{
-  "approved": false,
-  "refinedName": "Cleaned Title Case Name",
-  "inferredCapacity": "Contact host for capacity",
-  "aiDescription": "",
-  "seoTitle": "...",
-  "seoDescription": "Listing information only; details and availability require host confirmation.",
-  "spatialVibe": "Atmospheric 2-sentence description focusing on space and location.",
-  "capacityTier": "Mid-Size (50-200)",
-  "idealFor": ["Corporate Gatherings", "Private Parties", "Receptions"]
-}`;
-
-  // FIX: Use lazy getter
-  const groq = getGroqClient();
-  if (!groq) {
-    return {
-      approved: false,
-      refinedName: params.rawName,
-      inferredCapacity: "Contact for exact capacity",
-      aiDescription: "",
-      seoTitle: `Venue listing: ${params.rawName} | Citiviser`,
-      seoDescription: `Listing information for ${params.rawName} in ${params.city}. Details and availability require host confirmation.`,
-      spatialVibe: "",
-      capacityTier: "",
-      idealFor: []
-    };
-  }
-
-  try {
-    const response = await groq.chat.completions.create({
-      model: MODEL_FAST, // llama-3.1-8b-instant handles JSON schemas flawlessly
-      max_tokens: 800,
-      temperature: 0.2, // Low temperature for high logical consistency
-      response_format: { type: "json_object" },
-      messages: [{ role: "user", content: prompt }],
-    });
-
-    const raw = response.choices[0]?.message?.content?.trim() ?? "{}";
-    return JSON.parse(raw) as ScrapedVenueAIResult;
-  } catch (error) {
-    console.error("verifyAndEnrichScrapedVenue AI Error:", error);
-    // 🌟 PEAK LOGIC: Failsafe fallback ensures Firebase never crashes on missing data
-    return {
-      approved: false,
-      refinedName: params.rawName,
-      inferredCapacity: "Contact for exact capacity",
-      aiDescription: "",
-      seoTitle: `Venue listing: ${params.rawName} | Citiviser`,
-      seoDescription: `Listing information for ${params.rawName} in ${params.city}. Details and availability require host confirmation.`,
-      spatialVibe: "",
-      capacityTier: "",
-      idealFor: []
-    };
-  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

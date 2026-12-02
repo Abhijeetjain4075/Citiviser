@@ -13,22 +13,39 @@ import Groq from "groq-sdk";
 import { verifyBlog } from "@/lib/groq";
 import { createBlog } from "@/db/repo/blogs";
 import * as RankEngine from "@/lib/rankEngine";
+import { checkCronAuth } from "@/lib/cronAuth";
+import { toActionError } from "@/lib/actionErrors";
+import { z } from "zod";
+import type { BlogCategory } from "@/types";
+
+const BLOG_CATEGORIES: readonly string[] = [
+  "Venue Guide", "Wedding Tips", "Corporate Events", "Travel & Stays",
+  "Host Guide", "Platform Updates", "City Spotlights",
+];
+
+/** Shape the generator is prompted to return; validated before persistence. */
+const GeneratedDraftSchema = z.object({
+  title:        z.string().min(1).max(200),
+  excerpt:      z.string().min(1).max(400),
+  body:         z.string().min(1),
+  category:     z.string(),
+  seoKeywords:  z.array(z.string().max(80)).max(30).optional(),
+  imagePrompt:  z.string().max(300).optional(),
+  imageAltText: z.string().max(300).optional(),
+  authorName:   z.string().max(120).optional(),
+  authorBio:    z.string().max(300).optional(),
+});
+type GeneratedDraft = z.infer<typeof GeneratedDraftSchema>;
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const calculateReadTime = (text: string): number =>
-  Math.max(1, Math.ceil(text.trim().split(/\s+/).length / 200));
-
 export async function GET(request: Request) {
-  // ── 1. CRON SECURITY (fail-closed before comparison) ──
-  if (!process.env.CRON_SECRET) {
-    return NextResponse.json({ error: "CRON_SECRET not configured." }, { status: 500 });
-  }
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: "Unauthorized. Invalid Cron Secret." }, { status: 401 });
+  // ── 1. CRON SECURITY (fail-closed, constant-time comparison) ──
+  const cronAuth = checkCronAuth(request);
+  if (!cronAuth.ok) {
+    return NextResponse.json({ error: cronAuth.error }, { status: cronAuth.status });
   }
 
   if (!process.env.GROQ_API_KEY) {
@@ -51,7 +68,7 @@ export async function GET(request: Request) {
 
   // ── 3. RECURSIVE QUALITY LOOP ──
   let attempts = 0;
-  let verifiedBlogData: any = null;
+  let verifiedBlogData: GeneratedDraft | null = null;
   const maxAttempts = 3;
   const loopStartTime = Date.now();
   const SAFETY_MARGIN_MS = 45_000;
@@ -111,11 +128,16 @@ export async function GET(request: Request) {
 
       const rawResponse = generatorCompletion.choices[0]?.message?.content || "{}";
       const sanitizedResponse = rawResponse.replace(/```json\n?|\n?```/g, "").trim();
-      const parsedData = JSON.parse(sanitizedResponse);
+      const parsedDraft = GeneratedDraftSchema.safeParse(JSON.parse(sanitizedResponse));
+      if (!parsedDraft.success) {
+        console.warn(`❌ Generator returned a draft with the wrong shape: ${parsedDraft.error.issues.map((i) => i.path.join(".")).join(", ")}`);
+        continue;
+      }
+      const parsedData = parsedDraft.data;
 
       let score = 100;
       const feedback: string[] = [];
-      if (!parsedData.body || parsedData.body.length < 4000) { score -= 40; feedback.push("Content too short."); }
+      if (parsedData.body.length < 4000) { score -= 40; feedback.push("Content too short."); }
       if (!parsedData.body.includes("## Frequently Asked Questions")) { score -= 30; feedback.push("Missing exact FAQ heading."); }
       if (!parsedData.body.includes(primaryLink.href)) { score -= 30; feedback.push("Missing mandatory Spiderweb SEO link."); }
 
@@ -154,24 +176,22 @@ export async function GET(request: Request) {
       category: verifiedBlogData.category || targetCategory,
     });
     console.log(`🔍 AI Verifier result: ${aiVerification.approved ? "✅ APPROVED" : "❌ REJECTED"} — ${aiVerification.reason}`);
-  } catch (verifyErr: any) {
+  } catch (verifyErr: unknown) {
     console.warn("⚠️ verifyBlog() threw — defaulting post to pending for manual review:", verifyErr);
     aiVerification = { approved: false, reason: "Verifier timeout — queued for manual review." };
   }
 
   // Never auto-publish generated copy. Queue for a human. Live blogs should be worth reading.
   const finalStatus       = "pending";
-  const finalPublishedAt  = undefined;
 
   // ── 5. VISUAL SEO & IMAGE GENERATION ──
-  const safePrompt        = verifiedBlogData.imagePrompt.replace(/[^a-zA-Z0-9 ]/g, "").trim().split(" ").slice(0, 6).join(" ");
+  const safePrompt        = (verifiedBlogData.imagePrompt ?? "elegant event venue").replace(/[^a-zA-Z0-9 ]/g, "").trim().split(" ").slice(0, 6).join(" ");
   const visualAesthetic   = "luxury architectural interior photography, elegant Indian event space, cinematic lighting, NO TEXT, NO PEOPLE";
   const encodedPrompt     = encodeURIComponent(`${safePrompt}, ${visualAesthetic}`);
   const seed              = Math.floor(Math.random() * 100000);
   const dynamicCoverImage = `https://gen.pollinations.ai/image/${encodedPrompt}?width=1200&height=630&model=flux&seed=${seed}`;
 
   // ── 6. ATOMIC DATABASE PUBLISH (Postgres via Drizzle) ──
-  const currentDateISO = new Date().toISOString();
 
   try {
     const id = await createBlog({
@@ -179,10 +199,8 @@ export async function GET(request: Request) {
       excerpt:         verifiedBlogData.excerpt,
       body:            verifiedBlogData.body,
       coverImage:      dynamicCoverImage,
-      category:        (["Venue Guide","Wedding Tips","Corporate Events","Travel & Stays",
-                          "Host Guide","Platform Updates","City Spotlights"] as const)
-                          .includes(verifiedBlogData.category as any)
-                          ? (verifiedBlogData.category as any) : "Venue Guide",
+      category:        BLOG_CATEGORIES.includes(verifiedBlogData.category)
+                          ? (verifiedBlogData.category as BlogCategory) : "Venue Guide",
       status:          finalStatus,
       authorName:      verifiedBlogData.authorName || "Citiviser Editorial",
       authorUid:       "system:auto-blog",
@@ -204,8 +222,10 @@ export async function GET(request: Request) {
       city:             targetCity,
       attemptsRequired: attempts,
     });
-  } catch (error: any) {
-    console.error("Critical Publishing Phase Failure:", error);
-    return NextResponse.json({ error: "Publishing phase failed.", details: error.message ?? String(error) }, { status: 500 });
+  } catch (error: unknown) {
+    return NextResponse.json(
+      { error: toActionError(error, "Publishing phase failed.", "cron.autoBlog") },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    );
   }
 }

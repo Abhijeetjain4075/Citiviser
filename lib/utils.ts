@@ -2,6 +2,7 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge }               from "tailwind-merge";
 import slugify                   from "slugify";
+import { PLATFORM_ADVANCE_PERCENTAGE } from "@/lib/bookingPolicy";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -78,7 +79,9 @@ export function canonicalUtr(utr: string): string {
 }
 
 export function calcBookingAmounts(totalAmount: number) {
-  const advanceAmount = Math.round(totalAmount * 0.20);
+  // Single source of truth for the split (lib/bookingPolicy.ts) — the same
+  // constant submitUTR stores, so the ledger and the helper cannot drift.
+  const advanceAmount = Math.round((totalAmount * PLATFORM_ADVANCE_PERCENTAGE) / 100);
   const balanceAmount = totalAmount - advanceAmount;
   // FIX: platformFee was calculated at 10% (totalAmount * 0.10) but
   // types/index.ts declares `type SystemPlatformFee = 0` — meaning Citiviser's

@@ -1,5 +1,5 @@
 // db/repo/blogs.ts — Blog content data access
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { dbAtomic, getDb } from "../client";
 import { assertBlogPublicationAllowed } from "@/lib/blogPublicationPolicy";
 import { blogs } from "../schema";
@@ -97,7 +97,7 @@ export async function updateBlog(id: string, patch: Partial<CreateBlogInput> & {
       });
     }
 
-    const update: any = { ...patch, updatedAt: new Date() };
+    const update: Partial<typeof blogs.$inferInsert> = { ...patch, updatedAt: new Date() };
     if (patch.status === "published") {
       update.publishedAt = new Date();
     }
@@ -113,7 +113,7 @@ export async function softDeleteBlog(id: string) {
   const db = getDb();
   await db
     .update(blogs)
-    .set({ deletedAt: new Date(), status: "rejected" as any })
+    .set({ deletedAt: new Date(), status: "rejected" })
     .where(eq(blogs.id, id));
 }
 
@@ -123,7 +123,7 @@ export async function getBlogById(id: string) {
   return rows[0] ?? null;
 }
 
-export async function getAdjacentBlogs(publishedAt: Date | string, id: string) {
+export async function getAdjacentBlogs(publishedAt: Date | string, _id: string) {
   const db = getDb();
   const { and, lt, gt, asc, desc } = await import("drizzle-orm");
   const ts = publishedAt instanceof Date ? publishedAt : new Date(publishedAt);
@@ -135,7 +135,7 @@ export async function getAdjacentBlogs(publishedAt: Date | string, id: string) {
       .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt), gt(blogs.publishedAt, ts)))
       .orderBy(asc(blogs.publishedAt)).limit(1),
   ]);
-  return { prev: (prevRows[0] ?? null) as any, next: (nextRows[0] ?? null) as any };
+  return { prev: prevRows[0] ?? null, next: nextRows[0] ?? null };
 }
 
 export async function getBlogBySlug(slug: string) {
@@ -150,8 +150,10 @@ export async function getBlogBySlug(slug: string) {
 
 export async function listPublishedBlogs(filter: { category?: string; limit?: number; offset?: number } = {}) {
   const db = getDb();
-  const conds: any[] = [eq(blogs.status, "published"), isNull(blogs.deletedAt)];
-  if (filter.category) conds.push(eq(blogs.category, filter.category as any));
+  const conds: SQL[] = [eq(blogs.status, "published"), isNull(blogs.deletedAt)];
+  if (filter.category) {
+    conds.push(eq(blogs.category, filter.category as typeof blogs.category.enumValues[number]));
+  }
   return db
     .select()
     .from(blogs)
@@ -160,6 +162,21 @@ export async function listPublishedBlogs(filter: { category?: string; limit?: nu
     .limit(filter.limit ?? 50)
     .offset(filter.offset ?? 0);
 }
+/**
+ * Slug-only projection for sitemap / IndexNow sweeps. Keeps the SEO sweep from
+ * loading every full article row (body included) into memory.
+ */
+export async function listPublishedBlogSlugs(limit = 2500) {
+  const db = getDb();
+  const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 2500, 2500));
+  return db
+    .select({ slug: blogs.slug })
+    .from(blogs)
+    .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt)))
+    .orderBy(desc(blogs.publishedAt))
+    .limit(safeLimit);
+}
+
 /** Atomic view-count increment. */
 export async function incrementBlogViews(id: string): Promise<void> {
   try {

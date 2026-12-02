@@ -3,23 +3,23 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { dbAtomic } from "@/db/client";
 import { venues } from "@/db/schema";
 import { createVenue as repoCreateVenue } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
-import { makeSlug } from "@/lib/utils";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
 import { pingWebSubHub } from "@/lib/rankEngine";
 import { audit } from "@/lib/audit";
-import type { ActionResult } from "@/types";
+import type { ActionResult, VenueCategory } from "@/types";
 import { z } from "zod";
 import { promoteHostRole } from "@/lib/hostRole";
 import { Schemas } from "@/lib/validation";
 import { checkRateLimit } from "@/db/repo/rateLimit";
+import { toActionError } from "@/lib/actionErrors";
+import { isAllowedImageUrl } from "@/lib/imageHosts";
 
 const VenueSchema = z.object({
   propertyName:      z.string().trim().min(5,  "Property name must be at least 5 characters"),
@@ -31,7 +31,10 @@ const VenueSchema = z.object({
   state:             z.string().trim().min(2,  "State is required"),
   pincode:           z.string().trim().regex(/^\d{6}$/, "Invalid pincode — must be 6 digits"),
   price:             z.coerce.number().min(500, "Price must be at least ₹500"),
-  advancePercentage: z.coerce.number().min(1).max(100).default(20),
+  // NOTE: no advancePercentage. The advance is a platform constant
+  // (lib/bookingPolicy.ts PLATFORM_ADVANCE_PERCENTAGE); the old schema
+  // validated a form field that no UI rendered and that was then discarded —
+  // a false promise that the host could set their own advance split.
   minGuestCapacity:  z.coerce.number().min(1).default(1),
   maxGuestCapacity:  z.coerce.number().min(1, "Maximum capacity is required"),
   amenities:         z.array(z.string().trim().max(60)).max(30).default([]),
@@ -42,26 +45,11 @@ const VenueSchema = z.object({
   upiId:             Schemas.upiId,
 });
 
-// Only https image URLs on allowlisted hosts (matches next.config remotePatterns).
-const IMAGE_HOSTS = [
-  "firebasestorage.googleapis.com", "storage.googleapis.com",
-  "lh3.googleusercontent.com", "lh4.googleusercontent.com",
-  "lh5.googleusercontent.com", "lh6.googleusercontent.com",
-  "res.cloudinary.com", "images.unsplash.com", "www.gstatic.com",
-  "gen.pollinations.ai",
-];
-function isAllowedImageHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  return IMAGE_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
-}
+// Only https image URLs on allowlisted hosts. The allowlist lives in
+// lib/imageHosts.ts — one definition, shared with next.config remotePatterns,
+// the host listings API, the blog cover resolver and image analysis.
 function isSafeHttpsUrl(value: string | null | undefined): boolean {
-  if (!value || typeof value !== "string") return false;
-  try {
-    const u = new URL(value);
-    return u.protocol === "https:" && isAllowedImageHost(u.hostname);
-  } catch {
-    return false;
-  }
+  return isAllowedImageUrl(value);
 }
 
 export async function createVenue(
@@ -83,7 +71,6 @@ export async function createVenue(
     state:            formData.get("state")?.toString()            || "",
     pincode:          formData.get("pincode")?.toString()          || "",
     price:            formData.get("price"),
-    advancePercentage: formData.get("advancePercentage") ?? "20",
     minGuestCapacity: formData.get("minGuestCapacity") ?? "1",
     maxGuestCapacity: formData.get("maxGuestCapacity") || formData.get("capacity"),
     amenities,
@@ -121,6 +108,42 @@ export async function createVenue(
     // synchronized before any host inventory write. A failure blocks listing
     // creation so the new host is not left with an unusable customer session.
     await promoteHostRole(caller.uid, caller.isAdmin, caller.email);
+
+    // Listing-creation quota. Previously only the optional AI enhancement
+    // sub-call was throttled while the listing write itself was unlimited, so
+    // any verified account could create unbounded `pending` venues (each of
+    // which also notifies the admin inbox). Fail closed: a Postgres-backed
+    // limiter that cannot answer must not open the write path.
+    const listingHeaders = await headers();
+    const listingIp = (
+      listingHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+      listingHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      listingHeaders.get("x-real-ip") ||
+      "unknown"
+    ).slice(0, 45);
+    const [accountListingLimit, ipListingLimit] = await Promise.all([
+      checkRateLimit({
+        key: `venue:create:account:${caller.uid}`,
+        max: 5,
+        windowMs: 24 * 60 * 60 * 1000,
+        failClosed: true,
+      }),
+      checkRateLimit({
+        key: `venue:create:ip:${listingIp}`,
+        max: 10,
+        windowMs: 24 * 60 * 60 * 1000,
+        failClosed: true,
+      }),
+    ]);
+    if (accountListingLimit.backendUnavailable || ipListingLimit.backendUnavailable) {
+      return { success: false, error: "Listing submission protection is temporarily unavailable. Please retry shortly." };
+    }
+    if (!accountListingLimit.allowed) {
+      return { success: false, error: "You have submitted 5 listings in the last 24 hours. Please wait before adding another." };
+    }
+    if (!ipListingLimit.allowed) {
+      return { success: false, error: "Too many listing submissions from this network today. Please try again tomorrow." };
+    }
 
     // AI enhancement is optional, but every paid model call must consume the
     // same distributed account/IP budget as POST /api/enhance-listing.
@@ -175,7 +198,7 @@ export async function createVenue(
     const venueId = await repoCreateVenue({
       ownerUid:          data.ownerUid,
       propertyName:      data.propertyName,
-      propertyType:      data.category as any,
+      propertyType:      data.category as VenueCategory,
       address:           data.location,
       city:              data.city,
       state:             data.state,
@@ -224,7 +247,7 @@ export async function createVenue(
             link:    "/admin",
           });
         }
-      } catch (adminLookupErr: any) {
+      } catch (adminLookupErr: unknown) {
         console.warn("[Venue Engine] Could not resolve admin UID for venue-review notification:", adminLookupErr);
       }
     }
@@ -233,7 +256,7 @@ export async function createVenue(
   } catch (e: unknown) {
     return {
       success: false,
-      error: e instanceof Error ? e.message : "Venue submission failed.",
+      error: toActionError(e, "Venue submission failed.", "venue.create"),
     };
   }
 }
@@ -248,7 +271,10 @@ export async function updateVenueStatus(
     const db = getDb();
     await db
       .update(venues)
-      .set({ status, updatedAt: new Date() })
+      // `verified` is the column the public listing badge renders from, as the
+      // record of an admin decision. Approving (publishing) is that decision;
+      // rejecting/inactivating withdraws it.
+      .set({ status, verified: status === "published", updatedAt: new Date() })
       .where(eq(venues.id, venueId));
 
     await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "venue.status", target: { type: "venue", id: venueId }, metadata: { status } });
@@ -256,7 +282,7 @@ export async function updateVenueStatus(
     revalidatePath("/venues");
     return { success: true };
   } catch (e: unknown) {
-    return { success: false, error: e instanceof Error ? e.message : "Update failed." };
+    return { success: false, error: toActionError(e, "Update failed.", "venue.updateStatus") };
   }
 }
 

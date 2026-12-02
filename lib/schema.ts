@@ -1,4 +1,5 @@
 import { getBaseUrl } from "@/lib/site";
+import type { Venue } from "@/types";
 const BASE_URL = getBaseUrl();
 
 // ── 1. CORE ORGANIZATION (E-E-A-T & Brand Authority) ──
@@ -23,7 +24,7 @@ export const getOrganizationSchema = () => ({
 });
 
 // ── 2. VENUE / ACCOMMODATION (For Search Pages & Individual Listings) ──
-export const getVenueSchema = (venue: any) => ({
+export const getVenueSchema = (venue: Venue) => ({
   "@context": "https://schema.org",
   "@type": "Accommodation",
   "name": venue.propertyName,
@@ -48,7 +49,7 @@ export const getVenueSchema = (venue: any) => ({
     "price": venue.price,
     "seller": { "@type": "Organization", "name": "Citiviser" }
   },
-  ...(venue.rating > 0 && Number(venue.reviewCount) > 0 && {
+  ...((venue.rating ?? 0) > 0 && Number(venue.reviewCount ?? 0) > 0 && {
     "aggregateRating": {
       "@type": "AggregateRating",
       "ratingValue": venue.rating,

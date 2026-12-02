@@ -6,7 +6,6 @@
 // rate limiting. The `reset_at` window is computed at the DB level.
 
 import { createHash } from "node:crypto";
-import { sql } from "drizzle-orm";
 import { getSql } from "../client";
 
 export interface RateLimitOptions {

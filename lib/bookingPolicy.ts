@@ -1,3 +1,14 @@
+/**
+ * Platform-wide advance percentage (advance / total), locked by product
+ * design — mirrored by `SystemAdvancePercentage` in types/index.ts.
+ *
+ * There is no per-venue advance column in the schema; the venue form used to
+ * validate and then silently discard an `advancePercentage` field, and
+ * submitUTR hard-coded the same number in place. Both now read this constant,
+ * so the booking ledger can never disagree with the published policy.
+ */
+export const PLATFORM_ADVANCE_PERCENTAGE = 20;
+
 const INDIA_OFFSET_MINUTES = 5 * 60 + 30;
 const HOUR_MS = 60 * 60 * 1000;
 

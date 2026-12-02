@@ -11,6 +11,7 @@ import { getDb } from "@/db/client";
 import { venues } from "@/db/schema";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { VENUE_CATEGORIES } from "@/lib/utils";
+import type { VenueCategory } from "@/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,7 +46,14 @@ const PUBLIC_COLUMNS = {
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
-  const limit = Math.min(Number(sp.get("limit") ?? 12) || 12, 50);
+  // Clamp to a positive integer. A bare `Math.min(Number(x) || 12, 50)` let
+  // negative values (`?limit=-5`) and fractions reach Postgres, which rejects
+  // them ("LIMIT must not be negative" / invalid bigint) and returned a 500
+  // for a trivially reachable URL.
+  const parsedLimit = Number.parseInt(sp.get("limit") ?? "12", 10);
+  const limit = Number.isFinite(parsedLimit)
+    ? Math.min(Math.max(parsedLimit, 1), 50)
+    : 12;
   try {
     const db = getDb();
     // Directory parity: published AND claimed. Unclaimed scrapes (ownerUid
@@ -55,7 +63,7 @@ export async function GET(req: NextRequest) {
     const city = sp.get("city");
     const category = sp.get("category");
     if (city) conds.push(eq(venues.city, city.slice(0, 80)));
-    if (category && VALID_CATEGORIES.has(category)) conds.push(eq(venues.propertyType, category as any));
+    if (category && VALID_CATEGORIES.has(category)) conds.push(eq(venues.propertyType, category as VenueCategory));
     const result = await db
       .select(PUBLIC_COLUMNS)
       .from(venues)

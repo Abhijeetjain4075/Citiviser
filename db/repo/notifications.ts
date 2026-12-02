@@ -6,7 +6,7 @@
 
 import { eq, and, desc, sql } from "drizzle-orm";
 import { getDb } from "../client";
-import { notifications, users } from "../schema";
+import { notifications } from "../schema";
 import { generateId } from "@/lib/id";
 
 export interface NotificationPayload {
@@ -120,7 +120,7 @@ export interface CreateErrorLogInput {
   userAgent?: string | null;
   ip?:        string | null;
   userId?:    string | null;
-  extra?:     any;
+  extra?:     Record<string, unknown>;
 }
 
 export async function createErrorLog(input: CreateErrorLogInput): Promise<string> {
