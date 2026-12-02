@@ -5,13 +5,12 @@
  * - Cloudinary uploads unchanged
  */
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { formatINR } from "@/lib/utils";
 import Image from "next/image";
-import { Upload, CheckCircle, X, AlertCircle, Sparkles, Trash2, Loader2, Building2, ChevronRight, MapPin, ShieldCheck, Wallet, Lock } from "lucide-react";
-import * as RankEngine from "@/lib/rankEngine";
+import { Upload, CheckCircle, X, AlertCircle, Loader2, Building2, MapPin, Lock } from "lucide-react";
 
 const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
 const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
@@ -86,8 +85,8 @@ export default function HostListingsPage() {
       if (!res.ok) throw new Error("Failed to load listings");
       const data = await res.json();
       setVenues(data.venues ?? []);
-    } catch (e: any) {
-      setError(e.message ?? "Failed to load listings");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to load listings");
     } finally {
       setLoading(false);
     }
@@ -100,7 +99,7 @@ export default function HostListingsPage() {
     setError(null);
     try {
       const target = venues.find(v => v.id === venueId);
-      const existing = ((target?.images as any[]) ?? []).length;
+      const existing = ((target?.images ?? []) ?? []).length;
       const picked = Array.from(files).slice(0, Math.max(0, 10 - existing));
       if (picked.length < files.length) {
         setError("Gallery holds 10 photos max — extras skipped.");
@@ -110,7 +109,7 @@ export default function HostListingsPage() {
         const { secureUrl } = await uploadToCloudinary(f, `citiviser/venues/${venueId}`);
         newUrls.push(secureUrl);
       }
-      const merged = [...((target?.images as any[]) ?? []), ...newUrls];
+      const merged = [...((target?.images ?? []) ?? []), ...newUrls];
       const needsCover = !(target?.coverImage) && merged.length > 0;
       const res = await fetch("/api/host/listings", {
         method: "PATCH",
@@ -120,8 +119,8 @@ export default function HostListingsPage() {
       if (!res.ok) throw new Error("Failed to save image URLs");
       setVenues(prev => prev.map(v => v.id === venueId ? { ...v, images: merged, coverImage: needsCover ? merged[0] : v.coverImage } : v));
       setSuccess(`Uploaded ${newUrls.length} image(s).`);
-    } catch (e: any) {
-      setError(e.message ?? "Upload failed");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Upload failed");
     } finally {
       setUploading(null);
     }
@@ -130,7 +129,7 @@ export default function HostListingsPage() {
   const handleRemove = async (venueId: string, url: string) => {
     if (!window.confirm("Remove this image from the listing?")) return;
     const target = venues.find(v => v.id === venueId);
-    const next = ((target?.images as any[]) ?? []).filter((u: string) => u !== url);
+    const next = ((target?.images ?? []) ?? []).filter((u: string) => u !== url);
     const res = await fetch("/api/host/listings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -193,7 +192,7 @@ export default function HostListingsPage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
-                  {((v.images as any[]) ?? []).slice(0, 8).map((url: string) => (
+                  {((v.images ?? []) ?? []).slice(0, 8).map((url: string) => (
                     <div key={url} className="relative aspect-square rounded overflow-hidden bg-slate-100">
                       <Image src={url} alt={v.propertyName} fill className="object-cover" sizes="200px" />
                       <button onClick={() => handleRemove(v.id, url)} aria-label={`Remove image from ${v.propertyName}`} className="absolute top-1 right-1 bg-rose-600 text-white p-1 rounded-full">

@@ -42,10 +42,9 @@ function safeCdata(str: string): string {
 }
 
 // 🛡️ Robust Date Parser
-function parseSafeDate(val: any, fallbackDate = new Date()): Date {
+function parseSafeDate(val: unknown, fallbackDate = new Date()): Date {
   if (!val) return fallbackDate;
-  if (typeof val.toDate === 'function') return val.toDate(); // Firebase Timestamp
-  const d = new Date(val);
+  const d = val instanceof Date ? val : new Date(String(val));
   return isNaN(d.getTime()) ? fallbackDate : d;
 }
 
@@ -92,18 +91,15 @@ export async function GET() {
 
     // ── 3. PARALLEL OMNI-FETCH (Bypasses Composite Index Crashes) ─────────────
     // Fetch Blogs, Venues (Active + Unclaimed Scraped), and System Settings
-    const [blogsSnap, venuesSnap, settingsSnap] = await Promise.all([
+    const [blogsSnap, venuesSnap] = await Promise.all([
       listPublishedBlogs({ limit: 100 }),
       // Published + claimed only: unclaimed scrapes must not ship as feed items.
       listVenues({ status: "published", limit: 200 }),
-      // system_settings not yet ported
-      Promise.resolve(null)
     ]);
 
     // ── 4. INJECT STATIC FOUNDATION PAGES ─────────────────────────────────────
     // We hardcode the architectural core of the site so Google never loses them.
     const platformLaunchDate = now;
-    const guidelinesData: { updatedAt?: Date } = {};
     const policiesUpdatedDate = now;
 
     const staticPages = [
@@ -117,7 +113,7 @@ export async function GET() {
       { id: 'privacy', title: "Privacy Policy", link: `${baseUrl}/privacy`, desc: "How Citiviser collects and uses information for accounts, listings, and bookings.", cat: "Legal", date: policiesUpdatedDate },
     ];
 
-    staticPages.forEach((page: any) => {
+    staticPages.forEach((page) => {
       feedItems.push({
         id: page.id, title: page.title, link: page.link, date: page.date,
         author: "Citiviser", category: page.cat, description: page.desc, image: `${baseUrl}/logo.png`
@@ -128,7 +124,7 @@ export async function GET() {
     // POSTGRES ROWS — `doc.data()` was a leftover Firestore call that threw
     // and silently emptied the feed (0 entries live).
     // Verified green 2026-09-25: blog detail pages render (sanitizer fixed).
-    blogsSnap.forEach((b: any) => {
+    blogsSnap.forEach((b) => {
       if (!b?.slug) return;
       feedItems.push({
         id: b.id,
@@ -143,10 +139,10 @@ export async function GET() {
     });
 
     // ── 6. INJECT DYNAMIC VENUES (Active & Scraped) ───────────────────────────
-    venuesSnap.forEach((v: any) => {
+    venuesSnap.forEach((v) => {
       if (!v?.slug) return;
       const city = v.city || 'India';
-      const type = (v as any).propertyType || (v as any).category || 'Event Venue';
+      const type = v.propertyType || 'Event Venue';
       const statusStr = "Published listing";
 
       feedItems.push({
@@ -168,7 +164,7 @@ export async function GET() {
     // We cap at 150 items. This allows maximum indexation without bloating the XML payload past Google's limits.
     const finalItems = feedItems.slice(0, 150);
 
-    finalItems.forEach((item: any) => {
+    finalItems.forEach((item) => {
       const cleanLink = escapeXmlAttribute(item.link);
       const cleanImage = escapeXmlAttribute(item.image);
 
@@ -189,7 +185,7 @@ export async function GET() {
       </item>`;
     });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[feed.xml] Critical Omni-Channel Generation Error:", error);
     // Silent fail protection: Ensures the feed doesn't completely 500 error if Firebase blips
   }

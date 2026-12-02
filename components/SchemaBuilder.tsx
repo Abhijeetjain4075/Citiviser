@@ -1,4 +1,3 @@
-import React from 'react';
 import { 
   generateGodLevelSchema, 
   generateCityFAQs, 
@@ -28,7 +27,6 @@ interface BuilderProps {
 
 export default function SchemaBuilder({ type, data, items }: BuilderProps) {
   const schemaPayloads: Record<string, unknown>[] = [];
-  const domain = process.env.NEXT_PUBLIC_BASE_URL || "https://citiviser.vercel.app";
 
   switch (type) {
     // ── DIRECTORIES & PSEO HUBS (ItemList & FAQ Integration) ──────────────

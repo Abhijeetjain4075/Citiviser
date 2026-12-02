@@ -42,31 +42,25 @@ interface ExtendedBlog extends Blog {
   authorBio?: string;
 }
 
-const DEFAULT_IMAGES: Record<string, string> = {
-  "Wedding Tips": "https://images.unsplash.com/photo-1519225421980-715cb0215aed?q=80&w=1200&auto=format&fit=crop",
-  "Corporate Events": "https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=1200&auto=format&fit=crop",
-  "Travel & Stays": "https://images.unsplash.com/photo-1566073771259-6a8506099945?q=80&w=1200&auto=format&fit=crop",
-  "Venue Guide": "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?q=80&w=1200&auto=format&fit=crop",
-  "Default": "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&w=1200&auto=format&fit=crop",
-};
-
 // ── UTILITIES & CRITICAL SAFETIES ────────────────────────────────────────────
-function getSafeDate(val: any): string {
+function getSafeDate(val: unknown): string {
   if (!val) return new Date().toISOString();
-  if (val.toDate && typeof val.toDate === "function") return val.toDate().toISOString();
-  const d = new Date(val);
+  const d = val instanceof Date ? val : new Date(String(val));
   return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
 // Recursive Flattener (Prevents ReactMarkdown crashes)
-const flattenText = (text: any): string => {
+const flattenText = (text: unknown): string => {
   if (typeof text === 'string') return text;
   if (Array.isArray(text)) return text.map(flattenText).join('');
-  if (text && typeof text === 'object' && text.props && text.props.children) return flattenText(text.props.children);
+  if (text && typeof text === 'object' && 'props' in text) {
+    const children = (text as { props?: { children?: unknown } }).props?.children;
+    if (children) return flattenText(children);
+  }
   return '';
 };
 
-const toId = (text: any) => flattenText(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const toId = (text: unknown) => flattenText(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /**
  * Detect and strip the common leading indentation across a block of
@@ -131,22 +125,28 @@ const getBlog = cache(async (slug: string): Promise<ExtendedBlog | null> => {
     id: data.id,
     publishedAt: getSafeDate(data.publishedAt || data.createdAt),
     updatedAt: getSafeDate(data.updatedAt || data.createdAt),
-    coverImage: resolveCover(data.coverImage, (data as any).category, data.slug),
+    coverImage: resolveCover(data.coverImage, data.category, data.slug),
   } as unknown as ExtendedBlog;
 });
 
 const getRelatedPosts = cache(async (category: string, currentId: string): Promise<Blog[]> => {
   try {
     const rows = await listPublishedBlogs({ category, limit: 4 });
-    return rows.filter((d: any) => d.id !== currentId).slice(0, 3).map((d: any) => ({ id: d.id, ...d } as Blog));
+    return rows.filter((d) => d.id !== currentId).slice(0, 3).map((d) => ({ ...d } as Blog));
   } catch { return []; }
 });
 
-const getPrevNextBlogs = cache(async (blog: ExtendedBlog): Promise<{ prev: Blog | null; next: Blog | null }> => {
+// Only the fields the pager renders; avoids carrying whole article bodies
+// (and their nullable column types) through the RSC boundary.
+type AdjacentSummary = { slug: string; title: string } | null;
+const getPrevNextBlogs = cache(async (blog: ExtendedBlog): Promise<{ prev: AdjacentSummary; next: AdjacentSummary }> => {
   try {
     if (!blog.publishedAt) return { prev: null, next: null };
     const { getAdjacentBlogs } = await import("@/db/repo/blogs");
-    return await getAdjacentBlogs(blog.publishedAt, blog.id);
+    const adjacent = await getAdjacentBlogs(blog.publishedAt, blog.id);
+    const summarize = (row: { slug: string; title: string } | null): AdjacentSummary =>
+      row ? { slug: row.slug, title: row.title } : null;
+    return { prev: summarize(adjacent.prev), next: summarize(adjacent.next) };
   } catch { return { prev: null, next: null }; }
 });
 
@@ -171,7 +171,7 @@ async function buildBlogMetadata({ params }: Props): Promise<Metadata> {
     urlPath: `/blog/${blog.slug}`,
     imagePath: blog.coverImage,
     type: "article",
-    keywords: [...(Array.isArray(blog.tags) ? blog.tags : []), blog.category || "Event Planning", "Citiviser Venue Guide"],
+    keywords: [...(Array.isArray(blog.seoKeywords) ? blog.seoKeywords : []), blog.category || "Event Planning", "Citiviser Venue Guide"],
     publishedTime: blog.publishedAt as string,
     modifiedTime: blog.updatedAt as string,
     authorName: blog.authorName || "Citiviser Editorial",
@@ -188,7 +188,7 @@ export default async function BlogDetailPage({ params }: Props) {
     getPrevNextBlogs(blog)
   ]);
 
-  const readTime = blog.readTime || calcReadTime(blog.body || "");
+  const readTime = blog.readTimeMin || calcReadTime(blog.body || "");
   const faqs = blog.body ? extractFAQs(blog.body) : [];
   const toc = blog.body ? extractTOC(blog.body) : [];
   const canonicalUrl = `${BASE_URL}/blog/${blog.slug}`;
@@ -220,7 +220,7 @@ export default async function BlogDetailPage({ params }: Props) {
   });
 
   const faqSchema = faqs.length > 0 ? generateGodLevelSchema({
-    type: "FAQ", urlPath: `/blog/${blog.slug}`, faqs: faqs.map((f: any) => ({ question: f.q, answer: f.a }))
+    type: "FAQ", urlPath: `/blog/${blog.slug}`, faqs: faqs.map((f) => ({ question: f.q, answer: f.a }))
   }) : null;
 
   return (
@@ -242,7 +242,7 @@ export default async function BlogDetailPage({ params }: Props) {
           {blog.coverImage && (
             <Image 
               src={blog.coverImage} 
-              alt={blog.coverImageAlt || blog.title} 
+              alt={blog.title} 
               fill 
               className="object-cover opacity-60 mix-blend-overlay" 
               priority 
@@ -333,14 +333,14 @@ export default async function BlogDetailPage({ params }: Props) {
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{
-                      h2: ({node, children, ...props}) => <h2 id={toId(children)} className="text-2xl md:text-3xl text-slate-900 mt-16 mb-6 border-l-4 border-blue-600 pl-5 scroll-mt-28" {...props}>{children}</h2>,
-                      h3: ({node, children, ...props}) => <h3 id={toId(children)} className="text-xl md:text-2xl text-slate-800 mt-12 mb-4 scroll-mt-28" {...props}>{children}</h3>,
+                      h2: ({children, ...props}) => <h2 id={toId(children)} className="text-2xl md:text-3xl text-slate-900 mt-16 mb-6 border-l-4 border-blue-600 pl-5 scroll-mt-28" {...props}>{children}</h2>,
+                      h3: ({children, ...props}) => <h3 id={toId(children)} className="text-xl md:text-2xl text-slate-800 mt-12 mb-4 scroll-mt-28" {...props}>{children}</h3>,
                       // SEO PROTECT: External Link Shield
-                      a: ({node, href, children, ...props}) => {
+                      a: ({href, children, ...props}) => {
                         const isExternal = href?.startsWith('http') && !href.includes('citiviser');
                         return <a href={href} className="text-blue-600 underline decoration-2 underline-offset-4 hover:text-blue-800 transition-colors font-semibold" {...(isExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})} {...props}>{children}</a>
                       },
-                      blockquote: ({node, ...props}) => <blockquote className="border-l-4 border-slate-300 bg-slate-50 pl-6 py-5 rounded-r-2xl italic text-slate-700 my-10 shadow-sm" {...props} />
+                      blockquote: ({...props}) => <blockquote className="border-l-4 border-slate-300 bg-slate-50 pl-6 py-5 rounded-r-2xl italic text-slate-700 my-10 shadow-sm" {...props} />
                     }}
                   >
                     {/*
@@ -422,7 +422,7 @@ export default async function BlogDetailPage({ params }: Props) {
           <section className="mt-20 pt-16 border-t border-slate-200" aria-label="Explore Destinations">
             <h2 className="text-2xl font-bold text-slate-900 mb-8 text-center">Plan Your Next Event</h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto">
-              {TARGET_CITIES.slice(0, 8).map((city: any) => {
+                                  {TARGET_CITIES.slice(0, 8).map((city) => {
                 const links = getSpiderwebLinks(city, VENUE_CATEGORIES_SEO[0]);
                 const primaryLink = links[0];
                 return (
@@ -447,7 +447,7 @@ export default async function BlogDetailPage({ params }: Props) {
                 <Link href="/blog" className="text-sm font-bold text-blue-600 hover:underline decoration-2 underline-offset-4">View All →</Link>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                {related.map((r: any) => (
+                                      {related.map((r) => (
                   <Link
                     key={r.id}
                     href={`/blog/${r.slug || r.id}`}

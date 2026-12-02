@@ -86,7 +86,7 @@ export default function HostQuoteGateway() {
         setLead(fetchedLead as Lead);
         setVenue(fetchedVenue as Venue);
         setLoading(false);
-      } catch (err: any) {
+      } catch {
         setError("Failed to load the inquiry. Please try again.");
         setLoading(false);
       }
@@ -115,9 +115,9 @@ export default function HostQuoteGateway() {
       if (!result.success) throw new Error(result.error || "Failed to submit quote.");
 
       setGatewayStatus("success");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      setError(err?.message || "Failed to submit quote. Please try again.");
+      setError(err instanceof Error ? err.message : "Failed to submit quote. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -219,10 +219,10 @@ export default function HostQuoteGateway() {
               <div className="col-span-2 pt-4 border-t border-slate-800">
                 <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-3"><MapPin className="w-3.5 h-3.5" /> Event Rules</p>
                 <div className="flex flex-wrap gap-2">
-                  {(lead as any).message?.includes("DJ")      && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">DJ Required</span>}
-                  {(lead as any).message?.includes("Alcohol")   && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">Alcohol Served</span>}
-                  {(lead as any).message?.includes("Outside catering") && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">Outside Catering</span>}
-                  {!(lead as any).message?.includes("DJ") && !(lead as any).message?.includes("Alcohol") && !(lead as any).message?.includes("Outside catering") && <span className="text-slate-500 text-[11px] font-bold uppercase tracking-wider">Standard Parameters</span>}
+                  {lead.message?.includes("DJ")      && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">DJ Required</span>}
+                  {lead.message?.includes("Alcohol")   && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">Alcohol Served</span>}
+                  {lead.message?.includes("Outside catering") && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">Outside Catering</span>}
+                  {!lead.message?.includes("DJ") && !lead.message?.includes("Alcohol") && !lead.message?.includes("Outside catering") && <span className="text-slate-500 text-[11px] font-bold uppercase tracking-wider">Standard Parameters</span>}
                 </div>
               </div>
             </div>

@@ -46,11 +46,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // ── 3. DATA ENGINE: BULLETPROOF DATE PARSING ─────────────────────────────────
-function getIsoDate(dateField: any): string {
+function getIsoDate(dateField: unknown): string {
   if (!dateField) return new Date().toISOString();
-  if (typeof dateField.toDate === 'function') return dateField.toDate().toISOString();
-  if (dateField._seconds) return new Date(dateField._seconds * 1000).toISOString();
-  const d = new Date(dateField);
+  const d = dateField instanceof Date ? dateField : new Date(String(dateField));
   return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
@@ -69,7 +67,7 @@ async function getAnnouncements() {
   // "Platform Updates" category (the canonical home for official news)
   // or with title/subtitle containing "Announcement".
   const rows = await listPublishedBlogs({ limit: 50 });
-  return rows.filter((b: any) =>
+  return rows.filter((b) =>
     b.category === "Platform Updates" ||
     /announcement/i.test(b.title ?? "") ||
     /announcement/i.test(b.subtitle ?? "")

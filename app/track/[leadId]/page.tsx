@@ -48,7 +48,7 @@ export default async function GuestTrackingPortal({
 
   const level = getProgressLevel(lead.status);
   const shortId = lead.id.split("_")[2]?.toUpperCase() ?? lead.id.slice(-8).toUpperCase();
-  const quoteAmount = Number((lead as any).hostQuoteAmount ?? 0);
+  const quoteAmount = Number(lead.hostQuoteAmount ?? 0);
 
   return (
     <main className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 font-sans">
@@ -63,9 +63,9 @@ export default async function GuestTrackingPortal({
           {level >= 0 && (
             <div className="mt-4 flex flex-col items-center gap-2">
               <TrackRefreshButton />
-              {(lead as any).expiresAt && (lead.status === "quoted" || lead.status === "pending_utr") && (
+              {lead.expiresAt && (lead.status === "quoted" || lead.status === "pending_utr") && (
                 <p className="text-[11px] font-bold text-amber-700">
-                  Quote expires {new Date((lead as any).expiresAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} — complete payment before expiry.
+                  Quote expires {new Date(lead.expiresAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} — complete payment before expiry.
                 </p>
               )}
             </div>
@@ -78,7 +78,7 @@ export default async function GuestTrackingPortal({
           <dl className="grid grid-cols-2 gap-5 text-sm">
             <div>
               <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Venue</dt>
-              <dd className="font-bold text-slate-900 truncate">{(lead as any).venueName || "Selected venue"}</dd>
+              <dd className="font-bold text-slate-900 truncate">{lead.venueName || "Selected venue"}</dd>
             </div>
             <div>
               <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Event Date</dt>

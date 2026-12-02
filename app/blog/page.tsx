@@ -4,7 +4,7 @@
  * Programmatic Spiderweb Links, VSO/AEO Optimized, Enterprise UI.
  */
 
-import { Suspense, cache } from "react";
+import { cache } from "react";
 import type { Metadata }   from "next";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import BlogCard            from "@/components/BlogCard";
@@ -17,7 +17,6 @@ import Footer              from "@/components/Footer";
 import { 
   generateRankMetadata, 
   generateGodLevelSchema, 
-  compressPayload,
   getSpiderwebLinks,
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO,
@@ -99,9 +98,9 @@ interface Props { searchParams: Promise<{ category?: string }> }
     type: "ItemList",
     title: "Citiviser Venue & Event Insights",
     urlPath: "/blog",
-    items: blogs.slice(0, 10).map((b: any) => ({
+    items: blogs.slice(0, 10).map((b) => ({
       name: b.title,
-      url: `/blog/${(b as Blog & { slug?: string }).slug || b.id}`,
+      url: `/blog/${b.slug || b.id}`,
       image: b.coverImage
     }))
   });
@@ -140,7 +139,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
 
           {/* ── CATEGORY TABS (WCAG & VSO Navigation) ── */}
           <nav aria-label="Blog Categories" className="flex flex-wrap gap-3 mb-12 justify-center">
-            {CATEGORIES.map((cat: any) => {
+            {CATEGORIES.map((cat) => {
               const href   = cat === "All" ? "/blog" : `/blog?category=${encodeURIComponent(cat)}`;
               const active = (!activeCategory && cat === "All") || activeCategory === cat;
               return (
@@ -190,7 +189,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
               Browse city pages and current listings
             </h2>
             <div className="flex flex-wrap justify-center md:justify-start gap-3">
-              {TARGET_CITIES.map((city: any) => {
+              {TARGET_CITIES.map((city) => {
                 const links = getSpiderwebLinks(city, VENUE_CATEGORIES_SEO[0]);
                 const primaryLink = links[0]; // Automatically grabs "Banquet Halls in [City]"
                 

@@ -66,7 +66,7 @@ export default function GuestPage() {
     
     const res = await cancelBooking(fd);
     if (res.success) {
-      const info = (res as any).data;
+      const info = res.data;
       if (!info?.paymentVerified) {
         setCancelInfo("Cancelled. No payment is verified on this booking. If you transferred money to the host, contact them and your UPI provider about any refund.");
       } else if (info?.refundAmount > 0) {

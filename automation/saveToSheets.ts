@@ -45,12 +45,12 @@ export async function saveLeadToSheet(venueData: VenueLead, retries = 3): Promis
         console.log(`✅ [SUCCESS] Saved to Sheet: ${venueData.name} (${venueData.city})`);
         return true;
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.warn(`⚠️ [ATTEMPT ${attempt} FAILED] Could not save ${venueData.name}.`);
       
       // If we are on the final attempt, log the red alert and give up
       if (attempt === retries) {
-        console.error(`🚨 [FINAL ERROR] Lost lead ${venueData.name} after ${retries} tries. Error:`, error.message);
+        console.error(`🚨 [FINAL ERROR] Lost lead ${venueData.name} after ${retries} tries. Error:`, error instanceof Error ? error.message : String(error));
         return false;
       }
 

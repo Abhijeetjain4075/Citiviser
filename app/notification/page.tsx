@@ -63,7 +63,7 @@ function NotifCard({ notif, onRead }: { notif: Notification; onRead: (id: string
           {notif.title}
         </p>
         <p className="text-sm text-slate-500 leading-relaxed">
-          {notif.body}
+          {notif.message}
         </p>
       </div>
       {!notif.read && (

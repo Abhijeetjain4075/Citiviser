@@ -51,7 +51,7 @@ function NotificationItem({
           {notif.title}
         </p>
         <p className="text-xs text-slate-500 mt-0.5 leading-relaxed line-clamp-2">
-          {notif.body}
+          {notif.message}
         </p>
         <p className="text-[0.65rem] text-slate-400 font-semibold mt-1">
           {formatDate(notif.createdAt)}

@@ -36,7 +36,7 @@ const INVESTOR_POINTS = [
 
 export default function AboutClient() {
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   
   const [active, setActive] = useState<Tab>("guest");
   const [showLogin, setShowLogin] = useState(false);

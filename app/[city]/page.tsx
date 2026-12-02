@@ -43,8 +43,8 @@ function formatCityName(slug: string) {
 const getCityVenues = cache(async (cityName: string): Promise<Venue[]> => {
   try {
     const rows = await listVenues({ city: cityName, status: "published", limit: 100 });
-    return rows.map((v: any) => ({ ...v, id: v.id, status: v.status as Venue["status"] } as unknown as Venue));
-  } catch (error: any) {
+    return rows.map((v) => ({ ...v, id: v.id, status: v.status as Venue["status"] } as unknown as Venue));
+  } catch (error: unknown) {
     console.error(`[City Hub] Server Fetch Error for ${cityName}:`, error);
     return [];
   }
@@ -204,7 +204,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-16">
-            {venues.map((venue: any) => (
+            {venues.map((venue) => (
               <Link
                 href={`/venues/${venue.slug || venue.id}`}
                 key={venue.id}

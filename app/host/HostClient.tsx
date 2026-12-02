@@ -22,7 +22,6 @@ import {
   ShieldCheck, Wallet, Upload, Loader2, LayoutDashboard, Search
 } from "lucide-react";
 import * as RankEngine from "@/lib/rankEngine";
-import { generateGodLevelSchema } from "@/lib/rankEngine";
 
 const AMENITIES_LIST = ["Parking","AC","Catering","DJ Setup","Pool","WiFi","Power Backup","Security","Decor","Projector","Lawn","Stage","Valet","Bar","CCTV","Changing Room","Bridal Suite"];
 
@@ -137,7 +136,7 @@ function HostAcquisitionPortal() {
       if (!res.ok) throw new Error("Failed to load listings");
       const data = await res.json();
       setVenues((data.venues ?? []) as Venue[]);
-    } catch (e: any) { 
+    } catch (e: unknown) { 
       console.error(e); 
     } finally { setLoading(false); }
   }, [user]);
@@ -251,8 +250,8 @@ function HostAcquisitionPortal() {
       const tempFolder = `citiviser/venues/temp_${Date.now()}`;
       const { secureUrl } = await uploadToCloudinary(file, tempFolder, setUploadProgress);
       setCoverImageUrl(secureUrl);
-    } catch (err: any) {
-      setError(err.message || "Failed to upload image.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to upload image.");
     } finally {
       setUploadingImage(false);
       setUploadProgress(0);

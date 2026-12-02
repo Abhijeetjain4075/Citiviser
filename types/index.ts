@@ -28,6 +28,14 @@ export type ConnectionState = "online" | "offline" | "reconnecting";
 export type CancellationPolicy = "Flexible" | "Moderate" | "Strict" | "Non-Refundable";
 export type VenueRuleStatus = "Allowed" | "Not Allowed" | "With Permission" | "Paid Extra";
 
+/**
+ * Timestamp value as it actually arrives after the Postgres migration: a Date
+ * from Drizzle on the server, an ISO string after RSC serialization / REST.
+ * These fields were previously declared `any`, which let every consumer treat
+ * `undefined` as a valid date and hid projection mistakes from the compiler.
+ */
+export type Timestamp = string | Date | null;
+
 // 🌟 SYSTEM-LOCKED CONSTANTS (Compiler-Enforced Gatekeepers)
 export type SystemAdvancePercentage = 20; 
 export type SystemPlatformFee = 0;
@@ -100,12 +108,14 @@ export interface Venue {
 
   // 🛡️ Governance, SEO, & Analytics
   status:             VenueStatus;
-  aiVerified?:        boolean;
-  aiScore?:           number | string;
-  rating?:            number; 
+  // Real columns on public.venues (db/schema/venues.ts).
+  verified?:          boolean;
+  featured?:          boolean;
+  shortDesc?:         string | null;
+  // Derived by aggregate queries only (review joins), never a venue column.
+  rating?:            number;
   reviewCount?:       number;
-  bookingCount?:      number; 
-  verifiedByAdminId?: string;       
+  bookingCount?:      number;       
   seoTitle?:       string;           
   seoDescription?: string;           
   seoKeywords?:    readonly string[];         
@@ -117,11 +127,11 @@ export interface Venue {
   // timestamp serialized) after the Supabase migration.
   lastPingedAt?:  string | null;
   isDeleted?:     boolean;
-  deletedAt?:     any;
+  deletedAt?:     Timestamp;
 
-  createdAt?:     any;
-  updatedAt?:     any;
-  approvedAt?:    any;
+  createdAt?:     Timestamp;
+  updatedAt?:     Timestamp;
+  approvedAt?:    Timestamp;
   metadata?:      Record<string, unknown>;
 }
 
@@ -129,9 +139,13 @@ export interface Venue {
 export interface Lead {
   id:                 string;
   venueId:            string;
-  venueName:          string;
+  // Not a leads column — populated by joined queries only. It used to be
+  // declared as required, which hid the fact that un-joined reads are blank.
+  venueName?:         string;
   
-  guestUid:           string; 
+  // Anonymous inquiries are first-class: guestUid is NULL until a signed-in
+  // visitor submits, or until a guest links the inquiry to their account.
+  guestUid:           string | null;
   guestName:          string;
   guestPhone:         string;
   guestEmail:         string;
@@ -140,13 +154,15 @@ export interface Lead {
   timeSlot?:          string | null;
   guestCount:         number;
   eventType:          string;
+  /** Free-text note captured with the inquiry (real `leads.message` column). */
+  message?:           string | null;
   djRequired:         boolean;
   alcoholServed:      boolean;
   outsideCatering:    boolean;
   
   status:             LeadStatus;
   hostQuoteAmount?:   number;
-  expiresAt?:         any; 
+  expiresAt?:         Timestamp; 
   
   // 🌟 ADDED: Negotiation Logs & Self-Healing Tracking
   hostNotes?:             string;  // Host can attach a custom message with their quote
@@ -155,8 +171,8 @@ export interface Lead {
 
   isDeleted?:         boolean;
 
-  createdAt:          any;
-  updatedAt?:         any;
+  createdAt:          Timestamp;
+  updatedAt?:         Timestamp;
 }
 
 // ── NEW: DOUBLE-BLIND CHAT MESSAGE ──────────────────────────────────────────
@@ -167,7 +183,7 @@ export interface Message {
   senderRole:          "host" | "guest" | "admin";
   content:             string;
   containsBlockedData: boolean; 
-  createdAt:           any;
+  createdAt:           Timestamp;
 }
 
 // ── HOST (Strict Financial Compliance) ───────────────────────────────────────
@@ -204,7 +220,7 @@ export interface Host {
   // 🌟 ADDED: Algorithm Ranking Metric
   responseTimeScore?: number;
 
-  joinedAt?:      any; 
+  joinedAt?:      Timestamp; 
 }
 
 // ── BOOKING (The Un-Bypassable Transaction Ledger) ───────────────────────────
@@ -245,9 +261,9 @@ export interface Booking {
   platformFee:           SystemPlatformFee;       
   
   utr?:                string;          
-  utrSubmittedAt?:     any;
+  utrSubmittedAt?:     Timestamp;
   utrVerified:         boolean;
-  utrVerifiedAt?:      any;
+  utrVerifiedAt?:      Timestamp;
   utrVerifiedByAdmin?: string; 
   payerVpa?:           string;          
   
@@ -258,10 +274,10 @@ export interface Booking {
   // 🌟 ADDED: Soft Deletes
   isDeleted?:      boolean;
 
-  cancelledAt?:    any; 
-  confirmedAt?:    any; 
-  createdAt?:      any; 
-  updatedAt?:      any; 
+  cancelledAt?:    Timestamp; 
+  confirmedAt?:    Timestamp; 
+  createdAt?:      Timestamp; 
+  updatedAt?:      Timestamp; 
 }
 
 // ── BLOG, REVIEWS & NOTIFICATIONS ────────────────────────────────────────────
@@ -274,46 +290,48 @@ export interface Blog {
   body:         string;           
   coverImage:   string;
   category:     BlogCategory;
-  tags:         readonly string[];
-  
-  authorUid:    string;
-  authorName:   string;
-  authorEmail:  string;
-  authorPhoto?: string;
-  authorBio?:   string;           
+  // Column-accurate field names. These were `tags` / `views` / `readTime`
+  // while the Drizzle schema is `seo_keywords` / `view_count` /
+  // `read_time_min`, so every consumer silently read `undefined` (the same
+  // class of defect that made notification bodies blank) and TypeScript could
+  // not see it.
+  seoKeywords:  readonly string[];
+  seoDescription?: string | null;
+  subtitle?:    string | null;
+
+  authorUid:    string | null;
+  authorName:   string | null;
   status:       BlogStatus;
-  
-  aiApproved:   boolean;
-  aiScore:      number;
-  aiReason:     string;
-  
-  aiFeedback?: {
-    seo:         number; 
-    aeo:         number; 
-    geo:         number;
-    eeat:        number; 
-    readability: number; 
-    overall:     number;
-  };
-  
-  views:        number;
-  readTime:     number;           
-  canonicalUrl?: string;          
-  
+
+  // AI provenance — the columns that actually exist on public.blogs.
+  // These replaced `aiApproved`/`aiScore`/`aiReason`/`aiFeedback`, which had
+  // no backing column, so the "AI Reviewed" badge could never render.
+  aiGenerated:  boolean;
+  aiPrompt?:    string | null;
+  aiModel?:     string | null;
+  verifiedBy?:  string | null;
+  verifiedAt?:  Timestamp;
+
+  viewCount:    number;
+  readTimeMin:  number | null;
+  deletedAt?:   Timestamp;
+
   // 🌟 ADDED: Soft Deletes
   isDeleted?:   boolean;
 
-  publishedAt?: any; 
-  createdAt?:   any; 
-  updatedAt?:   any; 
+  publishedAt?: Timestamp; 
+  createdAt?:   Timestamp; 
+  updatedAt?:   Timestamp; 
 }
 
 export interface Review {
   id:            string;
   venueId:       string;
-  bookingId:     string;
-  reviewerUid:   string;
-  reviewerName:  string;
+  // Nullable/derived: venue_reviews has no booking link and a review can be
+  // authored by a deleted account, so these were wrongly required.
+  bookingId?:    string;
+  reviewerUid?:  string;
+  reviewerName?: string;
   reviewerPhoto?: string;
   rating:               number;      
   cleanlinessRating?:   number;
@@ -321,12 +339,12 @@ export interface Review {
   communicationRating?: number;
   locationRating?:      number;
   valueRating?:         number;
-  title:         string;
+  title?:        string;
   body:          string;
   images?:       readonly string[];        
   hostResponse?: string;          
   aiVerified?:   boolean;         
-  createdAt?:    any; 
+  createdAt?:    Timestamp; 
 }
 
 export interface BlogAIResult {
@@ -369,10 +387,13 @@ export interface Notification {
   uid:       string;
   type:      NotificationType;
   title:     string;
-  body:      string;
-  link?:     string;
+  // Field name matches the Drizzle column (db/schema/misc.ts: notifications.message)
+  // and the payload shape of /api/notifications. Previously declared as `body`,
+  // which silently rendered empty notification text in the UI.
+  message:   string;
+  link?:     string | null;
   read:      boolean;
-  createdAt?: any; 
+  createdAt?: Timestamp; 
 }
 
 export interface RecentVenue {
@@ -395,6 +416,6 @@ export interface UserPreferences {
   smsNotifs:           boolean;
   whatsappNotifs?:     boolean;     
   phone:               string;
-  updatedAt?:          any; 
+  updatedAt?:          Timestamp; 
   }
   

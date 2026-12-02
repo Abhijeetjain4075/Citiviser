@@ -9,6 +9,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState, useCallback, useEffect, useRef } from "react";
+import Image from "next/image";
 import {
   Sparkles, CheckCircle2, AlertCircle,
   AlertTriangle, Loader2, Eye, ChevronDown, ChevronUp
@@ -101,8 +102,10 @@ export default function VenueImageAnalysis({ imageUrl, autoRun = false }: Props)
         <div className="flex items-center gap-3">
           {/* NEW: Thumbnail Preview */}
           <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-slate-200 flex-shrink-0 bg-slate-100">
-            {/* Using standard img tag to bypass Next.js unconfigured remote hostname errors */}
-            <img src={imageUrl} alt="Venue preview" className="w-full h-full object-cover" loading="lazy" />
+            {/* `unoptimized` renders the user-supplied URL directly while still
+                going through next/image (no remotePatterns failure on hosts the
+                optimizer has not been configured for). */}
+            <Image src={imageUrl} alt="Venue preview" width={36} height={36} unoptimized className="w-full h-full object-cover" loading="lazy" />
           </div>
 
           <div className="flex flex-col items-start">

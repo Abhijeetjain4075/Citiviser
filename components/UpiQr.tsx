@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import QRCode from "qrcode";
 
 export default function UpiQr({ uri, size = 192 }: { uri: string; size?: number }) {
@@ -34,11 +35,12 @@ export default function UpiQr({ uri, size = 192 }: { uri: string; size?: number 
     );
   }
   return (
-    <img
+    <Image
       src={dataUrl}
       alt="Scan to pay via UPI"
       width={size}
       height={size}
+      unoptimized
       className="rounded-xl object-contain mx-auto"
     />
   );

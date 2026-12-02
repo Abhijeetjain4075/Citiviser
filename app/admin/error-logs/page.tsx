@@ -16,7 +16,7 @@ import { requireAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/utils";
 import { getDb } from "@/db/client";
 import { errorLogs } from "@/db/schema";
-import { sql, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +50,7 @@ async function handleDeleteLog(logId: string) {
   try {
     const db = getDb();
     await db.delete(errorLogs).where(eq(errorLogs.id, logId));
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Failed to delete log:", error);
   }
   revalidatePath("/admin/error-logs");
@@ -71,7 +71,7 @@ async function handleClearAll() {
     for (const r of recent) {
       await db.delete(errorLogs).where(eq(errorLogs.id, r.id));
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Failed to clear logs:", error);
   }
   revalidatePath("/admin/error-logs");
@@ -82,7 +82,9 @@ function CategoryBadge({ cat }: { cat: string }) {
     chunk:     { label: "Chunk",    cls: "bg-purple-100 text-purple-700" },
     network:   { label: "Network",  cls: "bg-amber-100 text-amber-700"  },
     auth:      { label: "Auth",     cls: "bg-red-100 text-red-700"      },
-    firestore: { label: "Firestore",cls: "bg-blue-100 text-blue-700"    },
+    // Legacy bucket: historic rows were written before the Postgres migration.
+    firestore: { label: "Database", cls: "bg-blue-100 text-blue-700"    },
+    database:  { label: "Database", cls: "bg-blue-100 text-blue-700"    },
     render:    { label: "Render",   cls: "bg-orange-100 text-orange-700"},
     unknown:   { label: "Unknown",  cls: "bg-slate-100 text-slate-600"  },
   };
@@ -104,9 +106,9 @@ export default async function ErrorLogsPage() {
     .from(errorLogs)
     .orderBy(desc(errorLogs.createdAt))
     .limit(200)
-    .catch(() => [] as any[]);
+    .catch((): (typeof errorLogs.$inferSelect)[] => []);
 
-  const logs: ErrorLog[] = rows.map((r: any) => ({
+  const logs: ErrorLog[] = rows.map((r) => ({
     id:        r.id,
     message:   r.message ?? "Unknown Error",
     stack:     r.stack ?? null,

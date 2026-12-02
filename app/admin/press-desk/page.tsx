@@ -76,7 +76,7 @@ export default function PressDesk() {
 
       setUploadingImage(false);
       return data.secure_url;
-    } catch (err: any) {
+    } catch {
       setUploadingImage(false);
       toast.error("Network error while uploading the image. Check your connection.");
       return "";
@@ -121,9 +121,9 @@ export default function PressDesk() {
       // Hard Redirect to clear memory
       window.location.href = "/announcements";
       
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Critical Publish Error:", error);
-      toast.error(`Publish failed: ${error?.message || "Unknown error"}`);
+      toast.error(`Publish failed: ${error instanceof Error ? error.message : "Unknown error"}`);
       setIsPublishing(false);
     }
   };

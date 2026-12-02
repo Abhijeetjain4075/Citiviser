@@ -94,7 +94,7 @@ function VenueChips({ venues }: { venues: VenueCard[] }) {
   );
 }
 
-const Bubble = React.memo(({ msg, onQuickReply }: { msg: Message, onQuickReply: (text: string) => void }) => {
+const Bubble = React.memo(({ msg }: { msg: Message }) => {
   const isUser = msg.role === "user";
 
   return (
@@ -241,7 +241,7 @@ export default function AIAssistant() {
             localStorage.removeItem("civi_memory_v2");
           }
         }
-      } catch (e) { console.error("Memory corrupted, resetting Civi."); }
+      } catch { console.error("Memory corrupted, resetting Civi."); }
     }
   }, []);
 
@@ -532,7 +532,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50 min-h-[350px] max-h-[60vh]">
-            {messages.map(msg => <Bubble key={msg.id} msg={msg} onQuickReply={handleSubmit} />)}
+            {messages.map(msg => <Bubble key={msg.id} msg={msg} />)}
             <div ref={bottomRef} />
           </div>
 

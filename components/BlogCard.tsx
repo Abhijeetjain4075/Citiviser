@@ -9,10 +9,9 @@ import { resolveCover } from "@/lib/cover";
 import { generateVoiceProps } from "@/lib/rankEngine";
 
 // ── Bulletproof Date Helper ──
-function getSafeDate(val: any): string {
+function getSafeDate(val: unknown): string {
   if (!val) return new Date().toISOString();
-  if (val.toDate && typeof val.toDate === 'function') return val.toDate().toISOString();
-  const d = new Date(val);
+  const d = val instanceof Date ? val : new Date(String(val));
   return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
@@ -20,7 +19,7 @@ export default function BlogCard({ blog }: { blog: Blog }) {
   const safeDate = getSafeDate(blog.publishedAt || blog.createdAt);
   const authorName = blog.authorName || "Citiviser Team";
   const authorInitial = authorName.charAt(0).toUpperCase();
-  const cover = resolveCover(blog.coverImage, (blog as any).category, blog.slug);
+  const cover = resolveCover(blog.coverImage, blog.category, blog.slug);
 
   return (
     // 1. TECHNICAL SEO & ASO + 6. VEO & CRO
@@ -49,12 +48,12 @@ export default function BlogCard({ blog }: { blog: Blog }) {
               itemProp="image"
             />
             {/* 3. EEAT (Trust Signals) */}
-            {blog.aiApproved && (
+            {blog.verifiedBy && (
               <span 
                 className="absolute top-3 left-3 bg-blue/90 text-white text-[10px] font-black px-2.5 py-1 rounded-full backdrop-blur-md shadow-lg border border-white/20 flex items-center gap-1"
-                aria-label="AI-assisted content review"
+                aria-label="Reviewed by an editor"
               >
-                <ShieldCheck className="w-3 h-3" /> AI Reviewed
+                <ShieldCheck className="w-3 h-3" /> Editor reviewed
               </span>
             )}
           </div>
@@ -72,7 +71,7 @@ export default function BlogCard({ blog }: { blog: Blog }) {
               </span>
               <span className="flex items-center gap-1.5 text-[11px] text-slate-400 font-bold uppercase tracking-tight">
                 <Clock className="w-3 h-3 text-blue/60" aria-hidden="true" /> 
-                <span itemProp="timeRequired">{blog.readTime || 1} min read</span>
+                <span itemProp="timeRequired">{blog.readTimeMin || 1} min read</span>
               </span>
             </div>
 

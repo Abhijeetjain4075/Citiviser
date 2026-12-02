@@ -86,7 +86,7 @@ export async function GET() {
       listVenues({ status: 'published', limit: 200 }),
     ]);
 
-    blogs.forEach((blog: any) => {
+    blogs.forEach((blog) => {
       if (typeof blog?.slug !== 'string' || !blog.slug.trim()) return;
 
       const publishedAt = parseSafeDate(blog.publishedAt) || parseSafeDate(blog.createdAt);
@@ -107,7 +107,7 @@ export async function GET() {
       });
     });
 
-    venues.forEach((venue: any) => {
+    venues.forEach((venue) => {
       if (typeof venue?.slug !== 'string' || !venue.slug.trim()) return;
 
       const publishedAt = parseSafeDate(venue.createdAt);
@@ -116,7 +116,7 @@ export async function GET() {
 
       const link = baseUrl + '/venues/' + venue.slug;
       const city = venue.city || 'India';
-      const type = venue.propertyType || venue.category || 'Event Venue';
+      const type = venue.propertyType || venue.propertyType || 'Event Venue';
       const name = venue.propertyName || 'Venue listing';
       items.push({
         id: link,

@@ -6,6 +6,7 @@
 
 import { Suspense, useState, useRef, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { submitBlog } from "@/app/actions/blog";
 import { useAuth } from "@/components/AuthProvider";
 import LoginModal from "@/components/LoginModal";
@@ -75,7 +76,7 @@ export default function MediumStyleWritingStudio() {
   const [coverImage, setCoverImage] = useState("");
 
   // ── LIVE METRICS (Content Velocity & CRO) ──
-  const { wordCount, readTime } = useMemo(() => calculateMetrics(body), [body]);
+  const { wordCount } = useMemo(() => calculateMetrics(body), [body]);
 
   // LIVE SEO READINESS SCORE CALCULATOR (Gamification)
   const seoScore = useMemo(() => {
@@ -100,7 +101,7 @@ export default function MediumStyleWritingStudio() {
         setCategory(parsed.category || CATEGORIES[0]); setExcerpt(parsed.excerpt || "");
         setTags(parsed.tags || ""); setCoverImage(parsed.coverImage || "");
         if (parsed.title) setSlug(generateSlug(parsed.title));
-      } catch (e: any) { console.error("Draft parsing failed", e); }
+      } catch (e: unknown) { console.error("Draft parsing failed", e); }
     }
   }, []);
 
@@ -179,8 +180,8 @@ export default function MediumStyleWritingStudio() {
 
       localStorage.removeItem("citiviser_draft_v2");
       setSuccess(true);
-    } catch (error: any) {
-      setErrorMsg(error?.message || "Submission failed. Please check your connection and try again.");
+    } catch (error: unknown) {
+      setErrorMsg(error instanceof Error ? error.message : "Submission failed. Please check your connection and try again.");
       setIsSubmitting(false);
     }
   };
@@ -317,7 +318,7 @@ export default function MediumStyleWritingStudio() {
                 <div className="bg-white rounded-3xl overflow-hidden border border-slate-200 mb-6 shadow-2xl shadow-slate-200/50">
                   <div className="aspect-[1.9/1] bg-slate-100 relative flex items-center justify-center text-slate-400">
                     {isValidUrl(coverImage) && coverImage ? (
-                      <img src={coverImage} alt="Cover Preview" className="w-full h-full object-cover" />
+                      <Image src={coverImage} alt="Cover Preview" width={1200} height={630} unoptimized className="w-full h-full object-cover" />
                     ) : (
                       <div className="text-center p-6">
                         <ImageIcon className="w-10 h-10 mx-auto mb-3 opacity-40 text-[#0A4D92]" />

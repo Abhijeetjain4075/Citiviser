@@ -16,7 +16,6 @@ import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { X, AlertCircle, Loader2, Building2, User } from "lucide-react";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
-import Image from "next/image";
 
 interface LoginModalProps {
   open: boolean;
@@ -90,8 +89,8 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
     setLoading(true); setError("");
     try {
       await loginGoogle(postAuthPath);
-    } catch (err: any) {
-      const msg = err?.message || "";
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "";
       if (/missing initial state|web-storage-unsupported/i.test(msg)) {
         setError("Google Sign-In couldn't complete — this can happen due to your browser's privacy settings. Please use the email sign-in link below instead.");
       } else {
@@ -124,8 +123,8 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
       });
       onClose();
       router.push(`/auth/check-email?email=${encodeURIComponent(form.email)}`);
-    } catch (err: any) {
-      setError(err?.message ?? "Failed to send sign-in link. Please try again.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to send sign-in link. Please try again.");
       setLoading(false);
     }
   };

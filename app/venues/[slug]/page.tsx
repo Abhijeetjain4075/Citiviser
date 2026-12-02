@@ -37,7 +37,19 @@ const getVenue = cache(async (slug: string): Promise<Venue | null> => {
 async function getReviews(venueId: string): Promise<Review[]> {
   try {
     const rows = await listVenueReviews(venueId, 10);
-    return rows as unknown as Review[];
+    // Map the real venue_reviews columns (`author_name`, `text`) onto the
+    // review view model. The previous cast read `reviewerName`/`body`, which
+    // do not exist on the table, so every rendered review had a blank author
+    // and empty body.
+    return rows.map((row) => ({
+      id: row.id,
+      venueId: row.venueId,
+      reviewerUid: row.authorUid ?? undefined,
+      reviewerName: row.authorName ?? "Guest",
+      rating: row.rating,
+      body: row.text ?? "",
+      createdAt: row.createdAt,
+    }));
   } catch { return []; }
 }
 
@@ -50,7 +62,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const bookable =
     venue.status === "published" &&
     !!venue.ownerUid &&
-    Number((venue as any).price || 0) >= 500;
+    Number(venue.price || 0) >= 500;
   if (!bookable) {
     return { title: `${venue.propertyName} — Claim this venue | Citiviser`, robots: { index: false, follow: false } };
   }
@@ -74,7 +86,6 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   if (!venue) notFound();
 
   const reviews      = await getReviews(venue.id);
-  const canonicalUrl = `${BASE_URL}/venues/${venue.slug || venue.id}`;
   
   // 🌟 PEAK LOGIC: The State Machine Trigger
   // Price is a numeric string in Postgres ("0") — strict === 0 never matches.
@@ -155,7 +166,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               <div className="absolute bottom-0 left-0 right-0 p-5 md:p-10">
                 <div className="container max-w-7xl mx-auto flex flex-wrap gap-2 mb-3">
                   <span className="bg-white/20 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
-                    {venue.verifiedByAdminId && (
+                    {venue.verified && (
                     <span className="bg-green-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
                       <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
                     </span>
@@ -171,7 +182,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           <section className="relative w-full h-[45vh] md:h-[55vh] bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center overflow-hidden">
             <div className="relative z-10 text-center px-4 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white font-bold text-sm mb-6 shadow-xl">
-                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verifiedByAdminId ? "Listing reviewed" : "Listing, not a certificate"}
+                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verified ? "Listing reviewed" : "Listing, not a certificate"}
               </div>
               <p className="text-2xl md:text-4xl font-black text-white tracking-tight mb-4 leading-tight">
                 {venue.category || "Event venue"}
@@ -192,7 +203,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         <header className="mb-8">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <span className="bg-[#0A4D92]/5 border border-[#0A4D92]/15 text-[#0A4D92] text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest">{venue.category}</span>
-                {venue.verifiedByAdminId && (
+                {venue.verified && (
                   <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
               </span>
@@ -221,24 +232,6 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 </div>
                 
                 {/* 🌟 PEAK LOGIC FIX: TypeScript Strict Mode Array Length Check */}
-                {((venue.idealFor && venue.idealFor.length > 0) || venue.capacityTier) && (
-                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 shadow-sm">
-                    <h3 className="text-lg font-black text-slate-900 mb-6 uppercase tracking-widest">Configuration Matrix</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
-                      {venue.capacityTier && (
-                        <div className="flex items-center gap-3 text-slate-700 font-medium">
-                          <Users className="w-5 h-5 text-[#0A4D92]"/> Estimated Scale: {venue.capacityTier}
-                        </div>
-                      )}
-                      {venue.idealFor?.map((ideal: string, i: number) => (
-                        <div key={i} className="flex items-center gap-3 text-slate-700 font-medium">
-                          <CheckCircle2 className="w-5 h-5 text-green-500"/> Ideal for {ideal}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 {/* The Host Claim Trap */}
                 <div className="bg-gradient-to-r from-blue-50 to-white border border-blue-100 rounded-2xl p-6 flex flex-col sm:flex-row items-center justify-between gap-6">
                   <div>

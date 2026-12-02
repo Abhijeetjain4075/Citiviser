@@ -41,7 +41,6 @@ const STATIC_ROUTES: MetadataRoute.Sitemap = [
   { url: `${BASE_URL}/`,          lastModified: new Date(), changeFrequency: "daily",   priority: 1.0 },
   { url: `${BASE_URL}/venues`,    lastModified: new Date(), changeFrequency: "hourly",  priority: 0.9 },
   { url: `${BASE_URL}/blog`,      lastModified: new Date(), changeFrequency: "daily",   priority: 0.8 },
-  { url: `${BASE_URL}/host`,      lastModified: new Date(), changeFrequency: "weekly",  priority: 0.7 },
   { url: `${BASE_URL}/help-center`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.6 },
   { url: `${BASE_URL}/announcements`, lastModified: new Date(), changeFrequency: "daily", priority: 0.6 },
   { url: `${BASE_URL}/about`,     lastModified: new Date(), changeFrequency: "monthly", priority: 0.4 },
@@ -53,14 +52,9 @@ const STATIC_ROUTES: MetadataRoute.Sitemap = [
 ];
 
 // ── 2. HELPER: CRASH-PROOF DATE PARSER ───────────────────────────────────────
-function parseSafeDate(dateVal: any): Date {
+function parseSafeDate(dateVal: unknown): Date {
   if (!dateVal) return new Date();
-  
-  if (typeof dateVal.toDate === 'function') {
-    return dateVal.toDate(); // Handles Firebase Timestamp objects
-  }
-  
-  const d = new Date(dateVal);
+  const d = dateVal instanceof Date ? dateVal : new Date(String(dateVal));
   return isNaN(d.getTime()) ? new Date() : d;
 }
 // ── 3. DYNAMIC DATABASE FETCHERS (Memory-Optimized) ──────────────────────────
@@ -68,14 +62,14 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
   try {
     // listVenues caps each request at 100 rows; page in bounded batches so
     // later published listings are not silently omitted from the sitemap.
-    const rows: any[] = [];
+    const rows: Awaited<ReturnType<typeof listVenues>> = [];
     for (let offset = 0; offset < 5000; offset += 100) {
       const page = await listVenues({ status: "published" as const, limit: 100, offset });
       rows.push(...page);
       if (page.length < 100) break;
     }
     return rows
-      .map((v: any) => {
+      .map((v) => {
         const slug = typeof v?.slug === "string" ? v.slug.trim() : "";
         if (!slug) return null;
         return {
@@ -85,8 +79,8 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
           priority:        0.85,
         };
       })
-      .filter((entry: any): entry is NonNullable<typeof entry> => entry !== null);
-  } catch (e: any) {
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  } catch (e: unknown) {
     console.error("[Sitemap] Venues Fetch Error:", e);
     return [];
   }
@@ -96,7 +90,7 @@ async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
   try {
     const rows = await listPublishedBlogs({ limit: 2000 });
     return rows
-      .map((b: any) => {
+      .map((b) => {
         const slug = typeof b?.slug === "string" ? b.slug.trim() : "";
         if (!slug) return null;
         const dateSource = b.updatedAt || b.publishedAt;
@@ -107,8 +101,8 @@ async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
           priority:        0.7,
         };
       })
-      .filter((entry: any): entry is NonNullable<typeof entry> => entry !== null);
-  } catch (e: any) {
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  } catch (e: unknown) {
     console.error("[Sitemap] Blogs Fetch Error:", e);
     return [];
   }
@@ -128,14 +122,14 @@ async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
 
   let citiesWithInventory = new Set<string>();
   try {
-    const rows: any[] = [];
+    const rows: Awaited<ReturnType<typeof listVenues>> = [];
     for (let offset = 0; offset < 5000; offset += 100) {
       const page = await listVenues({ status: "published" as const, limit: 100, offset });
       rows.push(...page);
       if (page.length < 100) break;
     }
     citiesWithInventory = new Set(
-      (rows as any[]).map((d: any) => (d.city || "").toString().trim().toLowerCase())
+      rows.map((d) => (d.city || "").toString().trim().toLowerCase())
     );
   } catch (e) {
     console.error("[Sitemap] City inventory check failed:", e);
@@ -144,7 +138,7 @@ async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
     return pSeoLinks;
   }
 
-  TARGET_CITIES.forEach((city: any) => {
+  TARGET_CITIES.forEach((city) => {
     if (!citiesWithInventory.has(city.trim().toLowerCase())) return;
 
     const citySlug = city.toLowerCase().replace(/ /g, '-');
@@ -156,9 +150,9 @@ async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
     });
 
     // Generate the internal Spiderweb category links (e.g., /venues?city=Jaipur&category=Banquet)
-    VENUE_CATEGORIES_SEO.slice(0, 3).forEach((category: any) => {
+    VENUE_CATEGORIES_SEO.slice(0, 3).forEach((category) => {
       const links = getSpiderwebLinks(city, category);
-      links.forEach((link: any) => {
+      links.forEach((link) => {
         // Next.js escapes '&' automatically in sitemap XML — store raw '&' to avoid &amp;amp; double-escape; encode spaces only
         const safeHref = link.href.replace(/ /g, '%20');
         pSeoLinks.push({

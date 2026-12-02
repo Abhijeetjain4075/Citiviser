@@ -1,16 +1,25 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { toast } from "@/components/Toast";
-import { Loader2, RefreshCw, Send, MapPin, Calendar, Users, ShieldAlert, CheckCircle, Lock } from "lucide-react";
+import { Loader2, RefreshCw, Send, Calendar, Users, ShieldAlert, CheckCircle, Lock } from "lucide-react";
+
+/** Subset of a lead row the dashboard renders (payload of /api/admin/leads). */
+type AdminLead = {
+  id: string;
+  venueName?: string | null;
+  eventDate?: string | null;
+  guestCount?: number | null;
+  status?: string;
+};
 
 export default function AdminLeadsDashboard() {
   const { user, loading: authLoading, isAdmin } = useAuth();
   const router = useRouter();
 
-  const [leads, setLeads] = useState<any[]>([]);
+  const [leads, setLeads] = useState<AdminLead[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [vendorPhones, setVendorPhones] = useState<Record<string, string>>({});
@@ -33,7 +42,7 @@ export default function AdminLeadsDashboard() {
     setIsAuthorized(true);
   }, [user, isAdmin, authLoading, router]);
 
-  const fetchLeads = async () => {
+  const fetchLeads = useCallback(async () => {
     if (!isAuthorized) return;
     setLoading(true);
     setLoadError("");
@@ -50,11 +59,11 @@ export default function AdminLeadsDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [isAuthorized]);
 
   useEffect(() => {
     if (isAuthorized) fetchLeads();
-  }, [isAuthorized]);
+  }, [isAuthorized, fetchLeads]);
 
   const fetchOlderLeads = async () => {
     if (!isAuthorized || !nextCursor || loadingMore) return;
@@ -66,10 +75,10 @@ export default function AdminLeadsDashboard() {
       });
       if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
       const data = await res.json();
-      const incoming = Array.isArray(data.leads) ? data.leads : [];
+      const incoming: AdminLead[] = Array.isArray(data.leads) ? (data.leads as AdminLead[]) : [];
       setLeads((current) => {
         const knownIds = new Set(current.map((lead) => lead.id));
-        return [...current, ...incoming.filter((lead: any) => !knownIds.has(lead.id))];
+        return [...current, ...incoming.filter((lead) => !knownIds.has(lead.id))];
       });
       setNextCursor(typeof data.nextCursor === "string" ? data.nextCursor : null);
     } catch (error: unknown) {
@@ -89,7 +98,7 @@ export default function AdminLeadsDashboard() {
     }
   };
 
-  const triggerWhatsAppPitch = (lead: any) => {
+  const triggerWhatsAppPitch = (lead: AdminLead) => {
     const phone = vendorPhones[lead.id] ?? "";
     if (!/^[6-9]\d{9}$/.test(phone)) {
       toast.error("Enter a valid 10-digit Indian mobile number.");
@@ -113,7 +122,7 @@ ${magicLink}
     toast.success("WhatsApp draft prepared. Open it, send the message, then confirm below.");
   };
 
-  const confirmWhatsAppSent = async (lead: any) => {
+  const confirmWhatsAppSent = async (lead: AdminLead) => {
     if (pendingPingId !== lead.id || !pendingWhatsAppUrl) {
       toast.error("Prepare and open the WhatsApp draft before confirming.");
       return;
@@ -148,7 +157,7 @@ ${magicLink}
     }
   };
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (status?: string) => {
     switch (status) {
       case "new": return <span className="px-3 py-1 bg-red-100 text-red-700 text-[10px] font-black uppercase tracking-widest rounded-full animate-pulse">Action Required</span>;
       case "pinged": return <span className="px-3 py-1 bg-amber-100 text-amber-700 text-[10px] font-black uppercase tracking-widest rounded-full">Awaiting Quote</span>;

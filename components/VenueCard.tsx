@@ -19,7 +19,7 @@ export default function VenueCard({ venue, priority = false }: Props) {
 
   // 🌟 PEAK LOGIC: The State Machine Trigger (price is a numeric string —
   // strict === 0 / !price never match "0", so coerce explicitly)
-  const numericPrice = Number((venue as any).price ?? 0);
+  const numericPrice = Number(venue.price ?? 0);
   const isUnclaimed = venue.status === "unclaimed" || !(numericPrice > 0);
 
   return (

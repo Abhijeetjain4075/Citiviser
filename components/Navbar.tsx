@@ -92,7 +92,7 @@ function NavbarContent() {
                 <div className="relative" data-usermenu>
                   <button type="button" onClick={() => setUserMenu(v => !v)} className="flex items-center gap-2 rounded-full border-2 border-slate-200 hover:border-[#0A4D92] transition-colors p-0.5">
                     {user.photoURL && !photoBroken ? (
-                      <img src={user.photoURL} alt="Profile" width={32} height={32} onError={() => setPhotoBroken(true)} className="w-8 h-8 rounded-full object-cover" referrerPolicy="no-referrer" />
+                      <Image src={user.photoURL} alt="Profile" width={32} height={32} unoptimized onError={() => setPhotoBroken(true)} className="w-8 h-8 rounded-full object-cover" referrerPolicy="no-referrer" />
                     ) : (
                       <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 font-black text-sm">
                         {getInitials(user.displayName ?? user.email ?? "U")}

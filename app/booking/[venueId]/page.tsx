@@ -6,7 +6,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { submitUTR } from "@/app/actions/booking";
 import type { Venue, Lead } from "@/types";
 import { calcBookingAmounts } from "@/lib/utils";
-import { CheckCircle, ArrowRight, Copy, Shield, QrCode, Smartphone, Loader2, AlertTriangle } from "lucide-react";
+import { ArrowRight, QrCode, Smartphone, Loader2, AlertTriangle } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
 import UpiQr from "@/components/UpiQr";
 import * as RankEngine from "@/lib/rankEngine";
@@ -89,7 +89,7 @@ function BookingPaymentGateway() {
 
         setVenue(fetchedVenue as Venue);
         setLead(fetchedLead as Lead);
-      } catch (err: any) {
+      } catch {
         setError("Could not load this quote. Check your connection and try again.");
       } finally {
         setLoading(false);
@@ -213,9 +213,9 @@ function BookingPaymentGateway() {
                   <div className="flex justify-between items-center">
                     <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">Parameters</dt>
                       <dd className="font-bold text-slate-700 flex gap-2">
-                        {(lead as any).message?.includes("DJ") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">DJ</span>}
-                        {(lead as any).message?.includes("Alcohol") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Alcohol</span>}
-                        {(lead as any).message?.includes("Outside catering") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Food</span>}
+                        {lead.message?.includes("DJ") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">DJ</span>}
+                        {lead.message?.includes("Alcohol") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Alcohol</span>}
+                        {lead.message?.includes("Outside catering") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Food</span>}
                       </dd>
                   </div>
                 </dl>

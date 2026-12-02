@@ -27,7 +27,6 @@ import { listVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { bookings } from "@/db/schema";
 import type { Venue, Blog } from "@/types";
 
 // 🌟 YOUR MODULAR COMPONENTS
@@ -216,7 +215,7 @@ async function VenueGrid() {
 
   return (
     <>
-      {venues.map((venue: any, i: any) => (
+      {venues.map((venue, i) => (
         <VenueCard key={venue.id} venue={venue} priority={i < 4} />
       ))}
     </>
@@ -244,7 +243,7 @@ async function BlogTeaser() {
         </Link>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        {blogs.map((blog: any) => (
+        {blogs.map((blog) => (
           <BlogCard key={blog.id} blog={blog} />
         ))}
       </div>
@@ -263,7 +262,7 @@ function SpiderwebDirectory() {
       <div className="page-container">
         <h2 id="directory-heading" className="text-xl font-bold text-slate-900 mb-8">Explore Popular Destinations</h2>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
-          {topCities.map((city: any) => {
+          {topCities.map((city) => {
             const links = getSpiderwebLinks(city, primaryCategory);
             const primaryLink = links[0]; 
             return (
@@ -379,7 +378,7 @@ export default async function HomePage() {
                 { step: "01", title: "Find a space", body: "Browse the venues and stays currently published on Citiviser. Coverage is limited and changes over time; a listing is not a certificate of ownership or availability." },
                 { step: "02", title: "Agree details with the host", body: "Ask the host to confirm availability, event time, price, inclusions, and terms before you decide." },
                 { step: "03", title: "Pay the host directly", body: "If you accept the quote, any advance is paid directly to the host via UPI. The host checks the transfer and confirms the booking; Citiviser does not hold funds." },
-              ].map((s: any) => (
+              ].map((s) => (
                 <article key={s.step} className="flex flex-col items-center md:items-start text-center md:text-left">
                   <span className="text-sm font-bold text-blue-600 tracking-widest mb-3">STEP {s.step}</span>
                   <h3 className="text-xl font-bold text-slate-900 mb-3">{s.title}</h3>

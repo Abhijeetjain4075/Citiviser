@@ -10,7 +10,6 @@ import Link                                  from "next/link";
 import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
 import { confirmBooking, hostRejectBooking } from "@/app/actions/booking";
-import type { Booking }                      from "@/types";
 import { formatINR, formatDate }             from "@/lib/utils";
 import LoginModal                            from "@/components/LoginModal";
 import RejectUTRModal                        from "@/components/RejectUTRModal";
@@ -18,8 +17,8 @@ import { toast }                             from "@/components/Toast";
 import { useEscapeKey }                      from "@/hooks/useEscapeKey";
 
 import {
-  Calendar, Phone, Mail, TrendingUp, ChevronRight, Search,
-  FileText, CheckCircle2, Clock, XCircle, RefreshCw, AlertCircle, ShieldCheck, ShieldAlert
+  Calendar, Phone, TrendingUp, ChevronRight, Search,
+  FileText, CheckCircle2, Clock, XCircle, RefreshCw, ShieldCheck, ShieldAlert
 } from "lucide-react";
 
 import * as RankEngine from "@/lib/rankEngine";

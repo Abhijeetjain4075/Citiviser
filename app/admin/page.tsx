@@ -6,14 +6,15 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
+import type { ReactNode, InputHTMLAttributes } from "react";
 import { notFound } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  ShieldAlert, Settings2, Trash2, CheckCircle,
+  ShieldAlert, Trash2, CheckCircle,
   XCircle, Activity, Database, PlusCircle,
-  ImagePlus, Megaphone, AlertOctagon, MapPin
+  Megaphone, MapPin, type LucideIcon
 } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { sql } from "drizzle-orm";
@@ -21,6 +22,7 @@ import { getDb } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
 import { createBlog, softDeleteBlog } from "@/db/repo/blogs";
 import { createVenue, updateVenue, softDeleteVenue } from "@/db/repo/venues";
+import type { VenueCategory, BlogCategory } from "@/types";
 
 export const dynamic = "force-dynamic";
 
@@ -36,17 +38,22 @@ export const metadata: Metadata = {
 // ── 2. FAKE 404 SHIELD ─────────────────────────────────────────────────────
 async function verifySuperAdmin() {
   let admin = null;
-  try { admin = await requireAdmin(); } catch (error: any) {}
+  try { admin = await requireAdmin(); } catch {}
   if (!admin) notFound();
   return admin;
 }
 
-const cleanSlug = (text: string) => text.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 
 
 
-async function getGodModeData() {
+type AdminData = {
+  venues:   (typeof venues.$inferSelect)[];
+  bookings: (typeof bookings.$inferSelect)[];
+  blogs:    (typeof blogs.$inferSelect)[];
+};
+
+async function getGodModeData(): Promise<AdminData> {
   try {
     const db = getDb();
     // Pull last 500 venues, 500 bookings, 200 blogs directly from Postgres.
@@ -61,13 +68,13 @@ async function getGodModeData() {
     // system_settings was a Firestore convenience — for now, return
     // sensible defaults. (We can promote these to dedicated tables later.)
     return {
-      venues:    vRows  as any[],
-      bookings:  bRows  as any[],
-      blogs:     blRows as any[],
+      venues:    vRows,
+      bookings:  bRows,
+      blogs:     blRows,
       // NOTE: former AI-settings/guidelines controls removed 2026-09-26 —
       // they only console.logged (no backing store, no consumers).
     };
-  } catch (error: any) {
+  } catch {
     return { venues: [], bookings: [], blogs: [] };
   }
 }
@@ -94,10 +101,9 @@ async function quickAddVenue(formData: FormData) {
   try {
     const propertyName = formData.get("propertyName") as string;
     const city = formData.get("city") as string;
-    const slug = cleanSlug(`${propertyName}-${city}`);
     const category = (formData.get("category") as string) || "Banquet Hall";
     const validCategories = ["Banquet Hall","Farmhouse","Resort","Conference Room","Marriage Garden","Homestay","Rooftop","Lawn","Hotel","Other"];
-    const propertyType = (validCategories as readonly string[]).includes(category) ? category as any : "Other";
+    const propertyType = (validCategories as readonly string[]).includes(category) ? category as VenueCategory : "Other";
 
     // ownerUid must be a real users.id (FK): seed rows belong to the
     // seeding admin until a real host claims them via adminResetVenueClaim.
@@ -110,7 +116,7 @@ async function quickAddVenue(formData: FormData) {
       ownerEmail: (formData.get("ownerEmail") as string) || undefined,
       ownerPhone: (formData.get("ownerPhone") as string) || undefined,
     });
-  } catch (err: any) { console.error("[admin:quickAddVenue]", err); }
+  } catch (err: unknown) { console.error("[admin:quickAddVenue]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
@@ -126,10 +132,10 @@ async function uploadImagesToVenue(formData: FormData) {
     }
     if (uploadedUrls.length > 0) {
       const venue = await getDb().select({ images: venues.images }).from(venues).where(sql`${venues.id} = ${venueId}`).limit(1);
-      const existing = (venue[0]?.images as any[]) ?? [];
-      await updateVenue(venueId, { images: [...existing, ...uploadedUrls] as any });
+      const existing = venue[0]?.images ?? [];
+      await updateVenue(venueId, { images: [...existing, ...uploadedUrls] });
     }
-  } catch (err: any) { console.error("[admin:uploadImagesToVenue]", err); }
+  } catch (err: unknown) { console.error("[admin:uploadImagesToVenue]", err); }
   revalidatePath("/admin");
 }
 
@@ -138,19 +144,19 @@ async function quickEditVenuePrice(formData: FormData) {
   try {
     const venueId = formData.get("venueId") as string;
     await updateVenue(venueId, { price: String(Number(formData.get("price"))) });
-  } catch (err: any) { console.error("[admin:quickEditVenuePrice]", err); }
+  } catch (err: unknown) { console.error("[admin:quickEditVenuePrice]", err); }
   revalidatePath("/admin");
 }
 
 async function setVenueStatus(venueId: string, status: "pending" | "published" | "rejected" | "inactive") {
   "use server"; await verifySuperAdmin();
-  try { await updateVenue(venueId, { status }); } catch (err: any) { console.error("[admin:setVenueStatus]", err); }
+  try { await updateVenue(venueId, { status }); } catch (err: unknown) { console.error("[admin:setVenueStatus]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function deleteVenue(venueId: string) {
   "use server"; await verifySuperAdmin();
-  try { await softDeleteVenue(venueId); } catch (err: any) { console.error("[admin:deleteVenue]", err); }
+  try { await softDeleteVenue(venueId); } catch (err: unknown) { console.error("[admin:deleteVenue]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
@@ -167,7 +173,7 @@ async function publishBlog(formData: FormData) {
     const title       = formData.get("title") as string;
     const categoryRaw = formData.get("category") as string;
     const validCategories = ["Venue Guide","Wedding Tips","Corporate Events","Travel & Stays","Host Guide","Platform Updates","City Spotlights"] as const;
-    const category    = (validCategories as readonly string[]).includes(categoryRaw) ? categoryRaw as any : "Platform Updates";
+    const category    = (validCategories as readonly string[]).includes(categoryRaw) ? categoryRaw as BlogCategory : "Platform Updates";
     const coverFile   = formData.get("coverImage") as File;
     const coverImage  = coverFile && coverFile.size > 0
       ? (await processAndUploadFile(coverFile, "blogs")) ?? undefined
@@ -196,7 +202,7 @@ async function publishBlog(formData: FormData) {
 
 async function deleteBlog(blogId: string) {
   "use server"; await verifySuperAdmin();
-  try { await softDeleteBlog(blogId); } catch (err: any) { console.error("[admin:deleteBlog]", err); }
+  try { await softDeleteBlog(blogId); } catch (err: unknown) { console.error("[admin:deleteBlog]", err); }
   revalidatePath("/admin"); revalidatePath("/blog");
 }
 
@@ -211,7 +217,17 @@ export default async function AdminDashboard() {
 
 // The JSX lives in a separate component so the file remains readable.
 // It's a faithful port of the original layout.
-function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: any) {
+interface AdminDashboardProps {
+  data: AdminData;
+  quickAddVenue:         (formData: FormData) => Promise<void>;
+  quickEditVenuePrice:   (formData: FormData) => Promise<void>;
+  setVenueStatus:        (venueId: string, status: "pending" | "published" | "rejected" | "inactive") => Promise<void>;
+  deleteVenue:           (venueId: string) => Promise<void>;
+  publishBlog:           (formData: FormData) => Promise<void>;
+  deleteBlog:            (blogId: string) => Promise<void>;
+}
+
+function AdminDashboardUI({ data, quickAddVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: AdminDashboardProps) {
   // Original JSX ported from the previous Firestore-backed page.
   return (
     <main className="min-h-screen bg-slate-50 p-6 md:p-12">
@@ -267,7 +283,7 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
               <tr><th>Name</th><th>City</th><th>Category</th><th>Status</th><th>Price</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              {data.venues.slice(0, 50).map((v: any) => (
+              {data.venues.slice(0, 50).map((v) => (
                 <tr key={v.id} className="border-b">
                   <td className="py-2 font-semibold">{v.propertyName}</td>
                   <td>{v.city}</td>
@@ -298,7 +314,7 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
               <tr><th>Title</th><th>Category</th><th>Status</th><th>Created</th><th></th></tr>
             </thead>
             <tbody>
-              {data.blogs.slice(0, 50).map((b: any) => (
+              {data.blogs.slice(0, 50).map((b) => (
                 <tr key={b.id} className="border-b">
                   <td className="py-2 font-semibold">{b.title}</td>
                   <td>{b.category}</td>
@@ -317,7 +333,7 @@ function AdminDashboardUI({ data, quickAddVenue, uploadImagesToVenue, quickEditV
   );
 }
 
-function StatCard({ icon: Icon, label, count, color }: any) {
+function StatCard({ icon: Icon, label, count, color }: { icon: LucideIcon; label: string; count: number; color: string }) {
   return (
     <div className="bg-white rounded-2xl p-6 border border-slate-200">
       <Icon className={`w-6 h-6 ${color}`} />
@@ -327,7 +343,7 @@ function StatCard({ icon: Icon, label, count, color }: any) {
   );
 }
 
-function Section({ title, icon: Icon, children }: any) {
+function Section({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: ReactNode }) {
   return (
     <section className="max-w-7xl mx-auto mb-12 bg-white rounded-2xl border border-slate-200 p-6">
       <h2 className="text-lg font-black flex items-center gap-2 mb-4"><Icon className="w-5 h-5" /> {title}</h2>
@@ -336,7 +352,7 @@ function Section({ title, icon: Icon, children }: any) {
   );
 }
 
-function Input(props: any) {
+function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`border rounded p-2 text-sm ${props.className ?? ""}`} />;
 }
 
