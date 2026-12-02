@@ -72,9 +72,17 @@ BEGIN
   LOOP
     FOREACH target_table IN ARRAY ARRAY['public.users', 'public.venues']
     LOOP
+      -- MAINTAIN only exists on PostgreSQL 17+. has_table_privilege() raises
+      -- on an unknown privilege name, so the list is version-gated to keep this
+      -- migration replayable on PG15/16 (Supabase's default) and still cover
+      -- PG17 where the privilege is grantable.
       FOREACH privilege_name IN ARRAY ARRAY[
-        'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'
-      ]
+        'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'
+      ] || CASE
+             WHEN current_setting('server_version_num')::int >= 170000
+             THEN ARRAY['MAINTAIN']::text[]
+             ELSE ARRAY[]::text[]
+           END
       LOOP
         IF has_table_privilege(client_role, target_table, privilege_name) THEN
           RAISE EXCEPTION 'Unsafe direct client privilege remains: role %, privilege %, table %',

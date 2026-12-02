@@ -150,10 +150,17 @@ BEGIN
          AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
        ORDER BY c.relname
     LOOP
+      -- MAINTAIN is PostgreSQL 17+ only; has_table_privilege() raises on an
+      -- unknown privilege name, so gate it by server version to keep this
+      -- migration replayable on PG15/16 while still verifying PG17.
       FOREACH privilege_name IN ARRAY ARRAY[
         'SELECT', 'INSERT', 'UPDATE', 'DELETE',
-        'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'
-      ]
+        'TRUNCATE', 'REFERENCES', 'TRIGGER'
+      ] || CASE
+             WHEN current_setting('server_version_num')::int >= 170000
+             THEN ARRAY['MAINTAIN']::text[]
+             ELSE ARRAY[]::text[]
+           END
       LOOP
         IF has_table_privilege(client_role, relation_oid, privilege_name) THEN
           RAISE EXCEPTION 'Direct Data API table grant remains: role %, privilege %, relation %',

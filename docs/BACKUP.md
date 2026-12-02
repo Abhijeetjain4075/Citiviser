@@ -27,12 +27,29 @@ Supabase Dashboard → Database → Backups → Restore to new project → verif
 
 ## 4. Schema-only rebuild
 
-Migrations are the source of truth: `npm run db:migrate` replays `db/migrations/*` + `meta/_journal.json` (currently through `0004_security_hardening`). RLS policies live in `0002`/`0004` — re-verified post-restore via:
+Migrations are the source of truth: `npm run db:migrate` replays `db/migrations/*` + `meta/_journal.json` (currently through `0010_revoke_unneeded_postgrest_privileges`). RLS policies live in `0002`/`0004`/`0006`/`0007` — re-verified post-restore via:
 
 ```sql
 SELECT policyname FROM pg_policies WHERE tablename = 'users';
 -- expect users_select_own_or_admin (never users_select_all)
 ```
+
+### Rebuilding into a non-Supabase PostgreSQL
+
+The migrations assume Supabase's platform surface (the `anon`, `authenticated`
+and `service_role` roles plus the `auth` schema and `auth.uid()`). A plain
+PostgreSQL instance — a CI container, a local cluster, a scratch restore — has
+none of it, so replay fails before the first table. Install that surface first:
+
+```bash
+DATABASE_URL="postgresql://postgres@127.0.0.1:5432/citiviser" npm run db:bootstrap
+DATABASE_URL="postgresql://postgres@127.0.0.1:5432/citiviser" npm run db:migrate
+```
+
+`db/bootstrap/supabase-surface.sql` is idempotent and a no-op on a real Supabase
+project. CI's `schema-replay` job runs exactly this sequence on PostgreSQL 16 on
+every push, so a migration that cannot replay fails the build rather than the
+restore.
 
 ## 5. Quarterly drill (checklist)
 

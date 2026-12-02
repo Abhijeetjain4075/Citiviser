@@ -121,11 +121,18 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   migration-contract:
+    name: Migration contract (PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 16 covers Supabase's default major; 17 is required because the
+        # grant checks must also hold where the MAINTAIN privilege exists.
+        postgres: ["16", "17"]
     services:
       postgres:
-        image: postgres:17
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -178,3 +185,92 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0010_postgrest_privileges_verify.sql
+  schema-replay:
+    name: Full schema replay (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: citiviser_replay
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d citiviser_replay"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+      - name: Bootstrap the Supabase platform surface
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: |
+          set -euo pipefail
+          npm run db:bootstrap
+          npm run db:bootstrap # idempotent
+      - name: Replay every committed migration twice
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: |
+          set -euo pipefail
+          npm run db:migrate
+          npm run db:migrate # a second run must apply nothing and exit 0
+      - name: Assert the replayed schema is complete and locked down
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
+            SELECT count(*) FROM drizzle.__drizzle_migrations
+          " | grep -qx '11' || { echo "::error::Expected 11 applied migrations."; exit 1; }
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
+            SELECT count(*) FROM information_schema.tables
+             WHERE table_schema = 'public'
+               AND table_name IN ('users','venues','venue_reviews','bookings','leads','blogs','notifications','error_logs','pipeline_runs','pipeline_saves','rate_limits','audit_log','moderation_logs','utr_ledger')
+          " | grep -qx '14' || { echo "::error::Replay did not create every expected table."; exit 1; }
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
+            SELECT count(*) FROM pg_class
+             WHERE relname IN ('users','venues') AND relrowsecurity
+          " | grep -qx '2' || { echo "::error::RLS is not enabled on users/venues."; exit 1; }
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
+            SELECT count(*) FROM pg_policies
+             WHERE permissive = 'RESTRICTIVE'
+               AND policyname IN ('users_deny_direct_data_api','venues_deny_direct_data_api')
+          " | grep -qx '2' || { echo "::error::Restrictive data-API deny policies are missing."; exit 1; }
+
+          for priv in SELECT INSERT UPDATE DELETE TRUNCATE REFERENCES TRIGGER; do
+            for role in anon authenticated; do
+              for rel in public.users public.venues; do
+                held=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "SELECT has_table_privilege('$role','$rel','$priv')")
+                if [ "$held" != "f" ]; then
+                  echo "::error::$role still holds $priv on $rel"
+                  exit 1
+                fi
+              done
+            done
+          done
+          echo "Schema replay complete: 11 migrations, 14 tables, RLS enabled, no direct data-API grants."
+      - name: Database-backed schema invariants
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: npm test -- db/schema.integration.test.ts
