@@ -59,12 +59,24 @@ test("known city pages remain available through the root-segment guard", async (
   expect(response.status()).toBe(200);
 });
 
-test("known cities without inventory remain noindex coming-soon pages", async ({ page }) => {
+// State-aware by design: this suite runs both against an empty catalogue (CI,
+// no DATABASE_URL) and against a seeded database. The invariant is the pairing
+// of state and indexability, not one hardcoded data state.
+test("a known city page is either noindex-coming-soon or lists real inventory", async ({ page }) => {
   const response = await page.goto("/mumbai");
   expect(response?.status()).toBe(200);
 
-  await expect(page.getByRole("heading", { name: /Venues Coming Soon.*Mumbai/i })).toBeVisible();
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  const comingSoon = page.getByRole("heading", { name: /Venues Coming Soon.*Mumbai/i });
+  const robots = (await page.locator('meta[name="robots"]').getAttribute("content")) ?? "";
+
+  if (await comingSoon.isVisible()) {
+    // No inventory for this city: the page must stay out of the index.
+    expect(robots).toMatch(/noindex/);
+  } else {
+    // Inventory exists: the page must list it and remain indexable.
+    await expect(page.locator('a[href^="/venues/"]').first()).toBeVisible();
+    expect(robots).not.toMatch(/noindex/);
+  }
 });
 
 test("unknown root-level paths return a real HTTP 404", async ({ request }) => {
@@ -207,12 +219,29 @@ test("empty public inventory is not confused with a database outage", async ({ p
   const empty = page.getByRole("heading", { name: /no host-claimed listings are currently published/i });
   const unavailable = page.getByRole("heading", { name: /venue listings are temporarily unavailable/i });
   const filtered = page.getByRole("heading", { name: /no matching venues/i });
-  await expect(empty.or(unavailable).or(filtered)).toBeVisible();
+
+  // With inventory the grid must win and no diagnostic may appear; without
+  // inventory exactly one of the three distinct states must be rendered.
+  if ((await page.locator('a[href^="/venues/"]').count()) > 0) {
+    await expect(empty).toHaveCount(0);
+    await expect(unavailable).toHaveCount(0);
+    await expect(filtered).toHaveCount(0);
+  } else {
+    await expect(empty.or(unavailable).or(filtered)).toBeVisible();
+  }
 });
 
 test("homepage distinguishes empty supply from a catalogue service failure", async ({ page }) => {
   await page.goto("/");
   const unavailable = page.getByRole("heading", { name: /listings are temporarily unavailable/i });
   const empty = page.getByRole("heading", { name: /no host-claimed listings are currently published/i });
-  await expect(unavailable.or(empty)).toBeVisible();
+
+  // With inventory the page must show listings and neither diagnostic; without
+  // inventory it must never render a blank grid, only one of the two states.
+  if ((await page.locator('a[href^="/venues/"]').count()) > 0) {
+    await expect(unavailable).toHaveCount(0);
+    await expect(empty).toHaveCount(0);
+  } else {
+    await expect(unavailable.or(empty)).toBeVisible();
+  }
 });
