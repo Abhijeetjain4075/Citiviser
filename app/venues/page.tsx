@@ -110,7 +110,13 @@ export default async function VenuesPage({
   const { venues: initialVenues, state: inventoryState } = inventory;
   
   const rawCity = params.city || headersList.get("x-vercel-ip-city") || "Delhi NCR";
-  const userCity = params.city || resolveDisplayCity(rawCity);
+  const displayCity = params.city || resolveDisplayCity(rawCity);
+  // The heading, schema and client filter must describe inventory that exists.
+  // A geo-derived city with no listings would otherwise label an all-cities
+  // grid as that city (and crawlers, which send no geo header, always resolve
+  // to the fallback city). Fall back to the country-wide view instead.
+  const cityHasInventory = initialVenues.some((v) => v.city === displayCity);
+  const userCity = cityHasInventory ? displayCity : "India";
   const currentCategory = params.category || "Event Spaces";
   const canonicalParams = new URLSearchParams();
   if (params.city) canonicalParams.set("city", params.city);

@@ -54,10 +54,21 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
     };
   }, [drawerOpen]);
   
+  // Geo-default guard: the display city comes from an untrusted geo header and
+  // is often a city with no inventory at all. Applying it as a *filter* then
+  // hides the entire published catalogue — crawlers (which send no geo header)
+  // always landed on "Delhi NCR" and saw an empty directory. Only preselect the
+  // display city when the catalogue actually has venues there; otherwise show
+  // all cities. An explicit ?city= in the URL is always honoured.
+  const serverCityHasInventory = initialVenues.some((v) => v.city === serverCity);
+  const defaultCity = initialParams.city ?? (
+    serverCity === "India" || !serverCityHasInventory ? "" : serverCity
+  );
+
   const [filters, setFilters] = useState<Filters>({
     ...DEFAULT_FILTERS,
     q: initialParams.q ?? "",
-    city: initialParams.city ?? (serverCity === "India" ? "" : serverCity),
+    city: defaultCity,
     category: initialParams.category ?? "",
   });
   // Reset target: the context the user arrived with — never blank defaults
@@ -65,7 +76,7 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
   const initialFilters = useRef<Filters>({
     ...DEFAULT_FILTERS,
     q: initialParams.q ?? "",
-    city: initialParams.city ?? (serverCity === "India" ? "" : serverCity),
+    city: defaultCity,
     category: initialParams.category ?? "",
   });
   const router = useRouter();
