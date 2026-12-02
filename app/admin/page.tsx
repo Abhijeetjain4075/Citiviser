@@ -120,25 +120,6 @@ async function quickAddVenue(formData: FormData) {
   revalidatePath("/admin"); revalidatePath("/");
 }
 
-async function uploadImagesToVenue(formData: FormData) {
-  "use server"; await verifySuperAdmin();
-  try {
-    const venueId = formData.get("venueId") as string;
-    const files = formData.getAll("images") as File[];
-    const uploadedUrls: string[] = [];
-    for (const file of files) {
-      const url = await processAndUploadFile(file, `venues/${venueId}`);
-      if (url) uploadedUrls.push(url);
-    }
-    if (uploadedUrls.length > 0) {
-      const venue = await getDb().select({ images: venues.images }).from(venues).where(sql`${venues.id} = ${venueId}`).limit(1);
-      const existing = venue[0]?.images ?? [];
-      await updateVenue(venueId, { images: [...existing, ...uploadedUrls] });
-    }
-  } catch (err: unknown) { console.error("[admin:uploadImagesToVenue]", err); }
-  revalidatePath("/admin");
-}
-
 async function quickEditVenuePrice(formData: FormData) {
   "use server"; await verifySuperAdmin();
   try {
@@ -148,14 +129,25 @@ async function quickEditVenuePrice(formData: FormData) {
   revalidatePath("/admin");
 }
 
-async function setVenueStatus(venueId: string, status: "pending" | "published" | "rejected" | "inactive") {
+// FormData actions: this page is a SERVER component, so its controls must be
+// <form action={...}> submissions. Event handlers (onClick) cannot cross the
+// server/client boundary and previously made /admin throw for every admin.
+const VENUE_STATUSES = ["pending", "published", "rejected", "inactive"] as const;
+
+async function setVenueStatus(formData: FormData) {
   "use server"; await verifySuperAdmin();
+  const venueId = String(formData.get("venueId") ?? "");
+  const requested = String(formData.get("status") ?? "");
+  if (!venueId || !(VENUE_STATUSES as readonly string[]).includes(requested)) return;
+  const status = requested as (typeof VENUE_STATUSES)[number];
   try { await updateVenue(venueId, { status }); } catch (err: unknown) { console.error("[admin:setVenueStatus]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
-async function deleteVenue(venueId: string) {
+async function deleteVenue(formData: FormData) {
   "use server"; await verifySuperAdmin();
+  const venueId = String(formData.get("venueId") ?? "");
+  if (!venueId) return;
   try { await softDeleteVenue(venueId); } catch (err: unknown) { console.error("[admin:deleteVenue]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
@@ -200,34 +192,29 @@ async function publishBlog(formData: FormData) {
   revalidatePath("/admin"); revalidatePath("/blog");
 }
 
-async function deleteBlog(blogId: string) {
+async function deleteBlog(formData: FormData) {
   "use server"; await verifySuperAdmin();
+  const blogId = String(formData.get("blogId") ?? "");
+  if (!blogId) return;
   try { await softDeleteBlog(blogId); } catch (err: unknown) { console.error("[admin:deleteBlog]", err); }
   revalidatePath("/admin"); revalidatePath("/blog");
 }
 
 export default async function AdminDashboard() {
   const data = await getGodModeData();
-  // rest of the JSX below renders the dashboard
-  return <AdminDashboardUI data={data} {...{
-    quickAddVenue, uploadImagesToVenue,
-    quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog
-  }} />;
+  // Server actions are module-level "use server" functions, so the UI can
+  // reference them directly in form actions. No function props cross a
+  // server/client boundary, and the dashboard degrades to plain HTML forms.
+  return <AdminDashboardUI data={data} />;
 }
 
 // The JSX lives in a separate component so the file remains readable.
 // It's a faithful port of the original layout.
 interface AdminDashboardProps {
   data: AdminData;
-  quickAddVenue:         (formData: FormData) => Promise<void>;
-  quickEditVenuePrice:   (formData: FormData) => Promise<void>;
-  setVenueStatus:        (venueId: string, status: "pending" | "published" | "rejected" | "inactive") => Promise<void>;
-  deleteVenue:           (venueId: string) => Promise<void>;
-  publishBlog:           (formData: FormData) => Promise<void>;
-  deleteBlog:            (blogId: string) => Promise<void>;
 }
 
-function AdminDashboardUI({ data, quickAddVenue, quickEditVenuePrice, setVenueStatus, deleteVenue, publishBlog, deleteBlog }: AdminDashboardProps) {
+function AdminDashboardUI({ data }: AdminDashboardProps) {
   // Original JSX ported from the previous Firestore-backed page.
   return (
     <main className="min-h-screen bg-slate-50 p-6 md:p-12">
@@ -296,9 +283,20 @@ function AdminDashboardUI({ data, quickAddVenue, quickEditVenuePrice, setVenueSt
                       <input type="number" name="price" defaultValue={Number(v.price)} className="w-20 border rounded p-1" />
                       <button className="text-xs text-blue-600 ml-1">Save</button>
                     </form>
-                    <button onClick={() => setVenueStatus(v.id, "published")} className="text-xs text-emerald-600"><CheckCircle className="w-4 h-4 inline" /> Approve</button>
-                    <button onClick={() => setVenueStatus(v.id, "rejected")} className="text-xs text-rose-600"><XCircle className="w-4 h-4 inline" /> Reject</button>
-                    <button onClick={() => deleteVenue(v.id)} className="text-xs text-slate-500"><Trash2 className="w-4 h-4 inline" /></button>
+                    <form action={setVenueStatus} className="inline">
+                      <input type="hidden" name="venueId" value={v.id} />
+                      <input type="hidden" name="status" value="published" />
+                      <button type="submit" className="text-xs text-emerald-600"><CheckCircle className="w-4 h-4 inline" /> Approve</button>
+                    </form>
+                    <form action={setVenueStatus} className="inline">
+                      <input type="hidden" name="venueId" value={v.id} />
+                      <input type="hidden" name="status" value="rejected" />
+                      <button type="submit" className="text-xs text-rose-600"><XCircle className="w-4 h-4 inline" /> Reject</button>
+                    </form>
+                    <form action={deleteVenue} className="inline">
+                      <input type="hidden" name="venueId" value={v.id} />
+                      <button type="submit" aria-label={`Delete ${v.propertyName}`} className="text-xs text-slate-500"><Trash2 className="w-4 h-4 inline" /></button>
+                    </form>
                   </td>
                 </tr>
               ))}
@@ -320,7 +318,12 @@ function AdminDashboardUI({ data, quickAddVenue, quickEditVenuePrice, setVenueSt
                   <td>{b.category}</td>
                   <td><StatusPill status={b.status} /></td>
                   <td>{(b.createdAt instanceof Date ? b.createdAt : new Date(b.createdAt)).toLocaleDateString("en-IN")}</td>
-                  <td><button onClick={() => deleteBlog(b.id)} className="text-xs text-rose-600"><Trash2 className="w-4 h-4 inline" /></button></td>
+                  <td>
+                    <form action={deleteBlog} className="inline">
+                      <input type="hidden" name="blogId" value={b.id} />
+                      <button type="submit" aria-label={`Delete ${b.title}`} className="text-xs text-rose-600"><Trash2 className="w-4 h-4 inline" /></button>
+                    </form>
+                  </td>
                 </tr>
               ))}
             </tbody>
