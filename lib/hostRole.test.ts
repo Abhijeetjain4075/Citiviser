@@ -133,7 +133,7 @@ describe("promoteHostRole", () => {
   });
 
   it("blocks when the canonical public.users mirror row is missing", async () => {
-    const db = setup({ missingProfile: true });
+    setup({ missingProfile: true });
 
     await expect(promoteHostRole("supabase-host-123")).rejects.toThrow(/Host access could not be synchronized/);
   });

@@ -64,7 +64,9 @@ export async function promoteHostRole(
   const targetRole = isAdmin ? "admin" : "host";
 
   if (currentMetadata.role !== targetRole) {
-    const { role: _oldRole, ...preservedMetadata } = currentMetadata;
+    // Copy without `role`: spreading then deleting avoids an unused binding.
+    const preservedMetadata: Record<string, unknown> = { ...currentMetadata };
+    delete preservedMetadata.role;
     const { error: updateError } = await supabase.auth.admin.updateUserById(canonicalUid, {
       app_metadata: { ...preservedMetadata, role: targetRole },
     });

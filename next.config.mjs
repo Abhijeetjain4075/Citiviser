@@ -49,12 +49,24 @@ const nextConfig = {
     //     in development; 'unsafe-inline' is required by Next.js's inline
     //     bootstrap scripts and Tailwind inline styles until nonce-based
     //     CSP is adopted (documented in docs/TRD.md).
+    const isDev = process.env.NODE_ENV !== "production";
     const cspDirectives = [
       "default-src 'self'",
       // API endpoints: Supabase Auth/DB, Groq, Sentry, Cloudinary, Google APIs.
       "connect-src 'self' https://*.supabase.co https://*.supabase.in https://*.googleapis.com https://api.cloudinary.com https://api.groq.com https://*.sentry.io https://*.clarity.ms wss://*.supabase.co",
       // Scripts: self + Clarity analytics. (Firebase SDK script hosts removed.)
-      "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://*.clarity.ms",
+      // 'unsafe-eval' is development-only: it is needed by Turbopack/React
+      // refresh, is not required by the production bundle, and together with
+      // 'unsafe-inline' it would nullify CSP as an injected-script defense.
+      // 'unsafe-inline' remains required by Next.js's inline bootstrap scripts
+      // for statically-rendered pages (a per-request nonce would deopt every
+      // page to dynamic rendering). `script-src-attr 'none'` closes the other
+      // half of that gap: no inline event handler (onerror=, onclick=) can run,
+      // which is the vector 'unsafe-inline' would otherwise re-enable.
+      isDev
+        ? "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://*.clarity.ms"
+        : "script-src 'self' 'unsafe-inline' https://*.clarity.ms",
+      "script-src-attr 'none'",
       // Styles: self + Google Fonts + inline (Tailwind).
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       // Fonts: Google Fonts.
@@ -88,7 +100,6 @@ const nextConfig = {
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
           // Permissions-Policy: disable features we don't need; opt-in per origin.
           { key: "Permissions-Policy",       value: "camera=(self), microphone=(), geolocation=(self), interest-cohort=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()" },
-          { key: "X-XSS-Protection",         value: "1; mode=block" },
           { key: "Cross-Origin-Opener-Policy",   value: "same-origin-allow-popups" },
           // COEP `credentialless` instead of `require-corp`: third-party
           // subresources that don't serve CORP headers (Microsoft Clarity
@@ -98,7 +109,10 @@ const nextConfig = {
           // isolation guarantee for our own documents while allowing
           // credentialed-less cross-origin loads, so both are restored.
           { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
-          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+          // `same-site` instead of `cross-origin`: nothing outside this site is
+          // meant to embed our responses, and the loosest value allowed any
+          // origin to load them. Subdomains (previews, CDN) still qualify.
+          { key: "Cross-Origin-Resource-Policy", value: "same-site" },
           { key: "X-DNS-Prefetch-Control",   value: "off" },
           { key: "X-Download-Options",       value: "noopen" },
         ],

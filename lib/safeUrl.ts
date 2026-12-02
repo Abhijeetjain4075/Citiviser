@@ -144,26 +144,32 @@ async function resolvePublicAddresses(hostname: string): Promise<Array<{ address
 
 function makePinnedAgent(hostname: string, addresses: Array<{ address: string; family: 4 | 6 }>): https.Agent {
   const expectedHost = normalizedHost(hostname);
-  const pinnedLookup = ((requestedHost: string, options: any, callback?: any) => {
+  type PinnedLookupOptions = { all?: boolean; family?: number };
+  type LookupCallback = (...args: unknown[]) => void;
+
+  const pinnedLookup = ((
+    requestedHost: string,
+    options: PinnedLookupOptions | LookupCallback,
+    callback?: LookupCallback,
+  ) => {
     // Node supports both lookup(host, callback) and lookup(host, options, callback).
-    if (typeof options === "function") {
-      callback = options;
-      options = {};
-    }
+    const cb = (typeof options === "function" ? options : callback) as LookupCallback;
+    const opts: PinnedLookupOptions = typeof options === "function" ? {} : options;
+
     if (normalizedHost(requestedHost) !== expectedHost) {
-      callback(new Error("Unexpected hostname requested from pinned HTTPS agent."));
+      cb(new Error("Unexpected hostname requested from pinned HTTPS agent."));
       return;
     }
 
-    const family = Number(options?.family || 0);
+    const family = Number(opts.family || 0);
     const candidates = family ? addresses.filter((record) => record.family === family) : addresses;
     if (candidates.length === 0) {
-      callback(new Error("No pinned address for requested address family."));
+      cb(new Error("No pinned address for requested address family."));
       return;
     }
-    if (options?.all) callback(null, candidates);
-    else callback(null, candidates[0].address, candidates[0].family);
-  }) as any;
+    if (opts.all) cb(null, candidates);
+    else cb(null, candidates[0].address, candidates[0].family);
+  }) as unknown as import("node:net").LookupFunction;
 
   return new https.Agent({ keepAlive: false, lookup: pinnedLookup });
 }

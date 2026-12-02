@@ -27,6 +27,7 @@ const ROOT_PAGE_ROUTES = new Set([
   "help-center",
   "host",
   "notification",
+  "offline", // service-worker fallback route (app/offline/route.ts)
   "preferences",
   "privacy",
   "security-policy",
@@ -54,7 +55,6 @@ const ROOT_PUBLIC_FILES = new Set([
   "logo.png",
   "manifest.json",
   "manifest.webmanifest",
-  "offline.html",
   "og-home.jpg",
   "robots.txt",
   "sitemap.xml",
@@ -79,7 +79,7 @@ const PROTECTED_AUTH = ["/host/listings", "/host/bookings", "/host/quote", "/gue
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-async function getVerifiedClaims(req: NextRequest, response: NextResponse): Promise<Record<string, any> | null> {
+async function getVerifiedClaims(req: NextRequest, response: NextResponse): Promise<Record<string, unknown> | null> {
   if (!SUPABASE_URL || !SUPABASE_KEY) return null;
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
     cookieOptions: AUTH_COOKIE_OPTIONS,
@@ -90,7 +90,7 @@ async function getVerifiedClaims(req: NextRequest, response: NextResponse): Prom
   });
   const { data, error } = await supabase.auth.getClaims();
   if (error || !data?.claims) return null;
-  return data.claims as Record<string, any>;
+  return data.claims as Record<string, unknown>;
 }
 
 export async function proxy(req: NextRequest) {
@@ -120,7 +120,7 @@ export async function proxy(req: NextRequest) {
 
   function redirectWithCookies(url: URL) {
     const redirect = NextResponse.redirect(url);
-    for (const c of response.cookies.getAll()) redirect.cookies.set(c.name, c.value, c as any);
+    for (const c of response.cookies.getAll()) redirect.cookies.set(c);
     return applyTechnicalHeaders(redirect);
   }
 

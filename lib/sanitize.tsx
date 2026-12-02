@@ -23,7 +23,7 @@ export interface SafeHtmlProps {
 /** Renders sanitized HTML synchronously in RSC and client render. */
 export function SafeHtml({ html, className, as = "div" }: SafeHtmlProps) {
   if (!html) return null;
-  const Tag = as as any;
+  const Tag = as;
   return <Tag className={className} dangerouslySetInnerHTML={{ __html: sanitizeHtmlUniversal(html) }} />;
 }
 

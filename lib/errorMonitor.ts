@@ -1,7 +1,7 @@
 "use client";
 // lib/errorMonitor.ts — Client-side error capture & auto-recovery
 // ─────────────────────────────────────────────────────────────────────────────
-// Posts errors to /api/log-error → stored in Firestore errorLogs collection.
+// Posts errors to /api/log-error → stored in the Postgres error_logs table.
 // The GlobalErrorBoundary and window.onerror both call this.
 // Keeps recent errors in-memory to prevent duplicate spam submissions.
 //
@@ -14,6 +14,8 @@
 //   categorizeError(msg)   Classify an error message string → ErrorCategory.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// "firestore" is retained only so historic rows in error_logs still render;
+// no code path emits it any more (the platform has no Firebase dependency).
 export type ErrorCategory = "chunk" | "network" | "auth" | "firestore" | "database" | "preferences" | "scraper" | "render" | "unknown";
 
 export interface ErrorReport {
@@ -38,10 +40,10 @@ export function categorizeError(msg: string): ErrorCategory {
     return "chunk";
   if (/networkerror|failed to fetch|network request failed|net::err|etimedout|econnrefused|abort/i.test(m))
     return "network";
-  if (/auth\/|firebase auth|invalid-api-key|permission-denied|user-not-found|id-token-expired|token.*expired/i.test(m))
+  if (/auth\/|invalid jws|invalid jwt|auth session|permission denied|user not found|token.*expired|refresh token/i.test(m))
     return "auth";
-  if (/firestore|quota-exceeded|unavailable|resource-exhausted|deadline-exceeded|7 resource exhausted/i.test(m))
-    return "firestore";
+  if (/postgres|pg_|duplicate key|violates .*constraint|relation \".*\" does not exist|column \".*\" does not exist|resource exhausted|deadline exceeded|too many connections/i.test(m))
+    return "database";
   if (/cannot read prop|is not a function|is not defined|null|undefined|referenceerror|typeerror|cannot set/i.test(m))
     return "render";
   return "unknown";

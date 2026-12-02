@@ -2,34 +2,14 @@
 // Guarantees an absolute https URL on an allowlisted Next.js image host,
 // so <Image> never receives null/relative/untrusted src (broken icons)
 // and social cards always have an image.
-const IMAGE_HOSTS = [
-  "firebasestorage.googleapis.com",
-  "storage.googleapis.com",
-  "lh3.googleusercontent.com",
-  "lh4.googleusercontent.com",
-  "lh5.googleusercontent.com",
-  "lh6.googleusercontent.com",
-  "res.cloudinary.com",
-  "images.unsplash.com",
-  "www.gstatic.com",
-  "gen.pollinations.ai",
-];
+import { isAllowedImageUrl as isAllowedImageUrlOnTrustedHost } from "./imageHosts";
 
 export function isAllowedImageUrl(value: unknown): value is string {
-  if (typeof value !== "string" || !value) return false;
-  let u: URL;
-  try {
-    u = new URL(value);
-  } catch {
-    return false;
-  }
-  if (u.protocol !== "https:") return false;
-  const h = u.hostname.toLowerCase();
-  if (!IMAGE_HOSTS.some((d) => h === d || h.endsWith(`.${d}`))) return false;
+  if (!isAllowedImageUrlOnTrustedHost(value)) return false;
   // Cloudinary demo assets (/samples/*, cld-sample*) are placeholders, never
   // real covers — kittens and bicycles shipped on venue guides (verified live
   // 2026-09-25: 15 distinct demo URLs across 24 cards). Reject everywhere.
-  const path = u.pathname.toLowerCase();
+  const path = new URL(value).pathname.toLowerCase();
   if (path.includes("/samples/") || path.includes("cld-sample")) return false;
   return true;
 }

@@ -66,7 +66,6 @@ export function getSupabaseBrowser(): SupabaseClient | null {
   const key = SUPABASE_PUBLISHABLE_KEY ?? SUPABASE_ANON_KEY;
   if (!url || !key) {
     if (typeof window !== "undefined") {
-      // eslint-disable-next-line no-console
       console.warn(
         "[supabase/client] NEXT_PUBLIC_SUPABASE_URL or " +
         "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/NEXT_PUBLIC_SUPABASE_ANON_KEY is not set. Auth features " +
@@ -89,7 +88,6 @@ export function getSupabaseBrowser(): SupabaseClient | null {
     });
   } catch (err) {
     if (typeof window !== "undefined") {
-      // eslint-disable-next-line no-console
       console.warn("[supabase/client] failed to create client:", err);
     }
     _browser = null;
