@@ -1,5 +1,7 @@
-const CACHE_NAME = "citiviser-shell-v3";
-const OFFLINE_URL = "/offline.html";
+// v4: the offline fallback moved from /offline.html (which the legacy .html
+// redirect rewrote into a 404) to the /offline route.
+const CACHE_NAME = "citiviser-shell-v4";
+const OFFLINE_URL = "/offline";
 const OWNED_CACHE_PREFIX = "citiviser-shell-";
 
 self.addEventListener("install", (event) => {
