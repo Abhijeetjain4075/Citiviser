@@ -239,7 +239,7 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM drizzle.__drizzle_migrations
-          " | grep -qx '11' || { echo "::error::Expected 11 applied migrations."; exit 1; }
+          " | grep -qx '12' || { echo "::error::Expected 12 applied migrations."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM information_schema.tables
@@ -258,6 +258,11 @@ jobs:
                AND policyname IN ('users_deny_direct_data_api','venues_deny_direct_data_api')
           " | grep -qx '2' || { echo "::error::Restrictive data-API deny policies are missing."; exit 1; }
 
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
+            SELECT count(*) FROM pg_indexes
+             WHERE schemaname = 'public' AND indexname = 'venues_public_directory_idx'
+          " | grep -qx '1' || { echo "::error::The public directory partial index is missing."; exit 1; }
+
           for priv in SELECT INSERT UPDATE DELETE TRUNCATE REFERENCES TRIGGER; do
             for role in anon authenticated; do
               for rel in public.users public.venues; do
@@ -269,7 +274,7 @@ jobs:
               done
             done
           done
-          echo "Schema replay complete: 11 migrations, 14 tables, RLS enabled, no direct data-API grants."
+          echo "Schema replay complete: 12 migrations, 14 tables, RLS enabled, no direct data-API grants, directory index present."
       - name: Database-backed schema invariants
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay

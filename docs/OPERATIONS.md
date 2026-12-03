@@ -88,29 +88,96 @@ running server by approving a pending venue in `/admin` as an admin session and
 polling `/`: the new listing was in the HTML **604 ms** after the click, with no
 60-second wait.
 
-### `/venues` (profiled, deliberately not cached)
+### `/venues` (dynamic by design; profiled at production row counts)
 
-`/venues` costs ~5 ms per request at concurrency 1 (13 ms p99) and tops out near
-195 req/s on one core (c10: p50 50 ms; c50: p50 255 ms, p99 593 ms). Rendering
-is the cost, the same as the homepage was. It is **not** switched to ISR because
-it genuinely varies per request: it reads `searchParams` (`city`, `category`, `q`)
-and the `x-vercel-ip-city` header for the default city, so every URL/visitor
-combination is a different document — caching it would either key every visitor
-separately or serve one city's heading to another.
+`/venues` genuinely varies per request: it reads `searchParams` (`city`,
+`category`, `q`) and the `x-vercel-ip-city` header for the default city, so
+caching would serve one visitor's city heading to another. It stays
+`force-dynamic`. Two defects were found and fixed by profiling it at a
+realistic size rather than at the five-venue seed.
 
-The options, in order of risk:
+**It was shipping host PII to anonymous visitors.** The page selected whole
+`public.venues` rows and handed them to a client component, so every `/venues`
+response contained `owner_email`, `owner_phone`, `host_upi_id` and `owner_uid`
+for 100 hosts — the same disclosure the public API routes already projected
+away from. It now reads `PUBLIC_DIRECTORY_COLUMNS` (`db/repo/venues.ts`), the
+exact set a card and the filter engine use. Verified on a running server: all
+four strings occur **0** times in the response while cards still render, and
+payload with 100 listings dropped from 178,913 to 143,837 bytes (18,382 →
+16,890 gzipped). `db/repo/publicProjection.test.ts` fails if a host-contact,
+payment or SEO column is added back.
 
-1. Leave it. ~195 req/s per instance with horizontal scaling is adequate for a
-directory; p99 stays under 600 ms at 50 concurrent clients.
-2. Cache the catalogue query (`unstable_cache` + a `venues` tag) to remove the
-   ~1 ms database round-trip per request — at most a ~20% gain, and it adds a
-   second invalidation path that must stay correct on publish.
+**The listing query was O(table), not O(limit).** With 200,003 venues
+(120,000 published and claimed), PostgreSQL chose a parallel sequential scan
+plus top-N sort for the directory shape, because `deleted_at IS NULL AND
+owner_uid IS NOT NULL` is estimated at ~60% selectivity and that makes scanning
+the table look cheaper than walking the ordered index. `EXPLAIN (ANALYZE)` on
+the same table:
+
+| Query | Without the partial index | With it |
+|---|---|---|
+| homepage, `LIMIT 16` | parallel seq scan + top-N sort, **71.2 ms** | index scan, **0.18 ms** |
+| `/venues`, `LIMIT 100` | parallel seq scan + top-N sort, **56.2-62.1 ms** | index scan, **0.15-0.20 ms** |
+| sitemap/IndexNow slugs, `LIMIT 2500` | sort over the whole table | index scan, **2.0 ms** |
+
+Migration `0011_public_directory_index` adds
+`venues_public_directory_idx`, a partial index on `(created_at DESC)` whose
+predicate is exactly the directory predicate, so every entry qualifies and the
+ordered walk can stop at the limit. It holds only live published, claimed rows:
+1.7 MB for 120,000 of them. CI's `schema-replay` job now asserts the index
+exists after a from-zero replay, and the migration documents the
+`CREATE INDEX CONCURRENTLY` path for a table that is already large at deploy
+time.
+
+End-to-end A/B — one server, same data, same build, index dropped then
+restored (`autocannon -d 6`, 0 errors and 0 non-2xx in every run):
+
+| `/venues` | no index | with index |
+|---|---|---|
+| c1 | 8 req/s, p50 109 ms, p99 201 ms | **83 req/s**, p50 10 ms, p99 24 ms |
+| c10 | 8 req/s, p50 1191 ms, p99 1809 ms | **94 req/s**, p50 104 ms, p99 161 ms |
+| c50 | 8 req/s, p50 3283 ms, p99 5982 ms | **86 req/s**, p50 533 ms, p99 828 ms |
+
+Read the earlier 165-195 req/s figures for `/venues` with care: those were
+measured with **five** venues in the database, so the page rendered five cards,
+whereas the numbers above render 100 listings (144 KB) — the realistic
+directory payload. Rendering and serialising, not the query, are now the
+ceiling, which is why the remaining options are unchanged and lower value:
+
+1. Leave it (current state). 86 req/s per instance at 100 listings, scaling
+   horizontally; p99 828 ms at 50 concurrent clients.
+2. Cache the catalogue query (`unstable_cache` + a `venues` tag). Worth almost
+   nothing now — the query is 0.15 ms — and it adds an invalidation path that
+   must stay correct on publish.
 3. Drop geo personalisation so bare `/venues` is deterministic, then ISR it and
-   let filtered URLs (`?city=`, `?category=`) stay dynamic. That changes product
-   behaviour (a visitor's own city is no longer preselected), so it needs a
-   product decision, not just a performance one.
+   keep `?city=`/`?category=` dynamic. That removes the preselected city, a
+   product decision, not a performance one.
 
 Treat these numbers as a regression baseline, not a capacity promise.
+
+### Production-scale baseline (200,003 venues)
+
+§4 was captured on the five-venue seed. Re-measured on a production-shaped
+dataset — 200,003 venues (120,000 published and claimed, 40,000 pending,
+40,000 unclaimed scrapes), 20,000 leads, 20,000 bookings (8,000 confirmed),
+36 users, 135 MB in `venues` — against one Node process with the partial index
+in place:
+
+| Route | Concurrency | Requests/sec | p50 | p99 | Errors / non-2xx |
+|---|---|---|---|---|---|
+| `/` (ISR, 16 listings) | 50 | 345 | 137 ms | 281 ms | 0 / 0 |
+| `/` (ISR, 16 listings) | 100 | 298 | 295 ms | 615 ms | 0 / 0 |
+| `/venues` (100 listings) | 1 | 83 | 10 ms | 24 ms | 0 / 0 |
+| `/venues` (100 listings) | 10 | 94 | 104 ms | 161 ms | 0 / 0 |
+| `/venues` (100 listings) | 50 | 86 | 533 ms | 828 ms | 0 / 0 |
+| `/api/venues` (JSON, 12 rows) | 10 | 434 | 21 ms | 51 ms | 0 / 0 |
+
+The homepage reads lower than §4's 675-757 req/s because this run renders 16
+listings instead of 5 (bigger payload) on a different sandbox instance; the
+cache behaviour itself is unchanged (`x-nextjs-cache: HIT`,
+`s-maxage=60, stale-while-revalidate`). At 100 concurrent clients one core is
+saturated, which is precisely what `revalidate = 60` keeps off the hot path for
+every visitor after the first of each minute.
 
 ## 5. Accessibility
 

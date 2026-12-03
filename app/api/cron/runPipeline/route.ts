@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkCronAuth } from "@/lib/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,19 +15,18 @@ const PRIVATE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
  * licensed provider adapter and a separately reviewed release.
  */
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-
-  if (!secret) {
+  // Shared helper: fails closed when CRON_SECRET is unset and compares in
+  // constant time. This route used to string-compare the bearer token itself,
+  // which was behaviourally correct but leaked timing and diverged from every
+  // other scheduled route.
+  const cronAuth = checkCronAuth(request);
+  if (!cronAuth.ok) {
     return NextResponse.json(
-      { error: "CRON_SECRET is not configured.", code: "CRON_SECRET_NOT_CONFIGURED" },
-      { status: 503, headers: PRIVATE_HEADERS },
-    );
-  }
-
-  if (request.headers.get("authorization") !== `Bearer ${secret}`) {
-    return NextResponse.json(
-      { error: "Unauthorized" },
-      { status: 401, headers: PRIVATE_HEADERS },
+      {
+        error: cronAuth.error,
+        ...(cronAuth.status === 503 ? { code: "CRON_SECRET_NOT_CONFIGURED" } : {}),
+      },
+      { status: cronAuth.status, headers: PRIVATE_HEADERS },
     );
   }
 

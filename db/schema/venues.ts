@@ -112,6 +112,14 @@ export const venues = pgTable(
     statusTypeIdx:    index("venues_status_type_idx").on(t.status, t.propertyType, t.city),
     ownerIdx:         index("venues_owner_idx").on(t.ownerUid, t.status, t.updatedAt.desc()),
     featuredIdx:      index("venues_featured_idx").on(t.featured).where(sql`${t.featured} = true`),
+    // Exact predicate of the public directory (homepage, /venues, sitemap and
+    // IndexNow slug/city sweeps). With this partial index the planner knows
+    // every entry qualifies, so `ORDER BY created_at DESC LIMIT n` stops after
+    // n entries instead of scanning and sorting every published row: measured
+    // 71 ms -> 0.18 ms at 200k venues (docs/OPERATIONS.md §4).
+    publicDirectoryIdx: index("venues_public_directory_idx")
+      .on(t.createdAt.desc())
+      .where(sql`${t.status} = 'published' AND ${t.deletedAt} IS NULL AND ${t.ownerUid} IS NOT NULL`),
   })
 );
 

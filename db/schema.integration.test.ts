@@ -13,7 +13,7 @@
 //     `npm run db:migrate`). It never creates schema; it only writes fixture
 //     rows and removes them again.
 //
-// CI runs it inside the `schema-replay` job immediately after the 11-migration
+// CI runs it inside the `schema-replay` job immediately after the 12-migration
 // replay, which is the only place the schema is guaranteed to be real.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

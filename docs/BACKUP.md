@@ -51,7 +51,34 @@ project. CI's `schema-replay` job runs exactly this sequence on PostgreSQL 16 on
 every push, so a migration that cannot replay fails the build rather than the
 restore.
 
-## 5. Quarterly drill (checklist)
+## 5. Drill log
+
+A dump that has never been restored is not a backup. **Executed 2026-12-03**
+against PostgreSQL 16 with a production-shaped dataset (200,003 venues, 20,000
+leads, 20,000 bookings, 36 users):
+
+```bash
+pg_dump  --format=custom --file=drill.dump  "$DATABASE_URL"   # 7.4 MB, 210 TOC entries, 2.2 s
+createdb citiviser_restored
+pg_restore --exit-on-error -d citiviser_restored drill.dump     # 5.0 s, exit 0
+```
+
+Result — source and restored database compared directly:
+
+| Check | Source | Restored |
+|---|---|---|
+| users / venues / leads / bookings / blogs | 36 / 200,003 / 20,000 / 20,000 / 1 | identical |
+| indexes (public) | 60 | 60 |
+| RLS policies (public) | 33 | 33 |
+| foreign keys | 19 | 19 |
+| tables with RLS enabled | 14 | 14 |
+| `anon` INSERT on `venues`, `anon` SELECT on `users` | false / false | false / false |
+| `service_role` SELECT on `venues` | true | true |
+
+Constraints, policies and the data-API lockdown all survive a round trip, so a
+restore does not silently reopen the table grants the migrations close.
+
+## 6. Quarterly drill (checklist)
 
 - [ ] Restore latest dump to a scratch Supabase project
 - [ ] Run `tsc`, `vitest`, `next build` against scratch `DATABASE_URL`

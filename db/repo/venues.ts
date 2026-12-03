@@ -42,6 +42,58 @@ export async function listVenues(filter: VenueListFilter = {}) {
 }
 
 /**
+ * Guest-safe column projection for the public directory page.
+ *
+ * app/venues/page.tsx hands its rows to a client component, so every column
+ * selected here is serialised into the HTML/RSC payload of an anonymous
+ * request. Selecting whole rows (`select()`) shipped each host's email, phone,
+ * UPI handle and uid to every visitor — 100 hosts per /venues load — which is
+ * exactly the disclosure app/api/venues and app/api/venues/[id] project away
+ * from. Anything a card or the filter engine does not need must not be added
+ * to this object.
+ */
+export const PUBLIC_DIRECTORY_COLUMNS = {
+  id:                 venues.id,
+  slug:               venues.slug,
+  propertyName:       venues.propertyName,
+  propertyType:       venues.propertyType,
+  listingType:        venues.listingType,
+  city:               venues.city,
+  state:              venues.state,
+  price:              venues.price,
+  priceUnit:          venues.priceUnit,
+  minGuestCapacity:   venues.minGuestCapacity,
+  maxGuestCapacity:   venues.maxGuestCapacity,
+  coverImage:         venues.coverImage,
+  images:             venues.images,
+  amenities:          venues.amenities,
+  shortDesc:          venues.shortDesc,
+  cancellationPolicy: venues.cancellationPolicy,
+  verified:           venues.verified,
+  featured:           venues.featured,
+  status:             venues.status,
+  createdAt:          venues.createdAt,
+} as const;
+
+/** Public directory rows: published, claimed, live, newest first. */
+export async function listPublicDirectoryVenues(limit = 100) {
+  const db = getDb();
+  const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 100, 100));
+  return db
+    .select(PUBLIC_DIRECTORY_COLUMNS)
+    .from(venues)
+    .where(and(
+      eq(venues.status, "published"),
+      isNull(venues.deletedAt),
+      sql`${venues.ownerUid} IS NOT NULL`,
+    ))
+    .orderBy(desc(venues.createdAt))
+    .limit(safeLimit);
+}
+
+export type PublicDirectoryVenue = Awaited<ReturnType<typeof listPublicDirectoryVenues>>[number];
+
+/**
  * Slug-only projection for sitemap / IndexNow sweeps.
  *
  * `listVenues()` deliberately clamps to 100 rows for page rendering, which
