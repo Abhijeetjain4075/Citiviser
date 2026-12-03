@@ -278,6 +278,10 @@ export async function updateVenueStatus(
       .where(eq(venues.id, venueId));
 
     await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "venue.status", target: { type: "venue", id: venueId }, metadata: { status } });
+    // The homepage is ISR (revalidate = 60). Without this invalidation a venue
+    // approved here would stay invisible for up to a minute, which reads as a
+    // failed publish to the host and to the admin who just clicked Approve.
+    revalidatePath("/");
     revalidatePath("/admin");
     revalidatePath("/venues");
     return { success: true };

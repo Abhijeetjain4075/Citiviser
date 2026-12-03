@@ -53,12 +53,13 @@ E2E_AUTH_STUB=1 E2E_AUTH_STUB_KEYS=/tmp/citiviser-auth-stub-keys.json \
 
 `npx autocannon -c 50 -d 8` against `next start`, 5 published venues:
 
-| Route | Requests/sec | p50 | p99 | Errors / non-2xx |
-|---|---|---|---|---|
-| `/` | 753 | 60 ms | 147 ms | 0 / 0 |
-| `/venues` | 163 | 292 ms | 625 ms | 0 / 0 |
-
-At `-c 100` the homepage holds 757 req/s (p50 129 ms, p99 208 ms, 0 errors).
+| Route | Concurrency | Requests/sec | p50 | p99 | Errors / non-2xx |
+|---|---|---|---|---|---|
+| `/` | 50 | 753 (675-757 across runs) | 60-70 ms | 139-147 ms | 0 / 0 |
+| `/` | 100 | 757 | 129 ms | 208 ms | 0 / 0 |
+| `/venues` | 1 | 165 | 5 ms | 13 ms | 0 / 0 |
+| `/venues` | 10 | 195 | 50 ms | 85 ms | 0 / 0 |
+| `/venues` | 50 | 182 | 255 ms | 593 ms | 0 / 0 |
 
 ### Why the homepage changed (profile first, then fix)
 
@@ -81,8 +82,35 @@ while regenerating in the background, and the next request is a `HIT` with the
 new content. Per-user surfaces (guest, host, admin, booking, quote) remain
 request-time dynamic.
 
-`/venues` is still server-rendered per request and is the next candidate; treat
-these numbers as a regression baseline, not a capacity promise.
+Publishing is no longer delayed by the window: the admin approve action and the
+`updateVenueStatus` server action both call `revalidatePath("/")`. Verified on a
+running server by approving a pending venue in `/admin` as an admin session and
+polling `/`: the new listing was in the HTML **604 ms** after the click, with no
+60-second wait.
+
+### `/venues` (profiled, deliberately not cached)
+
+`/venues` costs ~5 ms per request at concurrency 1 (13 ms p99) and tops out near
+195 req/s on one core (c10: p50 50 ms; c50: p50 255 ms, p99 593 ms). Rendering
+is the cost, the same as the homepage was. It is **not** switched to ISR because
+it genuinely varies per request: it reads `searchParams` (`city`, `category`, `q`)
+and the `x-vercel-ip-city` header for the default city, so every URL/visitor
+combination is a different document — caching it would either key every visitor
+separately or serve one city's heading to another.
+
+The options, in order of risk:
+
+1. Leave it. ~195 req/s per instance with horizontal scaling is adequate for a
+directory; p99 stays under 600 ms at 50 concurrent clients.
+2. Cache the catalogue query (`unstable_cache` + a `venues` tag) to remove the
+   ~1 ms database round-trip per request — at most a ~20% gain, and it adds a
+   second invalidation path that must stay correct on publish.
+3. Drop geo personalisation so bare `/venues` is deterministic, then ISR it and
+   let filtered URLs (`?city=`, `?category=`) stay dynamic. That changes product
+   behaviour (a visitor's own city is no longer preselected), so it needs a
+   product decision, not just a performance one.
+
+Treat these numbers as a regression baseline, not a capacity promise.
 
 ## 5. Accessibility
 
