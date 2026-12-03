@@ -51,17 +51,38 @@ E2E_AUTH_STUB=1 E2E_AUTH_STUB_KEYS=/tmp/citiviser-auth-stub-keys.json \
 
 ## 4. Measured baseline (single Node process, local PG16)
 
-`npx autocannon -c 50 -d 8` against `next start`:
+`npx autocannon -c 50 -d 8` against `next start`, 5 published venues:
 
 | Route | Requests/sec | p50 | p99 | Errors / non-2xx |
 |---|---|---|---|---|
-| `/` | 76 | 601 ms | 1201 ms | 0 / 0 |
-| `/venues` | 133 | 362 ms | 568 ms | 0 / 0 |
+| `/` | 753 | 60 ms | 147 ms | 0 / 0 |
+| `/venues` | 163 | 292 ms | 625 ms | 0 / 0 |
 
-`/` is the slowest surface: it is `force-dynamic` and renders the full landing
-page (listings + journal + JSON-LD) per request. Under a serverless platform this
-is the first place to add caching or to split the hero from the data-dependent
-sections. Treat these numbers as a regression baseline, not a capacity promise.
+At `-c 100` the homepage holds 757 req/s (p50 129 ms, p99 208 ms, 0 errors).
+
+### Why the homepage changed (profile first, then fix)
+
+Before the fix, `/` was `force-dynamic` and served 76 req/s at p50 601 ms / p99
+1201 ms. Profiling showed the cause was not the database: a query is 0.5-2 ms and
+an uncontended request was 10-16 ms of wall time, so ~12 ms per request is
+CPU-bound React rendering of the 125 KB landing page (listings, journal, three
+JSON-LD graphs). That cost was paid once per visitor, and 50 concurrent clients
+saturated one core, which is where the 600 ms p50 came from.
+
+The page reads no cookies, headers or search params, so it holds no per-user
+state. It now uses `revalidate = 60` (Vercel ISR): rendered once per minute and
+served from the cache in between (`x-nextjs-cache: HIT`,
+`s-maxage=60, stale-while-revalidate`). Measured TTFB on a cache hit is 2.6-3.3 ms
+versus 10-16 ms when rendering.
+
+Staleness is bounded and verified: editing a venue in the database leaves the
+cached page unchanged, the first request after the 60 s window answers `STALE`
+while regenerating in the background, and the next request is a `HIT` with the
+new content. Per-user surfaces (guest, host, admin, booking, quote) remain
+request-time dynamic.
+
+`/venues` is still server-rendered per request and is the next candidate; treat
+these numbers as a regression baseline, not a capacity promise.
 
 ## 5. Accessibility
 
