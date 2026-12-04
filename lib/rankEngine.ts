@@ -16,7 +16,10 @@ const BRAND_NAME      = "Citiviser";
 // The env override is read here (the previous build declared the variable in
 // .env.example and in the comment above but never actually consulted it, so
 // the documented override silently did nothing).
-const TWITTER_HANDLE  = (process.env.NEXT_PUBLIC_TWITTER_HANDLE ?? "").trim() || "@CITIVISER1";
+// Twitter/X handles are case-insensitive but the metadata is emitted verbatim,
+// so normalise the leading @ once: an env value of "citiviser1" previously
+// produced "creator=citiviser1", which X does not attribute to the account.
+const TWITTER_HANDLE  = `@${((process.env.NEXT_PUBLIC_TWITTER_HANDLE ?? "").trim() || "CITIVISER1").replace(/^@+/, "")}`;
 const DEFAULT_LOCALE  = "en_IN"; // 🌟 FIX: OpenGraph strictly requires an underscore
 
 // ── 2. GLOBAL TAXONOMY & NEURAL LSI MATRICES (For pSEO Dominance) ────────────
@@ -76,10 +79,32 @@ export interface SchemaProps {
 // prefixed DOMAIN, producing `https://citiviser.vercel.app/https://images…`
 // and breaking every social-share preview for listings with remote covers.
 const sanitizeUrl = (pathOrUrl: string): string => {
-  if (!pathOrUrl) return DOMAIN;
-  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
-  return `${DOMAIN}${pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`}`.replace(/([^:]\/)\/+/g, "$1");
+  const value = (pathOrUrl || "").trim();
+  if (!value) return DOMAIN;
+  if (/^https?:\/\//i.test(value)) return value;
+  // Protocol-relative sources are https on this site. Prefixing the domain
+  // turned `//cdn.example/x.jpg` into `<domain>/cdn.example/x.jpg` — a 404 for
+  // every social preview that used one.
+  if (value.startsWith("//")) return `https:${value}`;
+  // Any other scheme (javascript:, data:, vbscript:) is not a canonical
+  // location or an image source. Fail closed to the site root instead of
+  // concatenating attacker-controlled text onto the domain.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return DOMAIN;
+  return `${DOMAIN}${value.startsWith("/") ? value : `/${value}`}`.replace(/([^:]\/)\/+/g, "$1");
 };
+
+/**
+ * JSON-LD is inlined into a <script> element. JSON.stringify leaves `<`
+ * untouched, so a host- or author-supplied description containing
+ * `</script>` would close the tag and let the remainder run as markup.
+ * Escaping `<`, `>` and `&` keeps the payload valid JSON for crawlers and
+ * inert for the browser.
+ */
+export const serializeJsonLd = (payload: unknown): string =>
+  JSON.stringify(payload)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
 const getWikiUrl = (entity: string): string => `https://en.wikipedia.org/wiki/${encodeURIComponent((entity || "India").trim().replace(/ /g, '_'))}`;
 // ── 5. OMNI-BOT METADATA ENGINE (The Master Key to Search Reality) ───────────
 export function generateRankMetadata({
@@ -99,7 +124,8 @@ export function generateRankMetadata({
   };
 
   if (type === "article") {
-    openGraphData.authors = [authorName, `${DOMAIN}/about`];
+    // article:author is a profile URL, not a display name.
+    openGraphData.authors = [`${DOMAIN}/about`];
     if (publishedTime) openGraphData.publishedTime = publishedTime;
     if (modifiedTime)  openGraphData.modifiedTime  = modifiedTime;
     openGraphData.tags = keywords;
@@ -129,7 +155,8 @@ export function generateRankMetadata({
       google: process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION || "",
       yandex: process.env.NEXT_PUBLIC_YANDEX_VERIFICATION || "",
       other: {
-        me: ["citiviser@gmail.com", `https://twitter.com/${TWITTER_HANDLE.replace('@', '')}`],
+        // rel=me is only meaningful for URLs; an email address here was ignored.
+        me: [`https://twitter.com/${TWITTER_HANDLE.replace('@', '')}`],
         "msvalidate.01": process.env.NEXT_PUBLIC_BING_VERIFICATION || "",
         "p:domain_verify": process.env.NEXT_PUBLIC_PINTEREST_VERIFICATION || "",
         "facebook-domain-verification": process.env.NEXT_PUBLIC_FB_VERIFICATION || ""
@@ -138,12 +165,13 @@ export function generateRankMetadata({
     formatDetection: { telephone: true, date: true, address: true, email: true },
     category: "business",
     other: {
-      "al:windows:url": fullUrl,
       "msapplication-TileColor": "#0A4D92", "theme-color": "#0A4D92",
       "DC.Title": title, "DC.Creator": authorName, "DC.Subject": "Event venue discovery and booking", "DC.Publisher": BRAND_NAME,
       "DC.Language": locale,
-      "IndexNow": process.env.NEXT_PUBLIC_INDEXNOW_KEY || "",
-      "hub": "https://pubsubhubbub.appspot.com",
+      // <meta name="IndexNow"> and <meta name="hub"> do nothing: IndexNow is a
+      // key file plus API call (lib/indexnow.ts), and a WebSub hub is
+      // advertised as <link rel="hub"> in the feed, which app/feed.xml already
+      // emits. Both were noise in every page head.
       ...(price ? { "twitter:data1": price, "twitter:label1": "Starting Price" } : {}),
       "twitter:data2": "Zero Commission", "twitter:label2": "Booking Fee",
       "geo.region": country === "India" ? "IN" : country, "geo.placename": city,
@@ -161,7 +189,8 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     "@type": ["Organization"], "@id": orgId,
     name: BRAND_NAME, url: DOMAIN, logo: { "@type": "ImageObject", url: `${DOMAIN}/logo.png` },
     description: "Venue and stay discovery platform where guests can request quotes from hosts. Availability depends on published listings; guest payments are made directly to hosts.",
-    applicationCategory: "BusinessApplication", operatingSystem: "All",
+    // applicationCategory/operatingSystem belong to SoftwareApplication, not
+    // Organization: emitting them here was a type error in the entity graph.
     foundingDate: "2024", areaServed: { "@type": "Country", name: "India" },
     sameAs: [
       "https://twitter.com/CITIVISER1",
@@ -211,6 +240,13 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
   const cityWiki = getWikiUrl(p.city || "India");
   const countryWiki = getWikiUrl(p.country || "India");
   const pageId = `${fullUrl}#webpage`;
+  // `about` expects a Thing. The previous value was [{"@id": <wikipedia URL>}],
+  // a reference to a node that is never defined in the graph — on every page
+  // the same placeholder appeared twice (city and country both defaulted to
+  // India), so crawlers saw two dangling references.
+  const cityEntity = { "@type": "City", name: p.city || "India", sameAs: cityWiki };
+  const countryEntity = { "@type": "Country", name: p.country || "India", sameAs: countryWiki };
+  const aboutEntities = cityWiki === countryWiki ? [cityEntity] : [cityEntity, countryEntity];
 
   if (p.type === "Venue" || p.type === "LocalBusiness" || p.type === "Product") {
     return {
@@ -223,14 +259,22 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
           "@type": ["EventVenue", "LocalBusiness"], "@id": `${fullUrl}#venue`,
           url: fullUrl, name: `${p.title || "Venue"} in ${p.city || "India"}`,
           description: p.description, image: fullImageUrl, parentOrganization: { "@id": orgId },
-          address: { "@type": "PostalAddress", addressLocality: p.city || "India", addressRegion: p.state || "", addressCountry: p.country || "IN" },
+          // addressRegion: "" is an empty value, not a region; omit it instead.
+          address: { "@type": "PostalAddress", addressLocality: p.city || "India", ...(p.state ? { addressRegion: p.state } : {}), addressCountry: p.country || "IN" },
           ...(p.lat && p.lng ? { geo: { "@type": "GeoCoordinates", latitude: p.lat, longitude: p.lng } } : {}),
           areaServed: [{ "@type": "City", name: p.city || "India", sameAs: cityWiki }, { "@type": "Country", name: p.country || "India", sameAs: countryWiki }],
 
           // Fabricated-hours removal: we do not verify venue opening hours —
           // emitting 24/7 for every venue was invented data. Re-add only if
           // hosts can declare hours in their listing form.
-          paymentAccepted: "UPI",
+          //
+          // paymentAccepted was removed for the same reason: a venue's own
+          // payment methods are not known to us. "UPI" describes this
+          // platform's guest-to-host flow, not the listing.
+          ...(p.priceRange ? { priceRange: p.priceRange } : {}),
+          ...(p.amenities && p.amenities.length > 0
+            ? { amenityFeature: p.amenities.map((name) => ({ "@type": "LocationFeatureSpecification", name, value: true })) }
+            : {}),
 
           // Review-snippet honesty (GLM §44): aggregateRating is emitted ONLY
           // from real guest reviews. The previous call sites fabricated it
@@ -261,7 +305,11 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
           eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
           eventStatus: "https://schema.org/EventScheduled",
           location: { "@type": "Place", name: `${p.city} Venue`, address: { "@type": "PostalAddress", addressLocality: p.city } },
-          offers: { "@type": "Offer", url: fullUrl, price: p.priceRange ? p.priceRange.replace(/\D/g, "") : "0", priceCurrency: "INR", availability: "https://schema.org/InStock" },
+          // An Offer with price "0" invents a free event. Only emit offers when
+          // a real amount is supplied.
+          ...(p.priceRange && /\d/.test(p.priceRange) ? {
+            offers: { "@type": "Offer", url: fullUrl, price: p.priceRange.replace(/\D/g, ""), priceCurrency: "INR", availability: "https://schema.org/InStock" }
+          } : {}),
           organizer: { "@id": orgId }
         }
       ]
@@ -272,12 +320,18 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
     return {
       ...baseSchema,
       "@graph": [
-        { "@type": "WebPage", "@id": pageId, url: fullUrl, name: p.title, description: p.description, isPartOf: { "@id": websiteId }, inLanguage: "en-IN", about: [{ "@id": cityWiki }, { "@id": countryWiki }] },
+        { "@type": "WebPage", "@id": pageId, url: fullUrl, name: p.title, description: p.description, isPartOf: { "@id": websiteId }, inLanguage: "en-IN", about: aboutEntities },
         ...(p.type === "Article" ? [{
-          "@type": ["Article", "TechArticle"], "@id": `${fullUrl}#article`, headline: p.title,
+          // BlogPosting is what these pages are; TechArticle describes API/
+          // developer documentation and mistyped every guide on the site.
+          "@type": ["Article", "BlogPosting"], "@id": `${fullUrl}#article`, headline: p.title,
           description: p.description, image: fullImageUrl, mainEntityOfPage: { "@id": pageId },
-          datePublished: p.datePublished || new Date().toISOString(), dateModified: p.dateModified || new Date().toISOString(),
-          author: { "@type": "Person", name: p.authorName || "Citiviser Editorial", worksFor: { "@id": orgId } },
+          // Dates are only emitted when the caller knows them. Defaulting to
+          // `new Date()` stamped every render as a fresh modification, which is
+          // fabricated freshness that crawlers act on.
+          ...(p.datePublished ? { datePublished: p.datePublished } : {}),
+          ...(p.dateModified ? { dateModified: p.dateModified } : p.datePublished ? { dateModified: p.datePublished } : {}),
+          author: { "@type": "Person", name: p.authorName || "Citiviser Editorial", url: `${DOMAIN}/about`, worksFor: { "@id": orgId } },
           publisher: { "@id": orgId },
           speakable: { "@type": "SpeakableSpecification", cssSelector: [".article-excerpt", "h2", "h3", "p"] }
         }] : [])
@@ -287,8 +341,18 @@ export function generateGodLevelSchema(props: SchemaProps | string): Record<stri
 
   if (p.type === "ProfilePage") return { ...baseSchema, "@graph": [{ "@type": "ProfilePage", "@id": pageId, url: fullUrl, name: p.title, isPartOf: { "@id": websiteId }, mainEntity: { "@type": "Person", name: p.authorName, image: fullImageUrl } }] };
   if (p.type === "Action") return { "@context": "https://schema.org", "@type": "CommunicateAction", target: { "@type": "EntryPoint", urlTemplate: fullUrl, actionPlatform: ["http://schema.org/DesktopWebPlatform", "http://schema.org/MobileWebPlatform"] }, result: { "@type": "Thing", name: p.title || "Request a host quote" } };
-  if (p.type === "FAQ" && p.faqs) return { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: p.faqs.map(faq => ({ "@type": "Question", name: faq.question, acceptedAnswer: { "@type": "Answer", text: faq.answer } })) };
-  if (p.type === "ItemList" && p.items) return { "@context": "https://schema.org", "@type": "ItemList", itemListElement: p.items.map((item, i) => ({ "@type": "ListItem", position: i + 1, item: { "@type": "EventVenue", name: item.name, url: sanitizeUrl(item.url), image: item.image ? sanitizeUrl(item.image) : undefined } })) };
+  // An empty FAQPage is an empty rich-result claim; omit it entirely.
+  if (p.type === "FAQ" && p.faqs && p.faqs.length > 0) return { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: p.faqs.map(faq => ({ "@type": "Question", name: faq.question, acceptedAnswer: { "@type": "Answer", text: faq.answer } })) };
+  if (p.type === "ItemList" && p.items && p.items.length > 0) return {
+    "@context": "https://schema.org", "@type": "ItemList", numberOfItems: p.items.length,
+    itemListElement: p.items.map((item, i) => ({
+      "@type": "ListItem", position: i + 1,
+      item: {
+        "@type": "EventVenue", name: item.name, url: sanitizeUrl(item.url),
+        ...(item.image ? { image: sanitizeUrl(item.image) } : {}),
+      },
+    })),
+  };
   if (p.type === "Breadcrumb" && p.breadcrumbs) return { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: p.breadcrumbs.map((crumb, i) => ({ "@type": "ListItem", position: i + 1, name: crumb.name, item: sanitizeUrl(crumb.url) })) };
 
   return { "@context": "https://schema.org", "@type": "Thing", name: p.title, url: fullUrl };
@@ -325,7 +389,7 @@ export function generateVoiceProps(action: string, context: string, price?: numb
 }
 
 // ── 9. OMEGA-SECURE PAYLOAD COMPRESSOR (O(1) Memory Perfection) ───────────────
-export function compressPayload(obj: unknown, seen = new WeakMap<object, boolean>()): unknown {
+export function compressPayload(obj: unknown, ancestors = new WeakSet<object>()): unknown {
   if (obj === null || obj === undefined || obj === "") return undefined;
 
   if (typeof obj === "bigint") return obj.toString();
@@ -335,21 +399,27 @@ export function compressPayload(obj: unknown, seen = new WeakMap<object, boolean
   if (obj instanceof RegExp) return obj.toString();
   if (obj instanceof Set || obj instanceof Map || typeof obj === "function") return undefined;
 
-  if (seen.has(obj as object)) return undefined;
-  seen.set(obj as object, true);
+  // Only a cycle has to be dropped. The previous guard used one shared WeakMap
+  // for the whole traversal, so the second reference to a legitimately shared
+  // object (two listings pointing at the same nested object) was deleted.
+  if (ancestors.has(obj as object)) return undefined;
+  ancestors.add(obj as object);
 
+  let cleaned: unknown;
   if (Array.isArray(obj)) {
-    const cleaned = obj.map(v => compressPayload(v, seen)).filter(v => v !== undefined);
-    return cleaned.length > 0 ? cleaned : undefined;
+    const items = obj.map(v => compressPayload(v, ancestors)).filter(v => v !== undefined);
+    cleaned = items.length > 0 ? items : undefined;
+  } else {
+    const entries = Object.fromEntries(
+      Object.entries(obj as Record<string, unknown>)
+        .map(([k, v]) => [k, compressPayload(v, ancestors)])
+        .filter(([, v]) => v !== undefined)
+    );
+    cleaned = Object.keys(entries).length > 0 ? entries : undefined;
   }
 
-  const cleaned = Object.fromEntries(
-    Object.entries(obj as Record<string, unknown>)
-      .map(([k, v]) => [k, compressPayload(v, seen)])
-      .filter(([, v]) => v !== undefined)
-  );
-
-  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+  ancestors.delete(obj as object);
+  return cleaned;
 }
 
 // ── 10. FAIL-SAFE BACKWARD COMPATIBILITY EXPORTS ──────────────────────────────

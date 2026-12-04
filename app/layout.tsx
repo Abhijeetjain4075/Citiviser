@@ -6,7 +6,7 @@ import { Sora, Plus_Jakarta_Sans } from "next/font/google";
 
 // 🌟 THE RANK ENGINE: We specifically import the Global Foundation tools here.
 // Page-specific tools (like WebSub pings or Venue schemas) belong in pages/actions.
-import { generateRankMetadata, generateGodLevelSchema } from "@/lib/rankEngine"; 
+import { generateRankMetadata, generateGodLevelSchema, serializeJsonLd } from "@/lib/rankEngine"; 
 
 // ── Providers & Global Components ──────────────────────────────────────────────
 import { AuthProvider }          from "@/components/AuthProvider";
@@ -103,11 +103,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* 🌟 INVISIBLE KNOWLEDGE GRAPH INJECTION */}
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(organizationSchema) }}
         />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(websiteSchema) }}
         />
       </head>
       

@@ -14,7 +14,7 @@ import { getBaseUrl } from "@/lib/site";
 import Link from "next/link";
 import Image from "next/image";
 import { listPublishedBlogs } from "@/db/repo/blogs";
-import { generateRankMetadata } from "@/lib/rankEngine";
+import { generateRankMetadata, serializeJsonLd } from "@/lib/rankEngine";
 import { Share2, ArrowRight, ShieldCheck, Building2, ArrowUpRight } from "lucide-react";
 
 // ── 1. TECHNICAL SEO & EDGE CACHING ──────────────────────────────────────────
@@ -104,7 +104,7 @@ export default async function AnnouncementsPage() {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(collectionSchema) }} />
       
       {/* ── 5. UI/UX: CITIVISER CORPORATE THEME + EDITORIAL GRID ── */}
       <main className="min-h-screen bg-[#f8fafc] pb-32" itemScope itemType="https://schema.org/CollectionPage">

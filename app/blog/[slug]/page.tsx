@@ -28,6 +28,7 @@ import {
   generateRankMetadata, 
   generateGodLevelSchema, 
   getSpiderwebLinks,
+  serializeJsonLd,
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO
 } from "@/lib/rankEngine";
@@ -235,9 +236,9 @@ export default async function BlogDetailPage({ params }: Props) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
-      {faqSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(articleSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }} />
+      {faqSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqSchema) }} />}
       <link rel="canonical" href={canonicalUrl} />
 
       <main className="min-h-screen bg-white selection:bg-blue-600 selection:text-white" itemScope itemType="https://schema.org/Article">

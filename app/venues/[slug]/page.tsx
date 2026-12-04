@@ -124,6 +124,11 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         slug: venue.slug || venue.id,
         description: venue.description || "A published venue listing. Confirm details and availability with the host.",
         city: venue.city,
+        state: venue.state,
+        image: venue.coverImage || venue.images?.[0],
+        lat: venue.geoCoordinates?.latitude,
+        lng: venue.geoCoordinates?.longitude,
+        amenities: venue.amenities ? [...venue.amenities] : undefined,
         priceRange: Number(venue.price) > 0 ? String(venue.price) : undefined,
       }} />}
       {/* canonical rendered via metadata.alternates */}

@@ -19,6 +19,7 @@ import {
   generateGodLevelSchema,
   generateRankMetadata,
   getSpiderwebLinks,
+  serializeJsonLd,
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO
 } from "@/lib/rankEngine";
@@ -141,7 +142,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
 
       {/* 🌟 INVISIBLE KNOWLEDGE GRAPH INJECTIONS */}
       {venues.length > 0 && (
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(itemListSchema) }} />
       )}
       {/* FIX (found during rankEngine deep-audit): FAQPage schema previously
           fired unconditionally, even for target cities with zero real venues.
@@ -155,7 +156,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
           it doesn't actually have data for is now gated the same way the
           ItemList already was. */}
       {venues.length > 0 && (
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqSchema) }} />
       )}
 
       <header className="bg-slate-900 pt-24 pb-16 md:py-24 relative overflow-hidden mb-12">

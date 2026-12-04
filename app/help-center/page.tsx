@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import HelpCenterClient from "./HelpCenterClient";
+import { serializeJsonLd } from "@/lib/rankEngine";
 
 // 1. TECHNICAL SEO & PROGRAMMATIC SEO
 const HELP_URL_PATH = "/help-center";
@@ -67,7 +68,7 @@ export default function HelpCenterPage() {
       {/* 3. TECHNICAL SEO: Injecting structured data into the DOM invisibly */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       
       {/* 4. SEMANTIC HTML: Proper landmark tags for screen readers */}

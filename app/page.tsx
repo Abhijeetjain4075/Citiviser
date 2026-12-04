@@ -43,6 +43,7 @@ import {
   generateRankMetadata,
   generateGodLevelSchema,
   getSpiderwebLinks,
+  serializeJsonLd,
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO
 } from "@/lib/rankEngine";
@@ -303,7 +304,7 @@ export default async function HomePage() {
   return (
     <>
       {/* FAQPage — the page-unique entity (brand entities come from layout) */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqSchema) }} />
 
       <PWAInstallBanner />
       <Suspense fallback={null}>

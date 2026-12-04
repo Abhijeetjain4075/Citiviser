@@ -1,7 +1,7 @@
 import { 
   generateGodLevelSchema, 
-  generateCityFAQs, 
   compressPayload,
+  serializeJsonLd,
   SchemaProps
 } from '@/lib/rankEngine';
 
@@ -40,13 +40,12 @@ export default function SchemaBuilder({ type, data, items }: BuilderProps) {
         } as SchemaProps));
       }
       
-      // 2. The GEO/AEO FAQ Schema (Only triggers if city and category are provided)
-      if (data?.city && data?.category) {
-        schemaPayloads.push(generateGodLevelSchema({
-          type: "FAQ",
-          faqs: generateCityFAQs(data.city, data.category)
-        } as SchemaProps));
-      }
+      // 2. FAQPage schema is deliberately NOT emitted here. Google only grants
+      //    FAQ rich results when the questions and answers are visible on the
+      //    page; this directory filtered client-side and rendered none of them,
+      //    so the markup was a rich-result claim with no matching content —
+      //    exactly the pattern the structured-data spam policy targets. The
+      //    homepage does render its FAQs, and emits its own FAQPage there.
 
       // 3. The WebPage Identity
       schemaPayloads.push(generateGodLevelSchema({
@@ -70,6 +69,10 @@ export default function SchemaBuilder({ type, data, items }: BuilderProps) {
           urlPath: `/venues/${data.slug}`,
           imagePath: data.image || data.images?.[0] || "/og-home.jpg",
           city: data.city || "India",
+          state: data.state,
+          lat: data.lat,
+          lng: data.lng,
+          amenities: data.amenities,
           priceRange: safePrice,
           // No aggregateRating: venue_reviews has no write path yet, so real
           // reviews cannot exist. Mapping aiScore/bookings to ratingValue
@@ -135,7 +138,7 @@ export default function SchemaBuilder({ type, data, items }: BuilderProps) {
           <script
             key={index}
             type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(cleanPayload) }}
+            dangerouslySetInnerHTML={{ __html: serializeJsonLd(cleanPayload) }}
           />
         );
       })}

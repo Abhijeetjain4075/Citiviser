@@ -14,20 +14,20 @@ export const metadata: Metadata = RankEngine.generateRankMetadata({
   keywords:    ["about citiviser", "how citiviser works", "list venue india", "venue booking platform india"],
 });
 
+// A company page is a WebPage, not an Article. Declaring it an Article also
+// required a dateModified, which this page took from `new Date()` — so every
+// build claimed the About page had been edited that morning.
 const pageSchema = RankEngine.generateGodLevelSchema({
-  type:        "Article",
+  type:        "WebPage",
   title:       "About Citiviser",
   description: "Citiviser connects guests with published venue and stay listings and lets them request quotes directly from hosts.",
   urlPath:     "/about",
-  authorName:  "Citiviser",
-  datePublished: "2024-01-01",
-  dateModified:  new Date().toISOString().split("T")[0],
 });
 
 export default function AboutPage() {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(pageSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: RankEngine.serializeJsonLd(pageSchema) }} />
 
       <section className="bg-[#222222] pt-16 pb-20 px-5">
         <div className="max-w-4xl mx-auto text-center">
