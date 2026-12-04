@@ -63,37 +63,6 @@ jobs:
         run: npm run type-check
       - name: Production build
         run: npm run build
-      - name: Install Playwright Chromium for browser regression tests
-        run: npx playwright install --with-deps chromium
-      - name: Run read-only browser smoke and responsive tests
-        env:
-          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          npm run start -- --hostname 127.0.0.1 > "$RUNNER_TEMP/citiviser-next-start.log" 2>&1 &
-          server_pid=$!
-          cleanup() {
-            kill "$server_pid" 2>/dev/null || true
-            wait "$server_pid" 2>/dev/null || true
-          }
-          trap cleanup EXIT
-
-          ready=0
-          for _ in $(seq 1 45); do
-            if curl --silent --fail http://127.0.0.1:3000/ -o /dev/null; then
-              ready=1
-              break
-            fi
-            sleep 2
-          done
-          if [[ "$ready" -ne 1 ]]; then
-            cat "$RUNNER_TEMP/citiviser-next-start.log"
-            echo "Next.js server did not become ready."
-            exit 1
-          fi
-
-          npm run test:e2e -- --reporter=line
       - name: Enforce dependency audit gates
         if: always()
         run: |
@@ -115,9 +84,6 @@ jobs:
           path: |
             dependency-audit-full.json
             dependency-audit-summary.json
-            test-results/**
-            playwright-report/**
-            ${{ runner.temp }}/citiviser-next-start.log
           if-no-files-found: warn
           retention-days: 14
   migration-contract:
@@ -279,10 +245,14 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
         run: npm test -- db/schema.integration.test.ts
-  auth-boundary:
-    name: Auth boundary (real JWT verification)
+  # The whole browser suite gates every push. It runs against a seeded
+  # PostgreSQL database and the local Supabase Auth stub, because the smoke,
+  # accessibility and device suites assert seeded inventory states, and the
+  # auth-boundary, lead and booking suites need a real JWKS plus real rows.
+  e2e:
+    name: End-to-end suite (seeded PostgreSQL, auth stub, lead + booking)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -322,11 +292,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client
-      - name: Prepare the database
+      - name: Prepare and seed the database
         run: |
           set -euo pipefail
           npm run db:bootstrap
           npm run db:migrate
+          npm run db:seed
       - name: Build against the local auth stub
         run: npm run build
       - name: Install Playwright Chromium
@@ -350,19 +321,20 @@ jobs:
           cat "$RUNNER_TEMP/app.log" "$RUNNER_TEMP/auth-stub.log"
           echo "::error::Auth stub or application did not become ready."
           exit 1
-      - name: Run the auth-boundary suite
+      - name: Run the full browser suite (smoke, a11y, devices, auth, lead, booking)
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
-        run: npm test -- --reporter=dot > /dev/null && npx playwright test tests/e2e/auth-boundary.spec.ts --reporter=line
+        run: npx playwright test --reporter=line
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: citiviser-auth-boundary-evidence
+          name: citiviser-e2e-evidence
           path: |
             ${{ runner.temp }}/app.log
             ${{ runner.temp }}/auth-stub.log
             test-results/**
+            playwright-report/**
           if-no-files-found: warn
           retention-days: 14
       - name: Stop background processes

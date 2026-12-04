@@ -23,10 +23,10 @@ Recommended alert rules (Sentry, configure in the project UI — they are not co
 
 | Job | What it proves |
 |---|---|
-| `validate` | `npm audit` gates, unit tests **with coverage thresholds**, lint, type-check, production build, Playwright smoke/device/**accessibility** suites. |
+| `validate` | `npm audit` gates, unit tests **with coverage thresholds**, lint, type-check, production build. |
 | `migration-contract` | Migrations 0007–0010 behave correctly on PostgreSQL **16 and 17** (idempotent replay, orphan preflight abort, grant revocation). |
 | `schema-replay` | All 11 migrations replay on a disposable PG16 twice, then the schema is asserted: 14 tables, RLS on `users`/`venues`, restrictive deny policies, zero `anon`/`authenticated` grants, `service_role` preserved. Then runs the database-backed invariant suite. |
-| `auth-boundary` | Real JWT verification against a local Supabase-Auth-compatible stub: customer reaches `/guest`, is denied `/admin`; admin reaches `/admin` and the admin API; forged and expired tokens are rejected; the `public.users` mirror row is written. |
+| `e2e` | The **entire** Playwright suite (currently 37 tests) against a bootstrapped, migrated and **seeded** PostgreSQL plus the local Supabase-Auth stub: smoke and 404/redirect contracts, axe-core accessibility, device matrix, real JWT verification (customer vs admin, forged and expired tokens, `public.users` mirror), anonymous lead submission, and the quoted-lead → UTR booking write. It gates every push to `main` and every pull request. |
 
 Coverage is a ratchet, not an aspiration: `vitest.config.ts` fails the build below
 43% statements / 39% branches / 38% functions / 45% lines (measured baseline
@@ -41,13 +41,38 @@ npm run db:bootstrap
 npm run db:migrate
 npx vitest run db/schema.integration.test.ts
 
-# Auth boundary (no Supabase project, no secrets, no network)
+# Full browser suite (no Supabase project, no secrets, no network)
+npm run db:bootstrap && npm run db:migrate && npm run db:seed
 node test/support/supabase-auth-stub.mjs &
 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 npm run build
+npm run start -- -p 3000 &
 E2E_AUTH_STUB=1 E2E_AUTH_STUB_KEYS=/tmp/citiviser-auth-stub-keys.json \
   NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 DATABASE_URL=... \
-  npx playwright test tests/e2e/auth-boundary.spec.ts
+  PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npx playwright test
 ```
+
+`tests/e2e/lead-booking.spec.ts` creates its own published, host-owned venue
+fixture (the seed only ships `pending`, unclaimed listings), submits a real
+anonymous inquiry through `/inquire`, drives a host-quoted lead through
+`/booking` to a UTR submission, and asserts the resulting `leads`, `bookings`
+and `utr_ledger` rows — including that replaying a burned UTR is refused. It is
+skipped automatically when `DATABASE_URL`, `E2E_AUTH_STUB` or the stub keys are
+absent, so the suite stays read-only against a deployed URL.
+
+### Why those tests exist: a dead transaction helper
+
+The suite found that **every** `dbAtomic()` call threw
+`TypeError: Cannot read properties of undefined (reading 'parsers')` before
+running a single statement. `db/transaction.ts` wrapped postgres-js'
+`sql.begin()` callback with `drizzle(txSql)`, but a postgres-js
+`TransactionSql` exposes no `.options`, and drizzle-orm's postgres-js driver
+reads `client.options.parsers` when constructing a database over a client.
+Lead submission, UTR submission, host quotes, cancellations and claim review
+all use that helper, so the revenue path was unreachable in production while
+unit tests (which mock the database) stayed green. It now delegates to
+`db.transaction()`, which reuses the pooled connection and the configured
+dialect/session. Verified by a rollback probe against PG16 and by the two
+lead/booking e2e tests above writing real rows.
 
 ## 4. Measured baseline (single Node process, local PG16)
 
