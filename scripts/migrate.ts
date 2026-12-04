@@ -1,14 +1,21 @@
-// scripts/migrate.ts — Apply pending Drizzle migrations
+// scripts/migrate.ts — Apply pending migrations
 //
 // Usage:
 //   npm run db:migrate        # apply all pending migrations
 //   npm run db:push           # dev-only: push schema directly
 //   npm run db:studio         # open the Drizzle Studio browser
 //   npm run db:seed           # seed the database with sample data
+//
+// The engine lives in db/migrator.ts: it keeps drizzle-orm's
+// `drizzle.__drizzle_migrations` bookkeeping but runs each migration in its own
+// transaction, except files marked `-- migrate:non-transactional`, whose
+// statements run on an autocommit connection so `CREATE INDEX CONCURRENTLY`
+// is genuinely concurrent (and does not block writes on a live table).
 
-import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
+import { applyMigrations, loadMigrations } from "../db/migrator";
+
+const MIGRATIONS_FOLDER = "./db/migrations";
 
 async function run() {
   const url = process.env.DATABASE_URL;
@@ -18,18 +25,24 @@ async function run() {
   }
 
   console.log("→ Connecting to Postgres...");
-  const sql = postgres(url, { max: 1 });
-  const db  = drizzle(sql);
+  // `prepare: false` matches db/pool.ts: Supabase's transaction pooler cannot
+  // reuse named prepared statements across backends.
+  const client = postgres(url, { max: 1, prepare: false });
 
-  console.log("→ Applying migrations from db/migrations...");
-  await migrate(db, { migrationsFolder: "./db/migrations" });
-
-  console.log("✓ Migrations applied.");
-  await sql.end();
+  try {
+    const migrations = loadMigrations(MIGRATIONS_FOLDER);
+    console.log(`→ ${migrations.length} migration(s) in ${MIGRATIONS_FOLDER}`);
+    const report = await applyMigrations(client, migrations, (message) => console.log(message));
+    console.log(
+      `✓ Migrations applied: ${report.applied.length} applied, ${report.skipped.length} already present.`,
+    );
+  } finally {
+    await client.end();
+  }
   process.exit(0);
 }
 
 run().catch((err) => {
-  console.error("✗ Migration failed:", err);
+  console.error("✗ Migration failed:", err instanceof Error ? err.message : err);
   process.exit(1);
 });

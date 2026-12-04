@@ -149,10 +149,35 @@ Migration `0011_public_directory_index` adds
 `venues_public_directory_idx`, a partial index on `(created_at DESC)` whose
 predicate is exactly the directory predicate, so every entry qualifies and the
 ordered walk can stop at the limit. It holds only live published, claimed rows:
-1.7 MB for 120,000 of them. CI's `schema-replay` job now asserts the index
-exists after a from-zero replay, and the migration documents the
-`CREATE INDEX CONCURRENTLY` path for a table that is already large at deploy
-time.
+1.7 MB for 120,000 of them.
+
+**It deploys safely against a large live table.** The file is marked
+`-- migrate:non-transactional`, and `db/migrator.ts` runs each statement chunk
+on an autocommit connection, so the index is built with `CREATE INDEX
+CONCURRENTLY`: SHARE UPDATE EXCLUSIVE instead of SHARE, and INSERT/UPDATE/DELETE
+on `venues` keep running for the whole build. The runner keeps drizzle-orm's
+bookkeeping exactly (`drizzle.__drizzle_migrations`, SHA-256 of the file,
+journal `when` as `created_at`), and `db/migrator.test.ts` fails if either hash
+or timestamp drifts, so an existing production database continues from 0010
+without replaying anything. A failed or cancelled concurrent build leaves an
+invalid index; the migration's first statement drops that shell (only when
+`indisvalid = false`) so the rebuild cannot be skipped by `IF NOT EXISTS`, and
+CI's `schema-replay` job asserts `indisvalid` after a from-zero replay.
+
+Measured on 400,003 venues (133,333 published and claimed) with four concurrent
+writers inserting into `venues` (18 s each run):
+
+| Build | Wall time | Inserts | p50 | p99 | Inserts > 100 ms |
+|---|---|---|---|---|---|
+| `CREATE INDEX CONCURRENTLY` (via `npm run db:migrate`) | 1,526 ms | 60,630 | 0.6 ms | 38 ms | **0** |
+| plain `CREATE INDEX` (old behaviour) | 292 ms | 56,280 | 0.7 ms | 38 ms | **4** (max 191.9 ms) |
+
+The plain build finishes sooner and blocks writes while it does; at this table
+size that is a 0.3 s outage, and it grows with the table. The concurrent build
+takes longer and blocks nothing. Cancelling a concurrent build mid-flight left
+`indisvalid = false`; the next `npm run db:migrate` dropped the shell and
+rebuilt to `valid = true, ready = true`, with the directory query planning to an
+`Index Scan` (0.087 ms at LIMIT 16).
 
 End-to-end A/B — one server, same data, same build, index dropped then
 restored (`autocannon -d 6`, 0 errors and 0 non-2xx in every run):

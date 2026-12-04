@@ -27,7 +27,7 @@ Supabase Dashboard → Database → Backups → Restore to new project → verif
 
 ## 4. Schema-only rebuild
 
-Migrations are the source of truth: `npm run db:migrate` replays `db/migrations/*` + `meta/_journal.json` (currently through `0010_revoke_unneeded_postgrest_privileges`). RLS policies live in `0002`/`0004`/`0006`/`0007` — re-verified post-restore via:
+Migrations are the source of truth: `npm run db:migrate` replays `db/migrations/*` + `meta/_journal.json` (currently through `0011_public_directory_index`, built `CONCURRENTLY` — see `docs/OPERATIONS.md` §4). RLS policies live in `0002`/`0004`/`0006`/`0007` — re-verified post-restore via:
 
 ```sql
 SELECT policyname FROM pg_policies WHERE tablename = 'users';

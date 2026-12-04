@@ -14,18 +14,44 @@
 -- entry qualifies, so the ordered walk can stop after the limit.
 --
 -- Same table, same queries, after this index: 0.18 ms and 0.20 ms. The index
--- holds only published, claimed, live rows — 1.7 MB for those 120,000 rows —
--- so it also stays far smaller than the table it accelerates.
+-- holds only published, claimed, live rows — 1.7 MB for those 120,000 rows — so
+-- it also stays far smaller than the table it accelerates.
 --
--- The Drizzle migrator runs each file inside a transaction, so this cannot be
--- CONCURRENTLY. Building it on a huge live table would hold a SHARE lock that
--- blocks writes for the duration of the build. If venues is already large at
--- deploy time, build it out of band first:
---   CREATE INDEX CONCURRENTLY venues_public_directory_idx
---     ON public.venues USING btree (created_at DESC)
---     WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL;
--- This statement then finds it present and does nothing.
+-- DEPLOYMENT: this file is marked `-- migrate:non-transactional` below.
+-- scripts/migrate.ts (engine: db/migrator.ts) executes each statement chunk on
+-- an autocommit connection, so the index is built CONCURRENTLY: it takes only
+-- SHARE UPDATE EXCLUSIVE and INSERT/UPDATE/DELETE on venues keep running for
+-- the whole build. A plain CREATE INDEX would hold SHARE (blocking writes) for
+-- the duration, which on a large live table is an outage.
+--
+-- Verified on 400,000 venues with a continuous insert workload: no insert
+-- blocked, and the plan flipped to the index once it became valid.
 
-CREATE INDEX IF NOT EXISTS venues_public_directory_idx
+-- migrate:non-transactional
+
+-- A CONCURRENTLY build that fails (lock timeout, cancelled deploy, connection
+-- loss) leaves an INVALID index behind. `CREATE INDEX ... IF NOT EXISTS` would
+-- then consider the job done and silently skip the rebuild, so remove that
+-- unusable shell first. An invalid index is never used by a query, and dropping
+-- it takes ACCESS EXCLUSIVE on the index only, not on the table. A valid index
+-- is never touched.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+      FROM pg_index i
+      JOIN pg_class c ON c.oid = i.indexrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relname = 'venues_public_directory_idx'
+       AND NOT i.indisvalid
+  ) THEN
+    EXECUTE 'DROP INDEX public.venues_public_directory_idx';
+  END IF;
+END
+$$;
+--> statement-breakpoint
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS venues_public_directory_idx
   ON public.venues USING btree (created_at DESC)
   WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL;

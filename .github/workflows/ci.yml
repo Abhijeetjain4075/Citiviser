@@ -224,10 +224,14 @@ jobs:
                AND policyname IN ('users_deny_direct_data_api','venues_deny_direct_data_api')
           " | grep -qx '2' || { echo "::error::Restrictive data-API deny policies are missing."; exit 1; }
 
+          # It is built CONCURRENTLY: present is not enough, it must be VALID.
+          # A cancelled or failed concurrent build leaves an indisvalid = false
+          # shell that IF NOT EXISTS would otherwise accept forever.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
-            SELECT count(*) FROM pg_indexes
-             WHERE schemaname = 'public' AND indexname = 'venues_public_directory_idx'
-          " | grep -qx '1' || { echo "::error::The public directory partial index is missing."; exit 1; }
+            SELECT count(*) FROM pg_index i
+              JOIN pg_class c ON c.oid = i.indexrelid
+             WHERE c.relname = 'venues_public_directory_idx' AND i.indisvalid
+          " | grep -qx '1' || { echo "::error::The public directory partial index is missing or invalid."; exit 1; }
 
           for priv in SELECT INSERT UPDATE DELETE TRUNCATE REFERENCES TRIGGER; do
             for role in anon authenticated; do

@@ -61,12 +61,13 @@ Enabled as defense-in-depth (`db/migrations/0003_booking_integrity.sql`). The ap
 ## 6. Connection Management
 
 - `db/client.ts`: postgres-js with `max: 5`, `prepare: false`, `idle_timeout: 10` — safe for Vercel serverless against the Supabase transaction pooler.
-- `db/transaction.ts`: dedicated `max: 1` client for `dbAtomic()`; transactions run over the pooled connection.
+- `db/transaction.ts`: `dbAtomic()` delegates to Drizzle's `db.transaction()`, which checks out a connection from the same pool (no second client).
 
 ## 7. Migrations
 
 ```bash
-npm run db:migrate     # apply pending migrations (drizzle migrator)
+npm run db:migrate     # apply pending migrations (db/migrator.ts; drizzle-compatible
+                       # bookkeeping, one transaction per file, CONCURRENTLY-aware)
 npm run db:generate    # generate SQL from schema changes
 ```
 
