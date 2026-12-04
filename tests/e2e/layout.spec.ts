@@ -84,6 +84,9 @@ test("the category bar sticks directly under the navbar", async ({ page }) => {
 
 test("the modal layer sits above the floating assistant and the header", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
+  // The navbar streams in behind a Suspense boundary; measure the real header,
+  // not the placeholder that precedes it.
+  await page.locator("header").waitFor({ state: "attached" });
   const layers = await page.evaluate(() => {
     const z = (selector: string) => {
       const element = document.querySelector(selector);

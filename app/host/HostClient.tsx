@@ -334,7 +334,12 @@ function HostAcquisitionPortal() {
         // =========================================================================
   // GUEST STATE: B2B ACQUISITION LANDING PAGE
   // =========================================================================
-  if (!user && !authLoading) return (
+  // Gate on the session only, not on `authLoading`. AuthProvider starts with
+  // `loading = true` whenever Supabase is configured, so waiting for it meant
+  // the server rendered an empty shell: crawlers (and first paint) saw a /host
+  // page in the sitemap with no <h1> and no copy. The dashboard replaces this
+  // landing the moment a real session resolves.
+  if (!user) return (
     <>
       {/* Organization schema comes from the root layout — no duplicate here */}
       <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />

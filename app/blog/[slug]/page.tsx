@@ -87,6 +87,17 @@ function stripCommonIndent(text: string): string {
   return lines.map((l) => (l.length >= minIndent ? l.slice(minIndent) : l)).join("\n");
 }
 
+/**
+ * The article template owns the page's single <h1>. Legacy HTML bodies also
+ * start their first section at <h1>, and the auto-generated markdown posts
+ * start at `#`, so 100+ published URLs shipped 2–6 <h1> elements and a broken
+ * outline. Demote every body heading one level at render time: <h1> becomes
+ * <h2>. IDs are preserved, so table-of-contents anchors keep working.
+ */
+function demoteBodyH1(html: string): string {
+  return html.replace(/<(\/?)h1(\s[^>]*)?>/gi, "<$1h2$2>");
+}
+
 // isLikelyHtml is now imported from @/lib/content.ts (see that file for the
 // full explanation of the bug it fixes) -- kept there rather than inline
 // here so it's testable without a JSX-aware transform pipeline.
@@ -327,13 +338,20 @@ export default async function BlogDetailPage({ params }: Props) {
                   // SafeHtml is XSS-safe: it sanitises the HTML through DOMPurify
                   // before rendering, so author-injected <script> and on* handlers
                   // are stripped.
-                  <SafeHtml html={blog.body} className="blog-html-body prose prose-slate prose-lg max-w-none prose-headings:font-bold prose-headings:tracking-tight prose-a:text-blue-600 prose-strong:font-bold prose-img:rounded-2xl prose-img:shadow-md" />
+                  <SafeHtml html={demoteBodyH1(blog.body)} className="blog-html-body prose prose-slate prose-lg max-w-none prose-headings:font-bold prose-headings:tracking-tight prose-a:text-blue-600 prose-strong:font-bold prose-img:rounded-2xl prose-img:shadow-md" />
                 ) : (
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{
-                      h2: ({children, ...props}) => <h2 id={toId(children)} className="text-2xl md:text-3xl text-slate-900 mt-16 mb-6 border-l-4 border-blue-600 pl-5 scroll-mt-28" {...props}>{children}</h2>,
-                      h3: ({children, ...props}) => <h3 id={toId(children)} className="text-xl md:text-2xl text-slate-800 mt-12 mb-4 scroll-mt-28" {...props}>{children}</h3>,
+                      // Markdown bodies start sections at `#`: render that as the
+                      // section heading level, not a second page <h1>.
+                      // `node` is react-markdown's AST handle; spreading it left
+                      // node="[object Object]" in the HTML of every article.
+                      // Content start levels are demoted so the template keeps
+                      // the page's single <h1>.
+                      h1: ({children, node: _node, ...props}) => <h2 id={toId(children)} className="text-2xl md:text-3xl text-slate-900 mt-16 mb-6 border-l-4 border-blue-600 pl-5 scroll-mt-28" {...props}>{children}</h2>,
+                      h2: ({children, node: _node, ...props}) => <h2 id={toId(children)} className="text-2xl md:text-3xl text-slate-900 mt-16 mb-6 border-l-4 border-blue-600 pl-5 scroll-mt-28" {...props}>{children}</h2>,
+                      h3: ({children, node: _node, ...props}) => <h3 id={toId(children)} className="text-xl md:text-2xl text-slate-800 mt-12 mb-4 scroll-mt-28" {...props}>{children}</h3>,
                       // SEO PROTECT: External Link Shield
                       a: ({href, children, ...props}) => {
                         const isExternal = href?.startsWith('http') && !href.includes('citiviser');

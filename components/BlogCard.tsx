@@ -14,7 +14,12 @@ function getSafeDate(val: unknown): string {
   return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
-export default function BlogCard({ blog }: { blog: Blog }) {
+// `headingLevel` keeps the card's place in the document outline correct in
+// both places it is used: under the homepage's "Industry Insights" <h2> the
+// title is an <h3>, while the /blog index (page <h1> and no section heading)
+// would otherwise jump straight from h1 to h3.
+export default function BlogCard({ blog, headingLevel = 3 }: { blog: Blog; headingLevel?: 2 | 3 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const safeDate = getSafeDate(blog.publishedAt || blog.createdAt);
   const authorName = blog.authorName || "Citiviser Team";
   const authorInitial = authorName.charAt(0).toUpperCase();
@@ -74,12 +79,12 @@ export default function BlogCard({ blog }: { blog: Blog }) {
             </div>
 
             {/* 2. SEO & AEO (Headline Extraction) */}
-            <h3 
+            <Heading
               className="font-black text-slate-900 text-lg leading-tight group-hover:text-blue transition-colors line-clamp-2"
               itemProp="headline"
             >
               {blog.title}
-            </h3>
+            </Heading>
           </header>
 
           {/* 4. SSO (Semantic Context extraction for LLMs) */}

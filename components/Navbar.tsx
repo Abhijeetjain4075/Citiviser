@@ -193,9 +193,12 @@ function NavbarContent() {
   );
 }
 
+// The Suspense fallback is a placeholder, not a second site header: rendering
+// it as <header> put two banner landmarks in the server HTML of every page
+// until hydration swapped the fallback out.
 export default function Navbar() {
   return (
-    <Suspense fallback={<header className="sticky top-0 z-nav bg-white/[0.97] backdrop-blur-lg border-b border-slate-200 h-16" />}>
+    <Suspense fallback={<div aria-hidden="true" className="sticky top-0 z-nav bg-white/[0.97] backdrop-blur-lg border-b border-slate-200 h-16" />}>
       <NavbarContent />
     </Suspense>
   );
