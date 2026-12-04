@@ -55,7 +55,7 @@ export default function ContactClient() {
 
   return (
     <main className="min-h-screen bg-slate-50 pt-16 pb-20">
-      <div className="max-w-7xl mx-auto px-4">
+      <div className="max-w-page mx-auto px-4">
 
         <div className="text-center max-w-2xl mx-auto mb-12">
           <h1 className="text-4xl md:text-5xl font-black text-slate-900 mb-4 tracking-tight">
@@ -76,7 +76,7 @@ export default function ContactClient() {
               <div className="w-11 h-11 rounded-2xl bg-blue/10 flex items-center justify-center mb-5">
                 <Mail className="w-5 h-5 text-blue" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-1">Email Us</h3>
+              <h2 className="text-lg font-bold text-slate-900 mb-1">Email Us</h2>
               <p className="text-slate-500 mb-3 text-sm">For questions about listings, quotes, and support. Response times may vary.</p>
               <a
                 href="mailto:citiviser@gmail.com"
@@ -90,7 +90,7 @@ export default function ContactClient() {
               <div className="w-11 h-11 rounded-2xl bg-blue/10 flex items-center justify-center mb-5">
                 <MapPin className="w-5 h-5 text-blue" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-1">Based in</h3>
+              <h2 className="text-lg font-bold text-slate-900 mb-1">Based in</h2>
               <p className="text-slate-500 text-sm leading-relaxed">
                 Citiviser HQ<br />New Delhi, India
               </p>
@@ -100,7 +100,7 @@ export default function ContactClient() {
               <div className="w-11 h-11 rounded-2xl bg-green-50 flex items-center justify-center mb-5">
                 <span className="text-xl">💰</span>
               </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-1">Zero Commission</h3>
+              <h2 className="text-lg font-bold text-slate-900 mb-1">Zero Commission</h2>
               <p className="text-slate-500 text-sm leading-relaxed">
                 The current booking flow charges no platform commission. If a separately priced placement or lead service is offered, its price and terms should be shown before you choose it.
               </p>

@@ -129,7 +129,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
       {/* canonical rendered via metadata.alternates */}
       <RecentlyViewedTracker venue={recentVenue} />
 
-      <nav className="absolute top-4 left-5 md:left-10 z-10 flex items-center gap-2 text-xs font-bold text-white backdrop-blur-md bg-black/45 px-4 py-2 rounded-full border border-white/10">
+      <nav className="absolute top-4 left-5 md:left-10 z-10 flex items-center gap-2 text-xs font-bold text-white backdrop-blur-md bg-black/[0.45] px-4 py-2 rounded-full border border-white/10">
         <Link href="/" className="hover:text-white transition-colors">Home</Link>
         <ChevronRight className="w-3 h-3" />
         <Link href={`/venues?city=${encodeURIComponent(venue.city || "India")}`} className="hover:text-white transition-colors">{venue.city}</Link>
@@ -164,10 +164,10 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
               <Image src={venue.coverImage || gallery[0]} alt={venue.propertyName} fill className="object-cover opacity-90" priority fetchPriority="high" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
               <div className="absolute bottom-0 left-0 right-0 p-5 md:p-10">
-                <div className="container max-w-7xl mx-auto flex flex-wrap gap-2 mb-3">
-                  <span className="bg-white/20 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
+                <div className="container max-w-page mx-auto flex flex-wrap gap-2 mb-3">
+                  <span className="bg-white/20 backdrop-blur-md text-white text-micro font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
                     {venue.verified && (
-                    <span className="bg-green-500/90 backdrop-blur-md text-white text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
+                    <span className="bg-green-500/90 backdrop-blur-md text-white text-micro font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
                       <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
                     </span>
                   )}
@@ -197,21 +197,21 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         );
       })()}
                     {/* ── 5. SEMANTIC CONTENT & FINANCIAL TRAP ─────────────────────────── */}
-      <div className="container max-w-7xl mx-auto px-5 py-8 md:py-12">
+      <div className="container max-w-page mx-auto px-5 py-8 md:py-12">
         {/* Airbnb-style title header — exactly one H1 per page, shared by both
             listing states (claimed / unclaimed). */}
         <header className="mb-8">
           <div className="flex flex-wrap items-center gap-2 mb-3">
-            <span className="bg-[#0A4D92]/5 border border-[#0A4D92]/15 text-[#0A4D92] text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest">{venue.category}</span>
+            <span className="bg-[#0A4D92]/5 border border-[#0A4D92]/[0.15] text-[#0A4D92] text-micro font-black px-3 py-1.5 rounded-full uppercase tracking-widest">{venue.category}</span>
                 {venue.verified && (
-                  <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
+                  <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-micro font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
               </span>
             )}
           </div>
           <h1 className="text-3xl md:text-4xl font-black text-gray-900 tracking-tight leading-tight">{venue.propertyName}</h1>
           <address className="text-gray-500 not-italic text-sm md:text-base font-bold mt-2 flex items-center gap-1.5">
-            <MapPin className="w-4 h-4 text-[#F26B21]" aria-hidden="true" />
+            <MapPin className="w-4 h-4 text-[#c2410c]" aria-hidden="true" />
             {venue.location && <span>{venue.location}, </span>}<span>{venue.city}</span>
           </address>
         </header>
@@ -222,7 +222,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             
             {/* 🌟 STATE MACHINE: Unclaimed Logic vs Active Logic */}
             {isUnclaimed ? (
-              <div className="space-y-10 animate-in fade-in duration-500">
+              <div className="space-y-10 animate-fade-in">
                 {/* The Spatial Vibe */}
                 <div>
                   <h2 className="text-2xl font-black text-gray-900 mb-4">Experiential Potential</h2>
@@ -256,10 +256,10 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                     { label: "Guest reviews", value: reviews.length ? `${reviews.length} ${reviews.length === 1 ? "review" : "reviews"}` : "No reviews yet", icon: <Star className="w-6 h-6 text-blue-600" /> },
                     { label: "City", value: venue.city, icon: <MapPin className="w-6 h-6 text-blue-600" /> },
                   ].map(s => (
-                    <div key={s.label} className="bg-white rounded-[1.5rem] border border-gray-100 p-5 flex flex-col items-center text-center shadow-sm hover:border-blue-200 transition-colors">
+                    <div key={s.label} className="bg-white rounded-card border border-gray-100 p-5 flex flex-col items-center text-center shadow-sm hover:border-blue-200 transition-colors">
                       <div className="bg-blue-50 p-3 rounded-full mb-3">{s.icon}</div>
                       <p className="font-black text-gray-900 text-sm">{s.value}</p>
-                      <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mt-1">{s.label}</p>
+                      <p className="text-micro font-bold text-gray-500 uppercase tracking-widest mt-1">{s.label}</p>
                     </div>
                   ))}
                 </div>
@@ -357,7 +357,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                     doesn't is a real misrepresentation risk to guests deciding
                     whether to trust their payment to this flow. Renamed and
                     rewritten to accurately describe what's actually true. */}
-                <div className="bg-gray-50 border border-gray-200 rounded-[2rem] p-6 md:p-8">
+                <div className="bg-gray-50 border border-gray-200 rounded-panel p-6 md:p-8">
                   <div className="flex flex-col md:flex-row items-start gap-5">
                     <div className="bg-blue-600 p-4 rounded-2xl shrink-0"><ShieldCheck className="w-8 h-8 text-white" /></div>
                     <div>
@@ -407,7 +407,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                       <p className="text-sm text-gray-600 leading-relaxed">{review.body}</p>
                       {review.hostResponse && (
                         <div className="mt-4 bg-gray-50 border-l-2 border-blue-600 rounded-r-xl px-4 py-3">
-                          <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest mb-1">Response from host</p>
+                          <p className="text-micro font-black text-gray-500 uppercase tracking-widest mb-1">Response from host</p>
                           <p className="text-sm text-gray-600">{review.hostResponse}</p>
                         </div>
                       )}
@@ -420,7 +420,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           <aside className="lg:col-span-1" aria-label={isUnclaimed ? "Listing status" : "Quote request"}>
             <div className="lg:sticky top-28">
               {isUnclaimed ? (
-                <div className="bg-white rounded-[1.5rem] border border-gray-200 p-6 shadow-sm">
+                <div className="bg-white rounded-card border border-gray-200 p-6 shadow-sm">
                   <h2 className="font-black text-gray-900 text-lg mb-2">Not accepting quote requests yet</h2>
                   <p className="text-sm text-gray-600 leading-relaxed">This listing has not been claimed and published by a host. Do not send payment for it through Citiviser.</p>
                   <Link href={`/host?claimId=${venue.id}`} className="mt-4 inline-flex font-bold text-[#0A4D92] underline">Claim this listing</Link>

@@ -254,7 +254,7 @@ export default async function BlogDetailPage({ params }: Props) {
           
           <div className="absolute bottom-0 left-0 right-0 p-6 md:p-12">
             <div className="container max-w-5xl mx-auto">
-              <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[10px] md:text-xs text-white/70 mb-5 font-black uppercase tracking-widest">
+              <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-micro md:text-xs text-white/70 mb-5 font-black uppercase tracking-widest">
                 <Link href="/blog" className="hover:text-white transition-colors">Journal</Link>
                 <span>/</span>
                 <span className="text-blue-400">{blog.category}</span>
@@ -267,7 +267,7 @@ export default async function BlogDetailPage({ params }: Props) {
         </header>
 
         {/* ── E-E-A-T TRUST STRIP ── */}
-        <div className="border-b border-slate-200 bg-white sticky top-0 z-40 shadow-sm">
+        <div className="border-b border-slate-200 bg-white sticky top-0 z-filter shadow-sm">
           <div className="container max-w-5xl mx-auto px-5 py-4 flex flex-wrap items-center gap-4 text-xs text-slate-600 font-semibold uppercase tracking-wide">
             <span className="flex items-center gap-1.5" itemProp="author" itemScope itemType="https://schema.org/Person">
               <ShieldCheck className="w-4 h-4 text-green-600" aria-hidden="true" />
@@ -378,7 +378,7 @@ export default async function BlogDetailPage({ params }: Props) {
                   <div>
                     {prev && (
                       <Link href={`/blog/${prev.slug}`} className="group flex flex-col gap-2 p-6 bg-white border border-slate-200 rounded-2xl hover:border-blue-300 hover:shadow-md transition-all h-full">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5"><ArrowLeft className="w-3 h-3" /> Previous</span>
+                        <span className="text-micro font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5"><ArrowLeft className="w-3 h-3" /> Previous</span>
                         <span className="text-base font-semibold text-slate-700 group-hover:text-blue-600 transition-colors leading-snug line-clamp-2">{prev.title}</span>
                       </Link>
                     )}
@@ -386,7 +386,7 @@ export default async function BlogDetailPage({ params }: Props) {
                   <div>
                     {next && (
                       <Link href={`/blog/${next.slug}`} className="group flex flex-col items-end text-right gap-2 p-6 bg-white border border-slate-200 rounded-2xl hover:border-blue-300 hover:shadow-md transition-all h-full">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">Next <ArrowRight className="w-3 h-3" /></span>
+                        <span className="text-micro font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">Next <ArrowRight className="w-3 h-3" /></span>
                         <span className="text-base font-semibold text-slate-700 group-hover:text-blue-600 transition-colors leading-snug line-clamp-2">{next.title}</span>
                       </Link>
                     )}
@@ -450,7 +450,7 @@ export default async function BlogDetailPage({ params }: Props) {
                     href={`/blog/${r.slug || r.id}`}
                     className="group bg-white rounded-2xl p-6 hover:bg-slate-50 transition-all border border-slate-200 hover:border-blue-200 hover:shadow-md"
                   >
-                    <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full inline-block mb-4 uppercase tracking-widest">
+                    <span className="text-micro font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full inline-block mb-4 uppercase tracking-widest">
                       {r.category}
                     </span>
                     <h3 className="font-bold text-slate-900 text-lg leading-snug line-clamp-3 group-hover:text-blue-600 transition-colors">

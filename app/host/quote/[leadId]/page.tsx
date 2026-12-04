@@ -190,10 +190,10 @@ export default function HostQuoteGateway() {
           <ShieldAlert className="w-10 h-10 text-blue-500 mx-auto mb-4" />
           <h1 className="text-3xl font-black text-white tracking-tight">Citiviser Host Portal</h1>
           <div className="flex items-center justify-center gap-2 mt-3">
-            <span className="text-[10px] font-black text-green-400 uppercase tracking-widest bg-green-500/10 px-3 py-1 rounded-full border border-green-500/20">
+            <span className="text-micro font-black text-green-400 uppercase tracking-widest bg-green-500/10 px-3 py-1 rounded-full border border-green-500/20">
               ✓ Signed in
             </span>
-            <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest bg-slate-800 px-3 py-1 rounded-full border border-slate-700">
+            <span className="text-micro font-black text-slate-500 uppercase tracking-widest bg-slate-800 px-3 py-1 rounded-full border border-slate-700">
               0% Commission
             </span>
           </div>
@@ -205,31 +205,31 @@ export default function HostQuoteGateway() {
             <h2 className="text-xs font-black text-slate-500 mb-5 uppercase tracking-widest">Guest Requirements</h2>
             <div className="grid grid-cols-2 gap-6 bg-slate-900 p-6 rounded-2xl border border-slate-700/50">
               <div className="col-span-2 pb-4 border-b border-slate-800">
-                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><PartyPopper className="w-3.5 h-3.5" /> Event Type</p>
+                <p className="text-micro font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><PartyPopper className="w-3.5 h-3.5" /> Event Type</p>
                 <p className="font-black text-blue-400 text-xl">{lead.eventType}</p>
               </div>
               <div>
-                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><Calendar className="w-3.5 h-3.5" /> Event Date</p>
+                <p className="text-micro font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><Calendar className="w-3.5 h-3.5" /> Event Date</p>
                 <p className="font-black text-white text-lg">{lead.eventDate}</p>
               </div>
               <div>
-                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><Users className="w-3.5 h-3.5" /> Guests</p>
+                <p className="text-micro font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><Users className="w-3.5 h-3.5" /> Guests</p>
                 <p className="font-black text-white text-lg">{lead.guestCount}</p>
               </div>
               <div className="col-span-2 pt-4 border-t border-slate-800">
-                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-3"><MapPin className="w-3.5 h-3.5" /> Event Rules</p>
+                <p className="text-micro font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-3"><MapPin className="w-3.5 h-3.5" /> Event Rules</p>
                 <div className="flex flex-wrap gap-2">
-                  {lead.message?.includes("DJ")      && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">DJ Required</span>}
-                  {lead.message?.includes("Alcohol")   && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">Alcohol Served</span>}
-                  {lead.message?.includes("Outside catering") && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-300 uppercase tracking-wider">Outside Catering</span>}
-                  {!lead.message?.includes("DJ") && !lead.message?.includes("Alcohol") && !lead.message?.includes("Outside catering") && <span className="text-slate-500 text-[11px] font-bold uppercase tracking-wider">Standard Parameters</span>}
+                  {lead.message?.includes("DJ")      && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-micro font-bold text-slate-300 uppercase tracking-wider">DJ Required</span>}
+                  {lead.message?.includes("Alcohol")   && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-micro font-bold text-slate-300 uppercase tracking-wider">Alcohol Served</span>}
+                  {lead.message?.includes("Outside catering") && <span className="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-micro font-bold text-slate-300 uppercase tracking-wider">Outside Catering</span>}
+                  {!lead.message?.includes("DJ") && !lead.message?.includes("Alcohol") && !lead.message?.includes("Outside catering") && <span className="text-slate-500 text-micro font-bold uppercase tracking-wider">Standard Parameters</span>}
                 </div>
               </div>
             </div>
           </div>
         )}
 
-        <div className="bg-slate-800 rounded-[2rem] border border-slate-700 p-6 sm:p-10 shadow-2xl relative overflow-hidden">
+        <div className="bg-slate-800 rounded-panel border border-slate-700 p-6 sm:p-10 shadow-2xl relative overflow-hidden">
           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-600 via-blue-400 to-transparent" />
           <form onSubmit={handleSubmitQuote} className="space-y-8">
             <div className="space-y-3">

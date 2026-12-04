@@ -159,13 +159,13 @@ ${magicLink}
 
   const getStatusBadge = (status?: string) => {
     switch (status) {
-      case "new": return <span className="px-3 py-1 bg-red-100 text-red-700 text-[10px] font-black uppercase tracking-widest rounded-full animate-pulse">Action Required</span>;
-      case "pinged": return <span className="px-3 py-1 bg-amber-100 text-amber-700 text-[10px] font-black uppercase tracking-widest rounded-full">Awaiting Quote</span>;
-      case "quoted": return <span className="px-3 py-1 bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest rounded-full">Quote Sent</span>;
-      case "pending_utr": return <span className="px-3 py-1 bg-amber-100 text-amber-700 text-[10px] font-black uppercase tracking-widest rounded-full">Awaiting host check</span>;
-      case "accepted": return <span className="px-3 py-1 bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest rounded-full">Quote accepted</span>;
-      case "confirmed": return <span className="px-3 py-1 bg-green-100 text-green-700 text-[10px] font-black uppercase tracking-widest rounded-full flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Booking confirmed</span>;
-      default: return <span className="px-3 py-1 bg-slate-100 text-slate-700 text-[10px] font-black uppercase tracking-widest rounded-full">{status}</span>;
+      case "new": return <span className="px-3 py-1 bg-red-100 text-red-700 text-micro font-black uppercase tracking-widest rounded-full animate-pulse">Action Required</span>;
+      case "pinged": return <span className="px-3 py-1 bg-amber-100 text-amber-700 text-micro font-black uppercase tracking-widest rounded-full">Awaiting Quote</span>;
+      case "quoted": return <span className="px-3 py-1 bg-blue-100 text-blue-700 text-micro font-black uppercase tracking-widest rounded-full">Quote Sent</span>;
+      case "pending_utr": return <span className="px-3 py-1 bg-amber-100 text-amber-700 text-micro font-black uppercase tracking-widest rounded-full">Awaiting host check</span>;
+      case "accepted": return <span className="px-3 py-1 bg-blue-100 text-blue-700 text-micro font-black uppercase tracking-widest rounded-full">Quote accepted</span>;
+      case "confirmed": return <span className="px-3 py-1 bg-green-100 text-green-700 text-micro font-black uppercase tracking-widest rounded-full flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Booking confirmed</span>;
+      default: return <span className="px-3 py-1 bg-slate-100 text-slate-700 text-micro font-black uppercase tracking-widest rounded-full">{status}</span>;
     }
   };
 
@@ -230,18 +230,18 @@ ${magicLink}
 
                 <div className="grid grid-cols-2 gap-3 mb-5 bg-slate-900 rounded-xl p-3 border border-slate-700/50">
                   <div className="space-y-1">
-                    <p className="text-[10px] text-slate-500 font-black uppercase tracking-widest flex items-center gap-1"><Calendar className="w-3 h-3" /> Event Date</p>
+                    <p className="text-micro text-slate-500 font-black uppercase tracking-widest flex items-center gap-1"><Calendar className="w-3 h-3" /> Event Date</p>
                     <p className="text-sm font-bold text-slate-200">{lead.eventDate}</p>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-[10px] text-slate-500 font-black uppercase tracking-widest flex items-center gap-1"><Users className="w-3 h-3" /> Guests</p>
+                    <p className="text-micro text-slate-500 font-black uppercase tracking-widest flex items-center gap-1"><Users className="w-3 h-3" /> Guests</p>
                     <p className="text-sm font-bold text-slate-200">{lead.guestCount}</p>
                   </div>
                 </div>
 
                 {lead.status === "new" && (
                   <div className="pt-4 border-t border-slate-700">
-                    <label className="text-[10px] text-slate-500 font-black uppercase tracking-widest block mb-2">
+                    <label className="text-micro text-slate-500 font-black uppercase tracking-widest block mb-2">
                       Vendor WhatsApp Target
                     </label>
                     <div className="flex flex-col gap-3 sm:flex-row">
@@ -319,7 +319,7 @@ ${magicLink}
               {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
               Load older leads
             </button>
-            <p className="text-[11px] text-slate-500">Older records are loaded in stable pages of 100.</p>
+            <p className="text-micro text-slate-500">Older records are loaded in stable pages of 100.</p>
           </div>
         )}
       </div>

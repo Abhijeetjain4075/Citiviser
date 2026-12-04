@@ -78,7 +78,7 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
   };
 
   return (
-    <div className="bg-white rounded-[1.5rem] border border-gray-200 shadow-[0_16px_48px_rgba(10,77,146,0.10)] p-6 md:p-7">
+    <div className="bg-white rounded-card border border-gray-200 shadow-[0_16px_48px_rgba(10,77,146,0.10)] p-6 md:p-7">
       <div className="flex items-baseline justify-between gap-3 mb-3">
         {hasPrice ? (
           <p className="text-[1.65rem] leading-none font-black text-gray-900 tracking-tight">
@@ -88,7 +88,7 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
         ) : (
           <p className="text-xl font-black text-gray-900 tracking-tight">Price on host quote</p>
         )}
-        <span className="flex items-center gap-1 text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-1 rounded-full uppercase tracking-wider">
+        <span className="flex items-center gap-1 text-micro font-black text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-1 rounded-full uppercase tracking-wider">
           <BadgeIndianRupee className="w-3 h-3" aria-hidden="true" /> ₹0 Citiviser booking fee
         </span>
       </div>
@@ -103,8 +103,8 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
 
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2 sm:col-span-1 space-y-1.5">
-            <label htmlFor="vw-date" className="text-[10px] font-black text-gray-500 uppercase tracking-widest flex items-center gap-1">
-              <Calendar className="w-3 h-3 text-[#F26B21]" aria-hidden="true" /> Event date
+            <label htmlFor="vw-date" className="text-micro font-black text-gray-500 uppercase tracking-widest flex items-center gap-1">
+              <Calendar className="w-3 h-3 text-[#c2410c]" aria-hidden="true" /> Event date
             </label>
             <input
               id="vw-date" type="date" required min={today} value={eventDate}
@@ -113,7 +113,7 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
             />
           </div>
           <div className="col-span-2 sm:col-span-1 space-y-1.5">
-            <label htmlFor="vw-type" className="text-[10px] font-black text-gray-500 uppercase tracking-widest block">Occasion</label>
+            <label htmlFor="vw-type" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Occasion</label>
             <select
               id="vw-type" value={eventType} onChange={(e) => setEventType(e.target.value)}
               className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all appearance-none"
@@ -124,8 +124,8 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
         </div>
 
         <div className="space-y-1.5" role="group" aria-labelledby="vw-guests-label">
-          <span id="vw-guests-label" className="text-[10px] font-black text-gray-500 uppercase tracking-widest flex items-center gap-1">
-            <Users className="w-3 h-3 text-[#F26B21]" aria-hidden="true" /> Guests
+          <span id="vw-guests-label" className="text-micro font-black text-gray-500 uppercase tracking-widest flex items-center gap-1">
+            <Users className="w-3 h-3 text-[#c2410c]" aria-hidden="true" /> Guests
           </span>
           <div className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
             <button type="button" onClick={() => stepGuests(-1)} disabled={guestCount <= minG} aria-label="Decrease guests"
@@ -138,7 +138,7 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
               <Plus className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
-          {maxG !== null && <p className="text-[11px] font-semibold text-gray-500 px-1">Listed capacity: {minG.toLocaleString("en-IN")}–{maxG.toLocaleString("en-IN")} guests</p>}
+          {maxG !== null && <p className="text-micro font-semibold text-gray-500 px-1">Listed capacity: {minG.toLocaleString("en-IN")}–{maxG.toLocaleString("en-IN")} guests</p>}
         </div>
 
         <p className="rounded-xl bg-slate-50 border border-slate-100 p-4 text-xs font-medium leading-relaxed text-gray-600">
@@ -159,16 +159,16 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
               className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900 placeholder:text-gray-300 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all" />
           </div>
         </div>
-        <p className="text-[11px] text-gray-500 leading-relaxed">
+        <p className="text-micro text-gray-500 leading-relaxed">
           By sending this request, you agree that your contact details may be shared with the host so they can respond. See the <Link href="/privacy" className="underline">Privacy Policy</Link>.
         </p>
 
         <button type="submit" disabled={isSubmitting}
           className="w-full bg-gradient-to-r from-[#0A4D92] to-[#083d75] hover:from-[#083d75] hover:to-[#062f5c] text-white font-black text-base py-3.5 rounded-2xl shadow-lg shadow-[#0A4D92]/20 transition-all hover:-translate-y-0.5 active:scale-[0.99] disabled:opacity-70 disabled:hover:translate-y-0 flex items-center justify-center gap-2">
-          {isSubmitting ? <>Sending request <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /></> : <>Request a quote <ArrowRight className="w-4.5 h-4.5" aria-hidden="true" /></>}
+          {isSubmitting ? <>Sending request <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /></> : <>Request a quote <ArrowRight className="w-[18px] h-[18px]" aria-hidden="true" /></>}
         </button>
 
-        <p className="text-center text-[11px] font-bold text-gray-500 flex items-center justify-center gap-1.5">
+        <p className="text-center text-micro font-bold text-gray-500 flex items-center justify-center gap-1.5">
           <BadgeIndianRupee className="w-3.5 h-3.5" aria-hidden="true" />
           No payment is taken with this inquiry. If you accept a quote, you pay the host directly.
         </p>

@@ -130,8 +130,8 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
   };
 
   return (
-    <div className="fixed inset-0 z-[900] bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="login-modal-title" onKeyDown={trapTab} className="bg-white rounded-[2rem] w-full max-w-md overflow-hidden shadow-2xl animate-fade-in relative border border-slate-200">
+    <div className="fixed inset-0 z-modal bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="login-modal-title" onKeyDown={trapTab} className="bg-white rounded-panel w-full max-w-md overflow-hidden shadow-2xl animate-fade-in relative border border-slate-200">
         <button type="button" aria-label="Close sign-in" onClick={onClose} className="absolute top-4 right-4 w-8 h-8 bg-slate-50 hover:bg-slate-100 rounded-full flex items-center justify-center transition-colors">
           <X className="w-4 h-4 text-slate-500" />
         </button>
@@ -152,7 +152,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
             </div>
           )}
 
-          <p className="mb-2 text-center text-[11px] font-bold text-slate-500">Choose where to go after sign-in — listing a venue promotes you to host.</p>
+          <p className="mb-2 text-center text-micro font-bold text-slate-500">Choose where to go after sign-in — listing a venue promotes you to host.</p>
           <div className="flex p-1 bg-slate-100 rounded-xl mb-6">
             <button
               type="button"
@@ -248,7 +248,7 @@ export default function LoginModal({ open, onClose, forceType }: LoginModalProps
             </button>
           </div>
 
-          <p className="mt-4 text-[0.65rem] text-center text-slate-500 leading-relaxed">
+          <p className="mt-4 text-micro text-center text-slate-500 leading-relaxed">
             We&apos;ll email you a one-time sign-in link. No password to remember.<br />
             By continuing you agree to our <Link href="/terms" className="underline hover:text-slate-600">Terms</Link> and <Link href="/privacy" className="underline hover:text-slate-600">Privacy Policy</Link>.
           </p>

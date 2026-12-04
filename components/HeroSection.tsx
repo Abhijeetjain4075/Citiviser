@@ -72,7 +72,7 @@ export default function HeroSection({ venueCount }: Props) {
       <div className="absolute top-1/4 right-10 w-[520px] h-[520px] rounded-full pointer-events-none"
         style={{ background: "radial-gradient(circle, rgba(11,74,125,.18) 0%, transparent 70%)" }} />
       <div className="absolute bottom-10 left-0 w-[380px] h-[380px] rounded-full pointer-events-none"
-        style={{ background: "radial-gradient(circle, rgba(242,107,33,.10) 0%, transparent 70%)" }} />
+        style={{ background: "radial-gradient(circle, rgba(194,65,12,.10) 0%, transparent 70%)" }} />
       <div className="absolute top-20 left-1/4 w-2 h-2 bg-blue-light/40 rounded-full" />
       <div className="absolute top-40 right-1/3 w-1.5 h-1.5 bg-ember/40 rounded-full" />
       <div className="absolute bottom-32 right-1/4 w-1 h-1 bg-white/30 rounded-full" />
@@ -97,7 +97,7 @@ export default function HeroSection({ venueCount }: Props) {
 
           {/* Live badge */}
           <div {...t(80)} className={`${t(80).className} flex justify-center mb-6`} style={t(80).style}>
-            <span className="flex items-center gap-2 bg-white/8 border border-white/12 text-white/80 text-xs font-bold px-4 py-2 rounded-full backdrop-blur-sm">
+            <span className="flex items-center gap-2 bg-white/[0.08] border border-white/[0.12] text-white/80 text-xs font-bold px-4 py-2 rounded-full backdrop-blur-sm">
               <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
               {venueCount > 0 ? `Early access · ${venueCount} published listing${venueCount === 1 ? "" : "s"}` : "Early access · building the live catalogue"}
             </span>
@@ -110,7 +110,7 @@ export default function HeroSection({ venueCount }: Props) {
               <br />
               <span
                 className="inline-block"
-                style={{ background: "linear-gradient(135deg, #f26b21 0%, #ff9a56 50%, #f26b21 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}
+                style={{ background: "linear-gradient(135deg, #c2410c 0%, #f97316 50%, #c2410c 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}
               >
                 request a host quote
               </span>
@@ -134,7 +134,7 @@ export default function HeroSection({ venueCount }: Props) {
             >
               <label htmlFor="hero-city" className="sr-only">City</label>
               <div className="flex items-center gap-2 flex-1 px-4 py-2.5 sm:border-r border-slate-100">
-                <MapPin className="w-4.5 h-4.5 text-[#F26B21] shrink-0" aria-hidden="true" />
+                <MapPin className="w-[18px] h-[18px] text-[#c2410c] shrink-0" aria-hidden="true" />
                 <input
                   id="hero-city"
                   list="hero-city-list"
@@ -170,12 +170,12 @@ export default function HeroSection({ venueCount }: Props) {
           <div {...t(340)} style={t(340).style}>
             <div className={`${t(340).className} flex flex-col sm:flex-row items-center justify-center gap-4 mb-12`}>
               <Link href="/venues"
-                className="group flex items-center gap-2.5 px-8 py-4 bg-gradient-to-r from-ember to-ember-light text-white font-bold rounded-2xl text-base shadow-ember hover:shadow-[0_12px_32px_rgba(242,107,33,.5)] hover:-translate-y-1 transition-all w-full sm:w-auto justify-center">
+                className="group flex items-center gap-2.5 px-8 py-4 bg-gradient-to-r from-ember to-ember-light text-white font-bold rounded-2xl text-base shadow-ember hover:shadow-[0_12px_32px_rgba(194,65,12,.5)] hover:-translate-y-1 transition-all w-full sm:w-auto justify-center">
                 Browse Venues
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
               <Link href="/host"
-                className="group flex items-center gap-2.5 px-8 py-4 bg-white/8 border border-white/20 text-white font-bold rounded-2xl text-base hover:bg-white/14 hover:-translate-y-1 transition-all backdrop-blur-sm w-full sm:w-auto justify-center">
+                className="group flex items-center gap-2.5 px-8 py-4 bg-white/[0.08] border border-white/20 text-white font-bold rounded-2xl text-base hover:bg-white/[0.14] hover:-translate-y-1 transition-all backdrop-blur-sm w-full sm:w-auto justify-center">
                 List Your Property — Free
               </Link>
             </div>

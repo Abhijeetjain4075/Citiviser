@@ -55,16 +55,16 @@ function AgentCard({ result }: { result: AgentResult }) {
       <p className="text-xs text-slate-500 font-semibold italic">{result.summary}</p>
       {result.recommendations.map(rec => (
         <Link key={rec.venueId} href={`/venues/${rec.slug}`} className="flex items-start gap-2 p-2.5 bg-white border border-slate-200 rounded-xl hover:border-[#0A4D92]/40 hover:bg-[#0A4D92]/5 transition-all group shadow-sm">
-          <span className="w-5 h-5 rounded-full bg-[#0A4D92]/10 text-[#0A4D92] text-[0.65rem] font-black flex items-center justify-center flex-shrink-0 mt-0.5">{rec.rank}</span>
+          <span className="w-5 h-5 rounded-full bg-[#0A4D92]/10 text-[#0A4D92] text-micro font-black flex items-center justify-center flex-shrink-0 mt-0.5">{rec.rank}</span>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-bold text-slate-900 leading-snug group-hover:text-[#0A4D92] transition-colors">{rec.name}</p>
-            <p className="text-[0.65rem] text-slate-500 mt-0.5">{rec.priceNote}</p>
-            <p className="text-[0.6rem] text-slate-500 mt-0.5 line-clamp-1">{rec.reasoning}</p>
+            <p className="text-micro text-slate-500 mt-0.5">{rec.priceNote}</p>
+            <p className="text-micro text-slate-500 mt-0.5 line-clamp-1">{rec.reasoning}</p>
           </div>
           <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-[#0A4D92] flex-shrink-0 mt-0.5" />
         </Link>
       ))}
-      <p className="text-[0.65rem] text-[#0A4D92] font-semibold">{result.nextStep}</p>
+      <p className="text-micro text-[#0A4D92] font-semibold">{result.nextStep}</p>
     </div>
   );
 }
@@ -86,7 +86,7 @@ function VenueChips({ venues }: { venues: VenueCard[] }) {
   return (
     <div className="flex flex-wrap gap-1.5 mt-2">
       {venues.map(v => (
-        <Link key={v.id} href={`/venues/${v.slug}`} className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0A4D92]/10 text-[#0A4D92] text-[0.65rem] font-bold rounded-full hover:bg-[#0A4D92]/20 transition-colors">
+        <Link key={v.id} href={`/venues/${v.slug}`} className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0A4D92]/10 text-[#0A4D92] text-micro font-bold rounded-full hover:bg-[#0A4D92]/20 transition-colors">
           <MapPin className="w-2.5 h-2.5" /> {v.name}
         </Link>
       ))}
@@ -100,14 +100,14 @@ const Bubble = React.memo(({ msg }: { msg: Message }) => {
   return (
     <div className={`flex gap-2 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
       {!isUser && (
-        <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#0A4D92] to-[#F26B21] flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm">
+        <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#0A4D92] to-[#c2410c] flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm">
           <Bot className="w-3.5 h-3.5 text-white" />
         </div>
       )}
 
       <div className={`max-w-[85%] ${isUser ? "items-end" : "items-start"} flex flex-col`}>
         {msg.toolLabel && (
-          <div className="flex items-center gap-1.5 text-[0.65rem] font-bold text-[#F26B21] mb-1.5 px-1 animate-pulse">
+          <div className="flex items-center gap-1.5 text-micro font-bold text-[#c2410c] mb-1.5 px-1 animate-pulse">
             <Loader2 className="w-3 h-3 animate-spin" /> {msg.toolLabel}
           </div>
         )}
@@ -492,26 +492,26 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
       aria-hidden={modalIsolationActive ? "true" : undefined}
       inert={modalIsolationActive}
     >
-      <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] touch-pan-y">
+      <div style={{ transform: `translate(${dragPos.x}px, ${dragPos.y}px)` }} className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-fab touch-pan-y">
         <button onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onClick={handleIconClick} aria-label={open ? "Close AI assistant" : "Open AI assistant. Focused: arrow keys reposition."} onKeyDown={(e) => {
           const step = 24;
           if (e.key === "ArrowLeft") { e.preventDefault(); nudgeFab(-step, 0); }
           else if (e.key === "ArrowRight") { e.preventDefault(); nudgeFab(step, 0); }
           else if (e.key === "ArrowUp") { e.preventDefault(); nudgeFab(0, -step); }
           else if (e.key === "ArrowDown") { e.preventDefault(); nudgeFab(0, step); }
-        }} className={`w-14 h-14 rounded-full shadow-[0_10px_30px_rgba(10,77,146,0.3)] flex items-center justify-center transition-colors border-2 border-white cursor-grab active:cursor-grabbing ${open ? "bg-slate-800 rotate-180" : "bg-gradient-to-br from-[#0A4D92] to-[#F26B21] float-like-a-bird"}`}>
+        }} className={`w-14 h-14 rounded-full shadow-[0_10px_30px_rgba(10,77,146,0.3)] flex items-center justify-center transition-colors border-2 border-white cursor-grab active:cursor-grabbing ${open ? "bg-slate-800 rotate-180" : "bg-gradient-to-br from-[#0A4D92] to-[#c2410c] float-like-a-bird"}`}>
           {open ? <ChevronDown className="w-5 h-5 text-white" aria-hidden="true" /> : <Bot className="w-7 h-7 text-white" aria-hidden="true" />}
           {!open && (
             <span className="absolute -top-1 -right-1 flex h-4 w-4">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#F26B21] opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-4 w-4 bg-[#F26B21] border-2 border-white"></span>
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#c2410c] opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-4 w-4 bg-[#c2410c] border-2 border-white"></span>
             </span>
           )}
         </button>
       </div>
 
       {open && (
-        <div className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-[9999] w-[min(380px,calc(100vw-2.5rem))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in slide-in-from-bottom-5">
+        <div className="fixed bottom-[130px] right-5 md:bottom-28 md:right-10 z-fab w-[min(380px,calc(100vw-2.5rem))] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
           <div className="bg-gradient-to-r from-slate-900 to-[#0A4D92] p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-full bg-gradient-to-br from-white/20 to-white/5 flex items-center justify-center backdrop-blur-md border border-white/10 shadow-inner">
@@ -539,14 +539,14 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
           {messages.length === 1 && (
             <div className="px-3 pb-3 bg-slate-50 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
               {SUGGESTIONS.map(s => (
-                <button key={s} onClick={() => handleSubmit(s)} className="text-[0.65rem] font-bold px-3 py-1.5 bg-white border border-slate-200 rounded-full text-slate-600 hover:border-[#0A4D92] hover:text-[#0A4D92] transition-colors shadow-sm">
+                <button key={s} onClick={() => handleSubmit(s)} className="text-micro font-bold px-3 py-1.5 bg-white border border-slate-200 rounded-full text-slate-600 hover:border-[#0A4D92] hover:text-[#0A4D92] transition-colors shadow-sm">
                   {s}
                 </button>
               ))}
             </div>
           )}
 
-          <p className="px-4 pt-2 text-[11px] text-slate-500">AI may be wrong — confirm price and availability with the host before paying.</p>
+          <p className="px-4 pt-2 text-micro text-slate-500">AI may be wrong — confirm price and availability with the host before paying.</p>
           <div className="bg-white p-3 flex items-end gap-2 border-t border-slate-200">
             <button onClick={toggleListening} className={`p-2.5 rounded-xl transition-colors ${isListening ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} title="Voice Search">
               {isListening ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
@@ -561,7 +561,7 @@ If they ask an unrelated question, gently guide them back to venue booking.`;
               rows={1} 
               className="flex-1 text-sm bg-slate-100 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-[#0A4D92]/30 placeholder:text-slate-500 disabled:opacity-50 resize-none overflow-hidden" 
             />
-            <button onClick={() => handleSubmit(input)} disabled={!input.trim() || loading} className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0A4D92] to-[#F26B21] flex items-center justify-center flex-shrink-0 disabled:opacity-40 hover:shadow-lg transition-all">
+            <button onClick={() => handleSubmit(input)} disabled={!input.trim() || loading} className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0A4D92] to-[#c2410c] flex items-center justify-center flex-shrink-0 disabled:opacity-40 hover:shadow-lg transition-all">
               {loading ? <Loader2 className="w-4 h-4 text-white animate-spin" /> : <Send className="w-4 h-4 text-white ml-0.5" />}
             </button>
           </div>

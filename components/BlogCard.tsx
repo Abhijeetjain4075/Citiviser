@@ -48,7 +48,7 @@ export default function BlogCard({ blog }: { blog: Blog }) {
             {/* 3. EEAT (Trust Signals) */}
             {blog.verifiedBy && (
               <span 
-                className="absolute top-3 left-3 bg-blue/90 text-white text-[10px] font-black px-2.5 py-1 rounded-full backdrop-blur-md shadow-lg border border-white/20 flex items-center gap-1"
+                className="absolute top-3 left-3 bg-blue/90 text-white text-micro font-black px-2.5 py-1 rounded-full backdrop-blur-md shadow-lg border border-white/20 flex items-center gap-1"
                 aria-label="Reviewed by an editor"
               >
                 <ShieldCheck className="w-3 h-3" /> Editor reviewed
@@ -62,12 +62,12 @@ export default function BlogCard({ blog }: { blog: Blog }) {
             <div className="flex items-center gap-3 mb-4">
               {/* 4. PROGRAMMATIC SEO */}
               <span 
-                className="bg-blue-soft text-blue text-[11px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg"
+                className="bg-blue-soft text-blue text-micro font-black uppercase tracking-wider px-2.5 py-1 rounded-lg"
                 itemProp="articleSection"
               >
                 {blog.category}
               </span>
-              <span className="flex items-center gap-1.5 text-[11px] text-slate-500 font-bold uppercase tracking-tight">
+              <span className="flex items-center gap-1.5 text-micro text-slate-500 font-bold uppercase tracking-tight">
                 <Clock className="w-3 h-3 text-blue/60" aria-hidden="true" /> 
                 <span itemProp="timeRequired">{blog.readTimeMin || 1} min read</span>
               </span>
@@ -98,7 +98,7 @@ export default function BlogCard({ blog }: { blog: Blog }) {
               itemScope 
               itemType="https://schema.org/Person"
             >
-              <div className="w-7 h-7 rounded-full bg-blue-soft flex items-center justify-center text-[10px] font-black text-blue shadow-sm border border-white" aria-hidden="true">
+              <div className="w-7 h-7 rounded-full bg-blue-soft flex items-center justify-center text-micro font-black text-blue shadow-sm border border-white" aria-hidden="true">
                 {authorInitial}
               </div>
               <span className="text-xs font-bold text-slate-700" itemProp="name">{authorName}</span>
@@ -108,13 +108,13 @@ export default function BlogCard({ blog }: { blog: Blog }) {
               {/* 1. TECHNICAL SEO (Valid DateTime format for parsers) */}
               <time 
                 dateTime={safeDate} 
-                className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter"
+                className="text-micro font-bold text-slate-500 uppercase tracking-tighter"
                 itemProp="datePublished"
               >
                 {formatDate(safeDate)}
               </time>
               {/* 6. CRO (High converting micro-interaction) */}
-              <span className="text-[11px] font-black text-blue group-hover:text-navy uppercase tracking-widest flex items-center gap-1" aria-hidden="true">
+              <span className="text-micro font-black text-blue group-hover:text-navy uppercase tracking-widest flex items-center gap-1" aria-hidden="true">
                 Read Article <span className="group-hover:translate-x-1 transition-transform">→</span>
               </span>
             </div>

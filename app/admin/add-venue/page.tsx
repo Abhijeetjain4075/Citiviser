@@ -64,9 +64,9 @@ export default async function AddVenuePage() {
   await verifySuperAdmin();
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-300 pb-24 font-sans selection:bg-[#F26B21] selection:text-white">
+    <div className="min-h-screen bg-slate-950 text-slate-300 pb-24 font-sans selection:bg-[#c2410c] selection:text-white">
       {/* HEADER */}
-      <header className="bg-black/50 border-b border-white/10 sticky top-0 z-50 backdrop-blur-md">
+      <header className="bg-black/50 border-b border-white/10 sticky top-0 z-nav backdrop-blur-md">
         <div className="max-w-3xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Link href="/admin" className="p-2 bg-white/5 hover:bg-white/10 rounded-lg transition-colors">
@@ -74,7 +74,7 @@ export default async function AddVenuePage() {
             </Link>
             <div>
               <h1 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-[#F26B21]" /> Force-Publish Venue
+                <Building2 className="w-5 h-5 text-[#c2410c]" /> Force-Publish Venue
               </h1>
             </div>
           </div>
@@ -88,17 +88,17 @@ export default async function AddVenuePage() {
           <div className="grid grid-cols-2 gap-6">
             <div className="col-span-2">
               <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Property Name</label>
-              <input required type="text" name="propertyName" placeholder="e.g. Shapes Of You Fitness Club" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
+              <input required type="text" name="propertyName" placeholder="e.g. Shapes Of You Fitness Club" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#c2410c] transition-colors" />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase mb-2">City / Area</label>
-              <input required type="text" name="city" placeholder="e.g. Okhla, New Delhi" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
+              <input required type="text" name="city" placeholder="e.g. Okhla, New Delhi" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#c2410c] transition-colors" />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Category</label>
-              <select required name="category" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors appearance-none">
+              <select required name="category" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#c2410c] transition-colors appearance-none">
                 <option value="fitness">Fitness Club</option>
                 <option value="banquet">Banquet Hall</option>
                 <option value="farmhouse">Farmhouse</option>
@@ -108,22 +108,22 @@ export default async function AddVenuePage() {
 
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Price (per session/day)</label>
-              <input required type="number" name="price" placeholder="e.g. 1500" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
+              <input required type="number" name="price" placeholder="e.g. 1500" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#c2410c] transition-colors" />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Owner Phone</label>
-              <input required type="text" name="ownerPhone" placeholder="e.g. 9876543210" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
+              <input required type="text" name="ownerPhone" placeholder="e.g. 9876543210" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#c2410c] transition-colors" />
             </div>
 
             <div className="col-span-2">
               <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Owner Email (Binds Venue to their Account)</label>
-              <input required type="email" name="ownerEmail" placeholder="gym.owner@email.com" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#F26B21] transition-colors" />
+              <input required type="email" name="ownerEmail" placeholder="gym.owner@email.com" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#c2410c] transition-colors" />
             </div>
           </div>
 
           <div className="pt-6 border-t border-white/10">
-            <button type="submit" className="w-full py-4 bg-[#F26B21] hover:bg-orange-600 text-white font-black text-lg rounded-xl transition-colors flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20">
+            <button type="submit" className="w-full py-4 bg-[#c2410c] hover:bg-orange-600 text-white font-black text-lg rounded-xl transition-colors flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20">
               <UploadCloud className="w-6 h-6" /> Publish Live to Citiviser
             </button>
             <p className="text-center text-xs text-slate-500 font-bold mt-4 uppercase">Status will automatically be set to Active</p>

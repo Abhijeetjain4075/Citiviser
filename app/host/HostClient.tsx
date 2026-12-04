@@ -344,7 +344,7 @@ function HostAcquisitionPortal() {
             <Zap className="w-4 h-4" /> B2B SaaS Platform
           </div>
           <h1 className="font-display font-black text-4xl md:text-5xl text-slate-900 mb-6 tracking-tight">
-            Grow Your Venue Business with <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#0A4D92] to-[#F26B21]">0% Booking Commission</span>
+            Grow Your Venue Business with <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#0A4D92] to-[#c2410c]">0% Booking Commission</span>
           </h1>
           <p className="text-lg text-slate-500 mb-10 max-w-xl mx-auto">
             Use the host tools to manage inquiries and send quotes. Guests pay you directly by UPI after agreeing terms; Citiviser does not process or hold guest funds. Optional promotional services, if offered, have separate disclosed pricing.
@@ -353,17 +353,17 @@ function HostAcquisitionPortal() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
               <Wallet className="w-8 h-8 text-green-500 mb-4 mx-auto" />
-              <h3 className="font-bold text-slate-900 mb-2">Direct UPI Payments</h3>
+              <h2 className="font-bold text-slate-900 mb-2">Direct UPI Payments</h2>
               <p className="text-xs text-slate-500">Guests pay your UPI ID directly. Bank processing times vary; check your statement before confirming.</p>
             </div>
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
               <LayoutDashboard className="w-8 h-8 text-amber-500 mb-4 mx-auto" />
-              <h3 className="font-bold text-slate-900 mb-2">Free CRM & Tools</h3>
+              <h2 className="font-bold text-slate-900 mb-2">Free CRM & Tools</h2>
               <p className="text-xs text-slate-500">Manage bookings, generate quotes, and track analytics in one dashboard.</p>
             </div>
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
               <ShieldCheck className="w-8 h-8 text-[#0A4D92] mb-4 mx-auto" />
-              <h3 className="font-bold text-slate-900 mb-2">Listing review</h3>
+              <h2 className="font-bold text-slate-900 mb-2">Listing review</h2>
               <p className="text-xs text-slate-500">AI may assist with listing copy. Listings are reviewed before publication; this is not an identity or onsite property verification.</p>
             </div>
           </div>
@@ -388,7 +388,7 @@ function HostAcquisitionPortal() {
       <div className="min-h-screen bg-slate-50/30 pb-20">
         
         <header className="bg-gradient-to-r from-[#0b1120] to-[#1e293b] py-12 border-b border-white/10 relative overflow-hidden">
-          <div className="container px-5 mx-auto max-w-7xl relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="container px-5 mx-auto max-w-page relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div>
               <h1 className="font-display font-black text-3xl text-white tracking-tight">Host Dashboard</h1>
               <p className="text-slate-500 text-sm mt-2 font-medium">Manage your portfolio, track bookings, and generate quotes.</p>
@@ -402,7 +402,7 @@ function HostAcquisitionPortal() {
               </Link>
               <button 
                 onClick={() => setFormOpen(true)}
-                className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-[#F26B21] hover:bg-[#d95a18] text-white font-bold rounded-xl shadow-[0_8px_16px_-6px_rgba(242,107,33,0.4)] hover:-translate-y-0.5 transition-all"
+                className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-[#c2410c] hover:bg-[#d95a18] text-white font-bold rounded-xl shadow-[0_8px_16px_-6px_rgba(194,65,12,0.4)] hover:-translate-y-0.5 transition-all"
               >
                 <Plus className="w-4 h-4" /> List New
               </button>
@@ -410,10 +410,10 @@ function HostAcquisitionPortal() {
           </div>
         </header>
 
-        <section className="container px-5 mx-auto max-w-7xl py-10">
+        <section className="container px-5 mx-auto max-w-page py-10">
           <section className="mb-10 rounded-3xl border border-blue-100 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="claim-existing-heading">
             <div className="max-w-2xl">
-              <p className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#0A4D92]/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-[#0A4D92]">
+              <p className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#0A4D92]/10 px-3 py-1 text-micro font-black uppercase tracking-widest text-[#0A4D92]">
                 <Search className="h-3.5 w-3.5" /> Existing inventory
               </p>
               <h2 id="claim-existing-heading" className="text-xl font-black tracking-tight text-slate-900">
@@ -490,7 +490,7 @@ function HostAcquisitionPortal() {
                     </li>
                   ))}
                 </ul>
-                <p className="text-[11px] leading-relaxed text-slate-500">
+                <p className="text-micro leading-relaxed text-slate-500">
                   Search returns listing name and location only. A request is private and does not change listing ownership or availability.
                 </p>
               </div>
@@ -553,7 +553,7 @@ function HostAcquisitionPortal() {
                       <Image src={v.coverImage} alt={v.propertyName} fill className="object-cover group-hover:scale-105 transition-transform duration-700" sizes="(max-width:768px) 100vw, 33vw" />
                       <div className="absolute top-3 right-3 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full shadow-sm flex items-center gap-1.5">
                         <span className={`w-2 h-2 rounded-full ${v.status === 'published' ? 'bg-green-500' : v.status === 'rejected' ? 'bg-red-500' : 'bg-amber-500'}`}></span>
-                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-700">{v.status}</span>
+                        <span className="text-micro font-black uppercase tracking-widest text-slate-700">{v.status}</span>
                       </div>
                     </div>
                   ) : (
@@ -566,11 +566,11 @@ function HostAcquisitionPortal() {
                     <p className="text-xs font-semibold text-slate-500 mb-4 uppercase tracking-wider">📍 {v.city} · {v.category}</p>
                     <div className="flex items-end justify-between pt-4 border-t border-slate-100">
                       <div>
-                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Base Price</p>
+                        <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mb-1">Base Price</p>
                         <p className="font-black text-xl text-slate-900">{formatINR(v.price)}<span className="text-sm text-slate-500 font-semibold">/{v.priceUnit || 'day'}</span></p>
                       </div>
                       <div className="text-right">
-                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Capacity</p>
+                        <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mb-1">Capacity</p>
                         <p className="text-sm font-bold text-[#0A4D92] bg-[#0A4D92]/5 px-2 py-1 rounded-lg">Up to {v.capacity || v.maxGuestCapacity || '—'}</p>
                       </div>
                     </div>
@@ -581,7 +581,7 @@ function HostAcquisitionPortal() {
           )}
                     {/* LISTING FORM MODAL */}
           {formOpen && (
-            <div className="fixed inset-0 z-50 bg-[#0b1120]/80 backdrop-blur-md flex items-start justify-center overflow-y-auto py-10 px-4" role="dialog" aria-modal="true">
+            <div className="fixed inset-0 z-modal bg-[#0b1120]/80 backdrop-blur-md flex items-start justify-center overflow-y-auto py-10 px-4" role="dialog" aria-modal="true">
               <div className="bg-white rounded-[2.5rem] w-full max-w-3xl shadow-2xl animate-fade-up overflow-hidden">
                 <div className="p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                   <div>
@@ -599,7 +599,7 @@ function HostAcquisitionPortal() {
                   {isClaimMode ? (
                     <div className="space-y-7">
                       <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-5">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-[#0A4D92]">Selected legacy listing</p>
+                        <p className="text-micro font-black uppercase tracking-widest text-[#0A4D92]">Selected legacy listing</p>
                         <h3 className="mt-2 text-lg font-black text-slate-900">{form.propertyName}</h3>
                         <p className="mt-1 text-sm text-slate-600">{[form.city, form.state, form.category].filter(Boolean).join(" · ")}</p>
                         <p className="mt-3 text-xs leading-relaxed text-slate-600">

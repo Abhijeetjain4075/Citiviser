@@ -3,7 +3,7 @@
 // Role comes directly from useAuth() (Supabase claims + users-row merge) —
 // no per-render fetches.
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -23,7 +23,21 @@ function NavbarContent() {
   const [showLogin, setShowLogin] = useState(false);
   const [userMenu,  setUserMenu]  = useState(false);
   const [photoBroken, setPhotoBroken] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
   useEscapeKey(userMenu, () => setUserMenu(false));
+  // The mobile sheet is a disclosure, not a dialog: Escape closes it and focus
+  // returns to the toggle, and opening it moves focus to the first link so a
+  // keyboard user is not left behind on the header.
+  useEscapeKey(open, () => {
+    setOpen(false);
+    menuButtonRef.current?.focus();
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    mobileMenuRef.current?.querySelector<HTMLElement>("a, button")?.focus();
+  }, [open]);
 
   useEffect(() => {
     const handler = () => setScrolled(window.scrollY > 8);
@@ -47,8 +61,8 @@ function NavbarContent() {
 
   return (
     <>
-      <header className={`sticky top-0 z-50 bg-white/97 backdrop-blur-lg border-b border-slate-200 transition-shadow ${scrolled ? "shadow-md" : ""}`} role="banner">
-        <div className="container flex items-center justify-between h-16 max-w-7xl mx-auto px-5">
+      <header className={`sticky top-0 z-nav bg-white/[0.97] backdrop-blur-lg border-b border-slate-200 transition-shadow ${scrolled ? "shadow-md" : ""}`} role="banner">
+        <div className="container flex items-center justify-between h-16 max-w-page mx-auto px-5">
           <Link href="/" className="flex items-center gap-2.5 flex-shrink-0">
             <Image src="/logo.png" alt="Citiviser" width={36} height={36} className="rounded-xl" priority />
             <span className="font-display font-black text-lg text-slate-900 leading-none hidden sm:block">CITIVISER</span>
@@ -85,14 +99,21 @@ function NavbarContent() {
             ) : (
               <>
                 {/* Visual Role Badge */}
-                <span className="hidden sm:flex items-center px-3 py-1 bg-slate-100 border border-slate-200 text-slate-500 text-[10px] font-black uppercase tracking-widest rounded-lg">
+                <span className="hidden sm:flex items-center px-3 py-1 bg-slate-100 border border-slate-200 text-slate-500 text-micro font-black uppercase tracking-widest rounded-lg">
                   {isHostSilo ? "Partner Account" : "Guest Account"}
                 </span>
 
                 <NotificationBell />
 
                 <div className="relative" data-usermenu>
-                  <button type="button" onClick={() => setUserMenu(v => !v)} className="flex items-center gap-2 rounded-full border-2 border-slate-200 hover:border-[#0A4D92] transition-colors p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setUserMenu(v => !v)}
+                    aria-label="Account menu"
+                    aria-haspopup="true"
+                    aria-expanded={userMenu}
+                    className="flex items-center gap-2 rounded-full border-2 border-slate-200 hover:border-[#0A4D92] transition-colors p-0.5"
+                  >
                     {user.photoURL && !photoBroken ? (
                       <Image src={user.photoURL} alt="Profile" width={32} height={32} unoptimized onError={() => setPhotoBroken(true)} className="w-8 h-8 rounded-full object-cover" referrerPolicy="no-referrer" />
                     ) : (
@@ -103,7 +124,7 @@ function NavbarContent() {
                   </button>
 
                   {userMenu && (
-                    <div className="absolute right-0 top-full mt-3 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-50 animate-fade-in">
+                    <div className="absolute right-0 top-full mt-3 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-nav animate-fade-in">
                       <div className="px-4 py-3 border-b border-slate-100 mb-1">
                         <p className="text-sm font-black text-slate-900 truncate">{user.displayName ?? "User"}</p>
                         <p className="text-xs text-slate-500 truncate">{user.email}</p>
@@ -123,7 +144,15 @@ function NavbarContent() {
             )}
 
             {/* Mobile Hamburger */}
-            <button type="button" onClick={() => setOpen(v => !v)} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} className="md:hidden w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center border border-slate-200">
+            <button
+              type="button"
+              ref={menuButtonRef}
+              onClick={() => setOpen(v => !v)}
+              aria-label={open ? "Close menu" : "Open menu"}
+              aria-expanded={open}
+              aria-controls="mobile-navigation"
+              className="md:hidden w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center border border-slate-200"
+            >
               {open ? <X className="w-5 h-5 text-slate-600" aria-hidden="true" /> : <Menu className="w-5 h-5 text-slate-600" aria-hidden="true" />}
             </button>
           </div>
@@ -131,7 +160,11 @@ function NavbarContent() {
 
         {/* DYNAMIC MOBILE MENU */}
         {open && (
-          <div className="md:hidden border-t border-slate-200 bg-white p-4 flex flex-col gap-2 shadow-lg animate-fade-in">
+          <div
+            id="mobile-navigation"
+            ref={mobileMenuRef}
+            className="md:hidden border-t border-slate-200 bg-white p-4 flex flex-col gap-2 shadow-lg animate-fade-in"
+          >
             {isHostSilo && user ? (
               <>
                 <Link href="/venues" onClick={() => setOpen(false)} className="px-4 py-3.5 rounded-xl text-sm font-bold bg-slate-50 text-slate-900 block">Explore Venues</Link>
@@ -162,7 +195,7 @@ function NavbarContent() {
 
 export default function Navbar() {
   return (
-    <Suspense fallback={<header className="sticky top-0 z-50 bg-white/97 backdrop-blur-lg border-b border-slate-200 h-16" />}>
+    <Suspense fallback={<header className="sticky top-0 z-nav bg-white/[0.97] backdrop-blur-lg border-b border-slate-200 h-16" />}>
       <NavbarContent />
     </Suspense>
   );

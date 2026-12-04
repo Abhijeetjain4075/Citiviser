@@ -30,7 +30,7 @@ export default function Footer() {
 
   return (
     <footer className="bg-[#0b1120] text-white mt-20 pb-24 md:pb-8 border-t border-white/5" role="contentinfo">
-      <div className="max-w-7xl mx-auto px-6 py-12 md:py-16">
+      <div className="max-w-page mx-auto px-6 py-12 md:py-16">
 
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-x-8 gap-y-12 mb-12">
           
@@ -53,7 +53,7 @@ export default function Footer() {
           {/* 🌟 GUEST SILO: Hide Explore from Hosts */}
           {role !== "host" && (
             <nav className="col-span-1" aria-label="Footer Explore Navigation">
-              <h4 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Explore</h4>
+              <h2 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Explore</h2>
               <ul className="space-y-3">
                 {exploreLinks.map((link) => (
                   <li key={link.href}>
@@ -69,7 +69,7 @@ export default function Footer() {
           {/* 🌟 HOST SILO: Hide Host Links from Guests */}
           {role !== "guest" && (
             <nav className="col-span-1" aria-label="Footer Host Navigation">
-              <h4 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Partners</h4>
+              <h2 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Partners</h2>
               <ul className="space-y-3">
                 {[
                   ["List Your Venue",   "/host"],
@@ -87,7 +87,7 @@ export default function Footer() {
           )}
 
           <nav className="col-span-1" aria-label="Footer Company Navigation">
-            <h4 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Company</h4>
+            <h2 className="font-bold text-sm text-white mb-5 uppercase tracking-wider">Company</h2>
             <ul className="space-y-3">
               {[
                 ["About Us",     "/about"],
@@ -108,10 +108,10 @@ export default function Footer() {
 
         {spiderLinks.length > 0 && (
           <div className="border-t border-white/5 pt-8 mb-8">
-            <p className="text-[11px] font-bold text-slate-300 uppercase tracking-widest mb-4">Popular Searches</p>
+            <p className="text-micro font-bold text-slate-300 uppercase tracking-widest mb-4">Popular Searches</p>
             <div className="flex flex-wrap gap-x-4 gap-y-2">
               {spiderLinks.slice(0, 20).map(link => (
-                <Link key={link.href} href={link.href} className="text-[11px] text-slate-300 hover:text-slate-400 transition-colors">
+                <Link key={link.href} href={link.href} className="text-micro text-slate-300 hover:text-slate-400 transition-colors">
                   {link.label}
                 </Link>
               ))}

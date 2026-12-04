@@ -156,7 +156,7 @@ export default async function AnnouncementsPage() {
           {/* 🌟 FEATURED HERO ARTICLE (The Newest Post) */}
           {featuredPost && (
             <section aria-label="Featured Announcement" className="mb-20">
-              <div className="bg-white rounded-[2rem] p-4 lg:p-6 shadow-sm border border-slate-200 hover:shadow-xl hover:border-[#0A4D92]/30 transition-all duration-500 group">
+              <div className="bg-white rounded-panel p-4 lg:p-6 shadow-sm border border-slate-200 hover:shadow-xl hover:border-[#0A4D92]/30 transition-all duration-500 group">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-stretch">
                   
                   {/* Hero Image */}
@@ -174,7 +174,7 @@ export default async function AnnouncementsPage() {
                   {/* Hero Content */}
                   <div className="flex flex-col justify-center py-6 pr-6">
                     <div className="flex items-center gap-3 mb-6">
-                      <span className="font-black text-[0.65rem] tracking-widest uppercase text-white bg-[#0A4D92] px-3 py-1.5 rounded-md shadow-sm">
+                      <span className="font-black text-micro tracking-widest uppercase text-white bg-[#0A4D92] px-3 py-1.5 rounded-md shadow-sm">
                         Latest Release
                       </span>
                       <time className="text-sm font-bold text-slate-500" itemProp="datePublished" dateTime={getIsoDate(featuredPost.publishedAt || featuredPost.createdAt)}>
@@ -241,7 +241,7 @@ export default async function AnnouncementsPage() {
                       {/* Grid Content */}
                       <div className="flex flex-col flex-grow px-2 pb-2">
                         <div className="flex items-center justify-between mb-3">
-                          <span className="text-[0.65rem] font-black text-slate-500 uppercase tracking-widest border border-slate-200 px-2 py-0.5 rounded">
+                          <span className="text-micro font-black text-slate-500 uppercase tracking-widest border border-slate-200 px-2 py-0.5 rounded">
                             Official
                           </span>
                           <time className="text-xs font-bold text-slate-500" itemProp="datePublished" dateTime={isoDate}>

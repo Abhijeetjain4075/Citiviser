@@ -64,7 +64,7 @@ export default async function GuestTrackingPortal({
             <div className="mt-4 flex flex-col items-center gap-2">
               <TrackRefreshButton />
               {lead.expiresAt && (lead.status === "quoted" || lead.status === "pending_utr") && (
-                <p className="text-[11px] font-bold text-amber-700">
+                <p className="text-micro font-bold text-amber-700">
                   Quote expires {new Date(lead.expiresAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} — complete payment before expiry.
                 </p>
               )}
@@ -77,20 +77,20 @@ export default async function GuestTrackingPortal({
           <h2 id="ctx-heading" className="text-xs font-black text-slate-500 mb-4 uppercase tracking-widest border-b border-slate-100 pb-3">Your Request</h2>
           <dl className="grid grid-cols-2 gap-5 text-sm">
             <div>
-              <dt className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Venue</dt>
+              <dt className="text-micro font-black text-slate-500 uppercase tracking-widest mb-1">Venue</dt>
               <dd className="font-bold text-slate-900 truncate">{lead.venueName || "Selected venue"}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Event Date</dt>
+              <dt className="text-micro font-black text-slate-500 uppercase tracking-widest mb-1">Event Date</dt>
               <dd className="font-bold text-slate-900">{lead.eventDate}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Guests</dt>
+              <dt className="text-micro font-black text-slate-500 uppercase tracking-widest mb-1">Guests</dt>
               <dd className="font-bold text-slate-900">{lead.guestCount}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Status</dt>
-              <dd className={`font-black uppercase tracking-wider text-[11px] ${level === -1 ? "text-red-600" : "text-[#0A4D92]"}`}>
+              <dt className="text-micro font-black text-slate-500 uppercase tracking-widest mb-1">Status</dt>
+              <dd className={`font-black uppercase tracking-wider text-micro ${level === -1 ? "text-red-600" : "text-[#0A4D92]"}`}>
                 {String(lead.status).replace("_", " ")}
               </dd>
             </div>

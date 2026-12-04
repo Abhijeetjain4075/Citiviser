@@ -52,7 +52,7 @@ function RecentCard({
           <p className="font-bold text-xs text-slate-900 leading-snug line-clamp-1">
             {venue.propertyName}
           </p>
-          <p className="text-[0.65rem] text-slate-500 mt-0.5">{venue.city}</p>
+          <p className="text-micro text-slate-500 mt-0.5">{venue.city}</p>
           <p className="text-[0.7rem] font-black text-blue mt-1">
             {formatINR(venue.price)}<span className="font-normal text-slate-500">/day</span>
           </p>

@@ -115,7 +115,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
         <section className="bg-slate-900 pt-32 pb-24 relative overflow-hidden" aria-labelledby="journal-title">
           <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 opacity-90" />
           
-          <div className="container max-w-7xl mx-auto px-5 text-center relative z-10">
+          <div className="container max-w-page mx-auto px-5 text-center relative z-10">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-900/50 border border-blue-400/30 text-blue-100 text-xs font-bold uppercase tracking-widest mb-6 backdrop-blur-md">
               <BookOpen className="w-3.5 h-3.5" /> Empirical Venue Insights
             </div>
@@ -133,7 +133,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
             </Link>
           </div>
         </section>
-                <section className="container max-w-7xl mx-auto py-12 px-5">
+                <section className="container max-w-page mx-auto py-12 px-5">
 
           {/* ── CATEGORY TABS (WCAG & VSO Navigation) ── */}
           <nav aria-label="Blog Categories" className="flex flex-wrap gap-3 mb-12 justify-center">
@@ -169,7 +169,7 @@ interface Props { searchParams: Promise<{ category?: string }> }
               <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-6">
                 <FileText className="w-8 h-8 text-slate-500" aria-hidden="true" />
               </div>
-              <h3 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">No published insights yet</h3>
+              <h2 className="font-bold text-slate-900 text-2xl mb-3 tracking-tight">No published insights yet</h2>
               <p className="text-slate-500 text-base mb-8 font-medium">Nothing published yet that we would send a guest.</p>
               <Link
                 href="/blog"

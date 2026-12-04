@@ -91,7 +91,7 @@ function CategoryBadge({ cat }: { cat: string }) {
   const safeCat = typeof cat === "string" ? cat.toLowerCase() : "unknown";
   const { label, cls } = MAP[safeCat] ?? MAP.unknown;
   return (
-    <span className={`inline-block text-[0.65rem] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${cls}`}>
+    <span className={`inline-block text-micro font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${cls}`}>
       {label}
     </span>
   );
@@ -152,7 +152,7 @@ export default async function ErrorLogsPage() {
               {Object.entries(counts).map(([cat, n]) => (
                 <span key={cat} className="flex items-center gap-1.5 bg-white/10 text-white text-xs font-bold px-3 py-1.5 rounded-full border border-white/20">
                   <span className="capitalize">{cat}</span>
-                  <span className="bg-white/20 rounded-full px-1.5 py-px text-[0.6rem]">{n}</span>
+                  <span className="bg-white/20 rounded-full px-1.5 py-px text-micro">{n}</span>
                 </span>
               ))}
             </div>
@@ -187,7 +187,7 @@ export default async function ErrorLogsPage() {
                 {log.stack && (
                   <details className="mt-2">
                     <summary className="text-xs text-slate-500 cursor-pointer">Stack trace</summary>
-                    <pre className="text-[0.65rem] text-slate-600 mt-1 overflow-x-auto bg-slate-50 p-2 rounded">{log.stack}</pre>
+                    <pre className="text-micro text-slate-600 mt-1 overflow-x-auto bg-slate-50 p-2 rounded">{log.stack}</pre>
                   </details>
                 )}
               </div>

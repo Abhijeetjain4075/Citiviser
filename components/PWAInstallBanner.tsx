@@ -72,9 +72,9 @@ export default function PWAInstallBanner() {
   if (!isVisible) return null;
 
   return (
-    <div data-testid="pwa-install-banner" className="relative z-40 animate-in slide-in-from-top duration-500">
+    <div data-testid="pwa-install-banner" className="relative z-filter animate-fade-in">
       <div className="bg-[#0A4D92] text-white shadow-2xl border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="max-w-page mx-auto px-4 py-3 flex items-center justify-between">
           
           {/* Left Side: Branding & Info */}
           <div className="flex items-center gap-3">
@@ -85,7 +85,7 @@ export default function PWAInstallBanner() {
               <h3 className="text-sm font-black leading-tight flex items-center gap-1.5">
                 Install Citiviser
               </h3>
-              <p className="text-[10px] text-blue-100 font-medium flex items-center gap-1">
+              <p className="text-micro text-blue-100 font-medium flex items-center gap-1">
                 <span>Add this web app to your home screen</span>
               </p>
             </div>
@@ -95,7 +95,7 @@ export default function PWAInstallBanner() {
           <div className="flex items-center gap-2">
             <button 
               onClick={handleInstallClick}
-              className="bg-[#F26B21] hover:bg-[#d95a16] text-white text-[11px] font-black px-5 py-2 rounded-full shadow-lg transition-transform active:scale-95 flex items-center gap-2"
+              className="bg-[#c2410c] hover:bg-[#d95a16] text-white text-micro font-black px-5 py-2 rounded-full shadow-lg transition-transform active:scale-95 flex items-center gap-2"
             >
               <Download className="w-3.5 h-3.5" />
               ADD

@@ -19,7 +19,7 @@ import "react-quill-new/dist/quill.snow.css";
 const ReactQuill = dynamic(() => import("react-quill-new"), { 
   ssr: false, 
   loading: () => (
-    <div className="h-[50vh] flex flex-col items-center justify-center text-slate-500 font-bold animate-pulse bg-slate-50/50 rounded-[2rem] mt-4 border border-slate-100" role="status" aria-label="Loading Editor">
+    <div className="h-[50vh] flex flex-col items-center justify-center text-slate-500 font-bold animate-pulse bg-slate-50/50 rounded-panel mt-4 border border-slate-100" role="status" aria-label="Loading Editor">
       <div className="w-8 h-8 border-4 border-[#0A4D92]/20 border-t-[#0A4D92] rounded-full animate-spin mb-4" />
       Initializing Editor...
     </div>
@@ -193,7 +193,7 @@ export default function MediumStyleWritingStudio() {
       <>
         <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
         <main className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-5">
-        <div className="bg-white p-10 md:p-14 rounded-[3rem] shadow-2xl border border-slate-100 max-w-xl w-full text-center animate-in zoom-in-95 duration-700">
+        <div className="bg-white p-10 md:p-14 rounded-[3rem] shadow-2xl border border-slate-100 max-w-xl w-full text-center animate-fade-in">
           <div className="w-24 h-24 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-8 shadow-inner">
             <CheckCircle2 className="w-12 h-12 text-green-600" />
           </div>
@@ -221,7 +221,7 @@ export default function MediumStyleWritingStudio() {
         .ql-editor.ql-blank::before { color: #cbd5e1; font-style: normal; font-weight: 500; left: 0; }
         .ql-editor h2 { font-weight: 900; font-size: 2rem; margin-top: 2.5rem; margin-bottom: 1rem; color: #0f172a; letter-spacing: -0.02em; }
         .ql-editor h3 { font-weight: 800; font-size: 1.5rem; margin-top: 2rem; margin-bottom: 0.75rem; color: #1e293b; }
-        .ql-editor blockquote { border-left: 4px solid #F26B21; padding-left: 1.5rem; font-style: italic; color: #475569; background: #fff7ed; padding: 1rem 1.5rem; border-radius: 0 1rem 1rem 0; }
+        .ql-editor blockquote { border-left: 4px solid #c2410c; padding-left: 1.5rem; font-style: italic; color: #475569; background: #fff7ed; padding: 1rem 1.5rem; border-radius: 0 1rem 1rem 0; }
         .ql-editor img { border-radius: 1.5rem; margin: 2rem 0; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1); width: 100%; object-fit: cover; }
       `}} />
 
@@ -232,7 +232,7 @@ export default function MediumStyleWritingStudio() {
       )}
 
       {/* ── RESPONSIVE CMS NAVBAR ── */}
-      <nav aria-label="Editor Top Bar" className="sticky top-0 z-40 bg-white/95 backdrop-blur-xl border-b border-slate-100 px-4 md:px-8 py-3.5 flex items-center justify-between shadow-sm">
+      <nav aria-label="Editor Top Bar" className="sticky top-0 z-filter bg-white/95 backdrop-blur-xl border-b border-slate-100 px-4 md:px-8 py-3.5 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-3 md:gap-5">
           <span className="font-black text-xl md:text-2xl tracking-tighter text-slate-900">Citiviser<span className="text-[#0A4D92]">.</span></span>
           <div className="hidden sm:flex items-center gap-4 border-l border-slate-200 pl-4">
@@ -240,7 +240,7 @@ export default function MediumStyleWritingStudio() {
               <BarChart className="w-4 h-4 text-[#0A4D92]" /> {wordCount} words
             </span>
             {lastSaved && (
-              <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
+              <span className="flex items-center gap-1.5 text-micro font-bold text-slate-500 uppercase tracking-widest">
                 <Save className="w-3.5 h-3.5" /> Saved {lastSaved}
               </span>
             )}
@@ -259,7 +259,7 @@ export default function MediumStyleWritingStudio() {
       </nav>
 
       {/* ── EDITOR CANVAS ── */}
-      <div className="max-w-3xl mx-auto px-5 mt-10 md:mt-16 animate-in fade-in duration-700">
+      <div className="max-w-3xl mx-auto px-5 mt-10 md:mt-16 animate-fade-in">
         <div className="relative mb-6 md:mb-10 group">
           <textarea
             ref={titleRef}
@@ -270,7 +270,7 @@ export default function MediumStyleWritingStudio() {
             aria-label="Article Title"
             className="w-full text-4xl md:text-5xl lg:text-6xl font-black text-slate-900 placeholder:text-slate-200 border-none outline-none resize-none leading-[1.1] bg-transparent tracking-tight"
           />
-          <div className={`absolute -bottom-6 left-0 text-[10px] font-bold uppercase tracking-widest transition-opacity duration-300 ${title.length > 0 ? 'opacity-100' : 'opacity-0'} ${title.length > 60 ? 'text-red-500' : 'text-slate-500'}`}>
+          <div className={`absolute -bottom-6 left-0 text-micro font-bold uppercase tracking-widest transition-opacity duration-300 ${title.length > 0 ? 'opacity-100' : 'opacity-0'} ${title.length > 60 ? 'text-red-500' : 'text-slate-500'}`}>
             {title.length} / 60 SEO Characters {title.length > 60 && " (Too long for Google)"}
           </div>
         </div>
@@ -288,7 +288,7 @@ export default function MediumStyleWritingStudio() {
 
       {/* ── E-E-A-T & SEO GAMIFICATION OVERLAY ── */}
       {showPublishOverlay && (
-        <div className="fixed inset-0 z-50 bg-white overflow-y-auto animate-in slide-in-from-bottom-8 duration-300" role="dialog" aria-labelledby="publish-modal">
+        <div className="fixed inset-0 z-modal bg-white overflow-y-auto animate-fade-in" role="dialog" aria-labelledby="publish-modal">
           <div className="max-w-6xl mx-auto px-5 py-8 md:py-16 relative">
             <button 
               onClick={() => setShowPublishOverlay(false)}
@@ -310,7 +310,7 @@ export default function MediumStyleWritingStudio() {
                     <p className="text-xs font-black text-slate-500 uppercase tracking-widest mb-1">Draft completeness checklist</p>
                     <p className="text-sm font-bold text-slate-700 flex items-center gap-1.5"><Info className="w-4 h-4 text-[#0A4D92]" /> This is an editorial aid, not a search-ranking prediction.</p>
                   </div>
-                  <div className={`text-3xl font-black ${seoScore === 100 ? 'text-green-600' : seoScore > 70 ? 'text-[#0A4D92]' : 'text-[#F26B21]'}`}>
+                  <div className={`text-3xl font-black ${seoScore === 100 ? 'text-green-600' : seoScore > 70 ? 'text-[#0A4D92]' : 'text-[#c2410c]'}`}>
                     {seoScore}<span className="text-lg text-slate-500">/100</span>
                   </div>
                 </div>
@@ -327,7 +327,7 @@ export default function MediumStyleWritingStudio() {
                     )}
                   </div>
                   <div className="p-6 md:p-8">
-                    <p className="text-[10px] font-black text-[#0A4D92] uppercase tracking-widest mb-3 truncate">Citiviser article preview · {slug || "your-story-link"}</p>
+                    <p className="text-micro font-black text-[#0A4D92] uppercase tracking-widest mb-3 truncate">Citiviser article preview · {slug || "your-story-link"}</p>
                     <h4 className="font-black text-xl md:text-2xl text-slate-900 line-clamp-2 mb-3 leading-tight">{title}</h4>
                     <p className="text-slate-500 text-sm line-clamp-3 leading-relaxed font-medium">{excerpt || "Write a 1-2 sentence summary below. This is what people read on Google before they click."}</p>
                   </div>
@@ -344,7 +344,7 @@ export default function MediumStyleWritingStudio() {
                 </div>
 
                 {errorMsg && (
-                  <div className="flex items-start gap-3 p-4 bg-red-50 text-red-700 border border-red-200 rounded-2xl text-sm font-bold animate-in fade-in shadow-sm">
+                  <div className="flex items-start gap-3 p-4 bg-red-50 text-red-700 border border-red-200 rounded-2xl text-sm font-bold animate-fade-in shadow-sm">
                     <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
                     <p>{errorMsg}</p>
                   </div>
@@ -372,7 +372,7 @@ export default function MediumStyleWritingStudio() {
                   <div>
                     <div className="flex justify-between items-end mb-2">
                       <label htmlFor="excerpt" className="block text-xs font-black text-slate-900 uppercase tracking-widest">Story Summary <span className="text-slate-500 font-semibold normal-case">(For Google)</span></label>
-                      <span className={`text-[10px] font-bold ${excerpt.length > 160 ? 'text-red-500' : 'text-slate-500'}`}>{excerpt.length}/160 chars</span>
+                      <span className={`text-micro font-bold ${excerpt.length > 160 ? 'text-red-500' : 'text-slate-500'}`}>{excerpt.length}/160 chars</span>
                     </div>
                     <textarea id="excerpt" value={excerpt} onChange={e => setExcerpt(e.target.value)} rows={2} className="w-full border-b-2 border-slate-200 py-2.5 text-base text-slate-900 focus:outline-none focus:border-[#0A4D92] bg-transparent resize-none transition-colors" placeholder="Write 1-2 compelling sentences summarizing your article..." />
                   </div>
@@ -385,7 +385,7 @@ export default function MediumStyleWritingStudio() {
                   <div>
                     <label htmlFor="tags" className="block text-xs font-black text-slate-900 uppercase tracking-widest mb-2">Search Tags</label>
                     <input id="tags" type="text" value={tags} onChange={e => setTags(e.target.value)} className="w-full border-b-2 border-slate-200 py-2.5 text-base text-slate-900 focus:outline-none focus:border-[#0A4D92] bg-transparent transition-colors" placeholder="wedding venues, delhi, budget" />
-                    <p className="text-[10px] font-bold text-slate-500 mt-1.5 uppercase tracking-widest">Separate with commas. No hashtags needed.</p>
+                    <p className="text-micro font-bold text-slate-500 mt-1.5 uppercase tracking-widest">Separate with commas. No hashtags needed.</p>
                   </div>
                 </div>
 

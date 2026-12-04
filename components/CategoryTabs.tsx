@@ -28,11 +28,11 @@ export default function CategoryTabs() {
 
   return (
     <div
-      className="sticky top-[64px] md:top-[80px] z-40 bg-white border-b border-slate-200"
+      className="sticky top-16 z-filter bg-white border-b border-slate-200"
       role="navigation"
       aria-label="Venue category filter"
     >
-      <div className="mx-auto w-full max-w-7xl px-5">
+      <div className="mx-auto w-full max-w-page px-5">
         <div
           className="flex items-center gap-1 overflow-x-auto py-3 no-select"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}

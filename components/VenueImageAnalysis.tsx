@@ -117,7 +117,7 @@ export default function VenueImageAnalysis({ imageUrl, autoRun = false }: Props)
             </div>
             {/* Status Pill */}
             {result && (
-              <span className={`text-[0.65rem] font-black px-1.5 py-0.5 mt-0.5 rounded-md uppercase tracking-wider ${
+              <span className={`text-micro font-black px-1.5 py-0.5 mt-0.5 rounded-md uppercase tracking-wider ${
                 result.approved ? "bg-green-100 text-green-700" : "bg-red-100 text-red-600"
               }`}>
                 {result.approved ? "✓ Approved" : "⚠ Needs Fix"}
@@ -147,7 +147,7 @@ export default function VenueImageAnalysis({ imageUrl, autoRun = false }: Props)
 
       {/* Results Panel */}
       {result && expanded && (
-        <div className="px-4 py-4 border-t border-slate-100 space-y-4 bg-white animate-in slide-in-from-top-2">
+        <div className="px-4 py-4 border-t border-slate-100 space-y-4 bg-white animate-fade-in">
           {/* Summary */}
           <p className="text-sm text-slate-700 font-semibold leading-snug">
             {result.summary}
@@ -155,7 +155,7 @@ export default function VenueImageAnalysis({ imageUrl, autoRun = false }: Props)
 
           {/* Quality score */}
           <div>
-            <p className="text-[0.65rem] font-black text-slate-500 uppercase tracking-widest mb-1.5">
+            <p className="text-micro font-black text-slate-500 uppercase tracking-widest mb-1.5">
               Quality Score
             </p>
             <ScoreBar score={result.qualityScore} />
@@ -177,7 +177,7 @@ export default function VenueImageAnalysis({ imageUrl, autoRun = false }: Props)
           {/* Issues */}
           {result.issues.length > 0 && (
             <div>
-              <p className="text-[0.65rem] font-black text-slate-500 uppercase tracking-widest mb-2">Critical Issues</p>
+              <p className="text-micro font-black text-slate-500 uppercase tracking-widest mb-2">Critical Issues</p>
               <ul className="space-y-1.5 bg-red-50/50 p-3 rounded-xl border border-red-100">
                 {result.issues.map((issue, i) => (
                   <li key={i} className="flex items-start gap-2 text-xs text-red-700 font-semibold">
@@ -192,7 +192,7 @@ export default function VenueImageAnalysis({ imageUrl, autoRun = false }: Props)
           {/* Suggestions */}
           {result.suggestions.length > 0 && (
             <div>
-              <p className="text-[0.65rem] font-black text-slate-500 uppercase tracking-widest mb-2">Pro Tips</p>
+              <p className="text-micro font-black text-slate-500 uppercase tracking-widest mb-2">Pro Tips</p>
               <ul className="space-y-1.5 bg-blue-50/50 p-3 rounded-xl border border-[#0A4D92]/10">
                 {result.suggestions.map((s, i) => (
                   <li key={i} className="flex items-start gap-2 text-xs text-[#0A4D92] font-semibold">

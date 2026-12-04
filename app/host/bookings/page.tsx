@@ -127,7 +127,7 @@ export default function HostBookingsPage() {
     <>
       <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
       <div className="min-h-[80vh] flex flex-col items-center justify-center bg-slate-50/50 px-4">
-        <div className="text-center max-w-md mx-auto p-8 bg-white rounded-[2rem] shadow-xl border border-slate-100">
+        <div className="text-center max-w-md mx-auto p-8 bg-white rounded-panel shadow-xl border border-slate-100">
           <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
             <FileText className="w-10 h-10 text-slate-300" />
           </div>
@@ -150,12 +150,12 @@ export default function HostBookingsPage() {
       {/* ── 1. BOOKING DETAIL MODAL (The Ledger Inspector) ── */}
       {activeBooking && (
         <div 
-          className="fixed inset-0 z-50 bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-modal bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4"
           onClick={e => { if (e.target === e.currentTarget) setSelectedId(null); }}
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white rounded-[2rem] w-full max-w-lg shadow-2xl animate-fade-in overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
+          <div className="bg-white rounded-panel w-full max-w-lg shadow-2xl animate-fade-in overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
             
             <div className="p-5 md:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
               <div>
@@ -265,13 +265,13 @@ export default function HostBookingsPage() {
       {/* ── 1b. UTR REJECTION CONFIRM MODAL (custom, replaces native confirm) ── */}
       {activeRejectBooking && (
         <div
-          className="fixed inset-0 z-[60] bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-modal bg-[#0b1120]/80 backdrop-blur-md flex items-center justify-center p-4"
           onClick={e => { if (e.target === e.currentTarget) setRejectTargetId(null); }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="reject-utr-title"
         >
-          <div className="bg-white rounded-[2rem] w-full max-w-md shadow-2xl animate-fade-in overflow-hidden border border-red-100">
+          <div className="bg-white rounded-panel w-full max-w-md shadow-2xl animate-fade-in overflow-hidden border border-red-100">
             <div className="p-6 space-y-5">
               <div className="flex items-start gap-4">
                 <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center flex-shrink-0">
@@ -300,7 +300,7 @@ export default function HostBookingsPage() {
 
                         {/* ── 2. SAAS DASHBOARD (The Hub) ── */}
       <div className="bg-[#0b1120] py-16 md:py-20 relative overflow-hidden border-b border-white/10">
-                <div className="container px-5 mx-auto max-w-7xl relative z-10">
+                <div className="container px-5 mx-auto max-w-page relative z-10">
           <div className="flex items-center gap-2 mb-4">
             <Link href="/host" className="text-slate-500 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors">Host Portal</Link>
             <ChevronRight className="w-3 h-3 text-slate-600" />
@@ -319,11 +319,11 @@ export default function HostBookingsPage() {
               { label: "Action Required",  value: pendingCount,    icon: <RefreshCw className="w-5 h-5 text-amber-400" /> },
               { label: "Confirmed quote total", value: formatINR(confirmedQuoteTotal), icon: <TrendingUp className="w-5 h-5 text-emerald-400" />, highlight: true },
             ].map((s, idx) => (
-              <div key={idx} className={`bg-white/5 border border-white/10 rounded-[1.5rem] p-5 backdrop-blur-md hover:bg-white/10 transition-colors ${s.highlight ? 'bg-gradient-to-br from-[#0A4D92]/40 to-transparent border-[#0A4D92]/30' : ''}`}>
+              <div key={idx} className={`bg-white/5 border border-white/10 rounded-card p-5 backdrop-blur-md hover:bg-white/10 transition-colors ${s.highlight ? 'bg-gradient-to-br from-[#0A4D92]/40 to-transparent border-[#0A4D92]/30' : ''}`}>
                 <div className="flex flex-col gap-3">
                   <div className="bg-white/10 w-fit p-2.5 rounded-xl">{s.icon}</div>
                   <div>
-                    <p className="text-white/60 text-[10px] font-black uppercase tracking-widest mb-1">{s.label}</p>
+                    <p className="text-white/60 text-micro font-black uppercase tracking-widest mb-1">{s.label}</p>
                     <div className={`font-display font-black tracking-tight ${s.highlight ? 'text-2xl md:text-3xl text-white' : 'text-xl md:text-2xl text-white/90'}`}>
                       {s.value}
                     </div>
@@ -335,7 +335,7 @@ export default function HostBookingsPage() {
         </div>
       </div>
 
-      <div className="container px-5 mx-auto max-w-7xl py-10">
+      <div className="container px-5 mx-auto max-w-page py-10">
         
         {/* Filter Tabs (VSO) */}
         <div className="flex flex-wrap gap-2 mb-8 border-b border-slate-200 pb-6" aria-label="Filter bookings by status">
@@ -354,7 +354,7 @@ export default function HostBookingsPage() {
             >
               {label}
               {val === "utr_submitted" && pendingCount > 0 && (
-                <span className="ml-2 bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-md shadow-sm">{pendingCount}</span>
+                <span className="ml-2 bg-red-500 text-white text-micro px-2 py-0.5 rounded-md shadow-sm">{pendingCount}</span>
               )}
             </button>
           ))}
@@ -364,7 +364,7 @@ export default function HostBookingsPage() {
         {loading ? (
           <div className="space-y-4">
             {[...Array(4)].map((_, i) => (
-              <div key={i} className="bg-white rounded-[1.5rem] border border-slate-100 p-6 shadow-sm">
+              <div key={i} className="bg-white rounded-card border border-slate-100 p-6 shadow-sm">
                 <div className="flex justify-between mb-4">
                   <div className="animate-pulse bg-slate-100 h-6 w-1/4 rounded-md" />
                   <div className="animate-pulse bg-slate-100 h-6 w-24 rounded-full" />
@@ -396,7 +396,7 @@ export default function HostBookingsPage() {
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedId(b.id); } }}
-                className="bg-white rounded-[1.5rem] border border-slate-100 p-6 hover:shadow-xl hover:border-blue/20 transition-all cursor-pointer group flex flex-col md:flex-row gap-6 md:items-center justify-between relative overflow-hidden"
+                className="bg-white rounded-card border border-slate-100 p-6 hover:shadow-xl hover:border-blue/20 transition-all cursor-pointer group flex flex-col md:flex-row gap-6 md:items-center justify-between relative overflow-hidden"
                 onClick={() => setSelectedId(b.id)} // 🌟 FIX: Storing just the ID
               >
                 {/* Vertical Status Accent Line */}
@@ -406,7 +406,7 @@ export default function HostBookingsPage() {
                 <div className="flex-1 pl-2">
                   <div className="flex items-center gap-3 mb-1">
                     <h3 className="font-black text-lg text-slate-900 tracking-tight group-hover:text-[#0A4D92] transition-colors">{b.guestName}</h3>
-                    <span className={`flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md border ${STATUS_STYLES[b.status]}`}>
+                    <span className={`flex items-center gap-1.5 text-micro font-black uppercase tracking-widest px-2.5 py-1 rounded-md border ${STATUS_STYLES[b.status]}`}>
                       {STATUS_ICONS[b.status]} {STATUS_LABELS[b.status] ?? b.status}
                     </span>
                   </div>
@@ -416,23 +416,23 @@ export default function HostBookingsPage() {
                 {/* Middle: Logistics Grid */}
                 <div className="flex-1 grid grid-cols-2 gap-y-4 gap-x-6">
                   <div>
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Event Date</p>
+                    <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mb-1">Event Date</p>
                     <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-slate-500" /> {b.eventDate}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Contact</p>
+                    <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mb-1">Contact</p>
                     <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-slate-500" /> {b.guestPhone}</p>
                   </div>
                 </div>
 
                 {/* Right: Financials */}
                 <div className="flex-1 flex flex-col md:items-end justify-center border-t md:border-t-0 border-slate-100 pt-4 md:pt-0">
-                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Host quote total</p>
+                  <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mb-1">Host quote total</p>
                   <span className="font-black text-xl text-slate-900 tracking-tight">{formatINR(b.totalAmount)}</span>
                   
                   {b.utr && (
                     <div className="mt-2 flex items-center gap-2">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">UTR:</span>
+                      <span className="text-micro font-bold text-slate-500 uppercase tracking-widest">UTR:</span>
                       <span className="font-mono font-black text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{b.utr}</span>
                       {b.status === "utr_submitted" && (
                         <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.5)]" />

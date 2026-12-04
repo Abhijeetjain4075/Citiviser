@@ -10,11 +10,9 @@
 }
 
 @layer base {
+  /* Tailwind's preflight already resets box-sizing/margin/padding on every
+     element; this only adds the mobile tap-highlight suppression. */
   * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-    /* Kills the ugly blue flash when tapping buttons on Android */
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -46,8 +44,11 @@
 
   /* 4. Physical-device touch comfort: 44×44px minimum hit targets on
         coarse pointers (phones/tablets) without changing desktop layout. */
+  /* Only real controls and nav links, never inline links inside prose: the
+     earlier `a[href]` rule forced 44×44 boxes onto sentence-level links and
+     distorted line boxes on phones. */
   @media (pointer: coarse) {
-    a[href], button, [role="button"], input[type="submit"], label[for] {
+    button, [role="button"], input[type="submit"], nav a {
       min-height: 44px;
       min-width: 44px;
     }
@@ -103,25 +104,22 @@
   html { 
     /* Stops phones from artificially zooming in on text */
     -webkit-text-size-adjust: 100%;
-    /* Prevents horizontal overflow breaking the mobile layout */
-    overflow-x: hidden;
+    /* NO overflow-x here: any overflow value on html/body turns the document
+       into a scroll container and silently disables `position: sticky` for the
+       navbar and category bar. Clipping happens on body with `clip`, which
+       does not create a scroll container. */
   }
   
   body {
     font-family: var(--font-jakarta);
     background: #f8fafc;
     color: #0f172a;
+    /* Clips sideways overflow without becoming a scroll container. */
+    overflow-x: clip;
     /* Sub-pixel text rendering optimizations for premium readability */
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    overflow-x: hidden;
-  }
-
-  /* Stops images from showing a "Save Image" popup if a user long-presses them */
-  img {
-    -webkit-touch-callout: none;
-    /* Allows images to be dragged/saved only on desktop if needed, but locks mobile */
   }
 
   ::selection { background: #0b4a7d; color: white; }
@@ -144,7 +142,9 @@
   .skeleton {
     background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
     background-size: 200% 100%;
-    animation: shimmer 1.5s infinite linear;
+    /* Own keyframe name: tailwind.config.ts also emits a `shimmer` keyframe for
+       animate-shimmer, and two definitions of one name is a coin flip. */
+    animation: skeleton-shimmer 1.5s infinite linear;
     border-radius: 8px;
   }
   
@@ -184,8 +184,7 @@
 @keyframes custom-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 .float-like-a-bird { animation: custom-float 4s ease-in-out infinite; }
 
-/* FIXED: The missing shimmer keyframe has been added */
-@keyframes shimmer {
+@keyframes skeleton-shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }

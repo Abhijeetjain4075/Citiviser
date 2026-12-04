@@ -183,10 +183,16 @@ export default async function VenuesPage({
         }))}
       />
 
-      {/* Semantic H1 for screen readers and strict HTML structure */}
-      <h1 className="sr-only">
-        Event spaces, banquet halls and farmhouses in {userCity}
-      </h1>
+      {/* A visible page title. The directory used to begin with a filter bar
+          because its only <h1> was sr-only: crawlers had a title, people did not. */}
+      <div className="page-container pt-8">
+        <h1 className="font-display text-2xl md:text-3xl font-black text-slate-900 tracking-tight">
+          Venues &amp; event spaces in {userCity}
+        </h1>
+        <p className="mt-1 text-sm font-semibold text-slate-600">
+          Host-quoted listings only. Request a quote directly from the host — Citiviser takes ₹0 guest commission.
+        </p>
+      </div>
 
       {/* The Client-Side Filter Engine */}
       <VenuesClient

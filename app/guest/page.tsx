@@ -91,7 +91,7 @@ export default function GuestPage() {
 
   // 🔒 AUTH GUARD
   const cancelToast = cancelInfo ? (
-    <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-slate-900 px-5 py-3 text-sm font-bold text-white shadow-2xl" role="status">
+    <div className="fixed bottom-6 left-1/2 z-toast -translate-x-1/2 rounded-2xl bg-slate-900 px-5 py-3 text-sm font-bold text-white shadow-2xl" role="status">
       {cancelInfo}
     </div>
   ) : null;
@@ -101,7 +101,7 @@ export default function GuestPage() {
       <Suspense fallback={null}><LoginModal open={showLogin} onClose={() => setShowLogin(false)} /></Suspense>
       {cancelToast}
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-center bg-white p-10 rounded-[2rem] border border-slate-200 shadow-sm max-w-md w-full mx-4">
+        <div className="text-center bg-white p-10 rounded-panel border border-slate-200 shadow-sm max-w-md w-full mx-4">
           <div className="w-20 h-20 bg-blue/10 rounded-full flex items-center justify-center mx-auto mb-6">
             <Ticket className="w-10 h-10 text-blue" />
           </div>
@@ -121,10 +121,10 @@ export default function GuestPage() {
       {/* 🛑 SECURE CANCELLATION MODAL */}
       {confirmCancelId && (
         <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-modal bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={e => { if (e.target === e.currentTarget && !cancelling) setConfirmCancelId(null); }}
         >
-          <div className="bg-white rounded-[2rem] w-full max-w-md p-8 shadow-2xl animate-fade-in">
+          <div className="bg-white rounded-panel w-full max-w-md p-8 shadow-2xl animate-fade-in">
             <div className="text-center mb-6">
               <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4">
                 <AlertCircle className="w-8 h-8 text-red-500" />
@@ -138,7 +138,7 @@ export default function GuestPage() {
               <p className="flex justify-between border-b border-amber-200/50 pb-1"><span>72+ hours before event:</span> <span>50% Advance</span></p>
               <p className="flex justify-between border-b border-amber-200/50 pb-1"><span>24–72 hours before event:</span> <span>25% Advance</span></p>
               <p className="flex justify-between"><span>Less than 24 hours:</span> <span className="text-red-600 font-black">No Refund</span></p>
-              <p className="pt-2 text-[11px] font-medium text-amber-800">Date-only bookings count as same-day 23:59 IST. Refunds are settled off-platform directly by the host via UPI.</p>
+              <p className="pt-2 text-micro font-medium text-amber-800">Date-only bookings count as same-day 23:59 IST. Refunds are settled off-platform directly by the host via UPI.</p>
             </div>
 
             {cancelError && (
@@ -210,7 +210,7 @@ export default function GuestPage() {
           ) : filtered.length === 0 ? (
             
             /* EMPTY STATE */
-            <div className="bg-white rounded-[2rem] border border-slate-100 text-center py-24 shadow-sm">
+            <div className="bg-white rounded-panel border border-slate-100 text-center py-24 shadow-sm">
               <Ticket className="w-16 h-16 text-slate-200 mx-auto mb-4" />
               <h3 className="font-black text-2xl text-slate-900 mb-2">No tickets found</h3>
               <p className="text-slate-500 text-sm mb-8 font-medium">You don&apos;t have any bookings in this category.</p>
@@ -224,7 +224,7 @@ export default function GuestPage() {
             /* 🌟 THE DIGITAL TICKET VAULT */
             <div className="space-y-6">
               {filtered.map(b => (
-                <div key={b.id} className="bg-white rounded-[2rem] border border-slate-200 overflow-hidden shadow-[0_10px_40px_rgba(0,0,0,0.04)] flex flex-col md:flex-row hover:border-blue/30 transition-colors">
+                <div key={b.id} className="bg-white rounded-panel border border-slate-200 overflow-hidden shadow-[0_10px_40px_rgba(0,0,0,0.04)] flex flex-col md:flex-row hover:border-blue/30 transition-colors">
                   
                   {/* TICKET LEFT: Image & Core Details */}
                   <div className="flex-1 p-6 sm:p-8 flex flex-col sm:flex-row gap-6">
@@ -236,7 +236,7 @@ export default function GuestPage() {
                     <div className="flex-1 min-w-0 flex flex-col justify-center">
                       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
                         <h3 className="font-black text-xl text-slate-900 truncate">{b.venueName}</h3>
-                        <span className={`text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border ${STATUS_STYLES[b.status] || "bg-slate-50 text-slate-500"}`}>
+                        <span className={`text-micro font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border ${STATUS_STYLES[b.status] || "bg-slate-50 text-slate-500"}`}>
                           {STATUS_LABELS[b.status] || b.status}
                         </span>
                       </div>
@@ -248,7 +248,7 @@ export default function GuestPage() {
                       </div>
                       
                       {b.utr && (
-                        <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                        <p className="text-micro font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
                           <ShieldCheck className="w-3.5 h-3.5 text-green-500" /> UTR submitted{b.utrVerified ? " · host reports transfer checked" : " · awaiting host check"}: <span className="font-mono text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{b.utr}</span>
                         </p>
                       )}

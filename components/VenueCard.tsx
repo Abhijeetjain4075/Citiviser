@@ -23,12 +23,12 @@ export default function VenueCard({ venue, priority = false }: Props) {
 
   return (
     <article
-      className="bg-white rounded-[1.5rem] border border-gray-100 overflow-hidden group hover:shadow-[0_20px_40px_rgba(10,77,146,0.08)] hover:-translate-y-1 transition-all duration-300 flex flex-col h-full"
+      className="bg-white rounded-card border border-gray-100 overflow-hidden group hover:shadow-[0_20px_40px_rgba(10,77,146,0.08)] hover:-translate-y-1 transition-all duration-300 flex flex-col h-full"
       itemScope
       itemType="https://schema.org/Accommodation"
     >
       {/* ── IMAGE / FALLBACK BLOCK ── */}
-      <Link href={venueUrl} prefetch={false} className="relative overflow-hidden aspect-[4/3] block focus:outline-none bg-[#0A4D92]/5">
+      <Link href={venueUrl} prefetch={false} className="relative overflow-hidden aspect-[4/3] block bg-[#0A4D92]/5">
         {cover ? (
           <Image 
             src={cover} 
@@ -41,20 +41,20 @@ export default function VenueCard({ venue, priority = false }: Props) {
         ) : (
           <div className="absolute inset-0 bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center p-4 text-center">
                         <ShieldCheck className="w-8 h-8 text-white/80 mb-2" />
-            <span className="text-white font-black tracking-widest uppercase text-[10px]">Photos coming soon</span>
+            <span className="text-white font-black tracking-widest uppercase text-micro">Photos coming soon</span>
           </div>
         )}
         
         {/* Badges */}
         <div className="absolute top-4 left-4 right-4 flex justify-between items-start">
           {venue.category ? (
-            <span className="bg-white/90 backdrop-blur-md text-[#0A4D92] text-[10px] font-black px-3 py-1.5 rounded-lg uppercase tracking-widest shadow-sm">
+            <span className="bg-white/90 backdrop-blur-md text-[#0A4D92] text-micro font-black px-3 py-1.5 rounded-lg uppercase tracking-widest shadow-sm">
               {venue.category}
             </span>
           ) : null}
           {safeRating > 0 && (
             <span className="bg-gray-900/90 backdrop-blur-md text-white text-xs font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm">
-              <Star className="w-3.5 h-3.5 text-[#F26B21] fill-current" aria-hidden="true" /> {safeRating}
+              <Star className="w-3.5 h-3.5 text-[#c2410c] fill-current" aria-hidden="true" /> {safeRating}
             </span>
           )}
         </div>
@@ -62,18 +62,18 @@ export default function VenueCard({ venue, priority = false }: Props) {
             {/* ── CARD BODY ── */}
       <div className="p-5 flex flex-col flex-grow">
         <div className="flex justify-between items-start gap-3 mb-1">
-          <h2 className="text-lg font-black text-gray-900 tracking-tight leading-tight group-hover:text-[#0A4D92] transition-colors line-clamp-1" itemProp="name">
+          <h3 className="text-lg font-black text-gray-900 tracking-tight leading-tight group-hover:text-[#0A4D92] transition-colors line-clamp-1" itemProp="name">
             {venue.propertyName}
-          </h2>
+          </h3>
           {safeRating > 0 && (
             <span className="flex items-center gap-1 text-sm font-black text-gray-900 shrink-0">
-              <Star className="w-3.5 h-3.5 text-[#F26B21] fill-current" aria-hidden="true" /> {safeRating}
+              <Star className="w-3.5 h-3.5 text-[#c2410c] fill-current" aria-hidden="true" /> {safeRating}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5 text-sm font-bold text-gray-500 mb-4">
-          <MapPin className="w-4 h-4 text-[#F26B21]" aria-hidden="true" />
+          <MapPin className="w-4 h-4 text-[#c2410c]" aria-hidden="true" />
           <span className="truncate" itemProp="addressLocality">{venue.city || "India"}</span>
         </div>
 
@@ -106,7 +106,7 @@ export default function VenueCard({ venue, priority = false }: Props) {
               <p className="text-[15px] font-black text-gray-900 leading-tight">
                 {Number.isFinite(numericPrice) ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on request"}
                 <span className="text-xs font-bold text-gray-500"> / day</span>
-                <span className="block text-[11px] font-bold text-emerald-700">₹0 Citiviser fee</span>
+                <span className="block text-micro font-bold text-emerald-700">₹0 Citiviser fee</span>
               </p>
             )}
           </div>
@@ -132,7 +132,7 @@ export default function VenueCard({ venue, priority = false }: Props) {
 // ── SKELETON LOADER (Preserved for layout stability) ──
 export function VenueCardSkeleton() {
   return (
-    <div className="bg-white rounded-[1.5rem] border border-gray-100 overflow-hidden flex flex-col h-full" aria-hidden="true">
+    <div className="bg-white rounded-card border border-gray-100 overflow-hidden flex flex-col h-full" aria-hidden="true">
       <div className="aspect-[4/3] bg-slate-100 animate-pulse" />
       <div className="p-5 flex flex-col gap-3 flex-grow">
         <div className="h-5 bg-slate-100 rounded-lg w-3/4 animate-pulse" />

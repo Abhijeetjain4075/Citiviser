@@ -218,7 +218,7 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
   // Original JSX ported from the previous Firestore-backed page.
   return (
     <main className="min-h-screen bg-slate-50 p-6 md:p-12">
-      <header className="max-w-7xl mx-auto mb-12 flex items-center justify-between">
+      <header className="max-w-page mx-auto mb-12 flex items-center justify-between">
         <div>
           <h1 className="text-3xl md:text-5xl font-black text-slate-900 flex items-center gap-3">
             <ShieldAlert className="w-8 h-8 text-rose-600" /> God-Mode Command Center
@@ -233,7 +233,7 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
         </div>
       </header>
 
-      <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+      <div className="max-w-page mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
         <StatCard icon={Database} label="Venues" count={data.venues.length} color="text-blue-600" />
         <StatCard icon={Activity} label="Bookings" count={data.bookings.length} color="text-emerald-700" />
         <StatCard icon={Megaphone} label="Blog Posts" count={data.blogs.length} color="text-amber-600" />
@@ -348,7 +348,7 @@ function StatCard({ icon: Icon, label, count, color }: { icon: LucideIcon; label
 
 function Section({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: ReactNode }) {
   return (
-    <section className="max-w-7xl mx-auto mb-12 bg-white rounded-2xl border border-slate-200 p-6">
+    <section className="max-w-page mx-auto mb-12 bg-white rounded-2xl border border-slate-200 p-6">
       <h2 className="text-lg font-black flex items-center gap-2 mb-4"><Icon className="w-5 h-5" /> {title}</h2>
       {children}
     </section>

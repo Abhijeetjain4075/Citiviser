@@ -223,7 +223,7 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
   return (
     <div className="container max-w-[1400px] mx-auto px-4 sm:px-6 py-6 md:py-8">
       {/* Search Header */}
-      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between mb-8 bg-white p-4 md:p-6 rounded-[2rem] border border-gray-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between mb-8 bg-white p-4 md:p-6 rounded-panel border border-gray-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
         <div className="relative w-full sm:max-w-xl">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
           <input type="search" aria-label="Search venues by name, location, or type" placeholder="Search venues by name, location, or type..." value={filters.q} onChange={(e) => handleFilterChange("q", e.target.value)} className="w-full pl-12 pr-4 py-4 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92] outline-none transition-all" />
@@ -236,7 +236,7 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
       <div className="flex flex-col lg:flex-row gap-8">
         {/* Desktop Sidebar */}
         <aside className="hidden lg:block w-72 shrink-0">
-          <div className="sticky top-24 bg-white rounded-[2rem] border border-gray-100 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+          <div className="sticky top-24 bg-white rounded-panel border border-gray-100 p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
             <h2 className="font-black text-xl text-gray-900 mb-6 pb-4 border-b border-gray-100">Filter Portfolio</h2>
             {filterPanel}
           </div>
@@ -254,7 +254,7 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
             {displayedVenues.length > 0 ? (
               displayedVenues.map((venue: any) => <VenueCard key={venue.id} venue={venue} />)
             ) : (
-              <div className="col-span-full py-20 text-center bg-white rounded-[2rem] border border-gray-100 shadow-sm">
+              <div className="col-span-full py-20 text-center bg-white rounded-panel border border-gray-100 shadow-sm">
                 <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Search className="w-8 h-8 text-gray-500" />
                 </div>
@@ -308,7 +308,7 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
 
       {/* Mobile Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-[10000] lg:hidden" aria-modal="true" role="dialog" aria-label="Filter options">
+        <div className="fixed inset-0 z-modal lg:hidden" aria-modal="true" role="dialog" aria-label="Filter options">
           <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm transition-opacity" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
           <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2rem] p-6 max-h-[85vh] overflow-y-auto shadow-2xl transition-transform">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">

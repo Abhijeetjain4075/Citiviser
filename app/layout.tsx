@@ -25,18 +25,23 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import NextTopLoader     from "nextjs-toploader";
 
 // ── 1. GHO (Green Hosting) & VSO (Visual Search): Premium Typography ─────────
+// Only the weights the design system actually uses. `font-display` headings are
+// 700/800 and body text is 400/600/700/800, so the extra Sora 400/600 and
+// Jakarta 500 faces were two fonts every visitor downloaded and never saw.
+// Only the body face is preloaded: blocking a request on a display face that is
+// always used after first paint is a worse trade than a swapped headline.
 const sora = Sora({
   subsets: ["latin"],
   variable: "--font-sora",
-  weight: ["400", "600", "700", "800"],
+  weight: ["700", "800"],
   display: "swap",
-  preload: true, 
+  preload: false,
 });
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-jakarta",
-  weight: ["400", "500", "600", "700", "800"],
+  weight: ["400", "600", "700", "800"],
   display: "swap",
   preload: true,
 });
@@ -67,7 +72,9 @@ export const metadata: Metadata = {
 
 // ── 4. MAIN ROOT LAYOUT ──────────────────────────────────────────────────────
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const clarityId = process.env.NEXT_PUBLIC_CLARITY_ID || "vske42ooox";
+  // No hardcoded fallback: session recording must never run on a deployment
+  // whose owner did not explicitly configure it (and there is no consent UI).
+  const clarityId = process.env.NEXT_PUBLIC_CLARITY_ID;
   // 🌟 AEO & SSO: Deep Semantic JSON-LD SCHEMA generated Server-Side
   // This replaces the removed OmniSEOEngine.tsx (layout owns global schema).
   const organizationSchema = generateGodLevelSchema("organization");
@@ -104,13 +111,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       
-      <body className={`min-h-screen flex flex-col bg-white text-[#0d2137] font-sans antialiased selection:bg-[#c2410c] selection:text-white ${sora.variable} ${jakarta.variable}`}>
+      <body className={`min-h-screen flex flex-col bg-canvas text-navy font-sans antialiased selection:bg-ember selection:text-white ${sora.variable} ${jakarta.variable}`}>
 
         {/* ACCESSIBILITY (WCAG 2.4.1): hidden keyboard skip-link */}
         <SkipLink />
 
         {/* PERFORMANCE SECURED: lazyOnload prevents tracking scripts from blocking the main thread */}
-        <Script id="microsoft-clarity" strategy="lazyOnload">
+        {clarityId ? <Script id="microsoft-clarity" strategy="lazyOnload">
           {`
             (function(c,l,a,r,i,t,y){
                 c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
@@ -118,7 +125,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
             })(window, document, "clarity", "script", "${clarityId}");
           `}
-        </Script>
+        </Script> : null}
 
         <Script id="pwa-register" strategy="afterInteractive">
           {`
@@ -139,9 +146,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <RealtimeToastProvider>
               
               <NextTopLoader 
-                color="#F26B21" 
+                color="#c2410c" 
                 showSpinner={false} 
-                shadow="0 0 10px #F26B21"
+                shadow="0 0 10px #c2410c"
               />
 
               <ConnectionBanner />

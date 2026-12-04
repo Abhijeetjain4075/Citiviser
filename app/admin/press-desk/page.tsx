@@ -159,7 +159,7 @@ export default function PressDesk() {
         <div className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-3">
-              <span className="bg-[#0A4D92] text-white text-[0.65rem] font-black px-3 py-1 rounded-full uppercase tracking-widest shadow-sm">
+              <span className="bg-[#0A4D92] text-white text-micro font-black px-3 py-1 rounded-full uppercase tracking-widest shadow-sm">
                 Executive Press Desk
               </span>
               <span className="text-slate-500 text-xs font-bold uppercase tracking-widest">AI Bypass Active</span>
@@ -167,7 +167,7 @@ export default function PressDesk() {
             <h1 className="text-4xl font-black text-slate-900 tracking-tight">Post Official Announcement</h1>
           </div>
           <div className="bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm">
-            <p className="text-[0.6rem] font-black text-slate-500 uppercase tracking-tighter">Authorized Admin</p>
+            <p className="text-micro font-black text-slate-500 uppercase tracking-tighter">Authorized Admin</p>
             <p className="text-sm font-black text-slate-800">{user?.email}</p>
           </div>
         </div>
@@ -175,20 +175,20 @@ export default function PressDesk() {
         <form onSubmit={handlePublish} className="space-y-8">
           <div className="bg-white p-8 md:p-12 rounded-[3rem] shadow-sm border border-slate-200 relative overflow-hidden">
             <div className="mb-10">
-              <label className="block text-[0.65rem] font-black text-slate-500 mb-3 uppercase tracking-widest">Article Headline</label>
+              <label className="block text-micro font-black text-slate-500 mb-3 uppercase tracking-widest">Article Headline</label>
               <input type="text" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="The headline that appears in search engines..." className="w-full text-3xl font-black text-slate-900 placeholder:text-slate-200 border-none outline-none p-0 focus:ring-0" />
             </div>
 
             <hr className="mb-10 border-slate-100" />
 
             <div className="mb-10">
-              <label className="block text-[0.65rem] font-black text-slate-500 mb-3 uppercase tracking-widest">Search Preview (Excerpt)</label>
+              <label className="block text-micro font-black text-slate-500 mb-3 uppercase tracking-widest">Search Preview (Excerpt)</label>
               <textarea required value={excerpt} onChange={(e) => setExcerpt(e.target.value)} placeholder="A compelling 2-sentence summary for the newsroom grid..." className="w-full text-lg text-slate-500 bg-slate-50 border border-slate-100 rounded-3xl p-6 focus:ring-4 focus:ring-blue-50 outline-none h-28 resize-none transition-all" />
             </div>
 
             <div className="mb-10">
-              <label className="block text-[0.65rem] font-black text-slate-500 mb-3 uppercase tracking-widest">Cover Photography</label>
-              <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-slate-100 border-dashed rounded-[2rem] cursor-pointer bg-slate-50 hover:bg-blue-50/50 hover:border-[#0A4D92]/20 transition-all group">
+              <label className="block text-micro font-black text-slate-500 mb-3 uppercase tracking-widest">Cover Photography</label>
+              <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-slate-100 border-dashed rounded-panel cursor-pointer bg-slate-50 hover:bg-blue-50/50 hover:border-[#0A4D92]/20 transition-all group">
                 <div className="flex flex-col items-center justify-center">
                   {coverImage ? <CheckCircle2 className="w-10 h-10 text-green-500 mb-3" /> : <ImageIcon className="w-10 h-10 text-slate-200 mb-3 group-hover:text-[#0A4D92]/30 transition-colors" />}
                   <p className="text-sm text-slate-500 font-bold">{coverImage ? coverImage.name : "Select High-Res Image for Newsroom"}</p>
@@ -198,8 +198,8 @@ export default function PressDesk() {
             </div>
 
             <div>
-              <label className="block text-[0.65rem] font-black text-slate-500 mb-3 uppercase tracking-widest">Official Statement Content</label>
-              <textarea required value={content} onChange={(e) => setContent(e.target.value)} placeholder="Draft your full announcement letter here. Formatting is preserved." className="w-full text-slate-800 bg-white border border-slate-100 rounded-[2rem] p-8 focus:ring-4 focus:ring-blue-50 outline-none min-h-[450px] resize-y transition-all leading-relaxed" />
+              <label className="block text-micro font-black text-slate-500 mb-3 uppercase tracking-widest">Official Statement Content</label>
+              <textarea required value={content} onChange={(e) => setContent(e.target.value)} placeholder="Draft your full announcement letter here. Formatting is preserved." className="w-full text-slate-800 bg-white border border-slate-100 rounded-panel p-8 focus:ring-4 focus:ring-blue-50 outline-none min-h-[450px] resize-y transition-all leading-relaxed" />
             </div>
           </div>
 

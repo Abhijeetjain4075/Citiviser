@@ -174,7 +174,7 @@ async function VenueGrid() {
   if (venueState === "unavailable") {
     return (
       <div className="col-span-full flex flex-col items-center justify-center py-24 text-center px-4 border border-amber-200 rounded-2xl bg-amber-50 shadow-sm" role="status">
-        <h3 className="text-xl font-bold text-slate-900 tracking-tight">Listings are temporarily unavailable</h3>
+        <h2 className="text-xl font-bold text-slate-900 tracking-tight">Listings are temporarily unavailable</h2>
         <p className="text-base text-slate-700 mt-2 max-w-md mx-auto">
           We could not load the public catalogue just now. This does not mean there are no listings. Please retry or contact support.
         </p>
@@ -193,7 +193,7 @@ async function VenueGrid() {
   if (venueState === "empty") {
     return (
       <div className="col-span-full flex flex-col items-center justify-center py-24 text-center px-4 border border-slate-200 rounded-2xl bg-slate-50 shadow-sm" role="status">
-        <h3 className="text-xl font-bold text-slate-900 tracking-tight">No host-claimed listings are currently published</h3>
+        <h2 className="text-xl font-bold text-slate-900 tracking-tight">No host-claimed listings are currently published</h2>
         <p className="text-base text-slate-600 mt-2 max-w-xl mx-auto">
           There are no publicly bookable venue or stay listings available right now. Unclaimed records are kept out of guest search rather than presented as available.
         </p>
@@ -338,14 +338,14 @@ export default async function HomePage() {
         </section>
 
         <Suspense fallback={
-          <nav className="sticky top-[64px] md:top-[80px] z-40 h-[56px] bg-white border-b border-slate-200" aria-label="Venue Categories Placeholder" />
+          <nav className="sticky top-16 z-filter h-[56px] bg-white border-b border-slate-200" aria-label="Venue Categories Placeholder" />
         }>
           <CategoryTabs />
         </Suspense>
 
         <section
           aria-label="Venue listings"
-          className="mx-auto w-full max-w-7xl px-5 py-12 md:py-16"
+          className="mx-auto w-full max-w-page px-5 py-12 md:py-16"
         >
           <div className="grid gap-8 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             <Suspense fallback={

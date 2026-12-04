@@ -160,7 +160,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
 
       <header className="bg-slate-900 pt-24 pb-16 md:py-24 relative overflow-hidden mb-12">
         <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 opacity-90" />
-        <div className="container px-5 mx-auto max-w-7xl relative z-10 text-center md:text-left">
+        <div className="container px-5 mx-auto max-w-page relative z-10 text-center md:text-left">
           <h1 className="font-bold text-4xl md:text-6xl text-white tracking-tight mb-5 leading-tight">
             {venues.length > 0 ? <>Explore Listings <br className="hidden md:block" /></> : <>Venues Coming Soon <br className="hidden md:block" /></>}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-200">in {cityName}</span>
@@ -182,7 +182,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
         </div>
       </header>
 
-      <section className="container px-5 mx-auto max-w-7xl">
+      <section className="container px-5 mx-auto max-w-page">
 
         {/* 11. CRO & pSEO: The Conversion Trap for valid empty cities */}
         {venues.length === 0 ? (
@@ -244,7 +244,7 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
 
                   <div className="mt-auto pt-5 border-t border-slate-100 flex items-end justify-between">
                     <div>
-                      <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest mb-1">Zero Commission</p>
+                      <p className="text-micro font-bold text-blue-600 uppercase tracking-widest mb-1">Zero Commission</p>
                       <p className="font-bold text-slate-900 text-xl tracking-tight">
                         {formatINR(venue.price)} <span className="text-xs font-semibold text-slate-500 ml-0.5">/{venue.priceUnit || 'day'}</span>
                       </p>

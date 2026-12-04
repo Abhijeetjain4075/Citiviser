@@ -88,7 +88,7 @@ export function ToastViewport() {
       id="toast-root"
       aria-live="polite"
       aria-atomic="false"
-      className="fixed bottom-4 right-4 left-4 sm:left-auto z-[10000] flex flex-col gap-2 sm:w-96 pointer-events-none"
+      className="fixed bottom-4 right-4 left-4 sm:left-auto z-toast flex flex-col gap-2 sm:w-96 pointer-events-none"
     >
       {current.map((t) => (
         <div

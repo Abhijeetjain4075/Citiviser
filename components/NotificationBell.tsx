@@ -53,7 +53,7 @@ function NotificationItem({
         <p className="text-xs text-slate-500 mt-0.5 leading-relaxed line-clamp-2">
           {notif.message}
         </p>
-        <p className="text-[0.65rem] text-slate-500 font-semibold mt-1">
+        <p className="text-micro text-slate-500 font-semibold mt-1">
           {formatDate(notif.createdAt)}
         </p>
       </div>
@@ -112,7 +112,7 @@ export default function NotificationBell() {
       >
         <Bell className="w-4 h-4 text-slate-600" />
         {unread > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-red-500 text-white text-[0.6rem] font-black rounded-full flex items-center justify-center px-1 animate-pulse">
+          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-red-500 text-white text-micro font-black rounded-full flex items-center justify-center px-1 animate-pulse">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -120,13 +120,13 @@ export default function NotificationBell() {
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-card-hover z-50 overflow-hidden animate-fade-in">
+        <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-card-hover z-nav overflow-hidden animate-fade-in">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
             <h3 className="font-bold text-sm text-slate-900">
               Notifications
               {unread > 0 && (
-                <span className="ml-2 bg-blue text-white text-[0.6rem] font-black px-1.5 py-0.5 rounded-full">
+                <span className="ml-2 bg-blue text-white text-micro font-black px-1.5 py-0.5 rounded-full">
                   {unread}
                 </span>
               )}

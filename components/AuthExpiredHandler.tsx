@@ -71,7 +71,7 @@ export default function AuthExpiredHandler() {
 
   return (
     <>
-      <div className="fixed top-0 inset-x-0 z-[100] bg-amber-50 border-b border-amber-200 px-4 py-3">
+      <div className="fixed top-0 inset-x-0 z-banner bg-amber-50 border-b border-amber-200 px-4 py-3">
         <div className="max-w-4xl mx-auto flex items-center gap-2 text-sm text-amber-800">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{bannerText}</span>

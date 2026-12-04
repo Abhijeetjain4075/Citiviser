@@ -192,7 +192,7 @@ function BookingPaymentGateway() {
 
           {/* STEP 1: REVIEW QUOTE */}
           {step === 1 && amounts && venue && lead && (
-            <div className="bg-white rounded-[2rem] border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xl shadow-slate-200/50 animate-fade-in">
+            <div className="bg-white rounded-panel border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xl shadow-slate-200/50 animate-fade-in">
               <h3 className="font-black text-2xl text-slate-900">Review Host Quote</h3>
               
               <div className="bg-slate-50 rounded-2xl p-5 border border-slate-100">
@@ -212,9 +212,9 @@ function BookingPaymentGateway() {
                   <div className="flex justify-between items-center">
                     <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">Parameters</dt>
                       <dd className="font-bold text-slate-700 flex gap-2">
-                        {lead.message?.includes("DJ") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">DJ</span>}
-                        {lead.message?.includes("Alcohol") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Alcohol</span>}
-                        {lead.message?.includes("Outside catering") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider">Food</span>}
+                        {lead.message?.includes("DJ") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-micro uppercase tracking-wider">DJ</span>}
+                        {lead.message?.includes("Alcohol") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-micro uppercase tracking-wider">Alcohol</span>}
+                        {lead.message?.includes("Outside catering") && <span className="bg-slate-200 px-2.5 py-1 rounded-md text-micro uppercase tracking-wider">Food</span>}
                       </dd>
                   </div>
                 </dl>
@@ -231,7 +231,7 @@ function BookingPaymentGateway() {
                 </div>
                 <div className="flex justify-between items-center pt-2 border-t border-slate-200">
                   <span className="text-slate-500 font-bold text-xs uppercase tracking-wider">Platform Fee</span>
-                  <span className="text-[11px] font-black text-green-700 bg-green-100 px-2.5 py-1 rounded-md uppercase tracking-widest">₹0 — Zero Commission</span>
+                  <span className="text-micro font-black text-green-700 bg-green-100 px-2.5 py-1 rounded-md uppercase tracking-widest">₹0 — Zero Commission</span>
                 </div>
               </div>
 
@@ -245,7 +245,7 @@ function BookingPaymentGateway() {
           )}
           {/* STEP 2: DIRECT HOST TRANSFER */}
           {step === 2 && amounts && venue && (
-            <div className="bg-white rounded-[2rem] border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xl shadow-slate-200/50 animate-fade-in text-center">
+            <div className="bg-white rounded-panel border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xl shadow-slate-200/50 animate-fade-in text-center">
               <h3 className="font-black text-2xl text-slate-900">Pay 20% Advance</h3>
               
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-left">
@@ -257,7 +257,7 @@ function BookingPaymentGateway() {
 
               <div className="hidden sm:block mx-auto w-fit p-4 bg-white border-2 border-dashed border-slate-200 rounded-3xl mt-6">
                 <UpiQr uri={upiUri} size={192} />
-                <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest mt-4">Scan with any UPI App</p>
+                <p className="text-micro font-black text-slate-500 uppercase tracking-widest mt-4">Scan with any UPI App</p>
                 {venue?.hostUpiId ? (
                   <button onClick={copyUPI} className="mt-2 text-xs font-bold text-[#0A4D92] underline underline-offset-2" aria-live="polite">
                     {copied ? "Copied!" : `Copy UPI ID: ${venue.hostUpiId}`}
@@ -266,7 +266,7 @@ function BookingPaymentGateway() {
               </div>
 
               <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
-                <p className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-2">Pay this amount directly to the host</p>
+                <p className="text-micro font-black text-slate-500 uppercase tracking-widest mb-2">Pay this amount directly to the host</p>
                 <p className="text-5xl font-black text-blue-600 tracking-tight">₹{amounts.advanceAmount.toLocaleString("en-IN")}</p>
               </div>
 
@@ -301,7 +301,7 @@ function BookingPaymentGateway() {
 
           {/* STEP 3: SUBMIT PAYMENT REFERENCE FOR HOST REVIEW */}
           {step === 3 && (
-            <div className="bg-white rounded-[2rem] border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xl shadow-slate-200/50 animate-fade-in text-center">
+            <div className="bg-white rounded-panel border border-slate-200 p-6 sm:p-8 space-y-6 shadow-xl shadow-slate-200/50 animate-fade-in text-center">
               <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-2">
                 <QrCode className="w-8 h-8 text-blue-600" />
               </div>

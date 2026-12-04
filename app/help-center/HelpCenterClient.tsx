@@ -131,14 +131,14 @@ export default function HelpCenterClient() {
 
           <div className="relative max-w-2xl mx-auto group">
             <div className="absolute inset-y-0 left-5 flex items-center pointer-events-none">
-              <Search className="h-6 w-6 text-slate-500 group-focus-within:text-[#F26B21] transition-colors" aria-hidden="true" />
+              <Search className="h-6 w-6 text-slate-500 group-focus-within:text-[#c2410c] transition-colors" aria-hidden="true" />
             </div>
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search 'Commission', 'Listing review', 'Jaipur farmhouses'..."
-              className="w-full pl-14 pr-6 py-5 rounded-2xl bg-white shadow-2xl text-slate-800 focus:outline-none focus:ring-4 focus:ring-[#F26B21]/50 transition-all text-lg font-medium"
+              className="w-full pl-14 pr-6 py-5 rounded-2xl bg-white shadow-2xl text-slate-800 focus:outline-none focus:ring-4 focus:ring-[#c2410c]/50 transition-all text-lg font-medium"
               aria-label="Search help articles"
             />
           </div>
@@ -180,7 +180,7 @@ export default function HelpCenterClient() {
                     aria-expanded={openFaq === idx}
                   >
                     <div>
-                      <span className="text-[0.65rem] font-bold tracking-wider text-[#F26B21] uppercase mb-1 block">{faq.category}</span>
+                      <span className="text-micro font-bold tracking-wider text-[#c2410c] uppercase mb-1 block">{faq.category}</span>
                       <h3 className="text-lg md:text-xl font-bold text-slate-800 pr-4 leading-snug">{faq.question}</h3>
                     </div>
                     <ChevronDown className={`w-6 h-6 text-slate-500 flex-shrink-0 transition-transform duration-300 ${openFaq === idx ? 'rotate-180 text-[#0A4D92]' : ''}`} aria-hidden="true" />
@@ -206,7 +206,7 @@ export default function HelpCenterClient() {
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
 
           <div className="bg-slate-900 rounded-3xl p-8 md:p-10 flex flex-col justify-between shadow-xl relative overflow-hidden group">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-[#F26B21] rounded-full blur-[100px] opacity-20 group-hover:opacity-40 transition-opacity"></div>
+            <div className="absolute top-0 right-0 w-64 h-64 bg-[#c2410c] rounded-full blur-[100px] opacity-20 group-hover:opacity-40 transition-opacity"></div>
             <div className="relative z-10">
               <div className="w-14 h-14 rounded-2xl bg-white/10 flex items-center justify-center mb-6 backdrop-blur-md">
                 <Smartphone className="w-7 h-7 text-white" />
@@ -216,7 +216,7 @@ export default function HelpCenterClient() {
             </div>
             <button
               onClick={handleAppDownloadClick}
-              className="w-full py-4 bg-[#F26B21] hover:bg-[#d95a18] text-white font-black rounded-xl transition-colors shadow-lg shadow-[#F26B21]/20 active:scale-[0.98]"
+              className="w-full py-4 bg-[#c2410c] hover:bg-[#d95a18] text-white font-black rounded-xl transition-colors shadow-lg shadow-[#c2410c]/20 active:scale-[0.98]"
             >
               How to install
             </button>

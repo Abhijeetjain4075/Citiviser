@@ -77,17 +77,17 @@ export default function GlobalError({
     : "Our servers hit a temporary snag. The system is auto-repairing.";
 
   return (
-    <main className="min-h-[85vh] flex items-center justify-center bg-gray-50/50 p-5 selection:bg-[#F26B21] selection:text-white">
-      <div className="max-w-md w-full bg-white rounded-[2rem] border border-gray-100 shadow-[0_20px_40px_rgba(0,0,0,0.06)] p-8 text-center animate-in fade-in zoom-in-95 duration-500">
+    <main className="min-h-[85vh] flex items-center justify-center bg-gray-50/50 p-5 selection:bg-[#c2410c] selection:text-white">
+      <div className="max-w-md w-full bg-white rounded-panel border border-gray-100 shadow-[0_20px_40px_rgba(0,0,0,0.06)] p-8 text-center animate-fade-in">
         
         {/* ── 3. DIAGNOSTIC UI ──────────────────────────────────────────────── */}
         <div className="relative w-24 h-24 mx-auto mb-6 flex items-center justify-center">
-          <div className={`absolute inset-0 rounded-full animate-ping opacity-75 ${isAttemptingRepair ? 'bg-[#0A4D92]/20' : 'bg-[#F26B21]/15'}`}></div>
-          <div className={`relative w-full h-full rounded-full flex items-center justify-center border-2 ${isAttemptingRepair ? 'border-[#0A4D92]/30 bg-[#0A4D92]/5' : 'border-[#F26B21]/30 bg-[#F26B21]/5'}`}>
+          <div className={`absolute inset-0 rounded-full animate-ping opacity-75 ${isAttemptingRepair ? 'bg-[#0A4D92]/20' : 'bg-[#c2410c]/[0.15]'}`}></div>
+          <div className={`relative w-full h-full rounded-full flex items-center justify-center border-2 ${isAttemptingRepair ? 'border-[#0A4D92]/30 bg-[#0A4D92]/5' : 'border-[#c2410c]/30 bg-[#c2410c]/5'}`}>
             {isAttemptingRepair ? (
                <RefreshCcw className="w-10 h-10 text-[#0A4D92] animate-spin" strokeWidth={2.5} />
             ) : (
-               <ErrorIcon className={`w-10 h-10 ${isNetworkIssue ? 'text-gray-500' : 'text-[#F26B21]'}`} strokeWidth={2.5} />
+               <ErrorIcon className={`w-10 h-10 ${isNetworkIssue ? 'text-gray-500' : 'text-[#c2410c]'}`} strokeWidth={2.5} />
             )}
           </div>
         </div>
@@ -121,12 +121,12 @@ export default function GlobalError({
         {/* ── 5. ENGINEERING DIGEST ─────────────────────────────────────────── */}
         <div className="mt-8 pt-6 border-t border-gray-100 flex flex-col items-center gap-2">
           {error.digest && (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-md text-[10px] font-mono text-gray-500">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-md text-micro font-mono text-gray-500">
               <TerminalSquare className="w-3 h-3" />
               Trace: {error.digest}
             </div>
           )}
-          <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">
+          <span className="text-micro font-bold text-gray-500 uppercase tracking-widest">
             Citiviser Server Protocol
           </span>
         </div>

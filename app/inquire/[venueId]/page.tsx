@@ -117,12 +117,12 @@ export default function InquiryPage() {
       <div className="max-w-2xl mx-auto">
 
         <div className="text-center mb-8">
-          <span className="inline-flex items-center gap-1.5 bg-[#0A4D92]/5 border border-[#0A4D92]/15 text-[#0A4D92] text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest mb-4">
+          <span className="inline-flex items-center gap-1.5 bg-[#0A4D92]/5 border border-[#0A4D92]/[0.15] text-[#0A4D92] text-micro font-black px-3 py-1.5 rounded-full uppercase tracking-widest mb-4">
             <BadgeCheck className="w-3.5 h-3.5" /> Zero commission · Direct to host
           </span>
           <h1 className="text-3xl md:text-4xl font-black text-gray-900 tracking-tight">Request Availability</h1>
           <div className="flex items-center justify-center gap-2 text-gray-600 mt-3 font-semibold">
-            <MapPin className="w-4 h-4 text-[#F26B21]" />
+            <MapPin className="w-4 h-4 text-[#c2410c]" />
             <Link href={venue?.slug ? `/venues/${venue.slug}` : "#"} className="hover:text-[#0A4D92] transition-colors hover:underline underline-offset-2">
               {venueName}
             </Link>
@@ -153,7 +153,7 @@ export default function InquiryPage() {
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <label htmlFor="inq-name" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">Full Name</label>
+                  <label htmlFor="inq-name" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Full Name</label>
                   <input
                     id="inq-name" type="text" required autoComplete="name"
                     placeholder="e.g. Rahul Sharma" value={guestName}
@@ -162,7 +162,7 @@ export default function InquiryPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label htmlFor="inq-phone" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">WhatsApp Number</label>
+                  <label htmlFor="inq-phone" className="text-micro font-black text-gray-500 uppercase tracking-widest block">WhatsApp Number</label>
                   <input
                     id="inq-phone" type="tel" required inputMode="numeric" maxLength={10}
                     placeholder="10-digit number" value={guestPhone}
@@ -180,7 +180,7 @@ export default function InquiryPage() {
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <label htmlFor="inq-date" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">Event Date</label>
+                  <label htmlFor="inq-date" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Event Date</label>
                   <input
                     id="inq-date" type="date" required
                     min={todayIST()}
@@ -189,7 +189,7 @@ export default function InquiryPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label htmlFor="inq-count" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">Total Guests</label>
+                  <label htmlFor="inq-count" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Total Guests</label>
                   <input
                     id="inq-count" type="number" required inputMode="numeric" min={1}
                     placeholder="e.g. 250" value={guestCount}
@@ -198,7 +198,7 @@ export default function InquiryPage() {
                   />
                 </div>
                 <div className="space-y-2 md:col-span-2">
-                  <label htmlFor="inq-type" className="text-[11px] font-black text-gray-500 uppercase tracking-widest block">Occasion</label>
+                  <label htmlFor="inq-type" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Occasion</label>
                   <select
                     id="inq-type" value={eventType} onChange={(e) => setEventType(e.target.value)}
                     className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
@@ -211,8 +211,8 @@ export default function InquiryPage() {
 
             {/* Special requirements */}
             <fieldset className="space-y-3">
-              <legend className="text-[11px] font-black text-gray-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-                <PartyPopper className="w-4 h-4 text-[#F26B21]" /> Special Requirements
+              <legend className="text-micro font-black text-gray-500 uppercase tracking-widest mb-4 flex items-center gap-2">
+                <PartyPopper className="w-4 h-4 text-[#c2410c]" /> Special Requirements
               </legend>
 
               <label className="flex items-start gap-4 p-4 border border-gray-200 rounded-2xl cursor-pointer hover:bg-gray-50 hover:border-[#0A4D92]/30 transition-colors has-[:checked]:border-[#0A4D92]/50 has-[:checked]:bg-[#0A4D92]/[0.03]">
