@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { bookings } from "@/db/schema";
 import { eq, desc, and, isNull } from "drizzle-orm";
-import { requireAuth } from "@/lib/auth";
+import { requireApiAuth } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,12 +16,17 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   let caller;
   try {
-    caller = await requireAuth();
+    const authenticated = await requireApiAuth(req);
+    if (authenticated instanceof Response) return authenticated;
+    caller = authenticated;
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const role = req.nextUrl.searchParams.get("role") === "host" ? "host" : "guest";
+  if (role === "host" && !caller.isHost && !caller.isAdmin) {
+    return NextResponse.json({ error: "Host access required." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   const db = getDb();
 
   const rows = await db
@@ -36,5 +41,5 @@ export async function GET(req: NextRequest) {
     .orderBy(desc(bookings.createdAt))
     .limit(100);
 
-  return NextResponse.json({ bookings: rows });
+  return NextResponse.json({ bookings: rows }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVenueById } from "@/db/repo/venues";
 import { getLeadById } from "@/db/repo/bookings";
-import { requireAuth } from "@/lib/auth";
+import { requireApiAuth } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,7 +9,9 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   let caller;
   try {
-    caller = await requireAuth();
+    const authenticated = await requireApiAuth(req);
+    if (authenticated instanceof Response) return authenticated;
+    caller = authenticated;
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

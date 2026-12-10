@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLeadById } from "@/db/repo/bookings";
 import { getVenueById } from "@/db/repo/venues";
-import { requireAuth } from "@/lib/auth";
+import { requireApiAuth } from "@/lib/auth";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -22,7 +22,9 @@ function jsonError(message: string, status: number, retryAfter?: number) {
 export async function GET(req: NextRequest) {
   let caller;
   try {
-    caller = await requireAuth();
+    const authenticated = await requireApiAuth(req);
+    if (authenticated instanceof Response) return authenticated;
+    caller = authenticated;
   } catch {
     return jsonError("Sign in to access this inquiry.", 401);
   }
