@@ -11,7 +11,7 @@ import { leads, venues } from "@/db/schema";
 import { generateId } from "@/lib/id";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { checkRateLimit } from "@/db/repo/rateLimit";
-import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
+import { indiaLocalDateTimeToEpoch, validateStayDateRange } from "@/lib/bookingPolicy";
 import type { Caller } from "@/lib/auth";
 import type { ActionResult } from "@/types";
 
@@ -20,6 +20,7 @@ const LEAD_SCHEMA = z.object({
   guestName: z.string().trim().min(2, "Please enter your full name").max(80),
   guestPhone: Schemas.phoneIndia,
   eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose an event date"),
+  checkoutDate: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/, "Choose a checkout date").optional(),
   guestCount: z.coerce.number().int("Guests must be a whole number").min(1, "At least 1 guest").max(100000),
   eventType: z.string().trim().min(1).max(60).default("Wedding"),
   message: z.string().trim().max(1000).optional(),
@@ -30,6 +31,7 @@ export interface SubmitLeadPayload {
   guestName: string;
   guestPhone: string;
   eventDate: string;
+  checkoutDate?: string;
   guestCount: number | string;
   eventType?: string;
   message?: string;
@@ -103,6 +105,14 @@ export async function submitLeadForCaller(
         throw new LeadRequestError("This venue is not accepting inquiries right now.");
       }
 
+      const isStay = venue.listingType === "Stay";
+      if (isStay) {
+        const dateRangeError = validateStayDateRange(data.eventDate, data.checkoutDate);
+        if (dateRangeError) throw new LeadRequestError(dateRangeError);
+      } else if (data.checkoutDate) {
+        throw new LeadRequestError("Checkout date is only applicable to stay listings.");
+      }
+
       const minCapacity = venue.minGuestCapacity ?? 0;
       const maxCapacity = venue.maxGuestCapacity;
       if (minCapacity > 0 && data.guestCount < minCapacity) {
@@ -122,6 +132,7 @@ export async function submitLeadForCaller(
         guestEmail,
         guestPhone: data.guestPhone,
         eventDate: data.eventDate,
+        checkoutDate: venue.listingType === "Stay" ? data.checkoutDate! : null,
         guestCount: data.guestCount,
         eventType: data.eventType || "Wedding",
         message: data.message ?? null,
