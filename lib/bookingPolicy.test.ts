@@ -3,6 +3,7 @@ import {
   eventEpochForRefund,
   guestCancellationRefundAmount,
   indiaLocalDateTimeToEpoch,
+  validateStayDateRange,
 } from "@/lib/bookingPolicy";
 
 describe("India-local booking time policy", () => {
@@ -33,5 +34,26 @@ describe("India-local booking time policy", () => {
 
   it("returns null rather than inventing a refund for invalid stored dates", () => {
     expect(guestCancellationRefundAmount(1_000, "2026-02-30", "TBD", Date.now())).toBeNull();
+  });
+});
+
+
+describe("stay date-range policy", () => {
+  it("requires a checkout date for stays", () => {
+    expect(validateStayDateRange("2026-12-20", null)).toBe("Choose a checkout date for this stay.");
+  });
+
+  it("accepts a valid multi-night range with an exclusive checkout", () => {
+    expect(validateStayDateRange("2026-12-20", "2026-12-23")).toBeNull();
+  });
+
+  it("rejects same-day and reversed ranges", () => {
+    expect(validateStayDateRange("2026-12-20", "2026-12-20")).toBe("Checkout must be after check-in.");
+    expect(validateStayDateRange("2026-12-22", "2026-12-20")).toBe("Checkout must be after check-in.");
+  });
+
+  it("rejects impossible calendar dates", () => {
+    expect(validateStayDateRange("2026-12-20", "2026-02-30")).toBe("Choose a valid checkout date.");
+    expect(validateStayDateRange("2026-02-30", "2026-12-21")).toBe("Choose a valid check-in date.");
   });
 });

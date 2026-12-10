@@ -40,6 +40,7 @@ export const leads = pgTable(
 
     // Event details
     eventDate:    text("event_date").notNull(),         // YYYY-MM-DD
+    checkoutDate: text("checkout_date"),                 // YYYY-MM-DD; exclusive checkout for stays
     guestCount:   integer("guest_count").notNull(),
     eventType:    text("event_type").notNull(),
     message:      text("message"),

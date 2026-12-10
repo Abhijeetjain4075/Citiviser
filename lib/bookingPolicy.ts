@@ -34,6 +34,25 @@ export function indiaLocalDateTimeToEpoch(date: string, time = "00:00"): number 
 }
 
 /**
+ * Validate an overnight Stay date range. Checkout is exclusive: a guest
+ * checking in on the 20th and checking out on the 23rd occupies nights 20–22.
+ * Both dates are interpreted at India-local midnight.
+ */
+export function validateStayDateRange(
+  checkInDate: string,
+  checkoutDate: string | null | undefined,
+): string | null {
+  const checkInMs = indiaLocalDateTimeToEpoch(checkInDate, "00:00");
+  if (checkInMs === null) return "Choose a valid check-in date.";
+  if (!checkoutDate) return "Choose a checkout date for this stay.";
+
+  const checkoutMs = indiaLocalDateTimeToEpoch(checkoutDate, "00:00");
+  if (checkoutMs === null) return "Choose a valid checkout date.";
+  if (checkoutMs <= checkInMs) return "Checkout must be after check-in.";
+  return null;
+}
+
+/**
  * A time not captured by the current date-only lead form is treated as 23:59
  * India time on the event date, matching the existing all-day booking policy.
  */
