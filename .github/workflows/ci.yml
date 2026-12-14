@@ -280,8 +280,6 @@ jobs:
       NEXT_PUBLIC_SITE_URL: https://citiviser.test
       ADMIN_EMAIL: owner@citiviser.test
       E2E_AUTH_STUB: "1"
-      E2E_AUTH_STUB_KEYS: ${{ runner.temp }}/citiviser-auth-stub-keys.json
-      AUTH_STUB_KEYS: ${{ runner.temp }}/citiviser-auth-stub-keys.json
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -308,6 +306,9 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Start the auth stub and the application
         shell: bash
+        env:
+          # runner context is only valid at step level, not in job-level env.
+          AUTH_STUB_KEYS: ${{ runner.temp }}/citiviser-auth-stub-keys.json
         run: |
           set -Eeuo pipefail
           node test/support/supabase-auth-stub.mjs > "$RUNNER_TEMP/auth-stub.log" 2>&1 &
@@ -328,6 +329,7 @@ jobs:
       - name: Run the full browser suite (smoke, a11y, devices, auth, lead, booking)
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+          E2E_AUTH_STUB_KEYS: ${{ runner.temp }}/citiviser-auth-stub-keys.json
         run: npx playwright test --reporter=line
       - name: Upload logs on failure
         if: failure()
