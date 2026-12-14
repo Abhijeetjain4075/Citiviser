@@ -14,24 +14,39 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
 import { getBaseUrl } from "@/lib/site";
+import { safeNextPath } from "@/lib/authRedirect";
 
 export const dynamic = "force-dynamic";
 
-function safeNext(value: string | null): string {
-  return value?.startsWith("/") && !value.startsWith("//") ? value : "/";
+function failure(origin: string, message: string): NextResponse {
+  const url = new URL("/", origin);
+  url.searchParams.set("auth_error", message);
+  return NextResponse.redirect(url);
 }
 
 export async function GET(request: NextRequest) {
   const url      = new URL(request.url);
   const code     = url.searchParams.get("code");
   const flowId   = url.searchParams.get("sb_flow_id");
-  const next     = safeNext(url.searchParams.get("next"));
+  const next     = safeNextPath(url.searchParams.get("next"));
   // Never derive the post-auth origin from the incoming hostname. Use the
   // same validated deployment origin as protected-route redirects and metadata.
   const origin = getBaseUrl();
   const redirect = new URL("/auth/complete", origin);
   redirect.searchParams.set("next", next);
   const response = NextResponse.redirect(redirect);
+
+  // Supabase reports a cancelled or refused consent as query parameters, not
+  // as a code. Show the visitor a message instead of a silent empty landing.
+  const providerError = url.searchParams.get("error");
+  if (!code && providerError) {
+    return failure(
+      origin,
+      providerError === "access_denied"
+        ? "Sign-in was cancelled"
+        : "Unable to complete sign-in",
+    );
+  }
 
   if (code) {
     const supabase = createServerClient(
@@ -55,11 +70,7 @@ export async function GET(request: NextRequest) {
       code,
       flowId ? { flowId } : undefined
     );
-    if (error) {
-      return NextResponse.redirect(
-        new URL("/?auth_error=Unable+to+complete+sign-in", origin)
-      );
-    }
+    if (error) return failure(origin, "Unable to complete sign-in");
   }
 
   return response;
