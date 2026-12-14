@@ -32,7 +32,7 @@ Never expose any of these values to client-side code or commit them to Git.
 
 ## Strict zero-cost policy
 
-Meta's test number can be used for development without sending production traffic. Production WhatsApp pricing is controlled by Meta and can change; the integration cannot guarantee unlimited free production messaging. If any production message, template, phone-number registration, AI inference, hosting tier, or third-party tool introduces a charge, leave that capability disabled until explicitly approved.
+Meta's test number can be used for development without sending production traffic. For Indian recipient numbers, the rate card effective 1 October 2026 lists marketing at ₹0.8631 per delivered message and utility/authentication at ₹0.115. Service replies have a 1,000-message monthly free tier per business phone number; after that, the listed rate is ₹0.115 per delivered message. Taxes may apply. Meta pricing can change, and account/payment requirements may apply. Therefore the Cloud API is **not guaranteed to remain ₹0**. For a hard ₹0 ceiling, do not send production messages through the API; keep outbound messaging disabled. If you later approve a limited free-tier experiment, enforce a hard stop before the free quota is exhausted and never send marketing, utility, or authentication templates. Check Meta’s live rate card before enabling any traffic.
 
 ## Known Citiviser data-quality gate
 
