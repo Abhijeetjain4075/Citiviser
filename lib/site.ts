@@ -11,6 +11,10 @@ type SiteEnvironment = {
   NODE_ENV?: string;
 };
 
+function canonicalOrigin(): string {
+  return new URL(CANONICAL_PRODUCTION_ORIGIN).origin;
+}
+
 function normalizeOrigin(value: string, label: string, production: boolean): string {
   const trimmed = value.trim();
   if (!trimmed) throw new Error("[site] " + label + " is empty.");
@@ -39,9 +43,13 @@ function normalizeOrigin(value: string, label: string, production: boolean): str
     throw new Error("[site] " + label + " must be an origin only; query strings, fragments and paths are not allowed.");
   }
   // A generated deployment hostname can sit behind Vercel authentication, so
-  // it must never become the production sign-in or metadata origin.
+  // it must never become the production sign-in or metadata origin. Keep the
+  // site up and use the canonical domain instead of failing every request.
   if (production && isGeneratedDeploymentHost(parsed.hostname)) {
-    throw new Error("[site] " + label + " must not be a generated Vercel deployment hostname; use the canonical production domain.");
+    console.error(
+      "[site] " + label + " is a generated Vercel deployment hostname; using the canonical production domain instead.",
+    );
+    return canonicalOrigin();
   }
 
   return parsed.origin;
@@ -67,7 +75,5 @@ export function getBaseUrl(env: SiteEnvironment = process.env): string {
 
   // Preserve the historic production domain as a safe migration fallback.
   // Local development must never redirect to a production domain by default.
-  return production
-    ? CANONICAL_PRODUCTION_ORIGIN
-    : "http://localhost:3000";
+  return production ? canonicalOrigin() : "http://localhost:3000";
 }
