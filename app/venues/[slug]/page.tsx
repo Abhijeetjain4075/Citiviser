@@ -6,7 +6,7 @@ import { getBaseUrl } from "@/lib/site";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { listVenueReviews } from "@/db/repo/venues";
+import { listVenueReviews, listPublishedVenueSitemapEntries } from "@/db/repo/venues";
 import { getPublicVenueBySlug } from "@/lib/publicDetailResources";
 import { cache } from "react";
 import type { Venue, Review } from "@/types";
@@ -17,7 +17,34 @@ import SchemaBuilder from "@/components/SchemaBuilder";
 import * as RankEngine from "@/lib/rankEngine";
 import VenueBookingWidget from "@/components/VenueBookingWidget"; 
 
-export const dynamic = "force-dynamic";
+// ISR: a listing changes only when its host or an admin edits it, so one render
+// per 5 minutes serves every reader in between. The page used to be
+// `force-dynamic`, which meant every reader paid a full database render, and
+// that cost was paid on the most-read surface of the site.
+// Publish, status change and claim call revalidatePath(`/venues/${slug}`), so
+// edits appear immediately instead of waiting for the window to expire.
+export const revalidate = 300;
+
+/**
+ * `revalidate` alone does not make a dynamic-segment route cacheable in this
+ * Next version (measured on /blog/[slug]). Prerender the newest listings at
+ * build and let the rest warm on first request.
+ *
+ * Bounded on purpose: prerendering every listing would make the build scale
+ * with inventory. A database failure at build time yields no params, not a
+ * failed build.
+ */
+export async function generateStaticParams() {
+  try {
+    const rows = await listPublishedVenueSitemapEntries(200);
+    return rows
+      .filter((row) => typeof row.slug === "string" && row.slug.length > 0)
+      .map((row) => ({ slug: row.slug as string }));
+  } catch {
+    return [];
+  }
+}
+
 const BASE_URL = getBaseUrl();
 
 export const viewport: Viewport = {

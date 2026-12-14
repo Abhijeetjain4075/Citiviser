@@ -3,8 +3,11 @@ import { getBaseUrl } from "@/lib/site";
 import { listPublishedBlogs } from '@/db/repo/blogs';
 import { listVenues } from '@/db/repo/venues';
 
-// 🌟 FORCE DYNAMIC: Never cache stale data. Always serve real-time DB states.
-export const dynamic = 'force-dynamic';
+// ISR: the feed is polled by feed readers and crawlers, not by people, so the
+// traffic scales with machine attention. One build per 10 minutes serves every
+// poller; a publish revalidates it immediately. `force-dynamic` made every poll
+// run two database reads.
+export const revalidate = 600;
 
 // ── 1. CORE TYPES & OMEGA SANITIZERS ──────────────────────────────────────────
 

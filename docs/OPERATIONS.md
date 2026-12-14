@@ -245,3 +245,89 @@ already have visible text (WCAG 2.5.3).
 
 See `BACKUP.md` for RTO/RPO, PITR and the schema rebuild path (`db:bootstrap` +
 `db:migrate`). The replay path is exercised by CI on every push.
+
+## 7. Capacity: what one instance serves, and what millions of readers need
+
+Peak traffic is absorbed in three layers, in this order: the CDN, the render
+cache, and only then the database. A request that never reaches a function
+costs nothing, so the work is to push every public page into the first layer.
+
+### What is cached now
+
+| Surface | Mode | Per-request cost |
+|---|---|---|
+| `/` | ISR 60s | one render per minute, then cache hit |
+| `/blog/[slug]` | **ISR 300s** | one render per article per 5 min |
+| `/venues/[slug]` | **ISR 300s** | one render per listing per 5 min; 200 newest prerendered |
+| `/[city]` | **ISR 300s** | one render per city hub per 5 min; target cities prerendered |
+| `/announcements` | **ISR 300s** | one render per 5 min |
+| `/sitemap.xml` | **ISR 600s** | 3 bounded projection reads per 10 min |
+| `/feed.xml`, `/atom.xml` | **ISR 600s** | 2 bounded reads per 10 min, not per poll |
+| `/venues` | dynamic | 1 read + 144 KB render (geo city is per-request) |
+| `/blog` | dynamic | 1 read (`?category=`) |
+| `/api/*` | dynamic, `no-store` | 1 read each |
+
+Every cached surface above is dropped by the write that changes it:
+`lib/revalidateVenue.ts` invalidates the listing, its city hub and `/venues`
+after a publish, status change or claim; the blog and admin actions call
+`revalidatePath` for the article, index and feeds. ISR without that pairing
+would serve a stale page until the window expired, so the two must be changed
+together.
+
+`/blog/[slug]` was the largest gap: it is 122 of the 131 sitemap URLs, and it
+was rendering per request because it read request headers and wrote a view
+count during the render. The counter now runs client-side
+(`components/ViewPing.tsx`, one call per article per session, rate-limited),
+so the route is cacheable and article reads no longer write to the database.
+
+### The arithmetic
+
+A cached page costs one render per revalidation window, not one per visitor:
+
+```
+function invocations/s  ≈  unique URLs x (1 / revalidate seconds)
+                        + uncached requests x (1 - CDN hit ratio)
+```
+
+Measured per-instance ceilings (one Node process, production build, 200k
+venues, from §4 above):
+
+| Route | Shape | req/s | p99 at 50 clients |
+|---|---|---|---|
+| `/` | ISR, 16 listings | 345 | 281 ms |
+| `/venues` | 100 listings, 144 KB | 86 | 828 ms |
+| `/api/venues` | JSON, 12 rows | 434 | 51 ms |
+
+Planning rule: assume **half** of the measured number, then add instances.
+`instances = peak req/s ÷ (measured req/s × 0.5)`. These are regression
+baselines, not a capacity promise.
+
+### The ladder
+
+| Stage | What is required |
+|---|---|
+| 10k concurrent | one instance + CDN; current code is enough |
+| 100k concurrent | 3–5 instances; connection budget: instances × `DB_POOL_MAX` must fit the pooler |
+| 1M concurrent | CDN hit ratio above 90%; read replica for public reads; queue for emails/SMS/AI; image delivery through the image CDN only |
+| 10M+ | shard by city, move search to a dedicated index (Postgres full-text stops being enough above ~10M rows), split writes off the read path, multi-region edge cache, per-tenant rate limits |
+
+### What still breaks first, in order
+
+1. **Database connections.** Nothing else matters if the pool is exhausted.
+   `DB_POOL_MAX` is per process; the product of instances and pool size must
+   stay under the pooler's client limit.
+2. **Writes on the hot path.** Bookings, leads, UTR submissions and rate-limit
+   rows are writes. They stay on the primary and must go through a queue or a
+   bounded retry when the primary is saturated.
+3. **Uncached HTML.** `/venues` is 144 KB of HTML per request because geo
+   personalisation forces a per-request render. Making bare `/venues`
+   deterministic would allow it to be cached like `/blog/[slug]`; the trade-off
+   is the preselected city, which is a product decision, not a code one.
+   `/blog` is in the same position: `?category=` forces a per-request render.
+4. **AI endpoints.** Groq calls are slow and cost money; they already have a
+   fail-closed rate limit. Under load they must be queued, not retried inline.
+
+No amount of application code makes one process serve billions of concurrent
+readers. What code can do — and now does — is stop doing work per reader when
+the answer is identical for every reader. Past that point, capacity comes from
+the CDN, more instances, a read replica, and a queue, in that order.

@@ -9,10 +9,20 @@
 // `prepare: false` is required by Supabase's transaction pooler (PgBouncer in
 // transaction mode). `idle_timeout: 10` releases sockets that the pooler would
 // otherwise drop while a serverless instance is warm-but-idle.
+//
+// The pool size is per process, and the number that actually matters is
+// instances x DB_POOL_MAX, because that product is what must fit inside the
+// database's connection budget. Default 5 fits a Vercel function against a
+// Supabase pooler (default 15 client connections on the free tier). Raise it
+// only after raising the pooler budget, and keep the product below it — a pool
+// larger than the server allows converts a queue into connection errors.
 
 import postgres from "postgres";
 
-const POOL_MAX = 5;
+const parsedMax = Number.parseInt(process.env.DB_POOL_MAX ?? "", 10);
+const POOL_MAX = Number.isFinite(parsedMax) && parsedMax > 0
+  ? Math.min(parsedMax, 50)
+  : 5;
 
 let _client: ReturnType<typeof postgres> | null = null;
 
@@ -25,7 +35,16 @@ function init(): ReturnType<typeof postgres> {
       "Project Settings → Database → Connection string."
     );
   }
-  return postgres(url, { max: POOL_MAX, prepare: false, idle_timeout: 10 });
+  return postgres(url, {
+    max: POOL_MAX,
+    prepare: false,
+    idle_timeout: 10,
+    // A socket that never answers must fail the request, not hold a pool slot
+    // until the platform timeout. Without this, one unreachable database
+    // endpoint can pin every connection in the pool and the whole instance
+    // stops serving, which looks exactly like a crash to the user.
+    connect_timeout: 10,
+  });
 }
 
 /** Returns the process-wide postgres-js client, creating it on first use. */

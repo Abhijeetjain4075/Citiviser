@@ -20,6 +20,7 @@ import { Schemas } from "@/lib/validation";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { toActionError } from "@/lib/actionErrors";
 import { isAllowedImageUrl } from "@/lib/imageHosts";
+import { revalidateVenueSurfaces } from "@/lib/revalidateVenue";
 
 const VenueSchema = z.object({
   propertyName:      z.string().trim().min(5,  "Property name must be at least 5 characters"),
@@ -284,6 +285,9 @@ export async function updateVenueStatus(
     revalidatePath("/");
     revalidatePath("/admin");
     revalidatePath("/venues");
+    // /venues/[slug] and /[city] are ISR: drop the cached copies so a publish,
+    // unpublish or rejection is visible immediately.
+    await revalidateVenueSurfaces(venueId);
     return { success: true };
   } catch (e: unknown) {
     return { success: false, error: toActionError(e, "Update failed.", "venue.updateStatus") };

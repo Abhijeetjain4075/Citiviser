@@ -177,6 +177,24 @@ export async function listPublishedBlogSlugs(limit = 2500) {
     .limit(safeLimit);
 }
 
+/**
+ * Slug + timestamp projection for the sitemap.
+ *
+ * `listPublishedBlogs({ limit: 2000 })` selected every column — including the
+ * full article body — for every published post, on every sitemap request.
+ * The XML needs the slug and a last-modified date, nothing else.
+ */
+export async function listPublishedBlogSitemapEntries(limit = 50000) {
+  const db = getDb();
+  const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 50000, 50000));
+  return db
+    .select({ slug: blogs.slug, updatedAt: blogs.updatedAt, publishedAt: blogs.publishedAt })
+    .from(blogs)
+    .where(and(eq(blogs.status, "published"), isNull(blogs.deletedAt)))
+    .orderBy(desc(blogs.publishedAt))
+    .limit(safeLimit);
+}
+
 /** Atomic view-count increment. */
 export async function incrementBlogViews(id: string): Promise<void> {
   try {

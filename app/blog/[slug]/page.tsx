@@ -1,7 +1,14 @@
 /**
  * app/blog/[slug]/page.tsx — Citiviser Enterprise Blog Engine
- * ARCHITECTURE: ISR (60s), React cache() Memoization, Spiderweb SEO Funnel, 
+ * ARCHITECTURE: ISR (300s), React cache() Memoization, Spiderweb SEO Funnel,
  * Safe Remote Images, External Link Protection, VSO/AEO Optimized.
+ *
+ * SCALE: this route is the bulk of the indexable site (122 of 131 sitemap
+ * URLs), so it must not render per request. It was `force-dynamic` because the
+ * render read request headers and wrote a view count to the database. The
+ * counter now runs client-side (components/ViewPing.tsx), which leaves the
+ * render pure: same HTML for every reader, cached for 300s and revalidated on
+ * publish/delete by revalidatePath in app/actions/blog.ts.
  */
 
 import type { Metadata } from "next";
@@ -10,7 +17,7 @@ import { notFound }      from "next/navigation";
 import Image             from "next/image";
 import Link              from "next/link";
 import { cache }         from "react";
-import { listPublishedBlogs, incrementBlogViews } from "@/db/repo/blogs";
+import { listPublishedBlogs, listPublishedBlogSitemapEntries } from "@/db/repo/blogs";
 import { getPublicBlogBySlug } from "@/lib/publicDetailResources";
 import type { Blog }     from "@/types";
 import ReactMarkdown     from "react-markdown";
@@ -22,6 +29,7 @@ import { SafeHtml } from "@/lib/sanitize";
 import { Clock, ArrowLeft, ArrowRight, CalendarDays, ShieldCheck, List, CheckCircle2 } from "lucide-react";
 import ShareBar          from "@/components/ShareBar";
 import Footer            from "@/components/Footer";
+import ViewPing          from "@/components/ViewPing";
 
 // 🌟 THE RANK ENGINE: Full Suite Import
 import { 
@@ -33,8 +41,33 @@ import {
   VENUE_CATEGORIES_SEO
 } from "@/lib/rankEngine";
 
-// ISR: Caches the blog post at the edge for 60 seconds for extreme speed
-export const dynamic = "force-dynamic"; 
+// ISR: one render per article per 5 minutes serves every reader in between.
+// Publish, edit and delete call revalidatePath(`/blog/${slug}`) directly, so
+// changes appear immediately instead of waiting for the window to expire.
+export const revalidate = 300;
+
+/**
+ * `revalidate` alone does not make a dynamic-segment route cacheable in this
+ * Next version: without this export the route stays request-time dynamic and
+ * every reader pays a full render (measured: three requests, three renders,
+ * `Cache-Control: private, no-store`). With it, the newest articles are
+ * prerendered at build and any other slug is rendered once on first request
+ * and then served from the cache (measured: MISS then HIT).
+ *
+ * Bounded on purpose: prerendering every article would make the build scale
+ * with the archive. 200 covers the articles that get traffic; the rest warm on
+ * demand. A database failure at build time yields no params, not a failed
+ * build — the route still renders and caches on demand.
+ */
+export async function generateStaticParams() {
+  try {
+    const rows = await listPublishedBlogSitemapEntries(200);
+    return rows.map((row) => ({ slug: row.slug }));
+  } catch {
+    return [];
+  }
+}
+
 const BASE_URL = getBaseUrl();
 
 interface ExtendedBlog extends Blog {
@@ -204,16 +237,6 @@ export default async function BlogDetailPage({ params }: Props) {
   const toc = blog.body ? extractTOC(blog.body) : [];
   const canonicalUrl = `${BASE_URL}/blog/${blog.slug}`;
 
-  // View counting skips bots/crawlers to prevent inflation (best-effort).
-  try {
-    const { headers } = await import("next/headers");
-    const ua = (await headers()).get("user-agent")?.toLowerCase() ?? "";
-    const isBot = /bot|crawl|spider|slurp|mediapartners|baidu|yandex|gptbot|ccbot|anthropic|perplexity/.test(ua);
-    if (!isBot) incrementBlogViews(blog.id).catch(() => {});
-  } catch {
-    incrementBlogViews(blog.id).catch(() => {});
-  }
-
   // ── AEO: SCHEMA INJECTIONS ──
   const articleSchema = generateGodLevelSchema({
     type: "Article", title: blog.title, description: blog.excerpt || blog.title,
@@ -240,6 +263,7 @@ export default async function BlogDetailPage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }} />
       {faqSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqSchema) }} />}
       <link rel="canonical" href={canonicalUrl} />
+      <ViewPing slug={blog.slug} />
 
       <main className="min-h-screen bg-white selection:bg-blue-600 selection:text-white" itemScope itemType="https://schema.org/Article">
         

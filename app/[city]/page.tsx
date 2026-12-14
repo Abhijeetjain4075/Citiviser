@@ -23,12 +23,33 @@ import {
   TARGET_CITIES,
   VENUE_CATEGORIES_SEO
 } from "@/lib/rankEngine";
-import { isKnownCityRouteSlug } from "@/lib/cityRouteAllowlist";
+import { isKnownCityRouteSlug, slugifyCityRoute } from "@/lib/cityRouteAllowlist";
 
-// Inventory remains request-time dynamic. proxy.ts is the authoritative
-// pre-routing 404 boundary for unsupported root-level paths; page-level
-// notFound() can arrive after the global loading boundary has streamed.
-export const dynamic = "force-dynamic";
+// proxy.ts is the authoritative pre-routing 404 boundary for unsupported
+// root-level paths, so this route only ever renders known city slugs.
+//
+// ISR: a city hub lists published listings, which change when a host or admin
+// publishes. One render per 5 minutes serves every reader in between; venue
+// publish and status change call revalidatePath on the city route.
+export const revalidate = 300;
+
+/**
+ * Prerender the cities that can have traffic: every target city plus every
+ * city with real published inventory. Other known city slugs still render on
+ * first request and then stay cached (their noindex "coming soon" state is
+ * cheap). A database failure at build time yields the target list, not a
+ * failed build.
+ */
+export async function generateStaticParams() {
+  const slugs = new Set<string>(TARGET_CITIES.map((city) => slugifyCityRoute(city)));
+  try {
+    const { listPublishedVenueCities } = await import("@/db/repo/venues");
+    for (const city of await listPublishedVenueCities()) slugs.add(slugifyCityRoute(city));
+  } catch {
+    // Keep the target list; the rest warm on demand.
+  }
+  return [...slugs].map((city) => ({ city }));
+}
 // ── UTILITIES ─────────────────────────────────────────────────────────────────
 function formatCityName(slug: string) {
   return decodeURIComponent(slug)

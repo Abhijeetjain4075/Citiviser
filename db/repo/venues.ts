@@ -118,6 +118,30 @@ export async function listPublishedVenueSlugs(limit = 2500) {
 }
 
 /**
+ * Slug + timestamp projection for the sitemap.
+ *
+ * The sitemap used to page through `listVenues()` — full rows including
+ * description, images, amenities and rules — up to 50 pages of 100, then do
+ * the same sweep again for the city list. Two full-table reads with all text
+ * columns, on every crawler hit. This projection selects the two columns the
+ * XML actually needs and reads the same partial index as the directory.
+ */
+export async function listPublishedVenueSitemapEntries(limit = 50000) {
+  const db = getDb();
+  const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 50000, 50000));
+  return db
+    .select({ slug: venues.slug, updatedAt: venues.updatedAt })
+    .from(venues)
+    .where(and(
+      eq(venues.status, "published"),
+      isNull(venues.deletedAt),
+      sql`${venues.ownerUid} IS NOT NULL`,
+    ))
+    .orderBy(desc(venues.updatedAt))
+    .limit(safeLimit);
+}
+
+/**
  * Distinct cities that actually have published, claimed inventory.
  *
  * City landing pages were previously derived from an unfiltered venue sweep,

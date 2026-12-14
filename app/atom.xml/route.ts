@@ -3,7 +3,9 @@ import { getBaseUrl } from '@/lib/site';
 import { listPublishedBlogs } from '@/db/repo/blogs';
 import { listVenues } from '@/db/repo/venues';
 
-export const dynamic = 'force-dynamic';
+// ISR: polled by machines, so one build per 10 minutes serves every poller.
+// `force-dynamic` made every poll run the database queries in full.
+export const revalidate = 600;
 
 interface AtomItem {
   id: string;

@@ -12,6 +12,7 @@ import { checkRateLimit } from "@/lib/rateLimit";
 import { assertVerifiedAuthIdentity, promoteHostRole } from "@/lib/hostRole";
 import { generateId } from "@/lib/id";
 import { isVenueClaimable } from "@/lib/venueClaim";
+import { revalidateVenueSurfaces } from "@/lib/revalidateVenue";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
 
@@ -610,6 +611,9 @@ export async function reviewVenueClaimRequest(
 
     if (data.decision === "approved") {
       safelyRevalidateClaimPaths(["/", "/venues", "/host"]);
+      // The listing page and its city hub are ISR; drop the cached copies so
+      // the new claim state is visible at once.
+      await revalidateVenueSurfaces(claimRequest.venueId);
     }
     safelyRevalidateClaimPaths(["/admin/venue-claims", "/admin"]);
     return { success: true, data: { venueId: claimRequest.venueId } };

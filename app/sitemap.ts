@@ -15,8 +15,11 @@
 
 import type { MetadataRoute } from "next";
 import { getBaseUrl } from "@/lib/site";
-import { listVenues } from "@/db/repo/venues";
-import { listPublishedBlogs } from "@/db/repo/blogs";
+import {
+  listPublishedVenueCities,
+  listPublishedVenueSitemapEntries,
+} from "@/db/repo/venues";
+import { listPublishedBlogSitemapEntries } from "@/db/repo/blogs";
 import { dedupeSitemapEntries } from "@/lib/sitemapUtils";
 
 // 🌟 THE RANK ENGINE IMPORTS
@@ -26,9 +29,12 @@ import {
   VENUE_CATEGORIES_SEO 
 } from "@/lib/rankEngine";
 
-// 🌟 CRITICAL CACHE BYPASS: Forces Next.js to fetch fresh DB data on every Google crawl
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+// The sitemap used to be `force-dynamic` with `revalidate = 0`, so every
+// crawler hit ran four database reads. Sitemaps are polled by every search
+// engine and every AI crawler, so that traffic scales with machine attention,
+// not with readers. 10 minutes of staleness costs nothing for discovery and
+// removes the query load entirely; publishing still refreshes it.
+export const revalidate = 600;
 
 // 🌟 UNIFIED DOMAIN CONFIGURATION
 const BASE_URL = getBaseUrl();
@@ -60,14 +66,10 @@ function parseSafeDate(dateVal: unknown): Date {
 // ── 3. DYNAMIC DATABASE FETCHERS (Memory-Optimized) ──────────────────────────
 async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
   try {
-    // listVenues caps each request at 100 rows; page in bounded batches so
-    // later published listings are not silently omitted from the sitemap.
-    const rows: Awaited<ReturnType<typeof listVenues>> = [];
-    for (let offset = 0; offset < 5000; offset += 100) {
-      const page = await listVenues({ status: "published" as const, limit: 100, offset });
-      rows.push(...page);
-      if (page.length < 100) break;
-    }
+    // One bounded, two-column read. Previously this paged through full venue
+    // rows 100 at a time (up to 50 round trips) and the city sweep below did
+    // the same work a second time.
+    const rows = await listPublishedVenueSitemapEntries();
     return rows
       .map((v) => {
         const slug = typeof v?.slug === "string" ? v.slug.trim() : "";
@@ -88,7 +90,7 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
 
 async function getBlogEntries(): Promise<MetadataRoute.Sitemap> {
   try {
-    const rows = await listPublishedBlogs({ limit: 2000 });
+    const rows = await listPublishedBlogSitemapEntries();
     return rows
       .map((b) => {
         const slug = typeof b?.slug === "string" ? b.slug.trim() : "";
@@ -122,14 +124,10 @@ async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
 
   let citiesWithInventory = new Set<string>();
   try {
-    const rows: Awaited<ReturnType<typeof listVenues>> = [];
-    for (let offset = 0; offset < 5000; offset += 100) {
-      const page = await listVenues({ status: "published" as const, limit: 100, offset });
-      rows.push(...page);
-      if (page.length < 100) break;
-    }
+    // DISTINCT city on the partial index: a handful of rows, not a full
+    // 50-page sweep of every venue row with its text columns.
     citiesWithInventory = new Set(
-      rows.map((d) => (d.city || "").toString().trim().toLowerCase())
+      (await listPublishedVenueCities()).map((city) => city.trim().toLowerCase())
     );
   } catch (e) {
     console.error("[Sitemap] City inventory check failed:", e);

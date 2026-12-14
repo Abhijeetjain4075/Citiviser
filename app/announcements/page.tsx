@@ -18,9 +18,13 @@ import { generateRankMetadata, serializeJsonLd } from "@/lib/rankEngine";
 import { Share2, ArrowRight, ShieldCheck, Building2, ArrowUpRight } from "lucide-react";
 
 // ── 1. TECHNICAL SEO & EDGE CACHING ──────────────────────────────────────────
-export const dynamic = "force-dynamic";
-// revalidate = 60; // disabled — page hits the DB at render time, which
-// isn't available in the Vercel build environment. Render on demand instead.
+// ISR: announcements change only when an admin publishes one, and that action
+// calls revalidatePath. One render per 5 minutes serves every reader in
+// between instead of one database render per reader.
+//
+// A database read is NOT required at build time: if it fails, the page renders
+// its empty state and the next request after the window re-renders.
+export const revalidate = 300;
 const BASE_URL = getBaseUrl();
 const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=1200&auto=format&fit=crop";
 
@@ -66,7 +70,17 @@ async function getAnnouncements() {
   // we pull all published blogs and filter to those with the
   // "Platform Updates" category (the canonical home for official news)
   // or with title/subtitle containing "Announcement".
-  const rows = await listPublishedBlogs({ limit: 50 });
+  //
+  // The page is prerendered at build and then cached. A database that is
+  // unreachable at build time must not fail the whole deploy: it renders the
+  // empty state, and the next request after the revalidation window retries.
+  let rows: Awaited<ReturnType<typeof listPublishedBlogs>>;
+  try {
+    rows = await listPublishedBlogs({ limit: 50 });
+  } catch (error) {
+    console.error("[announcements] read failed; rendering empty state.", error);
+    return [];
+  }
   return rows.filter((b) =>
     b.category === "Platform Updates" ||
     /announcement/i.test(b.title ?? "") ||

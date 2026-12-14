@@ -41,4 +41,55 @@ Several real vulnerabilities have been found and fixed during active development
 
 ## Known Third-Party Advisory
 
-As of 2026-09-29, the npm registry's newest Quill release is `2.0.3`, and GitHub advisory [GHSA-v3m3-f69x-jf25](https://github.com/advisories/GHSA-v3m3-f69x-jf25) lists that release as affected by an XSS issue in Quill's HTML-export feature. The `react-quill-new` wrapper is pinned to `3.7.0`; the application does not call Quill's HTML-export API directly. User-authored article HTML is sanitized server-side before storage and sanitized again before public rendering, and author submissions remain private until human review. These controls reduce exposure but do **not** make the vulnerable upstream dependency patched. Recheck the advisory and upgrade Quill when a fixed release is available. Production dependency audit currently has no moderate-or-higher findings; this low-severity upstream item is tracked explicitly rather than suppressed.
+As of 2026-09-29, the npm registry's newest Quill release is `2.0.3`, and GitHub advisory [GHSA-v3m3-f69x-jf25](https://github.com/advisories/GHSA-v3m3-f69x-jf25) lists that release as affected by an XSS issue in Quill's HTML-export feature. The `react-quill-new` wrapper is pinned to `3.7.0`; the application does not call Quill's HTML-export API directly. User-authored article HTML is sanitized server-side before storage and sanitized again before public rendering, and author submissions remain private until human review. These controls reduce exposure but do **not** make the vulnerable upstream dependency patched. Recheck the advisory and upgrade Quill when a fixed release is available.
+
+## Crypto Inventory and Post-Quantum Posture
+
+Checked on 2026-12-12 against the live deployment.
+
+**Measured:** `https://citiviser.vercel.app` terminates TLS 1.3 with the hybrid group
+`X25519MLKEM768` (ML-KEM-768 + X25519) by default. A Node client that asks for the
+default curve set gets that group, not plain X25519. This means the key exchange on
+every HTTPS connection already resists a future quantum computer. Vercel owns and
+updates that endpoint; we do not configure it.
+
+**What this application does itself:**
+
+| Use | Primitive | Quantum risk |
+| --- | --- | --- |
+| Session and ID tokens | Signed and verified by Supabase Auth (JWT, asymmetric key set) | Signature forgery needs the private key; the algorithm is Supabase's to rotate |
+| Cloudinary upload parameters | HMAC-SHA256 (when signing is enabled) | Grover only: 256-bit key keeps 128-bit strength |
+| Rate-limit keys, log IPs | SHA-256 digest, one way | Preimage search stays infeasible |
+| Password storage | Supabase Auth (bcrypt family, server side) | Not exposed to us |
+
+**No application code performs RSA, ECDSA, ECDH or any other public-key
+operation.** There is therefore no in-code key exchange or signature that a
+lattice-based replacement could swap in. Adding ML-KEM or ML-DSA to this codebase
+would create a second, weaker key exchange next to the one TLS already provides.
+
+The rule from this date: keep public-key work in the transport and in the identity
+provider. Do not add a hand-rolled post-quantum layer to application code.
+
+**Open items:**
+
+- Supabase's TLS endpoint and JWT signing keys are managed by Supabase. The site
+  URL and redirect allowlist are set by us; the TLS group is not.
+- Data written at rest is encrypted by Supabase and by the Postgres provider. We
+  cannot inspect their key exchange.
+- If a future feature must encrypt stored PII with a key that we hold, use
+  ML-KEM-768 for key wrapping and AES-256-GCM for the payload, and record the
+  reason in this section before that code is merged.
+
+## Dependency Audit Snapshot (2026-12-12)
+
+`npm audit --omit=dev` after the fix in this review: **4 moderate, 0 high, 0
+critical**.
+
+- Fixed: `dompurify` was at a version exposed to the `SAFE_FOR_TEMPLATES`
+  re-parse bypass (high). The sanitizer is now `dompurify@3.5.1`. Every sanitized
+  render path shares that one copy.
+- Open: `css-what` (moderate, via `cheerio` → `css-select` → `cheerio-select`).
+  A deeply nested selector can exhaust the stack. The only consumer is the
+  paused venue scraper (`/api/scraper/fuel-pump` returns 503 and parses nothing),
+  so there is no reachable path today. The fix needs a breaking `cheerio`
+  downgrade, so it is deferred with the scraper instead of forced.
