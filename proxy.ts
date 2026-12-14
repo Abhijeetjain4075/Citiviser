@@ -96,6 +96,27 @@ async function getVerifiedClaims(req: NextRequest, response: NextResponse): Prom
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // AUTH CODE TAKEOVER.
+  // Supabase can append its PKCE ?code= to any page (most often the site
+  // root) when it falls back to the project's Site URL instead of honouring
+  // the /auth/callback path. Nothing on those pages could exchange the code,
+  // so the visitor stayed signed out and the credential sat in the address
+  // bar. Send the code to the one route that exchanges it server-side and
+  // writes the session cookies.
+  const authCode = req.nextUrl.searchParams.get("code");
+  if (authCode && pathname !== "/auth/callback") {
+    const callback = new URL("/auth/callback", getBaseUrl());
+    callback.searchParams.set("code", authCode);
+    const flowId = req.nextUrl.searchParams.get("sb_flow_id");
+    if (flowId) callback.searchParams.set("sb_flow_id", flowId);
+    const nextUrl = new URL(req.nextUrl.origin + pathname);
+    req.nextUrl.searchParams.forEach((value, key) => {
+      if (key !== "code" && key !== "sb_flow_id") nextUrl.searchParams.set(key, value);
+    });
+    callback.searchParams.set("next", nextUrl.pathname + nextUrl.search);
+    return applyTechnicalHeaders(NextResponse.redirect(callback, 307));
+  }
+
   // Reject unknown single-segment paths before the dynamic [city] route can
   // begin streaming. A page-level notFound() can otherwise retain HTTP 200.
   if (isUnknownRootSegment(pathname)) {
@@ -146,12 +167,8 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/:path", // One root segment: guard unsupported slugs before [city] routing.
-    "/admin/:path*",
-    "/host/:path*",
-    "/guest/:path*",
-    "/booking/:path*",
-    "/notification/:path*",
-    "/notification",
+    // Every page path, including "/" and deep routes: the auth ?code= takeover
+    // above must see whatever page Supabase chooses to redirect to.
+    "/((?!_next/static|_next/image|.*\\..*).*)",
   ],
 };

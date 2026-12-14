@@ -8,7 +8,29 @@ const nextConfig = {
 
   // 2. UNIVERSAL REDIRECTS
   async redirects() {
+    // CANONICAL HOST PINNING (production only).
+    //
+    // Sign-in broke when the browser ran on a Vercel deployment host such as
+    // citiviser-abhijeet-jains-projects-6ef9200f.vercel.app:
+    //   • the PKCE code verifier cookie was written on that host;
+    //   • the OAuth callback then ran on a different host, so the code could
+    //     not be exchanged and the visitor was signed out again;
+    //   • a session written on one host is invisible to the other, so the
+    //     visitor had to sign in again on every visit.
+    // One host for the whole site removes all three failures. Query strings
+    // are preserved, so an auth ?code= survives the jump to the canonical
+    // origin and can be exchanged there.
+    const hostPinning = process.env.VERCEL_ENV === 'production'
+      ? [{
+          source: '/:path*',
+          has: [{ type: 'host', value: '(?!citiviser\\.vercel\\.app$).*\\.vercel\\.app' }],
+          destination: 'https://citiviser.vercel.app/:path*',
+          permanent: false,
+        }]
+      : [];
+
     return [
+      ...hostPinning,
       { source: '/index.html', destination: '/', permanent: true },
       { source: '/:path*/:file.html', destination: '/:path*/:file', permanent: true },
       { source: '/:file.html', destination: '/:file', permanent: true },
