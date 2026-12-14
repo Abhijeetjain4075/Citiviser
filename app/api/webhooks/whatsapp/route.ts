@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
       from_phone: message.from!,
       message_type: message.type ?? "unknown",
       message_text: messageText(message)!,
-      provider_timestamp: message.timestamp ? new Date(Number(message.timestamp) * 1000).toISOString() : null,
+      provider_timestamp: message.timestamp && Number.isFinite(Number(message.timestamp))\n        ? new Date(Number(message.timestamp) * 1000).toISOString()\n        : null,
       status: "needs_review",
     }));
     const { error } = await getSupabaseServer()
