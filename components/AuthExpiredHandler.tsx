@@ -21,6 +21,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { safeNextPath } from "@/lib/authRedirect";
 
 export default function AuthExpiredHandler() {
   const router = useRouter();
@@ -33,8 +34,7 @@ export default function AuthExpiredHandler() {
     if (authParam !== "expired" && authParam !== "required") return;
 
     let cancelled = false;
-    const next = searchParams.get("next");
-    const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+    const safeNext = safeNextPath(searchParams.get("next"));
 
     // A protected server request can race the browser's OAuth/session
     // hydration. Never open a login modal merely because that stale redirect

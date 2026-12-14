@@ -15,6 +15,7 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { getSupabaseBrowser, isSupabaseConfigured } from "@/lib/supabase/client";
+import { buildAuthCallbackUrl, resolveAuthOrigin } from "@/lib/authRedirect";
 import { toast } from "@/components/Toast";
 
 type Role = "admin" | "host" | "customer" | "guest";
@@ -97,13 +98,14 @@ function callbackUrl(next?: string): string {
   // window.location.origin here is unsafe for Vercel preview/deployment
   // hostnames because the browser can then establish the session on a
   // different hostname and lose it when redirected to production.
-  const configured = process.env.NEXT_PUBLIC_SITE_URL || "https://citiviser.vercel.app";
-  const base = configured.replace(/\/$/, "");
-  const url = new URL("/auth/callback", base);
-  if (next?.startsWith("/") && !next.startsWith("//")) {
-    url.searchParams.set("next", next);
-  }
-  return url.toString();
+  // resolveAuthOrigin rejects generated deployment hosts and keeps loopback
+  // HTTP for local development only; safeNextPath keeps "next" internal.
+  return buildAuthCallbackUrl(
+    resolveAuthOrigin(
+      process.env.NEXT_PUBLIC_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL,
+    ),
+    next,
+  );
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

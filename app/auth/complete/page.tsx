@@ -3,11 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
+import { safeNextPath } from "@/lib/authRedirect";
 import { Loader2, ShieldAlert } from "lucide-react";
-
-function safeNext(value: string | null): string {
-  return value?.startsWith("/") && !value.startsWith("//") ? value : "/";
-}
 
 /**
  * Dedicated OAuth completion boundary.
@@ -24,7 +21,7 @@ export default function AuthCompletePage() {
   useEffect(() => {
     let cancelled = false;
     const supabase = getSupabaseBrowser();
-    const next = safeNext(new URLSearchParams(window.location.search).get("next"));
+    const next = safeNextPath(new URLSearchParams(window.location.search).get("next"));
 
     if (!supabase) {
       setError("Sign-in is temporarily unavailable. Please try again.");

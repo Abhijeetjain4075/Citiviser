@@ -25,6 +25,29 @@ describe("getBaseUrl", () => {
     expect(getBaseUrl({ NODE_ENV: "production" })).toBe("https://citiviser.vercel.app");
   });
 
+  it("rejects a generated deployment hostname as the production origin", () => {
+    expect(() => getBaseUrl({
+      NODE_ENV: "production",
+      NEXT_PUBLIC_SITE_URL: "https://citiviser-abhijeet-jains-projects-6ef9200f.vercel.app/",
+    })).toThrow(/generated Vercel deployment hostname/);
+
+    expect(() => getBaseUrl({
+      NODE_ENV: "production",
+      VERCEL_PROJECT_PRODUCTION_URL: "citiviser-fd8t7jjyv-abhijeet-jains-projects-6ef9200f.vercel.app",
+    })).toThrow(/generated Vercel deployment hostname/);
+  });
+
+  it("keeps the canonical project domain and loopback development origins", () => {
+    expect(getBaseUrl({
+      NODE_ENV: "production",
+      NEXT_PUBLIC_APP_URL: "https://citiviser.vercel.app",
+    })).toBe("https://citiviser.vercel.app");
+    expect(getBaseUrl({
+      NODE_ENV: "development",
+      NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
+    })).toBe("http://localhost:3000");
+  });
+
   it("rejects insecure production origins", () => {
     expect(() => getBaseUrl({
       NODE_ENV: "production",
