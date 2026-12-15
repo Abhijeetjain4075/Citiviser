@@ -260,3 +260,29 @@ export async function getLeadById(id: string) {
   const rows = await db.select().from(leadsTable).where(eq(leadsTable.id, id)).limit(1);
   return rows[0] ?? null;
 }
+
+// ── Admin helpers ────────────────────────────────────────────────────────
+
+export async function updateBookingAmount(bookingId: string, totalAmount: number) {
+  const db = getDb();
+  const { advanceAmount, balanceAmount } = calcBookingAmounts(totalAmount);
+  await db
+    .update(bookings)
+    .set({
+      totalAmount: String(totalAmount),
+      advanceAmount: String(advanceAmount),
+      balanceAmount: String(balanceAmount),
+      updatedAt: new Date(),
+    })
+    .where(eq(bookings.id, bookingId));
+}
+
+export async function hardDeleteBooking(id: string) {
+  const db = getDb();
+  await db.delete(bookings).where(eq(bookings.id, id));
+}
+
+export async function hardDeleteLead(id: string) {
+  const db = getDb();
+  await db.delete(leads).where(eq(leads.id, id));
+}
