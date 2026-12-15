@@ -182,7 +182,8 @@ export async function removeAdminClaim(formData: FormData): Promise<ActionResult
     // the API — it would regain access on next sign-in anyway, so revoking
     // it silently would be misleading. Checked before the lookup so the
     // invariant holds regardless of Supabase state.
-    const bootstrapEmail = (process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL || "").toLowerCase();
+    const { getBootstrapAdminEmail } = await import("@/lib/authCookies");
+    const bootstrapEmail = getBootstrapAdminEmail();
     if (bootstrapEmail && targetEmail.toLowerCase() === bootstrapEmail) {
       return { success: false, error: "The bootstrap admin account cannot be demoted (break-glass access)." };
     }

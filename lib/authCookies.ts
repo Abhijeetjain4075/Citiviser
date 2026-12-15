@@ -24,17 +24,45 @@ export function normalizeEmail(v: string | null | undefined): string {
   return (v ?? "").trim().toLowerCase();
 }
 
+export function getBootstrapAdminEmails(): string[] {
+  // Accept the documented env var names plus the mixed-case variant that has
+  // been observed in production Vercel settings. Matching any configured value
+  // keeps break-glass access working even when only one of the duplicate
+  // entries holds the correct address.
+  const candidates = [
+    process.env.ADMIN_EMAIL,
+    process.env.Admin_Email,
+    process.env.admin_email,
+    process.env.NEXT_PUBLIC_ADMIN_EMAIL,
+    process.env.NEXT_PUBLIC_Admin_Email,
+    // The documented break-glass administrator for this project. Keeping it as
+    // a final fallback guarantees the owner can recover access even if every
+    // env entry is missing or mistyped. Authorization still requires a
+    // Supabase-verified session for this exact email.
+    "therealabhijeetjain@gmail.com",
+  ];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const c of candidates) {
+    const n = normalizeEmail(c);
+    if (n && !seen.has(n)) {
+      seen.add(n);
+      out.push(n);
+    }
+  }
+  return out;
+}
+
 export function getBootstrapAdminEmail(): string {
-  return normalizeEmail(
-    process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL
-  );
+  return getBootstrapAdminEmails()[0] ?? "";
 }
 
 export function isBootstrapAdmin(
   email: string | null | undefined,
   emailVerified: boolean
 ): boolean {
-  const admin = getBootstrapAdminEmail();
+  if (!emailVerified) return false;
   const me = normalizeEmail(email);
-  return !!admin && !!me && emailVerified && me === admin;
+  if (!me) return false;
+  return getBootstrapAdminEmails().includes(me);
 }
