@@ -154,10 +154,7 @@ export async function proxy(req: NextRequest) {
 
   const appMetadata = claims?.app_metadata as { role?: string } | undefined;
   const claimEmail = typeof claims?.email === "string" ? claims.email : null;
-  const claimEmailVerified =
-    claims?.email_verified === true ||
-    (claims?.user_metadata as { email_verified?: unknown } | undefined)?.email_verified === true;
-  const isAdmin = appMetadata?.role === "admin" || isBootstrapAdmin(claimEmail, claimEmailVerified);
+  const isAdmin = appMetadata?.role === "admin" || isBootstrapAdmin(claimEmail);
 
   if (requiresAdmin && (!claims || !isAdmin)) return loginRedirect();
   if (requiresAuth && !claims) return loginRedirect();

@@ -271,6 +271,13 @@ export async function softDeleteVenue(id: string) {
     .where(eq(venues.id, id));
 }
 
+export async function hardDeleteVenue(id: string) {
+  const db = getDb();
+  // Remove dependent reviews first, then the venue row itself.
+  await db.delete(venueReviews).where(eq(venueReviews.venueId, id));
+  await db.delete(venues).where(eq(venues.id, id));
+}
+
 export async function countVenuesByStatus() {
   const db = getDb();
   const rows = await db

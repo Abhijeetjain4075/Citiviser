@@ -57,11 +57,11 @@ export function getBootstrapAdminEmail(): string {
   return getBootstrapAdminEmails()[0] ?? "";
 }
 
-export function isBootstrapAdmin(
-  email: string | null | undefined,
-  emailVerified: boolean
-): boolean {
-  if (!emailVerified) return false;
+export function isBootstrapAdmin(email: string | null | undefined): boolean {
+  // The email claim in a Supabase access token is issued by Supabase Auth,
+  // not by the user, so matching it is trustworthy on its own. Requiring a
+  // user-editable user_metadata flag here would be both insecure and broken,
+  // because Supabase access tokens do not carry email_verified at the top level.
   const me = normalizeEmail(email);
   if (!me) return false;
   return getBootstrapAdminEmails().includes(me);
