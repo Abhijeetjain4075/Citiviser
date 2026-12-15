@@ -20,8 +20,8 @@ import { requireAdmin } from "@/lib/auth";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
-import { createBlog, softDeleteBlog } from "@/db/repo/blogs";
-import { createVenue, updateVenue, softDeleteVenue } from "@/db/repo/venues";
+import { createBlog, hardDeleteBlog } from "@/db/repo/blogs";
+import { createVenue, updateVenue, hardDeleteVenue } from "@/db/repo/venues";
 import type { VenueCategory, BlogCategory } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -148,7 +148,7 @@ async function deleteVenue(formData: FormData) {
   "use server"; await verifySuperAdmin();
   const venueId = String(formData.get("venueId") ?? "");
   if (!venueId) return;
-  try { await softDeleteVenue(venueId); } catch (err: unknown) { console.error("[admin:deleteVenue]", err); }
+  try { await hardDeleteVenue(venueId); } catch (err: unknown) { console.error("[admin:deleteVenue]", err); }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
@@ -196,7 +196,7 @@ async function deleteBlog(formData: FormData) {
   "use server"; await verifySuperAdmin();
   const blogId = String(formData.get("blogId") ?? "");
   if (!blogId) return;
-  try { await softDeleteBlog(blogId); } catch (err: unknown) { console.error("[admin:deleteBlog]", err); }
+  try { await hardDeleteBlog(blogId); } catch (err: unknown) { console.error("[admin:deleteBlog]", err); }
   revalidatePath("/admin"); revalidatePath("/blog");
 }
 

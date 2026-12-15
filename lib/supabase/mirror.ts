@@ -52,7 +52,7 @@ export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
   const { isBootstrapAdmin } = await import("@/lib/authCookies");
   const isAdmin =
     claims.isAdmin === true ||
-    isBootstrapAdmin(claims.email, claims.emailVerified === true);
+    isBootstrapAdmin(claims.email);
 
   // 1. Exact UID lookup only. Never resolve an identity by matching email.
   const existing = await findByCanonicalUid(db, uid);

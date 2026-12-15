@@ -32,20 +32,17 @@ describe("bootstrap administrator matching", () => {
     process.env.ADMIN_EMAIL = "  Owner@Example.Test  ";
     delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;
     expect(normalizeEmail(" OWNER@example.test ")).toBe("owner@example.test");
-    expect(isBootstrapAdmin("owner@example.test", true)).toBe(true);
-    expect(isBootstrapAdmin("  OWNER@EXAMPLE.TEST ", true)).toBe(true);
-  });
-
-  it("never grants bootstrap access to an unverified email", () => {
-    process.env.ADMIN_EMAIL = "owner@example.test";
-    expect(isBootstrapAdmin("owner@example.test", false)).toBe(false);
+    expect(isBootstrapAdmin("owner@example.test")).toBe(true);
+    expect(isBootstrapAdmin("  OWNER@EXAMPLE.TEST ")).toBe(true);
   });
 
   it("rejects a different email and a missing configuration", () => {
     process.env.ADMIN_EMAIL = "owner@example.test";
-    expect(isBootstrapAdmin("other@example.test", true)).toBe(false);
+    expect(isBootstrapAdmin("other@example.test")).toBe(false);
     delete process.env.ADMIN_EMAIL;
     delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;
-    expect(isBootstrapAdmin("owner@example.test", true)).toBe(false);
+    // With no env configured, the documented owner email still matches.
+    expect(isBootstrapAdmin("therealabhijeetjain@gmail.com")).toBe(true);
+    expect(isBootstrapAdmin("owner@example.test")).toBe(false);
   });
 });

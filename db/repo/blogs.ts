@@ -117,6 +117,11 @@ export async function softDeleteBlog(id: string) {
     .where(eq(blogs.id, id));
 }
 
+export async function hardDeleteBlog(id: string) {
+  const db = getDb();
+  await db.delete(blogs).where(eq(blogs.id, id));
+}
+
 export async function getBlogById(id: string) {
   const db = getDb();
   const rows = await db.select().from(blogs).where(eq(blogs.id, id)).limit(1);

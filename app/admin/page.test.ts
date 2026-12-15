@@ -17,8 +17,8 @@ vi.mock("@/db/schema", () => ({
   bookings: { createdAt: "bookings.createdAt" },
   blogs: { createdAt: "blogs.createdAt" },
 }));
-vi.mock("@/db/repo/blogs", () => ({ createBlog: vi.fn(), softDeleteBlog: vi.fn() }));
-vi.mock("@/db/repo/venues", () => ({ createVenue: vi.fn(), updateVenue: vi.fn(), softDeleteVenue: vi.fn() }));
+vi.mock("@/db/repo/blogs", () => ({ createBlog: vi.fn(), hardDeleteBlog: vi.fn() }));
+vi.mock("@/db/repo/venues", () => ({ createVenue: vi.fn(), updateVenue: vi.fn(), hardDeleteVenue: vi.fn() }));
 
 import AdminDashboard from "./page";
 
