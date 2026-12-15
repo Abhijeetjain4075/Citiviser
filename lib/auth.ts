@@ -39,7 +39,12 @@ async function verify(): Promise<Caller> {
   const uid = payload.sub;
   if (!uid) throw new AuthError("Token missing subject", "INVALID_TOKEN");
 
-  const emailVerified = payload.email_verified === true;
+  // Supabase access tokens do not carry a top-level email_verified claim.
+  // For OAuth providers (e.g. Google) the verified flag lives in
+  // user_metadata.email_verified, so accept either source.
+  const emailVerified =
+    payload.email_verified === true ||
+    (payload.user_metadata as { email_verified?: unknown } | undefined)?.email_verified === true;
   const isAdmin = payload.app_metadata?.role === "admin" || isBootstrapAdmin(payload.email, emailVerified);
   const isHost = isAdmin || payload.app_metadata?.role === "host";
 
