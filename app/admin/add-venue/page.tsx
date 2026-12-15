@@ -99,10 +99,16 @@ export default async function AddVenuePage() {
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Category</label>
               <select required name="category" className="w-full bg-black border border-white/10 rounded-lg p-3 text-white font-bold outline-none focus:border-[#c2410c] transition-colors appearance-none">
-                <option value="fitness">Fitness Club</option>
-                <option value="banquet">Banquet Hall</option>
-                <option value="farmhouse">Farmhouse</option>
-                <option value="studio">Studio</option>
+                <option value="Banquet Hall">Banquet Hall</option>
+                <option value="Farmhouse">Farmhouse</option>
+                <option value="Resort">Resort</option>
+                <option value="Conference Room">Conference Room</option>
+                <option value="Marriage Garden">Marriage Garden</option>
+                <option value="Homestay">Homestay</option>
+                <option value="Rooftop">Rooftop</option>
+                <option value="Lawn">Lawn</option>
+                <option value="Hotel">Hotel</option>
+                <option value="Other">Other</option>
               </select>
             </div>
 

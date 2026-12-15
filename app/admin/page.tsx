@@ -22,6 +22,7 @@ import { getDb } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
 import { createBlog, hardDeleteBlog } from "@/db/repo/blogs";
 import { createVenue, updateVenue, hardDeleteVenue } from "@/db/repo/venues";
+import { updateBookingStatus } from "@/db/repo/bookings";
 import type { VenueCategory, BlogCategory } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -82,13 +83,26 @@ async function getGodModeData(): Promise<AdminData> {
 // ── 3. UPLOAD HELPER ───────────────────────────────────────────────────────
 // Image upload is still Firebase Storage (was). For now we accept a URL
 // instead — admin can paste a Cloudinary / Supabase Storage URL.
-async function processAndUploadFile(file: File, _folder: string): Promise<string | null> {
+async function processAndUploadFile(file: File, folder: string): Promise<string | null> {
   if (!file || file.size === 0 || file.name === "undefined") return null;
-  // Try to upload to Cloudinary via the existing client helper.
-  // No client-side Cloudinary helper available; return null. The admin
-  // can paste a URL directly via the venue form, or use the Supabase
-  // Storage bucket (see lib/supabase/client.ts).
-  return null;
+  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+  if (!cloudName || !uploadPreset) return null;
+  const uploadData = new FormData();
+  uploadData.append("file", file);
+  uploadData.append("upload_preset", uploadPreset);
+  uploadData.append("folder", folder);
+  try {
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+      method: "POST",
+      body: uploadData,
+    });
+    const json = await res.json();
+    if (!res.ok || typeof json.secure_url !== "string") return null;
+    return json.secure_url;
+  } catch {
+    return null;
+  }
 }
 
 // ── 4. SERVER ACTIONS ──────────────────────────────────────────────────────
@@ -183,11 +197,10 @@ async function publishBlog(formData: FormData) {
     });
   } catch (err: unknown) {
     console.error("[admin:publishBlog] Failed:", err instanceof Error ? err.message : "UnknownError");
-    // Do not silently swallow publication-policy failures: the browser must
-    // receive the rejection rather than believing an article was published.
-    if (err instanceof Error && err.message.startsWith("Blog publication blocked by content policy:")) {
-      throw err;
-    }
+    // Never hide a failed publication attempt from the caller. Policy
+    // rejections and database failures must both surface.
+    if (err instanceof Error) throw err;
+    throw new Error("Blog publication failed.");
   }
   revalidatePath("/admin"); revalidatePath("/blog");
 }
@@ -198,6 +211,19 @@ async function deleteBlog(formData: FormData) {
   if (!blogId) return;
   try { await hardDeleteBlog(blogId); } catch (err: unknown) { console.error("[admin:deleteBlog]", err); }
   revalidatePath("/admin"); revalidatePath("/blog");
+}
+
+const BOOKING_STATUSES = ["slot_locked", "utr_submitted", "confirmed", "completed", "cancelled", "refunded"] as const;
+
+async function setBookingStatus(formData: FormData) {
+  "use server"; await verifySuperAdmin();
+  const bookingId = String(formData.get("bookingId") ?? "");
+  const requested = String(formData.get("status") ?? "");
+  if (!bookingId || !(BOOKING_STATUSES as readonly string[]).includes(requested)) return;
+  try {
+    await updateBookingStatus(bookingId, requested as (typeof BOOKING_STATUSES)[number]);
+  } catch (err: unknown) { console.error("[admin:setBookingStatus]", err); }
+  revalidatePath("/admin");
 }
 
 export default async function AdminDashboard() {
@@ -233,6 +259,21 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
           <Link href="/" className="text-sm font-bold text-slate-500 hover:text-slate-900">← Back to site</Link>
         </div>
       </header>
+
+      <nav aria-label="Admin sections" className="max-w-page mx-auto mb-8 flex flex-wrap gap-3">
+        {[
+          ["/admin/add-venue", "Add venue"],
+          ["/admin/venue-claims", "Venue claims"],
+          ["/admin/leads", "Leads"],
+          ["/admin/press-desk", "Press desk"],
+          ["/admin/error-logs", "Error logs"],
+          ["/admin/team", "Admin team"],
+        ].map(([href, label]) => (
+          <Link key={href} href={href} className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-100">
+            {label}
+          </Link>
+        ))}
+      </nav>
 
       <div className="max-w-page mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
         <StatCard icon={Database} label="Venues" count={data.venues.length} color="text-blue-600" />
@@ -297,6 +338,39 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                     <form action={deleteVenue} className="inline">
                       <input type="hidden" name="venueId" value={v.id} />
                       <button type="submit" aria-label={`Delete ${v.propertyName}`} className="text-xs text-slate-500"><Trash2 className="w-4 h-4 inline" /></button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+
+      <Section title="Bookings" icon={Activity}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-slate-500 border-b">
+              <tr><th>ID</th><th>Venue</th><th>Guest</th><th>Date</th><th>Status</th><th>Total</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              {data.bookings.slice(0, 50).map((b) => (
+                <tr key={b.id} className="border-b">
+                  <td className="py-2 font-mono text-xs">{b.id.slice(0, 8).toUpperCase()}</td>
+                  <td>{b.venueName}</td>
+                  <td>{b.guestName}</td>
+                  <td>{b.eventDate}</td>
+                  <td><StatusPill status={b.status} /></td>
+                  <td>₹{b.totalAmount}</td>
+                  <td>
+                    <form action={setBookingStatus} className="inline flex items-center gap-2">
+                      <input type="hidden" name="bookingId" value={b.id} />
+                      <select name="status" defaultValue={b.status} className="border rounded p-1 text-xs">
+                        {BOOKING_STATUSES.map((status) => (
+                          <option key={status} value={status}>{status}</option>
+                        ))}
+                      </select>
+                      <button type="submit" className="text-xs text-blue-600">Save</button>
                     </form>
                   </td>
                 </tr>
