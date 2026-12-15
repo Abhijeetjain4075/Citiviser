@@ -22,7 +22,7 @@ import { getDb } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
 import { createBlog, hardDeleteBlog } from "@/db/repo/blogs";
 import { createVenue, updateVenue, hardDeleteVenue } from "@/db/repo/venues";
-import { updateBookingStatus } from "@/db/repo/bookings";
+import { updateBookingStatus, updateBookingAmount, hardDeleteBooking } from "@/db/repo/bookings";
 import type { VenueCategory, BlogCategory } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -166,6 +166,24 @@ async function deleteVenue(formData: FormData) {
   revalidatePath("/admin"); revalidatePath("/");
 }
 
+async function toggleVenueFeatured(formData: FormData) {
+  "use server"; await verifySuperAdmin();
+  const venueId = String(formData.get("venueId") ?? "");
+  const featured = String(formData.get("featured") ?? "") === "true";
+  if (!venueId) return;
+  try { await updateVenue(venueId, { featured }); } catch (err: unknown) { console.error("[admin:toggleVenueFeatured]", err); }
+  revalidatePath("/admin"); revalidatePath("/");
+}
+
+async function setVenueVerified(formData: FormData) {
+  "use server"; await verifySuperAdmin();
+  const venueId = String(formData.get("venueId") ?? "");
+  const verified = String(formData.get("verified") ?? "") === "true";
+  if (!venueId) return;
+  try { await updateVenue(venueId, { verified }); } catch (err: unknown) { console.error("[admin:setVenueVerified]", err); }
+  revalidatePath("/admin"); revalidatePath("/");
+}
+
 async function publishBlog(formData: FormData) {
   "use server"; await verifySuperAdmin();
   try {
@@ -223,6 +241,25 @@ async function setBookingStatus(formData: FormData) {
   try {
     await updateBookingStatus(bookingId, requested as (typeof BOOKING_STATUSES)[number]);
   } catch (err: unknown) { console.error("[admin:setBookingStatus]", err); }
+  revalidatePath("/admin");
+}
+
+async function updateBookingValue(formData: FormData) {
+  "use server"; await verifySuperAdmin();
+  const bookingId = String(formData.get("bookingId") ?? "");
+  const amount = Number(formData.get("totalAmount"));
+  if (!bookingId || !Number.isFinite(amount) || amount < 0) return;
+  try {
+    await updateBookingAmount(bookingId, amount);
+  } catch (err: unknown) { console.error("[admin:updateBookingValue]", err); }
+  revalidatePath("/admin");
+}
+
+async function deleteBooking(formData: FormData) {
+  "use server"; await verifySuperAdmin();
+  const bookingId = String(formData.get("bookingId") ?? "");
+  if (!bookingId) return;
+  try { await hardDeleteBooking(bookingId); } catch (err: unknown) { console.error("[admin:deleteBooking]", err); }
   revalidatePath("/admin");
 }
 
@@ -335,6 +372,16 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                       <input type="hidden" name="status" value="rejected" />
                       <button type="submit" className="text-xs text-rose-600"><XCircle className="w-4 h-4 inline" /> Reject</button>
                     </form>
+                    <form action={toggleVenueFeatured} className="inline">
+                      <input type="hidden" name="venueId" value={v.id} />
+                      <input type="hidden" name="featured" value={v.featured ? "false" : "true"} />
+                      <button type="submit" className="text-xs text-purple-600">{v.featured ? "Unfeature" : "Feature"}</button>
+                    </form>
+                    <form action={setVenueVerified} className="inline">
+                      <input type="hidden" name="venueId" value={v.id} />
+                      <input type="hidden" name="verified" value={v.verified ? "false" : "true"} />
+                      <button type="submit" className="text-xs text-indigo-600">{v.verified ? "Unverify" : "Verify"}</button>
+                    </form>
                     <form action={deleteVenue} className="inline">
                       <input type="hidden" name="venueId" value={v.id} />
                       <button type="submit" aria-label={`Delete ${v.propertyName}`} className="text-xs text-slate-500"><Trash2 className="w-4 h-4 inline" /></button>
@@ -362,7 +409,7 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                   <td>{b.eventDate}</td>
                   <td><StatusPill status={b.status} /></td>
                   <td>₹{b.totalAmount}</td>
-                  <td>
+                  <td className="space-x-2">
                     <form action={setBookingStatus} className="inline flex items-center gap-2">
                       <input type="hidden" name="bookingId" value={b.id} />
                       <select name="status" defaultValue={b.status} className="border rounded p-1 text-xs">
@@ -370,7 +417,16 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                           <option key={status} value={status}>{status}</option>
                         ))}
                       </select>
-                      <button type="submit" className="text-xs text-blue-600">Save</button>
+                      <button type="submit" className="text-xs text-blue-600">Save status</button>
+                    </form>
+                    <form action={updateBookingValue} className="inline flex items-center gap-1">
+                      <input type="hidden" name="bookingId" value={b.id} />
+                      <input type="number" name="totalAmount" defaultValue={Number(b.totalAmount)} className="w-24 border rounded p-1 text-xs" />
+                      <button type="submit" className="text-xs text-emerald-700">Save value</button>
+                    </form>
+                    <form action={deleteBooking} className="inline">
+                      <input type="hidden" name="bookingId" value={b.id} />
+                      <button type="submit" aria-label={`Delete booking ${b.id}`} className="text-xs text-rose-600"><Trash2 className="w-4 h-4 inline" /></button>
                     </form>
                   </td>
                 </tr>
