@@ -20,6 +20,7 @@ import { Schemas } from "@/lib/validation";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { toActionError } from "@/lib/actionErrors";
 import { isAllowedImageUrl } from "@/lib/imageHosts";
+import { getBootstrapAdminEmail } from "@/lib/authCookies";
 import { revalidateVenueSurfaces } from "@/lib/revalidateVenue";
 
 const VenueSchema = z.object({
@@ -234,7 +235,7 @@ export async function createVenue(
     // Admin notification — look up the admin user by uid (Supabase) or
     // by email (we keep ADMIN_EMAIL in env as the source of truth and
     // resolve it to a public.users row at notification time).
-    const adminEmail = process.env.ADMIN_EMAIL;
+    const adminEmail = getBootstrapAdminEmail() || null;
     if (adminEmail) {
       try {
         const { getUserByEmail } = await import("@/db/repo/users");

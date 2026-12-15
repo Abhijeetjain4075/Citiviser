@@ -3,6 +3,7 @@ import { z } from "zod";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { rateLimitFailureResponse } from "@/lib/rateLimitResponse";
+import { getBootstrapAdminEmail } from "@/lib/authCookies";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -68,7 +69,7 @@ export async function POST(req: NextRequest) {
 
   // Require a configured sender rather than silently using Resend's
   // onboarding sender. This makes sender-domain readiness explicit.
-  const adminEmail = process.env.ADMIN_EMAIL;
+  const adminEmail = getBootstrapAdminEmail() || null;
   const resendKey = process.env.RESEND_API_KEY;
   const emailFrom = process.env.EMAIL_FROM;
   if (!adminEmail || !resendKey || !emailFrom) {
