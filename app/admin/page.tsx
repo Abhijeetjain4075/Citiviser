@@ -242,6 +242,7 @@ async function setBookingStatus(formData: FormData) {
     await updateBookingStatus(bookingId, requested as (typeof BOOKING_STATUSES)[number]);
   } catch (err: unknown) { console.error("[admin:setBookingStatus]", err); }
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 async function updateBookingValue(formData: FormData) {
@@ -251,16 +252,26 @@ async function updateBookingValue(formData: FormData) {
   if (!bookingId || !Number.isFinite(amount) || amount < 0) return;
   try {
     await updateBookingAmount(bookingId, amount);
-  } catch (err: unknown) { console.error("[admin:updateBookingValue]", err); }
+  } catch (err: unknown) {
+    console.error("[admin:updateBookingValue]", err);
+    if (err instanceof Error) throw err;
+    throw new Error("Booking value update failed.");
+  }
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 async function deleteBooking(formData: FormData) {
   "use server"; await verifySuperAdmin();
   const bookingId = String(formData.get("bookingId") ?? "");
   if (!bookingId) return;
-  try { await hardDeleteBooking(bookingId); } catch (err: unknown) { console.error("[admin:deleteBooking]", err); }
+  try { await hardDeleteBooking(bookingId); } catch (err: unknown) {
+    console.error("[admin:deleteBooking]", err);
+    if (err instanceof Error) throw err;
+    throw new Error("Booking deletion failed.");
+  }
   revalidatePath("/admin");
+  revalidatePath("/");
 }
 
 export default async function AdminDashboard() {
