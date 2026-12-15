@@ -16,6 +16,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { getSupabaseBrowser, isSupabaseConfigured } from "@/lib/supabase/client";
 import { buildAuthCallbackUrl, resolveAuthOrigin } from "@/lib/authRedirect";
+import { resolveClientAdminStatus, type ServerAdminResult } from "@/lib/adminStatus";
 import { toast } from "@/components/Toast";
 
 type Role = "admin" | "host" | "customer" | "guest";
@@ -115,7 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const configured = isSupabaseConfigured();
   const [session, setSession] = useState<Session>(null);
   const [loading, setLoading] = useState(!!supabase);
-  const [serverIsAdmin, setServerIsAdmin] = useState(false);
+  const [serverAdmin, setServerAdmin] = useState<ServerAdminResult | null>(null);
 
   useEffect(() => {
     if (!supabase) {
@@ -174,24 +175,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Bootstrap administrators have no app_metadata.role. Ask the server to
   // verify the session and ADMIN_EMAIL policy; never trust a client flag.
+  // The result is tied to the current user id so an account switch cannot
+  // briefly reuse a stale admin flag from the previous account.
   useEffect(() => {
-    if (!user || claimIsAdmin) {
-      setServerIsAdmin(false);
+    if (!user) {
+      setServerAdmin(null);
       return;
     }
+    if (claimIsAdmin) {
+      setServerAdmin(null);
+      return;
+    }
+    const userId = user.id;
     let cancelled = false;
+    // Reset before fetching so no stale value survives an account switch.
+    setServerAdmin(null);
     fetch("/api/auth/admin-status", { credentials: "include", cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled) setServerIsAdmin(data?.isAdmin === true);
+        if (!cancelled) setServerAdmin({ userId, isAdmin: data?.isAdmin === true });
       })
       .catch(() => {
-        if (!cancelled) setServerIsAdmin(false);
+        if (!cancelled) setServerAdmin({ userId, isAdmin: false });
       });
     return () => { cancelled = true; };
   }, [user?.id, claimIsAdmin]);
 
-  const isAdmin      = claimIsAdmin || (!!user && serverIsAdmin);
+  const isAdmin      = resolveClientAdminStatus(user, claimIsAdmin, serverAdmin);
   const isHost       = claimRole === "host" || isAdmin;
   const role: Role | null = isAdmin ? "admin" : claimRole;
 
