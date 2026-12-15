@@ -438,8 +438,9 @@ const AdminVenueSchema = z.object({
 });
 
 export async function adminCreateVenue(formData: FormData): Promise<ActionResult<{ venueId: string }>> {
+  let admin;
   try {
-    await requireAdmin();
+    admin = await requireAdmin();
   } catch (err: unknown) {
     return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
   }
@@ -482,10 +483,11 @@ export async function adminCreateVenue(formData: FormData): Promise<ActionResult
         city:         data.city,
         country:      "India",
         price:        String(data.price),
+        ownerUid:     admin.uid,
         ownerEmail:   data.ownerEmail || null,
         ownerPhone:   data.ownerPhone || null,
-        status:       "pending",
-        verified:     false,
+        status:       "published",
+        verified:     true,
         listingType:  "Venue",
         images:       [],
         amenities:    [],
