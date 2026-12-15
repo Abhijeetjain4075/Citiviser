@@ -12,6 +12,7 @@ import type { Blog }       from "@/types";
 import Link                from "next/link";
 import { PenTool, ArrowRight, BookOpen, FileText } from "lucide-react";
 import Footer              from "@/components/Footer";
+import { resolveCover }    from "@/lib/cover";
 
 // 🌟 FULL RANK ENGINE INTEGRATION
 import { 
@@ -41,16 +42,6 @@ const CATEGORIES = [
   "Travel & Stays", "Host Guide", "City Spotlights",
 ];
 
-const DEFAULT_IMAGES: Record<string, string> = {
-  "Wedding Tips":     "https://images.unsplash.com/photo-1519225421980-715cb0215aed?q=80&w=1200&auto=format&fit=crop",
-  "Corporate Events": "https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=1200&auto=format&fit=crop",
-  "Travel & Stays":   "https://images.unsplash.com/photo-1566073771259-6a8506099945?q=80&w=1200&auto=format&fit=crop",
-  "Venue Guide":      "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?q=80&w=1200&auto=format&fit=crop",
-  "City Spotlights":  "https://images.unsplash.com/photo-1524492412937-b28074a5d7da?q=80&w=1200&auto=format&fit=crop",
-  "Host Guide":       "https://images.unsplash.com/photo-1556761175-4b46a572b786?q=80&w=1200&auto=format&fit=crop",
-  "Default":          "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&w=1200&auto=format&fit=crop",
-};
-
 // 2. DATA: Secure Edge-Optimized Fetching with React cache()
 const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
   try {
@@ -60,13 +51,12 @@ const getBlogs = cache(async (category?: string): Promise<Blog[]> => {
     const rawBlogs = rows.map((data: any) => {
       const rawDate = data.publishedAt || data.createdAt || new Date();
       const safeDate = rawDate instanceof Date ? rawDate.toISOString() : new Date(rawDate).toISOString();
-      const safeCategory = data.category || "Default";
       return {
         id: data.id,
         ...data,
         publishedAt: safeDate,
         createdAt:   safeDate,
-        coverImage:  data.coverImage || DEFAULT_IMAGES[safeCategory] || DEFAULT_IMAGES["Default"],
+        coverImage:  resolveCover(data.coverImage, data.category, data.slug, data.title),
       } as Blog;
     });
 

@@ -16,6 +16,7 @@ import Image from "next/image";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import { generateRankMetadata, serializeJsonLd } from "@/lib/rankEngine";
 import { Share2, ArrowRight, ShieldCheck, Building2, ArrowUpRight } from "lucide-react";
+import { resolveCover } from "@/lib/cover";
 
 // ── 1. TECHNICAL SEO & EDGE CACHING ──────────────────────────────────────────
 // ISR: announcements change only when an admin publishes one, and that action
@@ -26,7 +27,9 @@ import { Share2, ArrowRight, ShieldCheck, Building2, ArrowUpRight } from "lucide
 // its empty state and the next request after the window re-renders.
 export const revalidate = 300;
 const BASE_URL = getBaseUrl();
-const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=1200&auto=format&fit=crop";
+function announcementCover(post: { coverImage?: string | null; category?: string | null; slug?: string | null; title?: string | null }): string {
+  return resolveCover(post.coverImage, post.category, post.slug, post.title);
+}
 
 // ── 2. METADATA: PROGRAMMATIC SEO ────────────────────────────────────────────
 export async function generateMetadata(): Promise<Metadata> {
@@ -90,7 +93,7 @@ async function getAnnouncements() {
 
 export default async function AnnouncementsPage() {
   const announcements = await getAnnouncements();
-  
+
   // Split data into "Featured" (Newest) and "Grid" (Older)
   const featuredPost = announcements.length > 0 ? announcements[0] : null;
   const gridPosts = announcements.length > 1 ? announcements.slice(1) : [];
@@ -119,20 +122,20 @@ export default async function AnnouncementsPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(collectionSchema) }} />
-      
+
       {/* ── 5. UI/UX: CITIVISER CORPORATE THEME + EDITORIAL GRID ── */}
       <main className="min-h-screen bg-[#f8fafc] pb-32" itemScope itemType="https://schema.org/CollectionPage">
-        
+
         {/* CORPORATE HERO SECTION */}
         <header className="bg-slate-900 border-b border-slate-800 pt-24 pb-20 px-6 md:px-12 relative overflow-hidden">
           <div className="absolute top-0 left-0 w-full h-full opacity-10 pointer-events-none" style={{ backgroundImage: "radial-gradient(circle at center, rgba(255,255,255,0.2) 2px, transparent 2px)", backgroundSize: "32px 32px" }} />
-          
+
           <div className="max-w-[1400px] mx-auto relative z-10 text-center md:text-left flex flex-col md:flex-row items-center justify-between gap-8">
             <div>
               <div className="w-16 h-16 bg-[#0A4D92]/20 rounded-2xl flex items-center justify-center mb-6 border border-[#0A4D92]/30 shadow-inner mx-auto md:mx-0">
                 <Building2 className="w-8 h-8 text-blue-400" />
               </div>
-              <h1 
+              <h1
                 className="text-4xl md:text-6xl font-black text-white tracking-tight mb-4"
                 itemProp="name"
               >
@@ -146,7 +149,7 @@ export default async function AnnouncementsPage() {
         </header>
 
         <div className="max-w-[1400px] mx-auto px-6 md:px-12 -mt-8 relative z-20">
-          
+
           {/* TRUST SIGNAL BANNER */}
           <div className="bg-white rounded-2xl shadow-xl shadow-blue-900/5 border border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between mb-16 gap-4">
             <div className="flex items-center gap-3">
@@ -172,13 +175,13 @@ export default async function AnnouncementsPage() {
             <section aria-label="Featured Announcement" className="mb-20">
               <div className="bg-white rounded-panel p-4 lg:p-6 shadow-sm border border-slate-200 hover:shadow-xl hover:border-[#0A4D92]/30 transition-all duration-500 group">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-stretch">
-                  
+
                   {/* Hero Image */}
                   <Link href={`/blog/${featuredPost.slug}`} className="relative aspect-[4/3] lg:aspect-auto w-full rounded-3xl overflow-hidden bg-slate-100 block h-full min-h-[300px]">
-                    <Image 
-                      src={featuredPost.coverImage || FALLBACK_IMAGE} 
-                      alt={featuredPost.title} 
-                      fill 
+                    <Image
+                      src={announcementCover(featuredPost)}
+                      alt={featuredPost.title}
+                      fill
                       priority
                       className="object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
                       sizes="(max-width: 1024px) 100vw, 50vw"
@@ -197,7 +200,7 @@ export default async function AnnouncementsPage() {
                     </div>
 
                     <Link href={`/blog/${featuredPost.slug}`} className="block">
-                      <h2 
+                      <h2
                         className="text-3xl md:text-5xl font-black text-slate-900 tracking-tight leading-[1.1] mb-6 group-hover:text-[#0A4D92] transition-colors"
                         itemProp="headline"
                       >
@@ -232,7 +235,7 @@ export default async function AnnouncementsPage() {
               <h3 className="text-2xl font-black text-slate-900 mb-10 pb-4 border-b border-slate-200 tracking-tight">
                 More Updates
               </h3>
-              
+
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
                 {gridPosts.map((post) => {
                   const isoDate = getIsoDate(post.publishedAt || post.createdAt);
@@ -240,18 +243,18 @@ export default async function AnnouncementsPage() {
 
                   return (
                     <div key={post.id} className="group flex flex-col h-full bg-white rounded-3xl p-4 shadow-sm border border-slate-100 hover:shadow-lg hover:border-[#0A4D92]/20 transition-all duration-300">
-                      
+
                       {/* Grid Image */}
                       <Link href={`/blog/${post.slug}`} className="relative aspect-[4/3] w-full rounded-2xl overflow-hidden bg-slate-100 mb-5 block">
-                        <Image 
-                          src={post.coverImage || FALLBACK_IMAGE} 
-                          alt={post.title} 
-                          fill 
+                        <Image
+                          src={announcementCover(post)}
+                          alt={post.title}
+                          fill
                           className="object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
                           sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         />
                       </Link>
-                      
+
                       {/* Grid Content */}
                       <div className="flex flex-col flex-grow px-2 pb-2">
                         <div className="flex items-center justify-between mb-3">
@@ -262,7 +265,7 @@ export default async function AnnouncementsPage() {
                             {displayDate}
                           </time>
                         </div>
-                        
+
                         <Link href={`/blog/${post.slug}`} className="block flex-grow">
                           <h2 className="text-xl font-black text-slate-900 tracking-tight leading-snug mb-3 group-hover:text-[#0A4D92] transition-colors line-clamp-2" itemProp="headline">
                             {post.title}

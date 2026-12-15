@@ -19,7 +19,7 @@ vi.mock("@/lib/authCookies", () => ({
   getBootstrapAdminEmail: mocks.getBootstrapAdminEmail,
 }));
 
-import { requireApiAuth, requireAuth } from "./auth";
+import { AuthError, requireAdmin, requireApiAuth, requireAuth } from "./auth";
 
 const claims = {
   sub: "supabase-user-123",
@@ -121,5 +121,47 @@ describe("canonical profile synchronization", () => {
       isAdmin: true,
       isHost: true,
     }));
+  });
+
+  it("accepts a verified app_metadata admin claim", async () => {
+    mocks.getServerClaims.mockResolvedValue({
+      ...claims,
+      app_metadata: { role: "admin" },
+    });
+    await expect(requireAdmin()).resolves.toMatchObject({ isAdmin: true, role: "admin" });
+  });
+
+  it("rejects an ordinary verified customer from requireAdmin", async () => {
+    await expect(requireAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("rejects a user_metadata role or isAdmin flag", async () => {
+    mocks.getServerClaims.mockResolvedValue({
+      ...claims,
+      user_metadata: { ...claims.user_metadata, role: "admin", isAdmin: true },
+    });
+    await expect(requireAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("rejects an unverified bootstrap email", async () => {
+    mocks.getServerClaims.mockResolvedValue({ ...claims, email_verified: false });
+    mocks.isBootstrapAdmin.mockReturnValue(false);
+    await expect(requireAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("rejects a missing or invalid session before any profile write", async () => {
+    mocks.getServerClaims.mockResolvedValue(null);
+    await expect(requireAdmin()).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+    expect(mocks.ensureUserRow).not.toHaveBeenCalled();
+  });
+
+  it("fails closed for an admin when the profile mirror fails", async () => {
+    mocks.isBootstrapAdmin.mockReturnValue(true);
+    mocks.ensureUserRow.mockRejectedValue(Object.assign(new Error("db down"), { code: "57P01" }));
+    await expect(requireAdmin()).rejects.toMatchObject({ code: "PROFILE_SYNC_UNAVAILABLE" });
+  });
+
+  it("uses a typed AuthError for unauthorized callers", async () => {
+    await expect(requireAdmin()).rejects.toBeInstanceOf(AuthError);
   });
 });

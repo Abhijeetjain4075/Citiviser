@@ -115,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const configured = isSupabaseConfigured();
   const [session, setSession] = useState<Session>(null);
   const [loading, setLoading] = useState(!!supabase);
+  const [serverIsAdmin, setServerIsAdmin] = useState(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -169,10 +170,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const supabaseUser = (session as any)?.user ?? null;
   const user         = wrap(supabaseUser);
   const claimRole = deriveRole(supabaseUser);
-  // Browser privilege state is derived exclusively from verified Supabase app_metadata.
-  const role = claimRole;
-  const isAdmin      = role === "admin";
-  const isHost       = role === "host" || isAdmin;
+  const claimIsAdmin = claimRole === "admin";
+
+  // Bootstrap administrators have no app_metadata.role. Ask the server to
+  // verify the session and ADMIN_EMAIL policy; never trust a client flag.
+  useEffect(() => {
+    if (!user || claimIsAdmin) {
+      setServerIsAdmin(false);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/auth/admin-status", { credentials: "include", cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) setServerIsAdmin(data?.isAdmin === true);
+      })
+      .catch(() => {
+        if (!cancelled) setServerIsAdmin(false);
+      });
+    return () => { cancelled = true; };
+  }, [user?.id, claimIsAdmin]);
+
+  const isAdmin      = claimIsAdmin || (!!user && serverIsAdmin);
+  const isHost       = claimRole === "host" || isAdmin;
+  const role: Role | null = isAdmin ? "admin" : claimRole;
 
   const loginGoogle = async (next = "/") => {
     if (!supabase) {
