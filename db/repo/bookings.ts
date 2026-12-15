@@ -2,7 +2,7 @@
 import { and, desc, eq, isNull, sql, inArray, type SQL } from "drizzle-orm";
 import type { BookingStatus, LeadStatus } from "@/types";
 import { getDb } from "../client";
-import { bookings, leads, venues, pipelineSaves } from "../schema";
+import { bookings, leads, venues, pipelineSaves, utrLedger } from "../schema";
 import { generateId } from "@/lib/id";
 import { calcBookingAmounts } from "@/lib/utils";
 import { PLATFORM_ADVANCE_PERCENTAGE } from "@/lib/bookingPolicy";
@@ -279,6 +279,11 @@ export async function updateBookingAmount(bookingId: string, totalAmount: number
 
 export async function hardDeleteBooking(id: string) {
   const db = getDb();
+  // utr_ledger.booking_id is ON DELETE RESTRICT, so a booking that has a
+  // submitted UTR cannot be removed until its ledger row is gone. Remove
+  // dependent ledger rows first; notifications.booking_id is ON DELETE SET
+  // NULL and is handled by the database.
+  await db.delete(utrLedger).where(eq(utrLedger.bookingId, id));
   await db.delete(bookings).where(eq(bookings.id, id));
 }
 
