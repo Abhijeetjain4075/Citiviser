@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
+import { AUTH_COOKIE_OPTIONS, isBootstrapAdmin } from "@/lib/authCookies";
 import { isKnownCityRouteSlug } from "@/lib/cityRouteAllowlist";
 import { getBaseUrl } from "@/lib/site";
 
@@ -155,9 +155,7 @@ export async function proxy(req: NextRequest) {
   const appMetadata = claims?.app_metadata as { role?: string } | undefined;
   const claimEmail = typeof claims?.email === "string" ? claims.email : null;
   const claimEmailVerified = claims?.email_verified === true;
-  const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-  const isAdmin = appMetadata?.role === "admin" ||
-    (!!adminEmail && !!claimEmail && claimEmail.trim().toLowerCase() === adminEmail && claimEmailVerified);
+  const isAdmin = appMetadata?.role === "admin" || isBootstrapAdmin(claimEmail, claimEmailVerified);
 
   if (requiresAdmin && (!claims || !isAdmin)) return loginRedirect();
   if (requiresAuth && !claims) return loginRedirect();

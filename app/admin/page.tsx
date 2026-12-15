@@ -201,6 +201,7 @@ async function deleteBlog(formData: FormData) {
 }
 
 export default async function AdminDashboard() {
+  await verifySuperAdmin();
   const data = await getGodModeData();
   // Server actions are module-level "use server" functions, so the UI can
   // reference them directly in form actions. No function props cross a

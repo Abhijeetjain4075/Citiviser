@@ -23,7 +23,7 @@ export default function BlogCard({ blog, headingLevel = 3 }: { blog: Blog; headi
   const safeDate = getSafeDate(blog.publishedAt || blog.createdAt);
   const authorName = blog.authorName || "Citiviser Team";
   const authorInitial = authorName.charAt(0).toUpperCase();
-  const cover = resolveCover(blog.coverImage, blog.category, blog.slug);
+  const cover = resolveCover(blog.coverImage, blog.category, blog.slug, blog.title);
 
   return (
     // 1. TECHNICAL SEO & ASO + 6. VEO & CRO

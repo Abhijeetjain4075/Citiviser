@@ -169,7 +169,7 @@ const getBlog = cache(async (slug: string): Promise<ExtendedBlog | null> => {
     id: data.id,
     publishedAt: getSafeDate(data.publishedAt || data.createdAt),
     updatedAt: getSafeDate(data.updatedAt || data.createdAt),
-    coverImage: resolveCover(data.coverImage, data.category, data.slug),
+    coverImage: resolveCover(data.coverImage, data.category, data.slug, data.title),
   } as unknown as ExtendedBlog;
 });
 

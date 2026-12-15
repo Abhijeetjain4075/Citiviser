@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import Groq from "groq-sdk";
 import { verifyBlog } from "@/lib/groq";
 import { createBlog } from "@/db/repo/blogs";
+import { resolveCover } from "@/lib/cover";
 import * as RankEngine from "@/lib/rankEngine";
 import { checkCronAuth } from "@/lib/cronAuth";
 import { toActionError } from "@/lib/actionErrors";
@@ -184,12 +185,15 @@ export async function GET(request: Request) {
   // Never auto-publish generated copy. Queue for a human. Live blogs should be worth reading.
   const finalStatus       = "pending";
 
-  // ── 5. VISUAL SEO & IMAGE GENERATION ──
-  const safePrompt        = (verifiedBlogData.imagePrompt ?? "elegant event venue").replace(/[^a-zA-Z0-9 ]/g, "").trim().split(" ").slice(0, 6).join(" ");
-  const visualAesthetic   = "luxury architectural interior photography, elegant Indian event space, cinematic lighting, NO TEXT, NO PEOPLE";
-  const encodedPrompt     = encodeURIComponent(`${safePrompt}, ${visualAesthetic}`);
-  const seed              = Math.floor(Math.random() * 100000);
-  const dynamicCoverImage = `https://gen.pollinations.ai/image/${encodedPrompt}?width=1200&height=630&model=flux&seed=${seed}`;
+  // ── 5. VISUAL SEO: DETERMINISTIC HONEST PLACEHOLDER ──
+  // No random runtime image API. A human must replace this with a verified,
+  // rights-cleared cover before publication.
+  const dynamicCoverImage = resolveCover(
+    null,
+    verifiedBlogData.category,
+    verifiedBlogData.title,
+    verifiedBlogData.title,
+  );
 
   // ── 6. ATOMIC DATABASE PUBLISH (Postgres via Drizzle) ──
 

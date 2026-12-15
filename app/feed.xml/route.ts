@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getBaseUrl } from "@/lib/site";
 import { listPublishedBlogs } from '@/db/repo/blogs';
 import { listVenues } from '@/db/repo/venues';
+import { resolveCover } from '@/lib/cover';
 
 // ISR: the feed is polled by feed readers and crawlers, not by people, so the
 // traffic scales with machine attention. One build per 10 minutes serves every
@@ -137,7 +138,10 @@ export async function GET() {
         author: b.authorName || 'Citiviser Editorial',
         category: b.category || 'Event Planning',
         description: b.excerpt || b.title || '',
-        image: b.coverImage || `${baseUrl}/logo.png`
+        image: (() => {
+          const cover = resolveCover(b.coverImage, b.category, b.slug, b.title);
+          return cover.startsWith("/") ? `${baseUrl}${cover}` : cover;
+        })()
       });
     });
 
