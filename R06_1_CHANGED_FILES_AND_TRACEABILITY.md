@@ -54,6 +54,10 @@
 - `R06_1_CHANGED_FILES_AND_TRACEABILITY.md`
 - `R06_1_FINAL_ACCEPTANCE_MATRIX.md`
 
+## Follow-up rollout plan (documentation only)
+
+- `R06_1_PRODUCTION_ROLLOUT_AND_ROLLBACK_PLAN.md` (added after CI run `#1046`; describes the owner-approved rollout, pending `0007`–`0011` migrations, backup/restore rehearsal, rollback options, and post-deploy verification checklist; not executed).
+
 ## Unchanged / not modified
 
 - `main` branch (`499880e`) unchanged.
