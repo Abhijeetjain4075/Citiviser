@@ -253,6 +253,10 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
         run: npm test -- db/schema.integration.test.ts
+      - name: Booking and venue concurrency experiments
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: npm test -- db/concurrency.integration.test.ts
   # The whole browser suite gates every push. It runs against a seeded
   # PostgreSQL database and the local Supabase Auth stub, because the smoke,
   # accessibility and device suites assert seeded inventory states, and the
