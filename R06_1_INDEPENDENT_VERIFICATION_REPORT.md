@@ -93,6 +93,13 @@ Observed 2026-12-16 via HTTPS; no mutation, no auth bypass, no secret values rea
 - Local Chromium E2E browser suite (not run locally; CI E2E on exact branch commit recorded separately).
 - Local PostgreSQL is 19.0 beta, not the CI PG16/PG17 versions.
 
+## 6a. Exact-branch CI verification
+
+- Workflow run `#1046` (id `49828447680`) on branch `r06.1-corrective-2026-12-16`, head `fb8bb9c5cf5e4949e21837ec38e73f9dd95cc480`, completed **success** (15:07:44Z–15:10:43Z).
+- Jobs: `validate` success; `Migration contract (PostgreSQL 16)` success; `Migration contract (PostgreSQL 17)` success; `Full schema replay (PostgreSQL 16)` success (includes schema + concurrency tests); `End-to-end suite` success.
+- Vercel auto-created preview `dpl_DR9JqnfP25fHkrLgMhGmeLnMuUsz` (READY/STAGED, target null) for this push; preview isolation is not approved.
+- Remote `main` remained `499880ebf7a86f2bb2f6c43e36c115d3038cb459`.
+
 ## 7. Independent conclusion
 
 The corrective branch materially fixes the code-level R-06.1 findings and has reproducible local and real-database evidence. It is **not** production-released or production-approved: production state, credentials, owner approvals, backup/restore, and platform settings remain outside this run's authority.

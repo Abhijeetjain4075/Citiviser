@@ -47,4 +47,16 @@ Final workflow run identifier, conclusion, and job breakdown on report commit/br
 
 ### Addendum — CI run result on pushed branch
 
-_Pending push and workflow completion; this section is finalized before handover._
+- **Workflow run:** CI `#1046`, id `49828447680`, event `push`, branch `r06.1-corrective-2026-12-16`, head commit `fb8bb9c5cf5e4949e21837ec38e73f9dd95cc480` (includes code commit `2006477` plus the 16 reports).
+- **Timing:** created `2026-12-16T15:07:44Z`, completed `2026-12-16T15:10:43Z` (about 3 minutes), attempt 1.
+- **Conclusion:** **success**.
+- **Jobs:**
+  - `validate` — completed, **success** (16 steps: audits, coverage unit tests, lint, type-check, build, audit gate).
+  - `Migration contract (PostgreSQL 16)` — completed, **success** (8 steps).
+  - `Migration contract (PostgreSQL 17)` — completed, **success** (8 steps).
+  - `Full schema replay (PostgreSQL 16)` — completed, **success** (15 steps, including `db/schema.integration.test.ts` and the new `db/concurrency.integration.test.ts` step).
+  - `End-to-end suite (seeded PostgreSQL, auth stub, lead + booking)` — completed, **success** (17 steps, full Playwright browser suite).
+- **`main` unchanged:** remote `refs/heads/main` still `499880ebf7a86f2bb2f6c43e36c115d3038cb459`.
+- **Remote branch:** `fb8bb9c5cf5e4949e21837ec38e73f9dd95cc480` at CI completion.
+- **Vercel preview auto-created by branch push:** `dpl_DR9JqnfP25fHkrLgMhGmeLnMuUsz` for `r06.1-corrective-2026-12-16` at `fb8bb9c`, state READY, substate STAGED, target `null`, URL alias `citiviser-git-r061-corr-048536-abhijeet-jains-projects-6ef9200f.vercel.app`. This preview was created automatically by Vercel's Git integration, not by an explicit PR or deploy action. Preview isolation is still not approved; no production data was intentionally written. DATABASE_URL remained observed production-only.
+- A subsequent documentation-only addendum commit carries the CI result into these reports and uses `[skip ci]` to avoid re-running the already-passed workflow; it changes no code, tests, workflow, or configuration.

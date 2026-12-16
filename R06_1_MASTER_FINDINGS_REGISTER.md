@@ -56,11 +56,11 @@
 | F-027 | Partial / owner-blocked | Production grants/RLS unchanged; migration `0010` pending. |
 | F-028 | Verification Gap | No authenticated owner session on production; anonymous `/admin` 307 and admin-status 401 observed again. |
 | F-029 | Partial | Production still serves placeholder journal covers; 121 covers still missing genuine art. |
-| F-030 | Closed on branch (pending CI result) | Local audits exit 0; branch-scoped CI added; final CI result in `R06_1_CI_DEPENDENCY_AND_RELEASE_REPORT.md`. |
+| F-030 | Closed on branch | Local audits exit 0; branch CI run `#1046` at `fb8bb9c` passed validate/audit gates, migration contracts, schema replay with concurrency, and E2E. |
 | F-031 | Reclassified/superseded by F-044 | R-06 soft-delete ledger rewrite replaced by archive-preserving behavior; branch unit + real PG tests pass. |
 | F-032–F-035 | Closed on branch | Preserved; admin tests updated and passing. |
 | F-036 | Partial / owner-blocked | Verified email claim now required for bootstrap; hard-coded fallback and legacy aliases remain until owner confirms env/policy. |
-| F-037 | Partially closed | Local PG19 schema + concurrency tests now run; PG16/17 CI and browser E2E awaited on branch. |
+| F-037 | Closed on branch for CI matrix | Local PG19 schema + concurrency tests passed; CI run `#1046` passed PG16/17 migration contracts, PG16 schema replay + concurrency tests, and PG16 browser E2E. Local PG16/17 binary still absent. |
 | F-038 | Open (data/product owner) | Production `/api/venues?limit=1` empty; sitemap 131 URLs, 0 venue detail confirmed again. |
 | F-039 | Open (owner action) | `main` remains unprotected. |
 | F-040 | Verification Gap | Runtime log sample still insufficient for historical error groups. |

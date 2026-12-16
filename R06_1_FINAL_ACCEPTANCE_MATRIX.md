@@ -4,14 +4,14 @@
 **Branch:** `r06.1-corrective-2026-12-16`
 **Base:** `44dd23f`
 **Code commit:** `20064770d3c4600b8b71b4a78a82a186b5b408ce`
-**Report commit:** follow-up commit on same branch (`R06_1_*` files)
+**Report commit / CI head:** `fb8bb9c5cf5e4949e21837ec38e73f9dd95cc480` (`R06_1_*` files); CI run `#1046` (id `49828447680`) concluded **success** on this commit.
 **Production at:** `499880e` (`dpl_A6Lv8E3scoQGDGm4fHrByJuktvpP`)
 
 ## Overall release decision
 
 **ENGINEERING ACCEPTANCE — NOT PRODUCTION APPROVED**
 
-The corrective code and local/real-DB checks pass; the exact-branch CI gate is recorded in `R06_1_CI_DEPENDENCY_AND_RELEASE_REPORT.md`. Production release authority, backup/restore, schema convergence, Supabase settings, authenticated admin verification, and owner approvals remain outstanding.
+The isolated code, local/real-DB checks, and branch CI gates pass (run `#1046` on `fb8bb9c`: validate, migration-contract PG16/PG17, schema-replay PG16 including concurrency tests, E2E PG16 — all success). Production release authority, backup/restore, schema convergence, Supabase settings, authenticated admin verification, and owner approvals remain outstanding.
 
 ## Gate matrix
 
@@ -38,7 +38,7 @@ The corrective code and local/real-DB checks pass; the exact-branch CI gate is r
 | Dependency audits | prod moderate + full high exit 0 | PASS |
 | Local PG replay | 12 migrations, 7/7 schema tests | PASS (PG19 beta) |
 | Local concurrency experiments | 4/4 pass | PASS (PG19 beta) |
-| Exact-branch CI (PG16/17, E2E) | branch workflow trigger added; final result in CI report addendum | PENDING/SEE CI REPORT |
+| Exact-branch CI (PG16/17, E2E) | run `#1046` id `49828447680` on `fb8bb9c`; all 5 jobs success (validate, migration-contract PG16/PG17, schema-replay PG16 incl. concurrency, E2E PG16) | PASS (isolated branch) |
 | Production health/public smoke | 200 health, public routes 200, sitemap 131 | PASS (read-only) |
 | Production DB schema convergence (F-025) | no prod credentials; migrations pending | BLOCKED (owner/DBA) |
 | Backup/PITR/restore (F-026) | backups empty, PITR off | BLOCKED (owner) |
@@ -49,7 +49,7 @@ The corrective code and local/real-DB checks pass; the exact-branch CI gate is r
 | Public venue catalogue (F-038) | `/api/venues` empty; 0 venue sitemap URLs | BLOCKED (product/data) |
 | Supabase Auth/TLS/network (F-022–F-024) | no owner console access | BLOCKED (owner) |
 | Branch protection on `main` (F-039) | unprotected | BLOCKED (owner) |
-| Preview isolation | preview auto-created for R-06 branch; DATABASE_URL production-only observed; full env target audit incomplete | BLOCKED / NOT APPROVED |
+| Preview isolation | previews auto-created for R-06 branch and R-06.1 branch (`dpl_DR9Jqnf...` at `fb8bb9c`); DATABASE_URL production-only observed; full env target audit incomplete | BLOCKED / NOT APPROVED |
 | Production release | not authorized; not merged/deployed | NOT DONE |
 
 ## Honest boundary

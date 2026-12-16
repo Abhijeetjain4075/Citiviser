@@ -7,12 +7,13 @@
 **Corrective code commit:** `20064770d3c4600b8b71b4a78a82a186b5b408ce`
 **`main` observed at:** `499880ebf7a86f2bb2f6c43e36c115d3038cb459` (not changed by this work)
 **Production deployment observed:** `dpl_A6Lv8E3scoQGDGm4fHrByJuktvpP` at `499880e`, READY, target `production`, promoted.
+**Report commit / CI head:** `fb8bb9c5cf5e4949e21837ec38e73f9dd95cc480` (CI run `#1046`, id `49828447680`: all 5 jobs success).
 
 ## Final release decision
 
 **ENGINEERING ACCEPTANCE — NOT PRODUCTION APPROVED**
 
-Reason: the corrective code, local checks, real-PostgreSQL integrity experiments, and branch CI evidence address the R-06.1 code-level findings without touching production. Production release authority and several owner/database/recovery/runtime prerequisites remain outstanding. See `R06_1_FINAL_ACCEPTANCE_MATRIX.md` and the CI report for the exact final CI run state.
+Reason: the corrective code, local checks, real-PostgreSQL integrity experiments, and isolated branch CI gates pass (run `#1046`: all 5 jobs success), addressing the R-06.1 code-level findings without touching production. Production release authority and several owner/database/recovery/runtime prerequisites remain outstanding. See `R06_1_FINAL_ACCEPTANCE_MATRIX.md` and `R06_1_CI_DEPENDENCY_AND_RELEASE_REPORT.md`.
 
 ## What was done
 
@@ -49,6 +50,7 @@ Reason: the corrective code, local checks, real-PostgreSQL integrity experiments
 | `db/schema.integration.test.ts` with DB | 7/7 passed |
 | `db/concurrency.integration.test.ts` with DB | 4/4 passed (8 race rounds, venue archive, unique slot index, amount-edit serialization) |
 | Production read-only smoke | health 200 `ok:true`, version `499880e`, PostgreSQL latency 4 ms; public routes 200; sitemap 131 URLs, 0 venue detail |
+| Branch CI run `#1046` at `fb8bb9c` | **success** — validate, migration-contract PG16 & PG17, schema-replay PG16 (schema + concurrency tests), E2E PG16; completed 15:10:43Z |
 
 ## Limits and blockers
 
@@ -56,7 +58,7 @@ Reason: the corrective code, local checks, real-PostgreSQL integrity experiments
 - Backup list is empty, PITR is off, and no restore rehearsal is possible (F-026).
 - Production is still at `499880e` with `0007`–`0011` pending and historical schema drift (F-025) and RLS/grant work (F-027) unconverged.
 - Authenticated owner `/admin` session is unavailable; production admin authorization remains a verification gap (F-028).
-- Vercel automatically created a preview deployment for the R-06 branch push (`dpl_F1HiGbUVbdUFHEcv6vLU6SW4Dsok`, target null, READY/STAGED) at `44dd23f`; preview-env isolation is not fully approved (DATABASE_URL target observed as production-only, but full env-target audit was truncated). Therefore no Draft PR was created.
+- Vercel automatically created a preview deployment for the R-06 branch push (`dpl_F1HiGbUVbdUFHEcv6vLU6SW4Dsok`, target null, READY/STAGED) at `44dd23f`, and for the R-06.1 branch push at `fb8bb9c` (`dpl_DR9JqnfP25fHkrLgMhGmeLnMuUsz`, READY/STAGED, target null). Preview-env isolation is not fully approved (DATABASE_URL target observed as production-only, but full env-target audit was truncated). No Draft PR was created.
 - The local PostgreSQL is 19.0 beta; CI PG16/PG17 remains the authoritative version matrix.
 - 121 Journal articles still lack genuine covers (F-029); Cloudinary signed upload remains owner action (F-021).
 - `main` branch protection is still absent (F-039).

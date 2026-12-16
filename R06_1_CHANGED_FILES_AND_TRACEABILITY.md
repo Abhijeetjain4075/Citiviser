@@ -5,7 +5,7 @@
 **Base:** `44dd23f79f27fb56fc94fff9798a31a846d1c98c`
 **Corrective code commit:** `20064770d3c4600b8b71b4a78a82a186b5b408ce`
 **Code diff size:** 20 files changed, 1344 insertions(+), 175 deletions(-).
-Reports are committed in a follow-up commit on the same branch (list below).
+**Reports commit / CI head:** `fb8bb9c5cf5e4949e21837ec38e73f9dd95cc480` (CI run `#1046`: all 5 jobs success). A later doc-only addendum records the CI result and is marked `[skip ci]`.
 
 ## Code and test changes
 
