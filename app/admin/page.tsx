@@ -17,13 +17,23 @@ import {
   Megaphone, MapPin, type LucideIcon
 } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
-import { isNull, sql } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { eq, isNull, sql } from "drizzle-orm";
+import { getDb, dbAtomic } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
 import { createBlog, hardDeleteBlog } from "@/db/repo/blogs";
-import { createVenue, updateVenue, hardDeleteVenue } from "@/db/repo/venues";
+import { createVenue, hardDeleteVenue } from "@/db/repo/venues";
 import { updateBookingStatus, updateBookingAmount, hardDeleteBooking } from "@/db/repo/bookings";
+import { auditTx } from "@/lib/audit";
+import { BookingPolicyError } from "@/lib/bookingStateMachine";
 import type { VenueCategory, BlogCategory } from "@/types";
+
+/** Safe, user-facing validation error for privileged admin forms. */
+class AdminInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AdminInputError";
+  }
+}
 
 export const dynamic = "force-dynamic";
 
@@ -75,8 +85,15 @@ async function getGodModeData(): Promise<AdminData> {
       // NOTE: former AI-settings/guidelines controls removed 2026-09-26 —
       // they only console.logged (no backing store, no consumers).
     };
-  } catch {
-    return { venues: [], bookings: [], blogs: [] };
+  } catch (err) {
+    // F-049: never present a failed query as an empty dashboard. Log only
+    // safe diagnostic metadata with a correlation id, and fail visibly.
+    const correlationId = crypto.randomUUID();
+    console.error("[admin:getGodModeData] failed", {
+      correlationId,
+      errorName: err instanceof Error ? err.name : "UnknownError",
+    });
+    throw new Error(`Admin data is temporarily unavailable. Reference: ${correlationId}`);
   }
 }
 
@@ -120,7 +137,7 @@ async function processAndUploadFile(file: File, folder: string): Promise<string 
 
 
 async function quickAddVenue(formData: FormData) {
-  "use server"; const seeder = await verifySuperAdmin();
+  "use server"; await verifySuperAdmin();
   const propertyName = String(formData.get("propertyName") ?? "").trim();
   const city = String(formData.get("city") ?? "").trim();
   const category = (formData.get("category") as string) || "Banquet Hall";
@@ -133,11 +150,13 @@ async function quickAddVenue(formData: FormData) {
   if (city.length > 80) throw new Error("City name is too long.");
   if (!Number.isFinite(price) || price < 0) throw new Error("Venue price must be a non-negative number.");
   try {
-    // ownerUid must be a real users.id (FK): seed rows belong to the
-    // seeding admin until a real host claims them via adminResetVenueClaim.
+    // F-047: administrative seed records have no genuine host owner. ownerUid
+    // stays null and status stays "unclaimed" until a real claim is approved.
+    // ownerEmail is contact metadata only, not ownership evidence.
     await createVenue({
       propertyName,
-      ownerUid:   seeder.uid,
+      ownerUid:   null,
+      status:     "unclaimed",
       propertyType,
       price,
       city:       city || undefined,
@@ -152,16 +171,36 @@ async function quickAddVenue(formData: FormData) {
 }
 
 async function quickEditVenuePrice(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const venueId = String(formData.get("venueId") ?? "");
   const amount = Number(formData.get("price"));
   if (!venueId || !Number.isFinite(amount) || amount < 0) {
-    throw new Error("Venue price must be a non-negative number.");
+    throw new AdminInputError("Venue price must be a non-negative number.");
   }
   try {
-    await updateVenue(venueId, { price: String(amount) });
+    await dbAtomic(async (tx) => {
+      const rows = await tx
+        .select({ id: venues.id, price: venues.price, deletedAt: venues.deletedAt })
+        .from(venues)
+        .where(eq(venues.id, venueId))
+        .limit(1)
+        .for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt) throw new AdminInputError("Venue not found.");
+      await tx
+        .update(venues)
+        .set({ price: String(amount), updatedAt: new Date() })
+        .where(eq(venues.id, venueId));
+      await auditTx(tx, {
+        actor: { uid: admin.uid, email: admin.email ?? undefined },
+        action: "venue.price",
+        target: { type: "venue", id: venueId },
+        metadata: { before: venue.price, after: String(amount) },
+      });
+    });
   } catch (err: unknown) {
     console.error("[admin:quickEditVenuePrice]", err);
+    if (err instanceof AdminInputError) throw err;
     throw new Error("Could not update venue price.");
   }
   revalidatePath("/admin"); revalidatePath("/");
@@ -173,48 +212,125 @@ async function quickEditVenuePrice(formData: FormData) {
 const VENUE_STATUSES = ["pending", "published", "rejected", "inactive"] as const;
 
 async function setVenueStatus(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const venueId = String(formData.get("venueId") ?? "");
   const requested = String(formData.get("status") ?? "");
   if (!venueId || !(VENUE_STATUSES as readonly string[]).includes(requested)) return;
   const status = requested as (typeof VENUE_STATUSES)[number];
-  try { await updateVenue(venueId, { status }); } catch (err: unknown) {
+  const reason = String(formData.get("reason") ?? "").trim() || `Administrator set venue status to ${status}`;
+  try {
+    await dbAtomic(async (tx) => {
+      const rows = await tx
+        .select({ id: venues.id, status: venues.status, ownerUid: venues.ownerUid, deletedAt: venues.deletedAt })
+        .from(venues)
+        .where(eq(venues.id, venueId))
+        .limit(1)
+        .for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt) throw new AdminInputError("Venue not found.");
+      // F-047: publication requires a genuine host owner. An admin-owned seed
+      // cannot be published. Publication approval does not set verified.
+      if (status === "published" && (!venue.ownerUid || venue.ownerUid === admin.uid)) {
+        throw new AdminInputError("Venue cannot be published until a genuine host claim is approved.");
+      }
+      await tx.update(venues).set({ status, updatedAt: new Date() }).where(eq(venues.id, venueId));
+      await auditTx(tx, {
+        actor: { uid: admin.uid, email: admin.email ?? undefined },
+        action: "venue.status",
+        target: { type: "venue", id: venueId },
+        metadata: { before: venue.status, after: status, reason },
+      });
+    });
+  } catch (err: unknown) {
     console.error("[admin:setVenueStatus]", err);
+    if (err instanceof AdminInputError) throw err;
     throw new Error("Could not update venue status.");
   }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function deleteVenue(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const venueId = String(formData.get("venueId") ?? "");
   if (!venueId) return;
-  try { await hardDeleteVenue(venueId); } catch (err: unknown) {
+  try {
+    await hardDeleteVenue(venueId, {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason: "Deleted from admin dashboard",
+    });
+  } catch (err: unknown) {
     console.error("[admin:deleteVenue]", err);
-    throw new Error("Could not delete venue. It may have dependent records.");
+    throw new Error("Could not delete venue.");
   }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function toggleVenueFeatured(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const venueId = String(formData.get("venueId") ?? "");
   const featured = String(formData.get("featured") ?? "") === "true";
   if (!venueId) return;
-  try { await updateVenue(venueId, { featured }); } catch (err: unknown) {
+  try {
+    await dbAtomic(async (tx) => {
+      const rows = await tx
+        .select({ id: venues.id, featured: venues.featured, deletedAt: venues.deletedAt })
+        .from(venues)
+        .where(eq(venues.id, venueId))
+        .limit(1)
+        .for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt) throw new AdminInputError("Venue not found.");
+      await tx.update(venues).set({ featured, updatedAt: new Date() }).where(eq(venues.id, venueId));
+      await auditTx(tx, {
+        actor: { uid: admin.uid, email: admin.email ?? undefined },
+        action: "venue.featured",
+        target: { type: "venue", id: venueId },
+        metadata: { before: venue.featured, after: featured },
+      });
+    });
+  } catch (err: unknown) {
     console.error("[admin:toggleVenueFeatured]", err);
+    if (err instanceof AdminInputError) throw err;
     throw new Error("Could not update featured flag.");
   }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function setVenueVerified(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const venueId = String(formData.get("venueId") ?? "");
   const verified = String(formData.get("verified") ?? "") === "true";
+  const reason = String(formData.get("reason") ?? "").trim();
   if (!venueId) return;
-  try { await updateVenue(venueId, { verified }); } catch (err: unknown) {
+  if (reason.length < 8) {
+    throw new AdminInputError("A verification reason with evidence is required.");
+  }
+  try {
+    await dbAtomic(async (tx) => {
+      const rows = await tx
+        .select({ id: venues.id, verified: venues.verified, ownerUid: venues.ownerUid, deletedAt: venues.deletedAt })
+        .from(venues)
+        .where(eq(venues.id, venueId))
+        .limit(1)
+        .for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt) throw new AdminInputError("Venue not found.");
+      // F-047: the verified badge requires a genuine, claimed host listing and
+      // an explicit evidence reason recorded in the audit log.
+      if (verified && (!venue.ownerUid || venue.ownerUid === admin.uid)) {
+        throw new AdminInputError("Verified status requires a genuine host-claimed venue.");
+      }
+      await tx.update(venues).set({ verified, updatedAt: new Date() }).where(eq(venues.id, venueId));
+      await auditTx(tx, {
+        actor: { uid: admin.uid, email: admin.email ?? undefined },
+        action: "venue.verified",
+        target: { type: "venue", id: venueId },
+        metadata: { before: venue.verified, after: verified, reason },
+      });
+    });
+  } catch (err: unknown) {
     console.error("[admin:setVenueVerified]", err);
+    if (err instanceof AdminInputError) throw err;
     throw new Error("Could not update verified flag.");
   }
   revalidatePath("/admin"); revalidatePath("/");
@@ -274,14 +390,19 @@ async function deleteBlog(formData: FormData) {
 const BOOKING_STATUSES = ["slot_locked", "utr_submitted", "confirmed", "completed", "cancelled", "refunded"] as const;
 
 async function setBookingStatus(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const bookingId = String(formData.get("bookingId") ?? "");
   const requested = String(formData.get("status") ?? "");
   if (!bookingId || !(BOOKING_STATUSES as readonly string[]).includes(requested)) return;
+  const reason = String(formData.get("reason") ?? "").trim();
   try {
-    await updateBookingStatus(bookingId, requested as (typeof BOOKING_STATUSES)[number]);
+    await updateBookingStatus(bookingId, requested as (typeof BOOKING_STATUSES)[number], {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason,
+    });
   } catch (err: unknown) {
     console.error("[admin:setBookingStatus]", err);
+    if (err instanceof BookingPolicyError) throw err;
     throw new Error("Could not update booking status.");
   }
   revalidatePath("/admin");
@@ -289,15 +410,22 @@ async function setBookingStatus(formData: FormData) {
 }
 
 async function updateBookingValue(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const bookingId = String(formData.get("bookingId") ?? "");
   const amount = Number(formData.get("totalAmount"));
-  if (!bookingId || !Number.isFinite(amount) || amount < 0) return;
+  if (!bookingId) throw new AdminInputError("Missing booking.");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new AdminInputError("Booking amount must be a positive number.");
+  }
+  const reason = String(formData.get("reason") ?? "").trim();
   try {
-    await updateBookingAmount(bookingId, amount);
+    await updateBookingAmount(bookingId, amount, {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason,
+    });
   } catch (err: unknown) {
     console.error("[admin:updateBookingValue]", err);
-    if (err instanceof Error) throw err;
+    if (err instanceof BookingPolicyError) throw err;
     throw new Error("Booking value update failed.");
   }
   revalidatePath("/admin");
@@ -305,12 +433,16 @@ async function updateBookingValue(formData: FormData) {
 }
 
 async function deleteBooking(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const bookingId = String(formData.get("bookingId") ?? "");
   if (!bookingId) return;
-  try { await hardDeleteBooking(bookingId); } catch (err: unknown) {
+  try {
+    await hardDeleteBooking(bookingId, {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason: "Deleted from admin dashboard",
+    });
+  } catch (err: unknown) {
     console.error("[admin:deleteBooking]", err);
-    if (err instanceof Error) throw err;
     throw new Error("Booking deletion failed.");
   }
   revalidatePath("/admin");
@@ -431,9 +563,10 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                       <input type="hidden" name="featured" value={v.featured ? "false" : "true"} />
                       <button type="submit" className="text-xs text-purple-600">{v.featured ? "Unfeature" : "Feature"}</button>
                     </form>
-                    <form action={setVenueVerified} className="inline">
+                    <form action={setVenueVerified} className="inline-flex items-center gap-1">
                       <input type="hidden" name="venueId" value={v.id} />
                       <input type="hidden" name="verified" value={v.verified ? "false" : "true"} />
+                      <input name="reason" required minLength={8} placeholder="Verification evidence" aria-label={`Verification evidence for ${v.propertyName}`} className="w-32 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-indigo-600">{v.verified ? "Unverify" : "Verify"}</button>
                     </form>
                     <form action={deleteVenue} className="inline">
@@ -471,11 +604,13 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                           <option key={status} value={status}>{status}</option>
                         ))}
                       </select>
+                      <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Status change reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-blue-600">Save status</button>
                     </form>
                     <form action={updateBookingValue} className="inline flex items-center gap-1">
                       <input type="hidden" name="bookingId" value={b.id} />
-                      <input type="number" name="totalAmount" defaultValue={Number(b.totalAmount)} className="w-24 border rounded p-1 text-xs" />
+                      <input type="number" name="totalAmount" defaultValue={Number(b.totalAmount)} step="0.01" min="0.01" className="w-24 border rounded p-1 text-xs" />
+                      <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Amount change reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-emerald-700">Save value</button>
                     </form>
                     <form action={deleteBooking} className="inline">

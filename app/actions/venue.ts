@@ -4,7 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { getDb, dbAtomic } from "@/db/client";
 import { venues } from "@/db/schema";
 import { createVenue as repoCreateVenue } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
@@ -12,7 +12,7 @@ import { enhanceVenueListing } from "@/lib/groq";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
 import { pingWebSubHub } from "@/lib/rankEngine";
-import { audit } from "@/lib/audit";
+import { auditTx } from "@/lib/audit";
 import type { ActionResult, VenueCategory } from "@/types";
 import { z } from "zod";
 import { promoteHostRole } from "@/lib/hostRole";
@@ -270,16 +270,32 @@ export async function updateVenueStatus(
 ): Promise<ActionResult> {
   try {
     const caller = await requireAdmin();
-    const db = getDb();
-    await db
-      .update(venues)
-      // `verified` is the column the public listing badge renders from, as the
-      // record of an admin decision. Approving (publishing) is that decision;
-      // rejecting/inactivating withdraws it.
-      .set({ status, verified: status === "published", updatedAt: new Date() })
-      .where(eq(venues.id, venueId));
-
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "venue.status", target: { type: "venue", id: venueId }, metadata: { status } });
+    // F-047: publication requires a genuine host owner. An administrator-owned
+    // seed record cannot be published or auto-verified. Publication approval is
+    // separate from the evidence-based verified badge.
+    await dbAtomic(async (tx) => {
+      const rows = await tx
+        .select({ id: venues.id, status: venues.status, ownerUid: venues.ownerUid, deletedAt: venues.deletedAt })
+        .from(venues)
+        .where(eq(venues.id, venueId))
+        .limit(1)
+        .for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt) throw new Error("Venue not found.");
+      if (status === "published" && (!venue.ownerUid || venue.ownerUid === caller.uid)) {
+        throw new Error("Venue cannot be published until a genuine host claim is approved.");
+      }
+      await tx
+        .update(venues)
+        .set({ status, updatedAt: new Date() })
+        .where(eq(venues.id, venueId));
+      await auditTx(tx, {
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "venue.status",
+        target: { type: "venue", id: venueId },
+        metadata: { before: venue.status, after: status },
+      });
+    });
     // The homepage is ISR (revalidate = 60). Without this invalidation a venue
     // approved here would stay invisible for up to a minute, which reads as a
     // failed publish to the host and to the admin who just clicked Approve.

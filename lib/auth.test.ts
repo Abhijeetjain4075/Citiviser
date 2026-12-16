@@ -149,6 +149,17 @@ describe("canonical profile synchronization", () => {
     await expect(requireAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
+  it("does not grant bootstrap admin access to an unverified email claim", async () => {
+    mocks.getServerClaims.mockResolvedValue({
+      ...claims,
+      email_verified: false,
+      app_metadata: {},
+      user_metadata: { ...claims.user_metadata, email_verified: false },
+    });
+    mocks.isBootstrapAdmin.mockReturnValue(true);
+    await expect(requireAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("rejects a missing or invalid session before any profile write", async () => {
     mocks.getServerClaims.mockResolvedValue(null);
     await expect(requireAdmin()).rejects.toMatchObject({ code: "UNAUTHENTICATED" });

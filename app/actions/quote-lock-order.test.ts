@@ -4,14 +4,14 @@ const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   dbAtomic: vi.fn(),
   dispatchNotification: vi.fn(),
-  audit: vi.fn(),
+  auditTx: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({ requireAuth: mocks.requireAuth }));
 vi.mock("@/db/client", () => ({ dbAtomic: mocks.dbAtomic }));
 vi.mock("@/db/repo/notifications", () => ({ dispatchNotification: mocks.dispatchNotification }));
-vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
+vi.mock("@/lib/audit", () => ({ auditTx: mocks.auditTx }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
 import { submitQuote } from "./booking";
@@ -63,7 +63,7 @@ describe("submitQuote approved ownership gate and lock ordering", () => {
     vi.clearAllMocks();
     mocks.requireAuth.mockResolvedValue(caller);
     mocks.dispatchNotification.mockResolvedValue(undefined);
-    mocks.audit.mockResolvedValue(undefined);
+    mocks.auditTx.mockResolvedValue(undefined);
     mocks.revalidatePath.mockReturnValue(undefined);
   });
 
@@ -81,7 +81,7 @@ describe("submitQuote approved ownership gate and lock ordering", () => {
       hostQuoteAmount: "50000",
       readByHost: true,
     }));
-    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.auditTx).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       action: "lead.quote",
       target: { type: "lead", id: lead.id },
     }));

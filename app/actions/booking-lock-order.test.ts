@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   getDb: vi.fn(),
   dispatchNotification: vi.fn(),
   generateId: vi.fn(),
-  audit: vi.fn(),
+  auditTx: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
@@ -14,7 +14,7 @@ vi.mock("@/lib/auth", () => ({ requireAuth: mocks.requireAuth }));
 vi.mock("@/db/client", () => ({ dbAtomic: mocks.dbAtomic, getDb: mocks.getDb }));
 vi.mock("@/db/repo/notifications", () => ({ dispatchNotification: mocks.dispatchNotification }));
 vi.mock("@/lib/id", () => ({ generateId: mocks.generateId }));
-vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
+vi.mock("@/lib/audit", () => ({ auditTx: mocks.auditTx }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
 import { submitUTR } from "./booking";
@@ -128,7 +128,7 @@ describe("submitUTR venue/lead lock ordering", () => {
     mocks.requireAuth.mockResolvedValue(caller);
     mocks.dispatchNotification.mockResolvedValue(undefined);
     mocks.generateId.mockReturnValue("booking-created-123");
-    mocks.audit.mockResolvedValue(undefined);
+    mocks.auditTx.mockResolvedValue(undefined);
     mocks.revalidatePath.mockReturnValue(undefined);
   });
 

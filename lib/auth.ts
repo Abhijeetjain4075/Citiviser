@@ -42,7 +42,11 @@ async function verify(): Promise<Caller> {
   const emailVerified =
     payload.email_verified === true ||
     (payload.user_metadata as { email_verified?: unknown } | undefined)?.email_verified === true;
-  const isAdmin = payload.app_metadata?.role === "admin" || isBootstrapAdmin(payload.email);
+  // Bootstrap/admin by email requires a verified email claim. Role claims from
+  // app_metadata are issued by Supabase Auth itself.
+  const isAdmin =
+    payload.app_metadata?.role === "admin" ||
+    (emailVerified && isBootstrapAdmin(payload.email));
   const isHost = isAdmin || payload.app_metadata?.role === "host";
 
   const caller: Caller = {

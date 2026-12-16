@@ -3,7 +3,11 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # The corrective R-06.1 branch runs the same workflow directly so the
+    # exact corrective commit gets independent CI evidence without creating a
+    # PR/preview deployment before Preview isolation is fully approved.
+    branches: [main, r06.1-corrective-2026-12-16]
+  workflow_dispatch:
 
 permissions:
   contents: read

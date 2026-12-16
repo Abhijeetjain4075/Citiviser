@@ -22,7 +22,7 @@ import { generateId } from "@/lib/id";
 import { isValidUTR, canonicalUtr } from "@/lib/utils";
 import { requireAuth } from "@/lib/auth";
 import type { ActionResult } from "@/types";
-import { audit } from "@/lib/audit";
+import { auditTx } from "@/lib/audit";
 import {
   indiaLocalDateTimeToEpoch,
   guestCancellationRefundAmount,
@@ -233,6 +233,14 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       // H. Lock the UTR in the ledger
       await tx.insert(utrLedger).values({ utr, bookingId, leadId, guestUid: caller.uid, submittedAt: now });
 
+      // Mandatory audit row commits with the booking + ledger (F-048).
+      await auditTx(tx, {
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "booking.utr_submit",
+        target: { type: "booking", id: bookingId },
+        metadata: { leadId, venueId },
+      });
+
       return {
         expired: false as const,
         bookingId,
@@ -269,7 +277,6 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       ]);
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.utr_submit", target: { type: "booking", id: result.bookingId } });
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
     return { success: true };
@@ -339,6 +346,13 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
         }).where(eq(leads.id, booking.leadId));
       }
 
+      await auditTx(tx, {
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "booking.reject",
+        target: { type: "booking", id: bookingId },
+        metadata: { reason },
+      });
+
       return {
         ownerUid:   booking.ownerUid,
         guestUid:   booking.guestUid,
@@ -358,7 +372,6 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       });
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.reject", target: { type: "booking", id: bookingId }, metadata: { reason } });
     revalidatePath("/host/bookings");
     revalidatePath("/guest");
     return { success: true };
@@ -427,6 +440,13 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
         }).where(eq(leads.id, booking.leadId));
       }
 
+      await auditTx(tx, {
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "booking.cancel",
+        target: { type: "booking", id: bookingId },
+        metadata: { reason, paymentVerified, refundAmount },
+      });
+
       return { ...booking, refundAmount, paymentVerified };
     });
 
@@ -449,7 +469,6 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
       ]);
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.cancel", target: { type: "booking", id: bookingId } });
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
     return { success: true, data: { refundAmount: result.refundAmount, paymentVerified: result.paymentVerified, payee: result.hostPhone, note: "Any policy refund is settled off-platform by the host. Citiviser does not send or verify the refund." } };
@@ -501,7 +520,13 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
         }).where(eq(leads.id, booking.leadId));
       }
 
-      await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.confirm", target: { type: "booking", id: bookingId } });
+      // Ledger status is a UTR burn state (held/rejected), not payment
+      // verification. Host receipt verification lives on the booking row.
+      await auditTx(tx, {
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "booking.confirm",
+        target: { type: "booking", id: bookingId },
+      });
       return booking;
     });
 
@@ -663,7 +688,7 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
         updatedAt: now,
       }).where(eq(leads.id, data.leadId));
 
-      await audit({
+      await auditTx(tx, {
         actor: { uid: caller.uid, email: caller.email ?? undefined },
         action: "lead.quote",
         target: { type: "lead", id: data.leadId },
