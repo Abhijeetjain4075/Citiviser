@@ -86,6 +86,25 @@
     "follow-redirects": "1.16.2",
     "@sentry/bundler-plugins": {
       "glob": "14.0.7"
+    },
+    "css-what": "8.1.0",
+    "@babel/core": {
+      "semver": "6.3.2"
+    },
+    "@babel/helper-compilation-targets": {
+      "semver": "6.3.2"
+    },
+    "eslint-plugin-import": {
+      "semver": "6.3.2"
+    },
+    "node-exports-info": {
+      "semver": "6.3.2"
+    },
+    "is-bun-module": {
+      "semver": "7.8.6"
+    },
+    "sharp": {
+      "semver": "7.8.6"
     }
   }
 }

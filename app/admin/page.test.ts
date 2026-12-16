@@ -13,9 +13,9 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock("@/db/client", () => ({ getDb: mocks.getDb }));
 vi.mock("@/db/schema", () => ({
-  venues: { createdAt: "venues.createdAt" },
-  bookings: { createdAt: "bookings.createdAt" },
-  blogs: { createdAt: "blogs.createdAt" },
+  venues: { createdAt: "venues.createdAt", deletedAt: "venues.deletedAt" },
+  bookings: { createdAt: "bookings.createdAt", deletedAt: "bookings.deletedAt" },
+  blogs: { createdAt: "blogs.createdAt", deletedAt: "blogs.deletedAt" },
 }));
 vi.mock("@/db/repo/blogs", () => ({ createBlog: vi.fn(), hardDeleteBlog: vi.fn() }));
 vi.mock("@/db/repo/venues", () => ({ createVenue: vi.fn(), updateVenue: vi.fn(), hardDeleteVenue: vi.fn() }));

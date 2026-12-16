@@ -1,7 +1,7 @@
 // db/repo/bookings.ts — Bookings + leads data access
 import { and, desc, eq, isNull, sql, inArray, type SQL } from "drizzle-orm";
 import type { BookingStatus, LeadStatus } from "@/types";
-import { getDb } from "../client";
+import { getDb, dbAtomic } from "../client";
 import { bookings, leads, venues, pipelineSaves, utrLedger } from "../schema";
 import { generateId } from "@/lib/id";
 import { calcBookingAmounts } from "@/lib/utils";
@@ -171,7 +171,8 @@ export async function checkVenueDateConflict(venueId: string, eventDate: string)
       and(
         eq(bookings.venueId, venueId),
         eq(bookings.eventDate, eventDate),
-        inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"])
+        inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
+        isNull(bookings.deletedAt)
       )
     )
     .limit(1);
@@ -278,13 +279,38 @@ export async function updateBookingAmount(bookingId: string, totalAmount: number
 }
 
 export async function hardDeleteBooking(id: string) {
-  const db = getDb();
-  // utr_ledger.booking_id is ON DELETE RESTRICT, so a booking that has a
-  // submitted UTR cannot be removed until its ledger row is gone. Remove
-  // dependent ledger rows first; notifications.booking_id is ON DELETE SET
-  // NULL and is handled by the database.
-  await db.delete(utrLedger).where(eq(utrLedger.bookingId, id));
-  await db.delete(bookings).where(eq(bookings.id, id));
+  // utr_ledger rows are append-only payment evidence and must never be
+  // deleted. A booking with a submitted UTR is therefore soft-deleted and its
+  // ledger row moved to `rejected` (burned forever). Only a booking with no
+  // ledger history is physically removed, and both paths run atomically.
+  return dbAtomic(async (tx) => {
+    const ledgerRows = await tx
+      .select({ utr: utrLedger.utr })
+      .from(utrLedger)
+      .where(eq(utrLedger.bookingId, id))
+      .limit(1);
+
+    if (ledgerRows.length > 0) {
+      const now = new Date();
+      await tx
+        .update(utrLedger)
+        .set({ status: "rejected", updatedAt: now })
+        .where(eq(utrLedger.bookingId, id));
+      await tx
+        .update(bookings)
+        .set({
+          status: "cancelled",
+          utrRejectedReason: "Booking deleted by administrator",
+          deletedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(bookings.id, id));
+      return;
+    }
+
+    // notifications.booking_id is ON DELETE SET NULL and is handled by the DB.
+    await tx.delete(bookings).where(eq(bookings.id, id));
+  });
 }
 
 export async function hardDeleteLead(id: string) {

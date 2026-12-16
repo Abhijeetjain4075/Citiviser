@@ -1,6 +1,6 @@
 // db/repo/venues.ts — Venues data access
 import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
-import { getDb } from "../client";
+import { getDb, dbAtomic } from "../client";
 import { venues, venueReviews } from "../schema";
 import { generateId } from "@/lib/id";
 import slugify from "slugify";
@@ -272,10 +272,12 @@ export async function softDeleteVenue(id: string) {
 }
 
 export async function hardDeleteVenue(id: string) {
-  const db = getDb();
-  // Remove dependent reviews first, then the venue row itself.
-  await db.delete(venueReviews).where(eq(venueReviews.venueId, id));
-  await db.delete(venues).where(eq(venues.id, id));
+  // Atomic: if the venue delete is blocked by a dependent booking (FK
+  // RESTRICT) or any other failure, the review delete rolls back too.
+  return dbAtomic(async (tx) => {
+    await tx.delete(venueReviews).where(eq(venueReviews.venueId, id));
+    await tx.delete(venues).where(eq(venues.id, id));
+  });
 }
 
 export async function countVenuesByStatus() {
