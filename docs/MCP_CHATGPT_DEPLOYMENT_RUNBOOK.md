@@ -70,6 +70,11 @@ Deploy `supabase/functions/mcp` to the Supabase project (`ckdcdelruphylesnmwjv`)
 Set the required project secret **in the Supabase dashboard or with the owner's CLI** (never commit it):
 
 - `MCP_ALLOWED_OAUTH_CLIENT_IDS`: JSON array of exact reviewed OAuth client IDs, for example `["<reviewed-chatgpt-client-id>"]`. Missing, empty, malformed, or non-array value disables every protected tool. Do not use wildcards or put user IDs here.
+- `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE`: leave unset or `false` unless an actual reviewed Supabase OAuth token has been observed with `aud=authenticated` and resource-bound tokens are unavailable. Any temporary exception needs an owner and expiry date.
+
+The Next.js consent UI uses a separate **Vercel environment variable**, not a Supabase Edge secret:
+
+- `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED=false`: default and required until staging OAuth approval, denial, callback validation, grant revocation, and end-to-end guest/host tests pass. Only the owner may change it to `true` for the approved environment after those checks. Do not enable it merely to make the consent screen proceed.
 
 Audience handling:
 
@@ -79,7 +84,7 @@ Audience handling:
 After deployment, verify in an unauthenticated check:
 
 - `GET {MCP_URL}/oauth-protected-resource` returns the MCP resource and Supabase Auth issuer.
-- `POST {MCP_URL}` initialize and tools/list succeed and list 18 tools with top-level `securitySchemes`.
+- `POST {MCP_URL}` initialize and tools/list succeed and list 20 tools with top-level `securitySchemes`.
 - An anonymous tool call returns the `mcp/www_authenticate` challenge and no data.
 - `OPTIONS {MCP_URL}` returns CORS 204 with the expected headers.
 - `python3 scripts/mcp_live_smoke.py` passes against the deployed candidate.
@@ -106,7 +111,7 @@ In the Supabase dashboard, configure the OAuth server/client path:
 
 Add the connector in ChatGPT with URL `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` and complete OAuth. Then test with staging/sandbox accounts:
 
-- Connect succeeds; tools list all 18 tools; `get_my_preferences` and `get_host_listings` return only the connected user's data.
+- Connect succeeds; tools list all 20 tools; `get_my_preferences` and `get_host_listings` return only the connected user's data. `get_venue_media` returns only validated Cloudinary image payloads for eligible listings; `get_guest_payment_instructions` returns UPI instructions only for the owning guest's active, quoted, unexpired inquiry.
 - A guest creates an inquiry, sees it in `get_my_inquiries`, then a different guest cannot read or act on it.
 - The owning host sees the inquiry in `get_host_inquiries` and sends a quote; a different host cannot quote it.
 - Guest submits a test UTR; duplicate UTR and mismatched venue/lead fail; booking appears in `get_my_bookings` and host `get_host_bookings`.
