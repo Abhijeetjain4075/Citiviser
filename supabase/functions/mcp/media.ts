@@ -80,7 +80,8 @@ export async function fetchMcpVenueImage(
       return null;
     }
 
-    const responseHeaders = new Headers(response.headers);\n    const contentType = (responseHeaders.get("content-type") ?? "")
+    const responseHeaders = new Headers(response.headers);
+    const contentType = (responseHeaders.get("content-type") ?? "")
       .split(";", 1)[0]
       .trim()
       .toLowerCase();
