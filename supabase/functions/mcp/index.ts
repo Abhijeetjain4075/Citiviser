@@ -202,9 +202,14 @@ const handleWithOAuthPipeline = pipeline(
       toolName: string,
       userLimit: number,
       clientLimit: number,
+      windowSeconds = 60,
     ): Promise<ToolFailure | null> => {
       const admin = getAdminClient();
-      if (!identity.uid || !identity.clientId || !admin) {
+      if (
+        !identity.uid || !identity.clientId || !admin ||
+        !Number.isInteger(windowSeconds) || windowSeconds < 1 ||
+        windowSeconds > 3600
+      ) {
         return toolError(
           "Citiviser rate limiting is temporarily unavailable. Please retry shortly.",
         );
@@ -221,7 +226,7 @@ const handleWithOAuthPipeline = pipeline(
             p_client_key_hash: clientKeyHash,
             p_user_limit: userLimit,
             p_client_limit: clientLimit,
-            p_window_seconds: 60,
+            p_window_seconds: windowSeconds,
           },
         );
         if (error || !Array.isArray(data) || data.length !== 1) {
@@ -242,7 +247,7 @@ const handleWithOAuthPipeline = pipeline(
         }
         if (!result.allowed) {
           return toolError(
-            "You have reached the request limit for this Citiviser action. Please wait for the current 60-second window to reset and try again.",
+            "You have reached the request limit for this Citiviser action. Please wait for the current rate-limit window to reset and try again.",
           );
         }
         return null;
@@ -1178,6 +1183,124 @@ const handleWithOAuthPipeline = pipeline(
             return textResult(output, JSON.stringify(output));
           } catch {
             return toolError("Your inquiries are temporarily unavailable.");
+          }
+        },
+      );
+
+      server.registerTool(
+        "request_venue_claim",
+        {
+          title: "Request an ownership review for a Citiviser listing",
+          description:
+            "Submit a request-only claim for an unclaimed or legacy ownerless listing. Use this only after the authenticated user explicitly confirms they are the legal property owner and accepts the declaration. A verified email is required. This does not grant host access, transfer ownership, verify evidence, or publish the listing; a Citiviser administrator must independently review evidence and approve any later ownership transfer. Delegated or property-manager claims are not supported by this workflow.",
+          inputSchema: z.object({
+            venueId: z.string().trim().min(1).max(120),
+            authorityRelationship: z.literal("owner"),
+            declarationAccepted: z.literal(true),
+          }).strict(),
+          outputSchema: z.object({
+            claim: z.object({
+              requestId: z.string(),
+              venueId: z.string(),
+              status: z.literal("submitted"),
+              ownershipTransferred: z.literal(false),
+              nextStep: z.string(),
+            }),
+          }),
+          _meta: {
+            securitySchemes: [{
+              type: "oauth2",
+              scopes: ["openid", "offline_access"],
+            }],
+          },
+          annotations: {
+            readOnlyHint: false,
+            destructiveHint: false,
+            openWorldHint: false,
+          },
+        },
+        async ({ venueId, authorityRelationship, declarationAccepted }) => {
+          try {
+            const auth = await resolveActor();
+            if (!auth.ok) return auth.result;
+
+            // The live Supabase Auth user is authoritative for confirmation.
+            // Do not rely only on the mirrored public.users email flag.
+            const verifiedEmail = typeof auth.actor.authUser.email === "string"
+              ? auth.actor.authUser.email.trim().toLowerCase()
+              : "";
+            if (
+              !auth.actor.authUser.email_confirmed_at ||
+              !verifiedEmail ||
+              verifiedEmail.length > 254 ||
+              !verifiedEmail.includes("@")
+            ) {
+              return toolError(
+                "Verify your current Citiviser email address before requesting a listing claim.",
+              );
+            }
+
+            const limitFailure = await enforceMcpRateLimit(
+              { uid: auth.actor.uid, clientId: auth.actor.clientId },
+              "request_venue_claim",
+              3,
+              12,
+              3600,
+            );
+            if (limitFailure) return limitFailure;
+
+            const admin = getAdminClient();
+            if (!admin) {
+              return toolError(
+                "Venue claim requests are temporarily unavailable.",
+              );
+            }
+            const { data, error } = await admin.rpc(
+              "mcp_request_venue_claim",
+              {
+                p_actor_uid: auth.actor.uid,
+                p_actor_email: verifiedEmail,
+                p_venue_id: venueId,
+                p_authority_relationship: authorityRelationship,
+                p_declaration_accepted: declarationAccepted,
+              },
+            );
+            if (error) {
+              return toolError(
+                "The venue claim request could not be submitted. Please retry.",
+              );
+            }
+            const outcome = rpcOutcome(data);
+            if (!outcome.ok) return outcome.result;
+            const row = outcome.value;
+            const requestId = typeof row.requestId === "string"
+              ? row.requestId
+              : "";
+            if (
+              !requestId ||
+              row.venueId !== venueId ||
+              row.status !== "submitted" ||
+              row.ownershipTransferred !== false
+            ) {
+              return toolError(
+                "The venue claim request could not be confirmed. Contact Citiviser support before retrying.",
+              );
+            }
+            const output = {
+              claim: {
+                requestId,
+                venueId,
+                status: "submitted" as const,
+                ownershipTransferred: false as const,
+                nextStep:
+                  "Your request is recorded for independent administrator review. Keep your original property-authority evidence available for the review process. No ownership, host access, listing verification or publication has been granted.",
+              },
+            };
+            return textResult(output, JSON.stringify(output));
+          } catch {
+            return toolError(
+              "The venue claim request could not be submitted. Please retry.",
+            );
           }
         },
       );
