@@ -85,9 +85,9 @@ const ZERO_SCORES = { seo: 0, aeo: 0, geo: 0, eeat: 0, readability: 0, overall: 
 // All model IDs are env-overridable so a Groq deprecation never requires a
 // code change again (the hardcoded llama-3.2-11b-vision-preview was already
 // decommissioned by Groq, silently breaking image analysis in production).
-const MODEL_FAST   = process.env.GROQ_MODEL_FAST   || "llama-3.1-8b-instant";
-const MODEL_SMART  = process.env.GROQ_MODEL_SMART  || "llama-3.3-70b-versatile";
-const MODEL_VISION = process.env.GROQ_MODEL_VISION || "meta-llama/llama-4-scout-17b-16e-instruct";
+const MODEL_FAST   = process.env.GROQ_MODEL_FAST   || "openai/gpt-oss-20b";
+const MODEL_SMART  = process.env.GROQ_MODEL_SMART  || "openai/gpt-oss-120b";
+const MODEL_VISION = process.env.GROQ_MODEL_VISION || "qwen/qwen3.8-27b";
 
 // FIX: Lazy getter — the Groq client is only created when first called, not at
 // module load time. Returns null (instead of throwing) if the key is missing,
