@@ -45,4 +45,9 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 
 ## Branch verification status (17 December 2026)
 
-The source additions are committed on feat/chatgpt-mcp-guest-host-2026-12-17. The candidate has not been deployed to Supabase, migration 0013 has not been applied, and OAuth approval remains disabled. Do not interpret earlier source-workspace test counts as test results for this current 20-tool revision; current CI and staging are the release evidence of record.
+The source additions are committed on feat/chatgpt-mcp-guest-host-2026-12-17. The candidate has not been deployed to Supabase, migrations 0013 and 0014 have not been applied, and OAuth approval remains disabled. Do not interpret earlier source-workspace test counts as test results for this current 21-tool revision; current CI and staging are the release evidence of record.
+
+
+## 21-tool branch update — 17 December 2026
+
+The source candidate now contains 21 tools. The 21st, `request_venue_claim`, exposes only the legal owner's request-submission step. Migration 0014 writes a moderation request and audit event, blocks duplicate pending requests and active booking/inquiry conflicts, and never changes venue ownership, host role, verification or publication. The existing administrator evidence-review workflow remains the only ownership-transfer path. Full PostgreSQL 16 replay executed migration 0014 and its request-only behavior test successfully on the current branch run; Production remains unchanged and still runs Edge Function version 12.
