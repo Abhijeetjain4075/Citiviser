@@ -148,3 +148,8 @@ The active MCP feature branch has been extended from 18 to 20 tools:
 - Groq defaults now use current documented models: openai/gpt-oss-20b (fast), openai/gpt-oss-120b (smart), and qwen/qwen3.8-27b (vision). The production Vercel runtime log showed retired model identifiers; Groq's current deprecation and vision documentation supports these replacements.
 
 **Current release status remains NOT READY for production.** No migration 0013, Edge Function deployment, OAuth approval enablement, production data change or live booking transaction has been performed. Production still runs Edge Function version 12 with the older four-tool implementation. The live DB snapshot has zero venues and zero canonical active host profiles, preventing real guest/host E2E tests. An isolated staging database plus synthetic test identities and listings is required.
+
+
+## Superseding source update — 17 December 2026
+
+This document's 18-to-20 tool statement above records an earlier branch snapshot. The current feature branch now has 21 tools, adding `request_venue_claim` as a request-only legal-owner flow. Its database migration 0014 and behavior test are included in full schema replay; ownership transfer remains administrator-only. The current production boundary is unchanged: Supabase MCP Edge Function version 12 remains deployed, and the 21-tool candidate has not been deployed or live-authenticated.
