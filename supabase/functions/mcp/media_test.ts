@@ -43,14 +43,16 @@ Deno.test("MCP image fetch returns a verified PNG as a native image payload", as
     0x44,
     0x52,
   ]);
-  const fetchImpl: typeof fetch = async () =>
-    new Response(png, {
-      status: 200,
-      headers: {
-        "content-type": "image/png",
-        "content-length": String(png.length),
-      },
-    });
+  const fetchImpl: typeof fetch = () =>
+    Promise.resolve(
+      new Response(png, {
+        status: 200,
+        headers: {
+          "content-type": "image/png",
+          "content-length": String(png.length),
+        },
+      }),
+    );
   const image = await fetchMcpVenueImage(CLOUDINARY_URL, fetchImpl);
   assert(image);
   assertEquals(image.mimeType, "image/png");
@@ -59,36 +61,44 @@ Deno.test("MCP image fetch returns a verified PNG as a native image payload", as
 });
 
 Deno.test("MCP image fetch rejects redirected or non-image responses", async () => {
-  const redirected: typeof fetch = async () =>
-    new Response(null, {
-      status: 302,
-      headers: { location: "https://attacker.example/payload.png" },
-    });
+  const redirected: typeof fetch = () =>
+    Promise.resolve(
+      new Response(null, {
+        status: 302,
+        headers: { location: "https://attacker.example/payload.png" },
+      }),
+    );
   assertEquals(await fetchMcpVenueImage(CLOUDINARY_URL, redirected), null);
 
-  const html: typeof fetch = async () =>
-    new Response("<html>no</html>", {
-      status: 200,
-      headers: { "content-type": "text/html" },
-    });
+  const html: typeof fetch = () =>
+    Promise.resolve(
+      new Response("<html>no</html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      }),
+    );
   assertEquals(await fetchMcpVenueImage(CLOUDINARY_URL, html), null);
 });
 
 Deno.test("MCP image fetch rejects signature mismatch and oversized payloads", async () => {
-  const mismatch: typeof fetch = async () =>
-    new Response(
-      new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]),
-      { status: 200, headers: { "content-type": "image/png" } },
+  const mismatch: typeof fetch = () =>
+    Promise.resolve(
+      new Response(
+        new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]),
+        { status: 200, headers: { "content-type": "image/png" } },
+      ),
     );
   assertEquals(await fetchMcpVenueImage(CLOUDINARY_URL, mismatch), null);
 
-  const tooLarge: typeof fetch = async () =>
-    new Response(null, {
-      status: 200,
-      headers: {
-        "content-type": "image/png",
-        "content-length": String(300 * 1024),
-      },
-    });
+  const tooLarge: typeof fetch = () =>
+    Promise.resolve(
+      new Response(null, {
+        status: 200,
+        headers: {
+          "content-type": "image/png",
+          "content-length": String(300 * 1024),
+        },
+      }),
+    );
   assertEquals(await fetchMcpVenueImage(CLOUDINARY_URL, tooLarge), null);
 });
