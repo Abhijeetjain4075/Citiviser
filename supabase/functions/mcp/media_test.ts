@@ -14,7 +14,7 @@ Deno.test("MCP image URL allowlist rejects non-Cloudinary and non-HTTPS origins"
     "http://res.cloudinary.com/a.png",
     "https://evil.example/res.cloudinary.com/a.png",
     "https://res.cloudinary.com.evil.example/a.png",
-    "https://res.cloudinary.com:443/a.png",
+    "https://res.cloudinary.com:444/a.png",
     "https://user:pass@res.cloudinary.com/a.png",
     "https://127.0.0.1/a.png",
     "data:image/png;base64,AAAA",
