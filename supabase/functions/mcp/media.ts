@@ -80,7 +80,10 @@ export async function fetchMcpVenueImage(
       return null;
     }
 
-    const contentType = (response.headers.get("content-type") ?? "")
+    const headers = response.headers;
+    if (!headers) return null;
+
+    const contentType = (headers.get("content-type") ?? "")
       .split(";", 1)[0]
       .trim()
       .toLowerCase();
@@ -89,8 +92,8 @@ export async function fetchMcpVenueImage(
       return null;
     }
     if (
-      response.headers.has("content-length") &&
-      Number(response.headers.get("content-length")) > MAX_IMAGE_BYTES
+      headers.has("content-length") &&
+      Number(headers.get("content-length")) > MAX_IMAGE_BYTES
     ) {
       await response.body?.cancel().catch(() => {});
       return null;
