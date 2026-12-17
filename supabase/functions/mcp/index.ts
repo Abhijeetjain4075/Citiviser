@@ -176,6 +176,7 @@ const handleWithOAuthPipeline = pipeline(
       isHost: boolean;
       role: string;
       emailVerified: boolean;
+      verifiedHost: boolean;
       authUser: {
         id: string;
         email?: string | null;
@@ -304,6 +305,7 @@ const handleWithOAuthPipeline = pipeline(
             isHost: profile?.is_host === true,
             role: typeof profile?.role === "string" ? profile.role : "",
             emailVerified: profile?.email_verified === true,
+            verifiedHost: isVerifiedHostProfile(profiles, authData.user.id),
             authUser: authData.user as Actor["authUser"],
           },
         };
@@ -324,9 +326,7 @@ const handleWithOAuthPipeline = pipeline(
       const auth = await resolveActor();
       if (!auth.ok) return auth;
       if (
-        auth.actor.role !== "host" ||
-        !auth.actor.isHost ||
-        !auth.actor.emailVerified ||
+        !auth.actor.verifiedHost ||
         !auth.actor.authUser.email_confirmed_at
       ) {
         return {
