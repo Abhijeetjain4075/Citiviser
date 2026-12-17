@@ -147,3 +147,8 @@ The migration is a Drizzle-journal entry only on this branch until deployed in o
 ## 9. Additional 0014 venue-claim request gate — mandatory before release
 
 Migration `0014_mcp_venue_claim_requests.sql` and tool `request_venue_claim` add only the claimant request step. Apply the migration to the disposable/staging database first and execute `tests/migrations/0014_mcp_venue_claim_request_behavior.sql`. Verify the canonical UID crosswalk, current Auth email confirmation, owner-only declaration, venue-first lock, active-booking and active-inquiry rejection, duplicate pending-claim rejection, append-only moderation/audit rows, and service_role-only function execute grant. Confirm the RPC cannot update `venues` or `users`. Keep the existing `reviewVenueClaimRequest` administrator workflow as the only ownership-transfer path; never expose approval/evidence-review fields to ChatGPT.
+
+
+## Production smoke activation gate
+
+The scheduled/main-branch read-only smoke compares Production with the expected 21-tool contract. Production currently remains on the legacy four-tool Edge Function version 12, so the GitHub Actions `live-smoke` job is intentionally skipped unless the repository variable `CITIVISER_MCP_PRODUCTION_SMOKE_ENABLED=true` is explicitly set. Set that variable only after the 21-tool migration and Edge Function have been deployed and the live OAuth discovery/tools-list contract is expected to match. Keep the variable unset during staging and pre-release work. This is separate from the Vercel consent flag `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED` and the Supabase secret `MCP_ALLOWED_OAUTH_CLIENT_IDS`.
