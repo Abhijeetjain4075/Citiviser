@@ -24,7 +24,7 @@ DECLARE
 BEGIN
   -- No signs, commas, exponent notation, locale decimals, or >2 fractional
   -- digits. Reject malformed values instead of coercing them to zero.
-  IF v_text !~ '^(0|[1-9][0-9]{0,7})(\.[0-9]{1,2})?$' THEN
+  IF v_text !~ '^(0|[1-9][0-9]{0,7})([.][0-9]{1,2})?$' THEN
     RETURN NULL;
   END IF;
 
