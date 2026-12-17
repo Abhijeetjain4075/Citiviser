@@ -339,9 +339,18 @@ Deno.test("verified host projection requires canonical identity and all host tru
   assert(isVerifiedHostProfile([base], authUid));
   assertFalse(isVerifiedHostProfile([{ ...base, role: "customer" }], authUid));
   assertFalse(isVerifiedHostProfile([{ ...base, is_host: false }], authUid));
-  assertFalse(\n    isVerifiedHostProfile([{ ...base, email_verified: false }], authUid),\n  );
-  assertFalse(\n    isVerifiedHostProfile(\n      [{ ...base, deleted_at: "2026-12-17T00:00:00Z" }],\n      authUid,\n    ),\n  );
-  assertFalse(\n    isVerifiedHostProfile([{ ...base, supabase_uid: "other" }], authUid),\n  );
+  assertFalse(
+    isVerifiedHostProfile([{ ...base, email_verified: false }], authUid),
+  );
+  assertFalse(
+    isVerifiedHostProfile(
+      [{ ...base, deleted_at: "2026-12-17T00:00:00Z" }],
+      authUid,
+    ),
+  );
+  assertFalse(
+    isVerifiedHostProfile([{ ...base, supabase_uid: "other" }], authUid),
+  );
   assertFalse(isVerifiedHostProfile([base, base], authUid));
 });
 
@@ -350,7 +359,20 @@ Deno.test("MCP amount parser accepts bounded INR values without locale coercion"
   assertEquals(parseMcpAmount("500.25"), 500.25);
   assertEquals(parseMcpAmount("10000000.00"), 10000000);
   assertEquals(parseMcpAmount(" 1250.5 "), 1250.5);
-  for (\n    const value of [\n      "",\n      "0",\n      "-1",\n      "1,000",\n      "1e3",\n      "1.001",\n      "10000000.01",\n      "100000000",\n      "NaN",\n      "Infinity",\n    ]\n  ) {
+  for (
+    const value of [
+      "",
+      "0",
+      "-1",
+      "1,000",
+      "1e3",
+      "1.001",
+      "10000000.01",
+      "100000000",
+      "NaN",
+      "Infinity",
+    ]
+  ) {
     assertEquals(parseMcpAmount(value), null, value);
   }
   assertEquals(parseMcpAmount(null), null);
@@ -358,7 +380,8 @@ Deno.test("MCP amount parser accepts bounded INR values without locale coercion"
 });
 
 Deno.test("MCP display text removes control and bidi override characters and bounds output", () => {
-  assertEquals(safeMcpText("Host\u0000\u202EName\n", 40), "HostName");
+  assertEquals(safeMcpText("Host\u0000\u202EName
+", 40), "HostName");
   assertEquals(safeMcpText("x".repeat(300), 80).length, 80);
   assertEquals(safeMcpText(null), "");
 });
