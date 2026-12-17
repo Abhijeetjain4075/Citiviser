@@ -30,6 +30,38 @@ export function isCanonicalAuthProfile(
     profile.deleted_at === null;
 }
 
+/** A host actor must be a canonical, active profile with all three host trust flags. */
+export function isVerifiedHostProfile(
+  value: unknown,
+  authUserId: string,
+): boolean {
+  if (!isCanonicalAuthProfile(value, authUserId)) return false;
+  const profile = value[0] as Record<string, unknown>;
+  return profile.role === "host" &&
+    profile.is_host === true &&
+    profile.email_verified === true;
+}
+
+/** Parse a bounded INR amount stored in legacy text columns; reject locale and exponent forms. */
+export function parseMcpAmount(value: unknown): number | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  if (typeof value === "number" && !Number.isFinite(value)) return null;
+  const raw = String(value).trim();
+  if (!/^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,2})?$/.test(raw)) return null;
+  const amount = Number(raw);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return null;
+  return Math.round(amount * 100) / 100;
+}
+
+/** Sanitize host-supplied/user-supplied display text before putting it in MCP output. */
+export function safeMcpText(value: unknown, maxLength = 200): string {
+  if (typeof value !== "string" || !Number.isInteger(maxLength) || maxLength < 1) return "";
+  return value
+    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "")
+    .trim()
+    .slice(0, maxLength);
+}
+
 function hasControlCharacters(value: string): boolean {
   return Array.from(value).some((character) => {
     const codePoint = character.codePointAt(0) ?? 0;
