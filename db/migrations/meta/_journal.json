@@ -92,6 +92,13 @@
       "when": 1796400000000,
       "tag": "0012_mcp_rate_limit_and_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797524989932,
+      "tag": "0013_mcp_numeric_auth_and_lock_order",
+      "breakpoints": true
     }
   ]
 }
