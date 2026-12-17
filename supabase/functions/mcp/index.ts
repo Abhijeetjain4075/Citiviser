@@ -16,15 +16,15 @@ import {
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
-  type OwnInquiryRow,
-  parseOAuthClientIdAllowlist,
-  type PublicVenueRow,
   parseMcpAmount,
+  parseOAuthClientIdAllowlist,
   safeMcpText,
   sha256Hex,
   toMcpInquiries,
   toPublicVenue,
   toPublicVenueSearchResult,
+  type OwnInquiryRow,
+  type PublicVenueRow,
 } from "./domain.ts";
 
 const PUBLIC_VENUE_COLUMNS = [
@@ -915,8 +915,10 @@ const handleWithOAuthPipeline = pipeline(
             const advanceAmountINR = Math.round(quoteAmountINR * 0.20);
             const output = {
               leadId,
-              venueName: safeMcpText(venue.property_name, 160) || "Citiviser listing",
-              payeeName: safeMcpText(venue.owner_name, 100) || "Verified listing host",
+              venueName: safeMcpText(venue.property_name, 160) ||
+                "Citiviser listing",
+              payeeName: safeMcpText(venue.owner_name, 100) ||
+                "Verified listing host",
               upiId,
               quoteAmountINR,
               advanceAmountINR,
@@ -2801,7 +2803,9 @@ const handleWithOAuthPipeline = pipeline(
         }
         const { data: profiles, error: profileError } = await admin
           .from("users")
-          .select("id,supabase_uid,deleted_at,email,is_host,email_verified,role")
+          .select(
+            "id,supabase_uid,deleted_at,email,is_host,email_verified,role",
+          )
           .eq("supabase_uid", authData.user.id)
           .limit(2);
         if (profileError) {
@@ -3230,11 +3234,15 @@ const handleWithOAuthPipeline = pipeline(
             );
             if (limitFailure) return limitFailure;
             const admin = getAdminClient();
-            if (!admin) return toolError("Listing photos are temporarily unavailable.");
+            if (!admin) {
+              return toolError("Listing photos are temporarily unavailable.");
+            }
 
             const { data: venue, error: venueError } = await admin
               .from("venues")
-              .select("id,property_name,cover_image,images,owner_uid,status,verified,deleted_at")
+              .select(
+                "id,property_name,cover_image,images,owner_uid,status,verified,deleted_at",
+              )
               .eq("id", venueId)
               .eq("status", "published")
               .eq("verified", true)
@@ -3259,14 +3267,16 @@ const handleWithOAuthPipeline = pipeline(
             }
 
             const gallery = Array.isArray(venue.images) ? venue.images : [];
-            const imageUrls = [...new Set([
-              venue.cover_image,
-              ...gallery,
-            ].filter((value): value is string =>
-              typeof value === "string" &&
-              value.length <= 2048 &&
-              value.startsWith("https://res.cloudinary.com/")
-            ))].slice(0, 3);
+            const imageUrls = [
+              ...new Set([
+                venue.cover_image,
+                ...gallery,
+              ].filter((value): value is string =>
+                typeof value === "string" &&
+                value.length <= 2048 &&
+                value.startsWith("https://res.cloudinary.com/")
+              )),
+            ].slice(0, 3);
             const fetched = await Promise.all(
               imageUrls.map((url) => fetchMcpVenueImage(url)),
             );
@@ -3278,16 +3288,19 @@ const handleWithOAuthPipeline = pipeline(
               count: images.length,
               images: images.map(({ url, mimeType }) => ({ url, mimeType })),
             };
-            const content = [{
-              type: "text" as const,
-              text: images.length
-                ? "These are listing photos supplied by the host and served from Cloudinary. They are not independent verification, and they do not establish booking availability."
-                : "No supported listing photos could be retrieved for this venue.",
-            }, ...images.map((image) => ({
-              type: "image" as const,
-              data: image.data,
-              mimeType: image.mimeType,
-            }))];
+            const content = [
+              {
+                type: "text" as const,
+                text: images.length
+                  ? "These are listing photos supplied by the host and served from Cloudinary. They are not independent verification, and they do not establish booking availability."
+                  : "No supported listing photos could be retrieved for this venue.",
+              },
+              ...images.map((image) => ({
+                type: "image" as const,
+                data: image.data,
+                mimeType: image.mimeType,
+              })),
+            ];
             return { structuredContent: output, content };
           } catch {
             return toolError("Listing photos are temporarily unavailable.");
@@ -3339,18 +3352,26 @@ const handleWithOAuthPipeline = pipeline(
             );
             if (limitFailure) return limitFailure;
             const admin = getAdminClient();
-            if (!admin) return toolError("Payment instructions are temporarily unavailable.");
+            if (!admin) {
+              return toolError(
+                "Payment instructions are temporarily unavailable.",
+              );
+            }
 
             const { data: lead, error: leadError } = await admin
               .from("leads")
-              .select("id,venue_id,owner_uid,guest_uid,status,host_quote_amount,expires_at,deleted_at")
+              .select(
+                "id,venue_id,owner_uid,guest_uid,status,host_quote_amount,expires_at,deleted_at",
+              )
               .eq("id", leadId)
               .eq("guest_uid", auth.actor.uid)
               .eq("status", "quoted")
               .is("deleted_at", null)
               .maybeSingle();
             if (leadError || !lead || !lead.owner_uid || !lead.venue_id) {
-              return toolError("No active quoted inquiry was found for your account.");
+              return toolError(
+                "No active quoted inquiry was found for your account.",
+              );
             }
             const expiresAt = typeof lead.expires_at === "string"
               ? lead.expires_at
@@ -3358,18 +3379,27 @@ const handleWithOAuthPipeline = pipeline(
               ? lead.expires_at.toISOString()
               : "";
             const expiresAtMs = Date.parse(expiresAt);
-            if (!expiresAt || !Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
-              return toolError("This quote has expired. Ask the host for a new quote.");
+            if (
+              !expiresAt || !Number.isFinite(expiresAtMs) ||
+              expiresAtMs <= Date.now()
+            ) {
+              return toolError(
+                "This quote has expired. Ask the host for a new quote.",
+              );
             }
 
             const quoteAmountINR = parseMcpAmount(lead.host_quote_amount);
             if (quoteAmountINR === null) {
-              return toolError("The quoted amount is invalid. Contact Citiviser support before paying.");
+              return toolError(
+                "The quoted amount is invalid. Contact Citiviser support before paying.",
+              );
             }
 
             const { data: venue, error: venueError } = await admin
               .from("venues")
-              .select("id,property_name,owner_uid,owner_name,host_upi_id,status,verified,deleted_at")
+              .select(
+                "id,property_name,owner_uid,owner_name,host_upi_id,status,verified,deleted_at",
+              )
               .eq("id", lead.venue_id)
               .eq("status", "published")
               .eq("verified", true)
@@ -3381,7 +3411,9 @@ const handleWithOAuthPipeline = pipeline(
               venue.owner_uid !== lead.owner_uid ||
               !venue.owner_uid
             ) {
-              return toolError("The quoted listing is no longer eligible for payment.");
+              return toolError(
+                "The quoted listing is no longer eligible for payment.",
+              );
             }
 
             const { data: owner, error: ownerError } = await admin
@@ -3394,12 +3426,19 @@ const handleWithOAuthPipeline = pipeline(
               .is("deleted_at", null)
               .maybeSingle();
             if (ownerError || !owner) {
-              return toolError("The listing host is not currently eligible to receive an inquiry payment.");
+              return toolError(
+                "The listing host is not currently eligible to receive an inquiry payment.",
+              );
             }
 
             const upiId = safeMcpText(venue.host_upi_id, 128);
-            if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,80}@[A-Za-z][A-Za-z0-9.-]{1,25}$/.test(upiId)) {
-              return toolError("The host has not configured a valid UPI payment address.");
+            if (
+              !/^[A-Za-z0-9][A-Za-z0-9._-]{1,80}@[A-Za-z][A-Za-z0-9.-]{1,25}$/
+                .test(upiId)
+            ) {
+              return toolError(
+                "The host has not configured a valid UPI payment address.",
+              );
             }
             const advanceAmountINR = Math.round(quoteAmountINR * 0.20);
             const output = {
@@ -3416,7 +3455,9 @@ const handleWithOAuthPipeline = pipeline(
             };
             return textResult(output, JSON.stringify(output));
           } catch {
-            return toolError("Payment instructions are temporarily unavailable.");
+            return toolError(
+              "Payment instructions are temporarily unavailable.",
+            );
           }
         },
       );
