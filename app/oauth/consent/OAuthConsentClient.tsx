@@ -447,7 +447,7 @@ export default function OAuthConsentClient({
           <li>As a verified host, read only your own listings, inquiries and bookings; view guest contact details and UTR references; submit quotes; and confirm or reject submitted UTRs after checking your bank statement.</li>
         </ul>
         <p className="mt-3 text-sm font-bold text-slate-800">
-          This connection does not collect or transfer money, verify bank payments, issue refunds, create or edit host listings, process venue claims, upload photos, or manage host calendar blocks. Stay date-range availability is not supported.
+          This connection does not collect or transfer money, verify bank payments, issue refunds, create or edit host listings, approve venue claims or transfer ownership, upload photos, or manage host calendar blocks. A legal owner may submit a request-only venue claim for independent administrator review. Stay date-range availability is not supported.
         </p>
       </section>
       <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
