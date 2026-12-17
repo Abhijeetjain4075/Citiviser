@@ -12,6 +12,8 @@ import {
   hasExactMcpResourceAudience,
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
+  parseMcpAmount,
+  safeMcpText,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
@@ -171,6 +173,7 @@ const handleWithOAuthPipeline = pipeline(
       email: string;
       clientId: string;
       isHost: boolean;
+      role: string;
       emailVerified: boolean;
       authUser: {
         id: string;
@@ -270,7 +273,7 @@ const handleWithOAuthPipeline = pipeline(
         }
         const { data: profiles, error: profileError } = await admin
           .from("users")
-          .select("id,supabase_uid,deleted_at,email,is_host,email_verified")
+          .select("id,supabase_uid,deleted_at,email,is_host,email_verified,role")
           .eq("supabase_uid", authData.user.id)
           .limit(2);
         if (profileError) {
@@ -298,6 +301,7 @@ const handleWithOAuthPipeline = pipeline(
               : (authData.user.email ?? ""),
             clientId: identity.clientId,
             isHost: profile?.is_host === true,
+            role: typeof profile?.role === "string" ? profile.role : "",
             emailVerified: profile?.email_verified === true,
             authUser: authData.user as Actor["authUser"],
           },
@@ -310,6 +314,28 @@ const handleWithOAuthPipeline = pipeline(
           ),
         };
       }
+    };
+
+    const resolveHostActor = async (): Promise<
+      | { ok: true; actor: Actor }
+      | { ok: false; result: ToolFailure }
+    > => {
+      const auth = await resolveActor();
+      if (!auth.ok) return auth;
+      if (
+        auth.actor.role !== "host" ||
+        !auth.actor.isHost ||
+        !auth.actor.emailVerified ||
+        !auth.actor.authUser.email_confirmed_at
+      ) {
+        return {
+          ok: false,
+          result: toolError(
+            "Host access requires an active host profile and a verified Citiviser email address.",
+          ),
+        };
+      }
+      return auth;
     };
 
     const rpcOutcome = (
@@ -1674,7 +1700,7 @@ const handleWithOAuthPipeline = pipeline(
         },
         async ({ limit }) => {
           try {
-            const auth = await resolveActor();
+            const auth = await resolveHostActor();
             if (!auth.ok) return auth.result;
             const limitFailure = await enforceMcpRateLimit(
               { uid: auth.actor.uid, clientId: auth.actor.clientId },
@@ -1805,7 +1831,7 @@ const handleWithOAuthPipeline = pipeline(
         },
         async ({ leadId, hostQuoteAmount, hostQuote, timeSlot }) => {
           try {
-            const auth = await resolveActor();
+            const auth = await resolveHostActor();
             if (!auth.ok) return auth.result;
             const limitFailure = await enforceMcpRateLimit(
               { uid: auth.actor.uid, clientId: auth.actor.clientId },
@@ -1901,7 +1927,7 @@ const handleWithOAuthPipeline = pipeline(
         },
         async ({ limit }) => {
           try {
-            const auth = await resolveActor();
+            const auth = await resolveHostActor();
             if (!auth.ok) return auth.result;
             const limitFailure = await enforceMcpRateLimit(
               { uid: auth.actor.uid, clientId: auth.actor.clientId },
@@ -1999,7 +2025,7 @@ const handleWithOAuthPipeline = pipeline(
         },
         async ({ bookingId }) => {
           try {
-            const auth = await resolveActor();
+            const auth = await resolveHostActor();
             if (!auth.ok) return auth.result;
             const limitFailure = await enforceMcpRateLimit(
               { uid: auth.actor.uid, clientId: auth.actor.clientId },
@@ -2072,7 +2098,7 @@ const handleWithOAuthPipeline = pipeline(
         },
         async ({ bookingId, reason }) => {
           try {
-            const auth = await resolveActor();
+            const auth = await resolveHostActor();
             if (!auth.ok) return auth.result;
             const limitFailure = await enforceMcpRateLimit(
               { uid: auth.actor.uid, clientId: auth.actor.clientId },
@@ -2157,7 +2183,7 @@ const handleWithOAuthPipeline = pipeline(
         },
         async ({ limit }) => {
           try {
-            const auth = await resolveActor();
+            const auth = await resolveHostActor();
             if (!auth.ok) return auth.result;
             const limitFailure = await enforceMcpRateLimit(
               { uid: auth.actor.uid, clientId: auth.actor.clientId },
