@@ -241,7 +241,7 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM drizzle.__drizzle_migrations
-          " | grep -qx '14' || { echo "::error::Expected 14 applied migrations."; exit 1; }
+          " | grep -qx '15' || { echo "::error::Expected 15 applied migrations."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM information_schema.tables
@@ -280,11 +280,15 @@ jobs:
               done
             done
           done
-          echo "Schema replay complete: 14 migrations, 14 tables, RLS enabled, no direct data-API grants, directory index present."
+          echo "Schema replay complete: 15 migrations, 14 tables, RLS enabled, no direct data-API grants, directory index present."
       - name: Database-backed schema invariants
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
         run: npm test -- db/schema.integration.test.ts
+      - name: Exercise the MCP venue-claim request-only RPC
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0014_mcp_venue_claim_request_behavior.sql
       - name: Booking and venue concurrency experiments
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
