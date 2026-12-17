@@ -36,7 +36,7 @@ export function isVerifiedHostProfile(
   authUserId: string,
 ): boolean {
   if (!isCanonicalAuthProfile(value, authUserId)) return false;
-  const profile = value[0] as Record<string, unknown>;
+  const profile = (value as unknown[])[0] as Record<string, unknown>;
   return profile.role === "host" &&
     profile.is_host === true &&
     profile.email_verified === true;
