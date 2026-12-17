@@ -56,21 +56,30 @@ export function parseMcpAmount(value: unknown): number | null {
 }
 
 /** Sanitize host-supplied/user-supplied display text before putting it in MCP output. */
+function isUnsafeMcpTextCodePoint(codePoint: number): boolean {
+  return codePoint <= 0x1f ||
+    (codePoint >= 0x7f && codePoint <= 0x9f) ||
+    (codePoint >= 0x202a && codePoint <= 0x202e) ||
+    (codePoint >= 0x2066 && codePoint <= 0x2069);
+}
+
 export function safeMcpText(value: unknown, maxLength = 200): string {
   if (
     typeof value !== "string" || !Number.isInteger(maxLength) || maxLength < 1
   ) return "";
-  return value
-    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "")
+  return Array.from(value)
+    .filter((character) =>
+      !isUnsafeMcpTextCodePoint(character.codePointAt(0) ?? 0)
+    )
+    .join("")
     .trim()
     .slice(0, maxLength);
 }
 
 function hasControlCharacters(value: string): boolean {
-  return Array.from(value).some((character) => {
-    const codePoint = character.codePointAt(0) ?? 0;
-    return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
-  });
+  return Array.from(value).some((character) =>
+    isUnsafeMcpTextCodePoint(character.codePointAt(0) ?? 0)
+  );
 }
 
 export function hasOAuthClientIdClaim(value: unknown): boolean {
