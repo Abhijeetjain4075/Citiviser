@@ -81,8 +81,9 @@ export async function fetchMcpVenueImage(
     }
 
     const responseHeaders = new Headers(response.headers);
-    const contentType = (responseHeaders?.get?.("content-type") ?? "")
-      .split(";", 1)[0]
+    const contentType = (
+      (responseHeaders?.get?.("content-type") ?? "").split(";", 1)[0] ?? ""
+    )
       .trim()
       .toLowerCase();
     if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
