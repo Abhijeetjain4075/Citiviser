@@ -91,7 +91,7 @@ Not verified here:
 
 - No Production migration, Edge Function deployment, secret change, Auth/OAuth dashboard change, or Vercel deployment was made.
 - No real ChatGPT OAuth authorization-code flow, consent approve/deny, token inspection, refresh rotation, revocation, or live write action was executed.
-- No live authenticated MCP tool call was made against the new 18-tool candidate.
+- No live authenticated MCP tool call was made against the new 21-tool candidate.
 - Production recovery/backup, migration history (`0007`–`0011`), identity crosswalk, verified inventory, and Stay date integrity remain owner/platform prerequisites described in the audit and runbook.
 
 ## Current Production blockers
