@@ -80,7 +80,7 @@ export async function fetchMcpVenueImage(
       return null;
     }
 
-    const contentType = (response.headers?.get("content-type") ?? "")
+    const responseHeaders = new Headers(response.headers);\n    const contentType = (responseHeaders.get("content-type") ?? "")
       .split(";", 1)[0]
       .trim()
       .toLowerCase();
@@ -88,7 +88,7 @@ export async function fetchMcpVenueImage(
       await response.body?.cancel().catch(() => {});
       return null;
     }
-    const contentLength = response.headers?.get("content-length");
+    const contentLength = responseHeaders.get("content-length");
     if (
       contentLength !== null &&
       contentLength !== undefined &&
