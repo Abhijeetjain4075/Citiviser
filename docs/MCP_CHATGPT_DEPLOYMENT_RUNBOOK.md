@@ -24,16 +24,16 @@ From the repository root:
 
 ```sh
 cd supabase/functions/mcp
-npx --yes deno fmt --check index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
-npx --yes deno lint index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
-npx --yes deno check --frozen index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
-npx --yes deno test --frozen domain_test.ts protocol_test.ts
+npx --yes deno fmt --check index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+npx --yes deno lint index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+npx --yes deno check --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+npx --yes deno test --frozen domain_test.ts media_test.ts protocol_test.ts
 cd ../../..
 npx vitest run db/migrations/0012_mcp_rate_limit_and_actions.test.ts lib/oauthConsent.test.ts
 npm run type-check
 ```
 
-Expected on this candidate: Deno 38 tests pass, Vitest 37 tests pass, type check exits 0.
+Do not use earlier historical test counts as release evidence. The current feature-branch GitHub Actions run and staging run are the required evidence for this revision.
 
 ## 2. Stage the database migration
 
@@ -123,3 +123,17 @@ Add the connector in ChatGPT with URL `https://ckdcdelruphylesnmwjv.supabase.co/
 - App rollback: redeploy the previous Next.js build; OAuth consent routes stop being reachable if the old build did not include them.
 - Database rollback: only after incident review, drop the 0012 functions/index with a reviewed down-migration; do not delete audit rows or `utr_ledger` rows that record real actions.
 - After any rollback, re-run `scripts/mcp_live_smoke.py` and verify anonymous denial, tool list truthfulness, and that no old write path remains callable.
+
+
+## 8. Additional 0013 migration gate — mandatory before release
+
+Migration 0013_mcp_numeric_auth_and_lock_order.sql is new and has NOT been applied to Production. It must first be applied to a disposable/staging database whose schema and live RPC definitions match the target. Its exact-source patches intentionally raise an exception if any target function text differs. Verify all of the following before production rollout:
+
+1. Inspect pg_get_functiondef for mcp_submit_utr, mcp_cancel_booking, mcp_submit_quote, mcp_confirm_booking and mcp_reject_utr against the patch anchors. Do not edit migration 0012 or mark it as applied to bypass a mismatch.
+2. Execute a guest UTR submission with synthetic host quote and booking records using valid text amounts; test malformed, exponent, comma-separated, negative, zero, over-precision and over-limit amount strings.
+3. Execute host quote, confirm and reject attempts for customer, unverified-email, deleted, duplicate-crosswalk and non-owner identities; each must fail without changing workflow rows.
+4. Race guest UTR submission against guest cancellation and host confirmation/rejection for the same venue/lead/booking. Verify venue → lead → booking lock order, no deadlocks, no double booking, idempotent UTR-ledger behavior, and exactly-once audit/notification effects.
+5. Verify helper privileges: only service_role may execute it; PUBLIC, anon and authenticated must be denied.
+6. Re-run app booking integration tests and the migration contract suite, then perform a restore/rollback rehearsal.
+
+The migration is a Drizzle-journal entry only on this branch until deployed in order. Production stays on the previous migration state until a separate reviewed production rollout.
