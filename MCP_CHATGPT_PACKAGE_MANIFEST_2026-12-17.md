@@ -8,16 +8,19 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 
 ## Included files
 
-- `supabase/functions/mcp/` — Edge Function with 20 tools, OAuth client allowlist + exact audience gate, canonical actor resolution, rate limiting, strict schemas, tests, lockfile, and README.
+- `supabase/functions/mcp/` — Edge Function with 21 tools, OAuth client allowlist + exact audience gate, canonical actor resolution, rate limiting, strict schemas, tests, lockfile, and README.
 - `db/migrations/0012_mcp_rate_limit_and_actions.sql` — service-role-only atomic rate limiter and guest/host workflow RPCs.
-- `db/migrations/0012_mcp_rate_limit_and_actions.test.ts` — static migration contract tests.
+- `db/migrations/0013_mcp_numeric_auth_and_lock_order.sql` — bounded numeric parsing, verified-host SQL gates and venue → lead → booking lock-order hardening.
+- `db/migrations/0014_mcp_venue_claim_requests.sql` — request-only legal-owner venue claim workflow; administrator evidence review remains separate.
+- `db/migrations/0012_mcp_rate_limit_and_actions.test.ts`, `0013_mcp_numeric_auth_and_lock_order.test.ts`, and `0014_mcp_venue_claim_requests.test.ts` — migration contract tests.
+- `tests/migrations/0014_mcp_venue_claim_request_behavior.sql` — PostgreSQL test proving a request does not transfer ownership or allow a duplicate pending claim.
 - `db/migrations/meta/_journal.json` — migration 0012 registration.
 - `app/oauth/consent/` and `app/settings/connections/` — OAuth consent and connected-app management UI.
 - `lib/oauthConsent.ts` and `lib/oauthConsent.test.ts` — OAuth consent helpers and tests.
 - `components/ConnectionBanner.tsx` — connection status/revocation banner.
 - `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md` — external deployment, OAuth/ChatGPT connection, test, and rollback steps.
 - `docs/MCP_CHATGPT_BOOKING.md` — RFC plus 17 December release-candidate evidence.
-- `scripts/mcp_live_smoke.py` — read-only discovery/transport smoke updated for the 20-tool candidate.
+- `scripts/mcp_live_smoke.py` — read-only discovery/transport smoke updated for the 21-tool candidate.
 - `.github/workflows/mcp-edge.yml` — Deno CI and scheduled Production smoke workflow.
 
 ## Checks recorded in the source workspace
@@ -30,7 +33,7 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 ## Not done by this package
 
 - No Production deployment, migration, secret, Auth/OAuth dashboard, RLS/grant, or Vercel change.
-- No live ChatGPT OAuth connect or authenticated tool call against the 18-tool candidate.
+- No live ChatGPT OAuth connect or authenticated tool call against the 21-tool candidate.
 - Production still runs the older four-tool read-only MCP version until the runbook is completed.
 
 ## Required owner configuration
