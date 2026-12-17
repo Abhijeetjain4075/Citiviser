@@ -2,13 +2,13 @@
 
 **Status:** Read-only MCP transport is reachable in Production (3 November 2026). The guest/host release candidate with 20 tools, strict OAuth allowlist/audience gating, rate limits, transactional RPCs and OAuth consent UI exists on branch `feat/chatgpt-mcp-guest-host-2026-12-17` (17 December 2026). It is **not deployed or live-verified**. The new source and migration checks must pass CI and a disposable/staging database before release. Production still exposes the four read-only tools. See the release-candidate section at the end of this document and `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
-**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (live version 2; not yet a release-ready ChatGPT connection)
+**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (Production currently serves Supabase Edge Function version 12, a four-tool read-only release; the 20-tool branch candidate is not deployed or live-verified)
 
 ## Product contract
 
 Citiviser MCP lets a user connect Citiviser to an MCP-compatible assistant, discover host-owned public event venues and stays, inspect listing details, check a database availability snapshot, submit a booking/quote request, and track that request.
 
-A successful `create_booking_request` is **not a reservation or payment**. The existing business workflow remains:
+A successful `create_inquiry` is **not a reservation or payment**. The existing business workflow remains:
 
 1. Guest sends a date-and-requirements inquiry.
 2. Host reviews the request and sends a quote.
@@ -41,8 +41,8 @@ https://supabase.com/docs/guides/ai-tools/byo-mcp
 | `search_venues` | OAuth-linked user | Read only | Return only currently published, owned, non-deleted listings and explicit public fields |
 | `get_venue_details` | OAuth-linked user | Read only | No owner phone/email, UPI ID, owner UID, private metadata, or unverified evidence |
 | `check_availability` | OAuth-linked user | Read only | Aggregate result only; database snapshot, not host guarantee |
-| `create_booking_request` | OAuth required | Creates inquiry | Identity from token + unique reviewed profile mapping; transactional, idempotent, rate-limited; returns request ID/status and an absolute Citiviser URL |
-| `get_my_booking_requests` | OAuth required | Read only | Only requests belonging to the authenticated user; minimum fields |
+| `create_inquiry` | OAuth required | Creates inquiry | Identity from token + unique reviewed profile mapping; transactional, idempotent, rate-limited; returns request ID/status and an absolute Citiviser URL |
+| `get_my_inquiries` | OAuth required | Read only | Only requests belonging to the authenticated user; minimum fields |
 
 Every tool needs explicit schemas, user-facing titles/descriptions, accurate `securitySchemes`, and truthful read-only/destructive/open-world annotations. The server must enforce authorization independently of the model.
 
@@ -172,9 +172,9 @@ The transformer has dedicated tests for JSON and SSE payloads, malformed frames,
 
 ## Release candidate — 17 December 2026
 
-Branch `feat/chatgpt-mcp-guest-host-2026-12-17` (based on the audited `ca404e1` head of `prompt-pack-corrective-2026-12-17`) implements the guest/host ChatGPT MCP candidate:
+Branch `feat/chatgpt-mcp-guest-host-2026-12-17` contains the current guest/host ChatGPT MCP candidate:
 
-- **18 tools:** the four existing read tools plus `create_inquiry`, `get_my_bookings`, `submit_utr`, `cancel_booking`, `get_my_preferences`, `update_my_preferences`, `get_my_notifications`, `mark_notifications_read`, `get_host_inquiries`, `submit_quote`, `get_host_bookings`, `confirm_booking`, `reject_utr`, and `get_host_listings`.
+- **20 tools:** `search_venues`, `get_venue_details`, `get_venue_media`, `get_guest_payment_instructions`, `check_availability`, `get_my_inquiries`, `create_inquiry`, `get_my_bookings`, `submit_utr`, `cancel_booking`, `get_my_preferences`, `update_my_preferences`, `get_my_notifications`, `mark_notifications_read`, `get_host_inquiries`, `submit_quote`, `get_host_bookings`, `confirm_booking`, `reject_utr`, and `get_host_listings`. The media tool returns only bounded, signature-checked Cloudinary images; the payment-instructions tool returns a host-supplied UPI VPA only to the owning guest for a live quoted inquiry and does not execute or verify payment.
 - **OAuth hardening:** protected tools require an allowlisted OAuth `client_id` from the `MCP_ALLOWED_OAUTH_CLIENT_IDS` JSON secret and, by default, an exact MCP resource audience. Both fail closed. A temporary opt-in (`MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true`) exists only for observed `aud=authenticated` Supabase tokens; it still requires the allowlist and issuer check.
 - **Identity and rate limits:** every account action resolves exactly one active `public.users` row with `id = supabase_uid = auth user id`; every protected tool uses atomic dual-bucket rate limiting with hashed keys and fails closed when the limiter is unavailable.
 - **Database actions:** migration `0012_mcp_rate_limit_and_actions.sql` adds service-role-only, `SECURITY INVOKER`, empty-`search_path` RPCs for all guest/host mutations. They preserve venue -> lead -> booking lock order, UTR replay blocking, 48-hour quote expiry, 20% advance calculation, refund policy calculation, audit rows, and in-app notifications.
