@@ -380,8 +380,7 @@ Deno.test("MCP amount parser accepts bounded INR values without locale coercion"
 });
 
 Deno.test("MCP display text removes control and bidi override characters and bounds output", () => {
-  assertEquals(safeMcpText("Host\u0000\u202EName
-", 40), "HostName");
+  assertEquals(safeMcpText("Host\u0000\u202EName\n", 40), "HostName");
   assertEquals(safeMcpText("x".repeat(300), 80).length, 80);
   assertEquals(safeMcpText(null), "");
 });
