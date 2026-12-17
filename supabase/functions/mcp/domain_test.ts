@@ -12,7 +12,6 @@ import {
   type OwnInquiryRow,
   parseMcpAmount,
   parseOAuthClientIdAllowlist,
-  type PublicVenueRow,
   safeMcpText,
   sha256Hex,
   toMcpInquiries,
