@@ -89,29 +89,29 @@ BEGIN
     'public.mcp_cancel_booking(text,text,text,text)'::regprocedure
   );
   v_old := '  v_booking public.bookings%ROWTYPE;';
-  v_new := v_old || E'\n  v_venue_id text;\n  v_lead_id text;\n  v_advance_amount numeric(12,2);';
+  v_new := v_old || chr(10) || '  v_venue_id text;' || chr(10) || '  v_lead_id text;' || chr(10) || '  v_advance_amount numeric(12,2);';
   IF position(v_old IN v_definition) = 0 THEN
     RAISE EXCEPTION '0013 expected cancel booking declarations not found';
   END IF;
   v_definition := replace(v_definition, v_old, v_new);
   v_old := 'SELECT * INTO v_booking FROM public.bookings WHERE id = p_booking_id FOR UPDATE;';
-  v_new := E'SELECT b.venue_id, b.lead_id\n' ||
-    '    INTO v_venue_id, v_lead_id\n' ||
-    '    FROM public.bookings b\n' ||
-    '   WHERE b.id = p_booking_id AND b.deleted_at IS NULL;\n' ||
-    '  IF NOT FOUND THEN\n' ||
-    '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking not found.'');\n' ||
-    '  END IF;\n' ||
-    '  PERFORM 1 FROM public.venues v WHERE v.id = v_venue_id FOR UPDATE;\n' ||
-    '  IF NOT FOUND THEN\n' ||
-    '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking venue not found.'');\n' ||
-    '  END IF;\n' ||
-    '  IF v_lead_id IS NOT NULL THEN\n' ||
-    '    PERFORM 1 FROM public.leads l WHERE l.id = v_lead_id FOR UPDATE;\n' ||
-    '    IF NOT FOUND THEN\n' ||
-    '      RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking inquiry not found.'');\n' ||
-    '    END IF;\n' ||
-    '  END IF;\n' ||
+  v_new := 'SELECT b.venue_id, b.lead_id' || chr(10) ||
+    '    INTO v_venue_id, v_lead_id' || chr(10) ||
+    '    FROM public.bookings b' || chr(10) ||
+    '   WHERE b.id = p_booking_id AND b.deleted_at IS NULL;' || chr(10) ||
+    '  IF NOT FOUND THEN' || chr(10) ||
+    '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking not found.'');' || chr(10) ||
+    '  END IF;' || chr(10) ||
+    '  PERFORM 1 FROM public.venues v WHERE v.id = v_venue_id FOR UPDATE;' || chr(10) ||
+    '  IF NOT FOUND THEN' || chr(10) ||
+    '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking venue not found.'');' || chr(10) ||
+    '  END IF;' || chr(10) ||
+    '  IF v_lead_id IS NOT NULL THEN' || chr(10) ||
+    '    PERFORM 1 FROM public.leads l WHERE l.id = v_lead_id FOR UPDATE;' || chr(10) ||
+    '    IF NOT FOUND THEN' || chr(10) ||
+    '      RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking inquiry not found.'');' || chr(10) ||
+    '    END IF;' || chr(10) ||
+    '  END IF;' || chr(10) ||
     '  SELECT * INTO v_booking FROM public.bookings WHERE id = p_booking_id FOR UPDATE;';
   IF position(v_old IN v_definition) = 0 THEN
     RAISE EXCEPTION '0013 expected cancel booking lock fragment not found';
@@ -119,19 +119,21 @@ BEGIN
   v_definition := replace(v_definition, v_old, v_new);
   -- Revalidate the immutable parent pointers after obtaining the booking lock.
   v_old := '  SELECT * INTO v_booking FROM public.bookings WHERE id = p_booking_id FOR UPDATE;';
-  v_new := v_old || E'\n  IF v_booking.venue_id IS DISTINCT FROM v_venue_id OR v_booking.lead_id IS DISTINCT FROM v_lead_id THEN\n' ||
-    '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking changed during this request. Please retry.'');\n' ||
+  v_new := v_old || chr(10) ||
+    '  IF v_booking.venue_id IS DISTINCT FROM v_venue_id OR v_booking.lead_id IS DISTINCT FROM v_lead_id THEN' || chr(10) ||
+    '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking changed during this request. Please retry.'');' || chr(10) ||
     '  END IF;';
   IF position(v_old IN v_definition) = 0 THEN
     RAISE EXCEPTION '0013 expected cancel booking revalidation anchor not found';
   END IF;
   v_definition := replace(v_definition, v_old, v_new);
   v_old := '  v_payment_verified := (v_booking.utr_verified IS TRUE);';
-  v_new := v_old || E'\n  IF v_payment_verified THEN\n' ||
-    '    v_advance_amount := public.citiviser_mcp_parse_amount(v_booking.advance_amount);\n' ||
-    '    IF v_advance_amount IS NULL THEN\n' ||
-    '      RETURN jsonb_build_object(''ok'', false, ''error'', ''The verified booking advance amount is invalid. Contact support before cancelling.'');\n' ||
-    '    END IF;\n' ||
+  v_new := v_old || chr(10) ||
+    '  IF v_payment_verified THEN' || chr(10) ||
+    '    v_advance_amount := public.citiviser_mcp_parse_amount(v_booking.advance_amount);' || chr(10) ||
+    '    IF v_advance_amount IS NULL THEN' || chr(10) ||
+    '      RETURN jsonb_build_object(''ok'', false, ''error'', ''The verified booking advance amount is invalid. Contact support before cancelling.'');' || chr(10) ||
+    '    END IF;' || chr(10) ||
     '  END IF;';
   IF position(v_old IN v_definition) = 0 THEN
     RAISE EXCEPTION '0013 expected cancel payment verification fragment not found';
@@ -156,29 +158,29 @@ BEGIN
     pg_get_functiondef('public.mcp_reject_utr(text,text,text,text)'::regprocedure)
   ] LOOP
     v_old := '  v_booking public.bookings%ROWTYPE;';
-    v_new := v_old || E'\n  v_venue_id text;\n  v_lead_id text;';
+    v_new := v_old || chr(10) || '  v_venue_id text;' || chr(10) || '  v_lead_id text;';
     IF position(v_old IN v_definition) = 0 THEN
       RAISE EXCEPTION '0013 expected host booking declarations not found';
     END IF;
     v_definition := replace(v_definition, v_old, v_new);
     v_old := 'SELECT * INTO v_booking FROM public.bookings WHERE id = p_booking_id FOR UPDATE;';
-    v_new := E'SELECT b.venue_id, b.lead_id\n' ||
-      '    INTO v_venue_id, v_lead_id\n' ||
-      '    FROM public.bookings b\n' ||
-      '   WHERE b.id = p_booking_id AND b.deleted_at IS NULL;\n' ||
-      '  IF NOT FOUND THEN\n' ||
-      '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking not found.'');\n' ||
-      '  END IF;\n' ||
-      '  PERFORM 1 FROM public.venues v WHERE v.id = v_venue_id FOR UPDATE;\n' ||
-      '  IF NOT FOUND THEN\n' ||
-      '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking venue not found.'');\n' ||
-      '  END IF;\n' ||
-      '  IF v_lead_id IS NOT NULL THEN\n' ||
-      '    PERFORM 1 FROM public.leads l WHERE l.id = v_lead_id FOR UPDATE;\n' ||
-      '    IF NOT FOUND THEN\n' ||
-      '      RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking inquiry not found.'');\n' ||
-      '    END IF;\n' ||
-      '  END IF;\n' ||
+    v_new := 'SELECT b.venue_id, b.lead_id' || chr(10) ||
+      '    INTO v_venue_id, v_lead_id' || chr(10) ||
+      '    FROM public.bookings b' || chr(10) ||
+      '   WHERE b.id = p_booking_id AND b.deleted_at IS NULL;' || chr(10) ||
+      '  IF NOT FOUND THEN' || chr(10) ||
+      '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking not found.'');' || chr(10) ||
+      '  END IF;' || chr(10) ||
+      '  PERFORM 1 FROM public.venues v WHERE v.id = v_venue_id FOR UPDATE;' || chr(10) ||
+      '  IF NOT FOUND THEN' || chr(10) ||
+      '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking venue not found.'');' || chr(10) ||
+      '  END IF;' || chr(10) ||
+      '  IF v_lead_id IS NOT NULL THEN' || chr(10) ||
+      '    PERFORM 1 FROM public.leads l WHERE l.id = v_lead_id FOR UPDATE;' || chr(10) ||
+      '    IF NOT FOUND THEN' || chr(10) ||
+      '      RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking inquiry not found.'');' || chr(10) ||
+      '    END IF;' || chr(10) ||
+      '  END IF;' || chr(10) ||
       '  SELECT * INTO v_booking FROM public.bookings WHERE id = p_booking_id FOR UPDATE;';
     IF position(v_old IN v_definition) = 0 THEN
       RAISE EXCEPTION '0013 expected host booking lock fragment not found';
@@ -187,14 +189,16 @@ BEGIN
 
     IF position('IF v_booking.owner_uid <> p_actor_uid THEN' IN v_definition) > 0 THEN
       v_old := '  IF v_booking.owner_uid <> p_actor_uid THEN';
-      v_new := E'  IF v_booking.venue_id IS DISTINCT FROM v_venue_id OR v_booking.lead_id IS DISTINCT FROM v_lead_id THEN\n' ||
-        '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking changed during this request. Please retry.'');\n' ||
-        '  END IF;\n' || v_old;
+      v_new := '  IF v_booking.venue_id IS DISTINCT FROM v_venue_id OR v_booking.lead_id IS DISTINCT FROM v_lead_id THEN' || chr(10) ||
+        '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking changed during this request. Please retry.'');' || chr(10) ||
+        '  END IF;' || chr(10) || v_old;
+|| v_old;
     ELSE
       v_old := '  IF v_booking.guest_uid <> p_actor_uid THEN';
-      v_new := E'  IF v_booking.venue_id IS DISTINCT FROM v_venue_id OR v_booking.lead_id IS DISTINCT FROM v_lead_id THEN\n' ||
-        '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking changed during this request. Please retry.'');\n' ||
-        '  END IF;\n' || v_old;
+      v_new := '  IF v_booking.venue_id IS DISTINCT FROM v_venue_id OR v_booking.lead_id IS DISTINCT FROM v_lead_id THEN' || chr(10) ||
+        '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking changed during this request. Please retry.'');' || chr(10) ||
+        '  END IF;' || chr(10) || v_old;
+|| v_old;
     END IF;
     IF position(v_old IN v_definition) = 0 THEN
       RAISE EXCEPTION '0013 expected booking ownership check not found';
