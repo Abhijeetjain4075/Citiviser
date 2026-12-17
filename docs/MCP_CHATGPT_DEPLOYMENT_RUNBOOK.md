@@ -84,7 +84,7 @@ Audience handling:
 After deployment, verify in an unauthenticated check:
 
 - `GET {MCP_URL}/oauth-protected-resource` returns the MCP resource and Supabase Auth issuer.
-- `POST {MCP_URL}` initialize and tools/list succeed and list 20 tools with top-level `securitySchemes`.
+- `POST {MCP_URL}` initialize and tools/list succeed and list 21 tools with top-level `securitySchemes`.
 - An anonymous tool call returns the `mcp/www_authenticate` challenge and no data.
 - `OPTIONS {MCP_URL}` returns CORS 204 with the expected headers.
 - `python3 scripts/mcp_live_smoke.py` passes against the deployed candidate.
@@ -111,7 +111,7 @@ In the Supabase dashboard, configure the OAuth server/client path:
 
 Add the connector in ChatGPT with URL `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` and complete OAuth. Then test with staging/sandbox accounts:
 
-- Connect succeeds; tools list all 20 tools; `get_my_preferences` and `get_host_listings` return only the connected user's data. `get_venue_media` returns only validated Cloudinary image payloads for eligible listings; `get_guest_payment_instructions` returns UPI instructions only for the owning guest's active, quoted, unexpired inquiry.
+- Connect succeeds; tools list all 21 tools; `get_my_preferences` and `get_host_listings` return only the connected user's data. `get_venue_media` returns only validated Cloudinary image payloads for eligible listings; `get_guest_payment_instructions` returns UPI instructions only for the owning guest's active, quoted, unexpired inquiry. `request_venue_claim` may submit a legal-owner request only; verify it creates an append-only request and audit event without changing owner UID, role, host flag, verification or publication state, and that duplicate pending requests are rejected.
 - A guest creates an inquiry, sees it in `get_my_inquiries`, then a different guest cannot read or act on it.
 - The owning host sees the inquiry in `get_host_inquiries` and sends a quote; a different host cannot quote it.
 - Guest submits a test UTR; duplicate UTR and mismatched venue/lead fail; booking appears in `get_my_bookings` and host `get_host_bookings`.
@@ -142,3 +142,8 @@ Migration 0013_mcp_numeric_auth_and_lock_order.sql is new and has NOT been appli
 6. Re-run app booking integration tests and the migration contract suite, then perform a restore/rollback rehearsal.
 
 The migration is a Drizzle-journal entry only on this branch until deployed in order. Production stays on the previous migration state until a separate reviewed production rollout.
+
+
+## 9. Additional 0014 venue-claim request gate — mandatory before release
+
+Migration `0014_mcp_venue_claim_requests.sql` and tool `request_venue_claim` add only the claimant request step. Apply the migration to the disposable/staging database first and execute `tests/migrations/0014_mcp_venue_claim_request_behavior.sql`. Verify the canonical UID crosswalk, current Auth email confirmation, owner-only declaration, venue-first lock, active-booking and active-inquiry rejection, duplicate pending-claim rejection, append-only moderation/audit rows, and service_role-only function execute grant. Confirm the RPC cannot update `venues` or `users`. Keep the existing `reviewVenueClaimRequest` administrator workflow as the only ownership-transfer path; never expose approval/evidence-review fields to ChatGPT.
