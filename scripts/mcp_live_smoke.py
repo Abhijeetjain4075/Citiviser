@@ -13,7 +13,7 @@ MCP_URL = os.environ.get(
 ISSUER = "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1"
 PROTO = "2025-11-25"
 EXPECTED_TOOLS = {
-    "search_venues", "get_venue_details", "check_availability", "get_my_inquiries",
+    "search_venues", "get_venue_details", "get_venue_media", "get_guest_payment_instructions", "check_availability", "get_my_inquiries",
     "create_inquiry", "get_my_bookings", "submit_utr", "cancel_booking",
     "get_my_preferences", "update_my_preferences", "get_my_notifications",
     "mark_notifications_read", "get_host_inquiries", "submit_quote",
