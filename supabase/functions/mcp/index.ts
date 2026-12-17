@@ -13,6 +13,7 @@ import {
   hasExactMcpResourceAudience,
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
+  isVerifiedHostProfile,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
