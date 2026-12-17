@@ -168,3 +168,69 @@ The transformer has dedicated tests for JSON and SSE payloads, malformed frames,
 - PR #99 uses the pinned @supabase/auth-js 2.118.0 contract (oauth.listGrants() and oauth.revokeGrant({ clientId })) and normalizes nested client/granted_at data. Approve/Deny pass skipBrowserRedirect=true, then validate the returned redirect before navigating. Consent and grant confirmation state are bound to the authenticated user.
 - The current Supabase discovery response has no registration_endpoint and no client_id_metadata_document_supported; code_challenge_methods_supported includes both S256 and plain. DCR remains a dashboard prerequisite if ChatGPT's selected auth mechanism requires it. Do not enable unrestricted registration without the consent, redirect and grant-revocation path being deployed and verified.
 - No production Edge Function deployment, OAuth dashboard change, database migration, RLS/grant change, secret change, Storage change or Vercel deployment was made during this source-hardening pass.
+
+
+## Current MCP and ChatGPT connection state — 10 November 2026 (supersedes earlier deployment/version notes)
+
+### Current main/deployed baseline
+
+- Current main commit: `0eed39fd81d03503d4731411405658fd11057626` (PR #115 merged).
+- Production Supabase `mcp` Edge Function: ACTIVE version 11, `verify_jwt=false` at the Edge gateway; application middleware authenticates data tools. Current deployed function files `index.ts`, `protocol.ts`, `domain.ts`, `deno.json` are byte-for-byte identical to current main.
+- The live MCP endpoint is `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` and its RFC 9728 protected-resource URL is `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp/oauth-protected-resource`.
+- Live read-only protocol inspection: initialize and tools/list return HTTP 200, and exactly four OAuth-protected read tools are exposed: `search_venues`, `get_venue_details`, `check_availability`, `get_my_inquiries`. No inquiry creation, quote, booking, payment, UTR, cancellation, refund or admin tools exist.
+- `get_my_inquiries` is a guest-submitted inquiry list only, not a host inbox. It requires exactly one canonical profile mapping and returns a strict safe projection.
+
+### Current OAuth discovery and token requirements
+
+Read-only Production discovery returned:
+- Issuer `https://ckdcdelruphylesnmwjv.supabase.co/auth/v1`.
+- Authorization Code + refresh-token grant types and `offline_access`.
+- PKCE methods S256 and `plain`; the integration must use S256.
+- No `registration_endpoint` and no `client_id_metadata_document_supported` advertised.
+- Protected-resource metadata correctly identifies `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` as the resource and the Supabase Auth issuer as authorization server.
+- Auth database aggregate counts: 0 OAuth clients, 0 authorizations, 0 consents.
+
+The current Production Edge Function source still calls `createSupabaseContext` with audience `authenticated` and checks only for a non-empty `client_id` claim. This is not the final MCP resource-token boundary. The new isolated branch `fix/mcp-resource-audience-client-allowlist-2026-11-10` changes the expected audience to the exact MCP resource URL and requires the exact `client_id` to be in a JSON-array Edge Function secret named `MCP_ALLOWED_OAUTH_CLIENT_IDS`. An absent, malformed or empty allowlist denies every data tool. The branch is not yet merged or deployed; its Deno CI/PR result must be recorded before any release action.
+
+Upstream Supabase Auth PR [#2894](https://github.com/supabase/auth/pull/2894) (RFC 8707 resource binding at authorization, code exchange and refresh) and [#2895](https://github.com/supabase/auth/pull/2895) (Client ID Metadata Documents) were both still OPEN/unmerged when rechecked on 10 November. Supabase's published OAuth Server docs now document OAuth 2.1, DCR, predefined public clients and Custom Access Token Hooks; however the live Production discovery does not advertise DCR/CIMD and the live resource-audience flow remains unproven. Do not substitute an audience hook that cannot bind the exact requested resource on every code exchange/refresh.
+
+### Data-plane security block
+
+PR #115 merged source migration `db/migrations/0010_revoke_unneeded_postgrest_privileges.sql` and matching PostgreSQL 17 tests. Production migration history still ends at `20261029174604` / migration 0007. A fresh production aggregate query shows 12 public tables still grant all seven privilege types (SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER) to both `anon` and `authenticated`. Thus source contains the hardening but Production does not yet enforce it. Issue #87 (external encrypted database/asset backup and isolated restore proof) remains open; no ACL migration is authorized until that backup/restore and Data API setting review are complete. Do not onboard/register an OAuth client while this grant gap remains.
+
+### Production business-data constraints
+
+Fresh read-only production aggregates:
+- 12 non-deleted user profiles; one canonical `users.id = users.supabase_uid` profile and 11 mismatched mappings.
+- 90 non-deleted venue rows; zero currently published+verified+host-owned eligible venues.
+- 2 non-deleted leads; 0 bookings.
+- MCP venue search therefore returns an empty eligible catalogue. Never weaken the eligibility predicate to inflate results.
+
+### ChatGPT manual connection — exact current limitation
+
+Current OpenAI guidance states custom MCP full support (including write tools) is Business and Enterprise/Edu on web; Pro custom MCP is read/fetch only; mobile custom MCP setup is unsupported. The public Plugin Directory is a separate distribution route and requires verified publishing identity, Apps Management write permission, stable public HTTPS MCP URL, the exact portal-issued domain challenge token, test credentials, five positive and three negative test cases, review and explicit publication. Current Citiviser OAuth and ACL gates prevent either direct linking or public submission from being tested honestly today.
+
+Once the issuer, database and client allowlist are ready, manual test on an eligible ChatGPT web workspace:
+1. Open ChatGPT web, navigate to Plugins, add a custom MCP server, and enter `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`.
+2. Select OAuth and complete the Citiviser sign-in/consent flow; verify the client identity, exact MCP resource and requested tools before approval.
+3. Confirm the connection discovers the four read-only tools and that anonymous/expired/wrong-audience/unapproved-client calls are denied.
+4. Test venue search and details (expected honest empty results until verified inventory exists), then test availability for a synthetic non-customer fixture in a safe environment. Do not use a real booking or payment as a test.
+5. Revoke consent and verify refresh/reuse of an existing token is denied according to the implemented revocation contract.
+
+These are future test steps, not a claim that the user's current ChatGPT account can perform them. The current recorded context is Free/mobile; the new OpenAI requirements do not provide direct custom MCP setup for Free or mobile. A public-directory route would require its separate verification/review prerequisites.
+
+### Current implementation branch
+
+Branch `fix/mcp-resource-audience-client-allowlist-2026-11-10` is an isolated source hardening step. It adds the canonical resource URI, strict resource audience verification and an explicit JSON allowlist for OAuth client IDs, with Deno tests for malformed/empty allowlists, exact equality and URL client IDs. It deliberately disables data tools until an OAuth client is explicitly allowlisted. It does not add booking writes, deploy secrets, register a client, change the database, or claim ChatGPT connectivity. See the branch/PR status after the CI run for its actual validation result.
+
+### Release sequence (non-skippable)
+
+1. Prove issue #87 encrypted external backup and full isolated restore of database and assets.
+2. Verify Data API auto-exposure configuration, then schedule migration 0010; validate all table, column, sequence, routine, materialized-view and default ACLs after apply.
+3. Resolve Supabase issuer resource audience through an upstream supported feature or a formally engineered, independently tested resource-bound AS. Verify authorization resource is carried through every token exchange and refresh; S256 only.
+4. Implement and test explicit OAuth consent/deny/revoke, client registration strategy and grant lifecycle; only then populate `MCP_ALLOWED_OAUTH_CLIENT_IDS` with one reviewed public client identifier.
+5. Complete canonical identity reconciliation and legitimate host-owned inventory onboarding.
+6. Add a narrowly-scoped, idempotent pending inquiry action with transactional rate limiting, venue-first locks, immutable audit and transactional outbox; no confirmation/payment/UTR/settlement/admin actions.
+7. Run full OAuth and tool tests in MCP Inspector and a dedicated eligible ChatGPT web workspace; publish no public Plugin Directory draft until all publisher/domain/reviewer prerequisites are met.
+
+No production migration, OAuth registration/consent, client allowlist secret, booking/write, customer-data mutation or Edge Function deployment was performed as part of this audit note.

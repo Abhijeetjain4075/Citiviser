@@ -1,5 +1,12 @@
 export const CITIVISER_BASE_URL = "https://citiviser.vercel.app";
 
+/**
+ * Canonical RFC 8707 resource identifier advertised in MCP protected-resource
+ * metadata. Tokens for the web app (aud=authenticated) are not MCP tokens.
+ */
+export const CITIVISER_MCP_RESOURCE_URI =
+  "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
+
 export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "slot_locked",
   "utr_submitted",
@@ -26,12 +33,62 @@ export function isCanonicalAuthProfile(
     profile.deleted_at === null;
 }
 
+function hasControlCharacters(value: string): boolean {
+  return Array.from(value).some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
+  });
+}
+
 export function hasOAuthClientIdClaim(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const clientId = (value as Record<string, unknown>).client_id;
   return typeof clientId === "string" &&
-    clientId.trim().length > 0 &&
-    clientId.length <= 255;
+    clientId.length > 0 &&
+    clientId.length <= 2048 &&
+    clientId === clientId.trim() &&
+    !hasControlCharacters(clientId);
+}
+
+/**
+ * Parse the deployment allowlist as JSON rather than a comma-separated string:
+ * CIMD client identifiers are URLs and may contain punctuation. Invalid JSON
+ * or any invalid member disables the entire allowlist (fail closed).
+ */
+export function parseOAuthClientIdAllowlist(
+  raw: string | undefined,
+): ReadonlySet<string> {
+  if (!raw?.trim()) return new Set<string>();
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 100) {
+      return new Set<string>();
+    }
+    if (
+      !parsed.every((item) =>
+        typeof item === "string" &&
+        item.length > 0 &&
+        item.length <= 2048 &&
+        item === item.trim() &&
+        !hasControlCharacters(item)
+      )
+    ) {
+      return new Set<string>();
+    }
+    return new Set<string>(parsed);
+  } catch {
+    return new Set<string>();
+  }
+}
+
+/** A valid OAuth client_id claim is necessary but not sufficient. */
+export function isAllowedOAuthClientId(
+  claims: unknown,
+  allowedClientIds: ReadonlySet<string>,
+): boolean {
+  if (!hasOAuthClientIdClaim(claims)) return false;
+  const clientId = (claims as Record<string, unknown>).client_id as string;
+  return allowedClientIds.size > 0 && allowedClientIds.has(clientId);
 }
 
 export function isWithinMaxPriceINR(
