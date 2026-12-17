@@ -119,8 +119,8 @@ BEGIN
   v_definition := replace(v_definition, v_old, v_new);
   -- Revalidate the immutable parent pointers after obtaining the booking lock.
   v_old := '  SELECT * INTO v_booking FROM public.bookings WHERE id = p_booking_id FOR UPDATE;';
-  v_new := v_old || E'\\n  IF v_booking.venue_id IS DISTINCT FROM v_venue_id OR v_booking.lead_id IS DISTINCT FROM v_lead_id THEN\\n' ||
-    '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking changed during this request. Please retry.'');\\n' ||
+  v_new := v_old || E'\n  IF v_booking.venue_id IS DISTINCT FROM v_venue_id OR v_booking.lead_id IS DISTINCT FROM v_lead_id THEN\n' ||
+    '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking changed during this request. Please retry.'');\n' ||
     '  END IF;';
   IF position(v_old IN v_definition) = 0 THEN
     RAISE EXCEPTION '0013 expected cancel booking revalidation anchor not found';
