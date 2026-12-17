@@ -35,6 +35,7 @@ describe("MCP numeric, host authorization and lock-order migration", () => {
     expect(migrationSql).toContain("SECURITY INVOKER");
     expect(migrationSql).toContain("SET search_path = ''");
     expect(migrationSql).toContain("10000000");
+    expect(migrationSql).toContain("([.][0-9]{1,2})?");
   });
 
   it("patches legacy TEXT amount conversions before numeric arithmetic", () => {
