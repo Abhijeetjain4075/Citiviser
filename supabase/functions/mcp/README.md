@@ -1,17 +1,19 @@
 # Citiviser MCP Edge Function
 
-This is the **guest/host release candidate** for the Citiviser ChatGPT/MCP connection (branch `feat/chatgpt-mcp-guest-host-2026-12-17`). It is source-verified and tested in isolation, but it is **not deployed** to Production by this change. Production still serves the older four-tool read-only version until the owner-only deployment steps in [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md) are completed.
+This is the **guest/host release candidate** for the Citiviser ChatGPT/MCP connection (branch `feat/chatgpt-mcp-guest-host-2026-12-17`). It is committed to the feature branch; current CI and staging validation are required before release, but it is **not deployed** to Production by this change. Production still serves the older four-tool read-only version until the owner-only deployment steps in [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md) are completed.
 
 ## Endpoint
 
 `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`
 
-## Tools (18)
+## Tools (20)
 
 Read tools:
 
 - `search_venues`: published, admin-verified, active-host-owned event venues and stays; strict public projection only.
 - `get_venue_details`: public details for a published, verified listing whose owner is still an active host.
+- `get_venue_media`: up to three native MCP image blocks fetched only from Cloudinary over HTTPS with a 256 KiB per-image streaming cap, MIME allowlist and file-signature validation.
+- `get_guest_payment_instructions`: host-supplied UPI instructions only for the authenticated guest's live, non-expired quote; it does not initiate or verify payment.
 - `check_availability`: date-level aggregate snapshot for event venues only. Stays are explicitly unsupported until canonical check-in/check-out overlap rules are deployed and tested.
 - `get_my_inquiries`: current user's own inquiries via their OAuth-scoped Supabase client and RLS.
 - `get_my_bookings`: bookings where the authenticated user is the guest. Status `confirmed` means the host verified the UTR; nothing else is a confirmed booking.
@@ -32,7 +34,7 @@ Write tools:
 - `confirm_booking`: the owning host confirms a `utr_submitted` booking after checking the UTR against their bank statement.
 - `reject_utr`: the owning host rejects a `utr_submitted` booking; the booking is cancelled, the UTR is burned, and the inquiry returns to `quoted`.
 
-Every tool has a strict Zod input schema, strict output schema where data is returned, truthful read-only/destructive/open-world annotations, and OAuth `securitySchemes`. Tool handlers derive the actor only from the verified token and the canonical profile crosswalk; no actor ID, role, or host ID is accepted as a tool argument.
+Every tool has a strict Zod input schema, strict output schema where data is returned, truthful read-only/destructive/open-world annotations, and OAuth `securitySchemes`. Tool handlers derive the actor only from the verified token and the canonical profile crosswalk; no actor ID, role, or host ID is accepted as a tool argument. All six host tools require an active role=host profile, is_host=true, profile-verified email and Supabase Auth email confirmation; host write RPCs repeat the role/email gate in SQL.
 
 ## Security controls in this release candidate
 
@@ -101,3 +103,12 @@ Not verified here:
 6. **Stay integrity (#86), durable notifications (#28), monitoring/alerts/runbook:** complete before advertising booking writes broadly.
 
 See [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md) for the exact external steps and rollback.
+
+
+## 17 December branch hardening
+
+- domain.ts adds strict canonical verified-host, bounded INR amount and display-text helpers with Deno regression tests.
+- media.ts fetches only from res.cloudinary.com over HTTPS, refuses redirects and other MIME types, rejects signature mismatches, enforces an 8-second timeout and caps each response at 256 KiB.
+- Migration 0013_mcp_numeric_auth_and_lock_order.sql repairs legacy TEXT amount arithmetic and standardizes cancellation/host decision locks as venue → lead → booking. It patches only exact function text and aborts if definitions differ.
+- The Edge workflow tests the media modules and feature branch; production live smoke stays main/schedule-only.
+- No Edge Function deployment, production migration, OAuth approval enablement or payment operation is performed by these commits.
