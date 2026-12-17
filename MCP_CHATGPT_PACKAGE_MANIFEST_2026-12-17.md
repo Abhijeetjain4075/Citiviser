@@ -8,7 +8,7 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 
 ## Included files
 
-- `supabase/functions/mcp/` — Edge Function with 18 tools, OAuth client allowlist + exact audience gate, canonical actor resolution, rate limiting, strict schemas, tests, lockfile, and README.
+- `supabase/functions/mcp/` — Edge Function with 20 tools, OAuth client allowlist + exact audience gate, canonical actor resolution, rate limiting, strict schemas, tests, lockfile, and README.
 - `db/migrations/0012_mcp_rate_limit_and_actions.sql` — service-role-only atomic rate limiter and guest/host workflow RPCs.
 - `db/migrations/0012_mcp_rate_limit_and_actions.test.ts` — static migration contract tests.
 - `db/migrations/meta/_journal.json` — migration 0012 registration.
@@ -17,7 +17,7 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 - `components/ConnectionBanner.tsx` — connection status/revocation banner.
 - `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md` — external deployment, OAuth/ChatGPT connection, test, and rollback steps.
 - `docs/MCP_CHATGPT_BOOKING.md` — RFC plus 17 December release-candidate evidence.
-- `scripts/mcp_live_smoke.py` — read-only discovery/transport smoke updated for the 18-tool candidate.
+- `scripts/mcp_live_smoke.py` — read-only discovery/transport smoke updated for the 20-tool candidate.
 - `.github/workflows/mcp-edge.yml` — Deno CI and scheduled Production smoke workflow.
 
 ## Checks recorded in the source workspace
@@ -38,3 +38,8 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 - Secret `MCP_ALLOWED_OAUTH_CLIENT_IDS` = JSON array of exact reviewed OAuth client IDs (required; fail closed when absent or malformed).
 - Audience: exact MCP resource audience by default. Set `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true` only as a temporary documented exception if Supabase-issued tokens are observed to use `aud=authenticated`.
 - Deploy `/oauth/consent` and `/settings/connections`, configure the ChatGPT-compatible OAuth client/redirect URI, reconcile identity crosswalk and migration history, and complete backups/restore before applying migration 0012.
+
+
+## Branch verification status (17 December 2026)
+
+The source additions are committed on feat/chatgpt-mcp-guest-host-2026-12-17. The candidate has not been deployed to Supabase, migration 0013 has not been applied, and OAuth approval remains disabled. Do not interpret earlier source-workspace test counts as test results for this current 20-tool revision; current CI and staging are the release evidence of record.
