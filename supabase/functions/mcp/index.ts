@@ -275,7 +275,9 @@ const handleWithOAuthPipeline = pipeline(
         }
         const { data: profiles, error: profileError } = await admin
           .from("users")
-          .select(\n            "id,supabase_uid,deleted_at,email,is_host,email_verified,role",\n          )
+          .select(
+            "id,supabase_uid,deleted_at,email,is_host,email_verified,role",
+          )
           .eq("supabase_uid", authData.user.id)
           .limit(2);
         if (profileError) {
@@ -704,11 +706,15 @@ const handleWithOAuthPipeline = pipeline(
             );
             if (limitFailure) return limitFailure;
             const admin = getAdminClient();
-            if (!admin) {\n              return toolError("Listing photos are temporarily unavailable.");\n            }
+            if (!admin) {
+              return toolError("Listing photos are temporarily unavailable.");
+            }
 
             const { data: venue, error: venueError } = await admin
               .from("venues")
-              .select(\n                "id,property_name,cover_image,images,owner_uid,status,verified,deleted_at",\n              )
+              .select(
+                "id,property_name,cover_image,images,owner_uid,status,verified,deleted_at",
+              )
               .eq("id", venueId)
               .eq("status", "published")
               .eq("verified", true)
@@ -818,18 +824,26 @@ const handleWithOAuthPipeline = pipeline(
             );
             if (limitFailure) return limitFailure;
             const admin = getAdminClient();
-            if (!admin) {\n              return toolError(\n                "Payment instructions are temporarily unavailable.",\n              );\n            }
+            if (!admin) {
+              return toolError(
+                "Payment instructions are temporarily unavailable.",
+              );
+            }
 
             const { data: lead, error: leadError } = await admin
               .from("leads")
-              .select(\n                "id,venue_id,owner_uid,guest_uid,status,host_quote_amount,expires_at,deleted_at",\n              )
+              .select(
+                "id,venue_id,owner_uid,guest_uid,status,host_quote_amount,expires_at,deleted_at",
+              )
               .eq("id", leadId)
               .eq("guest_uid", auth.actor.uid)
               .eq("status", "quoted")
               .is("deleted_at", null)
               .maybeSingle();
             if (leadError || !lead || !lead.owner_uid || !lead.venue_id) {
-              return toolError(\n                "No active quoted inquiry was found for your account.",\n              );
+              return toolError(
+                "No active quoted inquiry was found for your account.",
+              );
             }
             const expiresAt = typeof lead.expires_at === "string"
               ? lead.expires_at
@@ -843,12 +857,16 @@ const handleWithOAuthPipeline = pipeline(
 
             const quoteAmountINR = parseMcpAmount(lead.host_quote_amount);
             if (quoteAmountINR === null) {
-              return toolError(\n                "The quoted amount is invalid. Contact Citiviser support before paying.",\n              );
+              return toolError(
+                "The quoted amount is invalid. Contact Citiviser support before paying.",
+              );
             }
 
             const { data: venue, error: venueError } = await admin
               .from("venues")
-              .select(\n                "id,property_name,owner_uid,owner_name,host_upi_id,status,verified,deleted_at",\n              )
+              .select(
+                "id,property_name,owner_uid,owner_name,host_upi_id,status,verified,deleted_at",
+              )
               .eq("id", lead.venue_id)
               .eq("status", "published")
               .eq("verified", true)
@@ -860,7 +878,9 @@ const handleWithOAuthPipeline = pipeline(
               venue.owner_uid !== lead.owner_uid ||
               !venue.owner_uid
             ) {
-              return toolError(\n                "The quoted listing is no longer eligible for payment.",\n              );
+              return toolError(
+                "The quoted listing is no longer eligible for payment.",
+              );
             }
 
             const { data: owner, error: ownerError } = await admin
@@ -873,7 +893,9 @@ const handleWithOAuthPipeline = pipeline(
               .is("deleted_at", null)
               .maybeSingle();
             if (ownerError || !owner) {
-              return toolError(\n                "The listing host is not currently eligible to receive an inquiry payment.",\n              );
+              return toolError(
+                "The listing host is not currently eligible to receive an inquiry payment.",
+              );
             }
 
             const upiId = safeMcpText(venue.host_upi_id, 128);
@@ -895,7 +917,9 @@ const handleWithOAuthPipeline = pipeline(
             };
             return textResult(output, JSON.stringify(output));
           } catch {
-            return toolError(\n              "Payment instructions are temporarily unavailable.",\n            );
+            return toolError(
+              "Payment instructions are temporarily unavailable.",
+            );
           }
         },
       );
