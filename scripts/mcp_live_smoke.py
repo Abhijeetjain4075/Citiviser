@@ -293,7 +293,7 @@ def main():
 
     print(
         f"SUMMARY: failures={failures}, warnings={warnings}; "
-        "authenticated_oauth=NOT_TESTED; booking_write=NOT_EXPOSED",
+        "authenticated_oauth=NOT_TESTED; authenticated_booking_writes=NOT_TESTED",
         flush=True,
     )
     return 1 if failures else 0
