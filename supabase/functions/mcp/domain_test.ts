@@ -4,6 +4,9 @@ import {
   hasOAuthClientIdClaim,
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
+  isVerifiedHostProfile,
+  parseMcpAmount,
+  safeMcpText,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
   isWithinMaxPriceINR,
@@ -319,4 +322,42 @@ Deno.test("MCP inquiry projection normalizes invalid quote and guest count safel
   assertEquals(result.inquiries[0]?.quoteAmountINR, null);
   assertEquals(result.inquiries[0]?.eventType, "Wedding");
   assertEquals(result.inquiries[0]?.status, "quotedforged");
+});
+
+
+Deno.test("verified host projection requires canonical identity and all host trust flags", () => {
+  const authUid = "auth-host-123";
+  const base = {
+    id: authUid,
+    supabase_uid: authUid,
+    deleted_at: null,
+    role: "host",
+    is_host: true,
+    email_verified: true,
+  };
+  assert(isVerifiedHostProfile([base], authUid));
+  assertFalse(isVerifiedHostProfile([{ ...base, role: "customer" }], authUid));
+  assertFalse(isVerifiedHostProfile([{ ...base, is_host: false }], authUid));
+  assertFalse(isVerifiedHostProfile([{ ...base, email_verified: false }], authUid));
+  assertFalse(isVerifiedHostProfile([{ ...base, deleted_at: "2026-12-17T00:00:00Z" }], authUid));
+  assertFalse(isVerifiedHostProfile([{ ...base, supabase_uid: "other" }], authUid));
+  assertFalse(isVerifiedHostProfile([base, base], authUid));
+});
+
+Deno.test("MCP amount parser accepts bounded INR values without locale coercion", () => {
+  assertEquals(parseMcpAmount("500"), 500);
+  assertEquals(parseMcpAmount("500.25"), 500.25);
+  assertEquals(parseMcpAmount("10000000.00"), 10000000);
+  assertEquals(parseMcpAmount(" 1250.5 "), 1250.5);
+  for (const value of ["", "0", "-1", "1,000", "1e3", "1.001", "10000000.01", "100000000", "NaN", "Infinity"]) {
+    assertEquals(parseMcpAmount(value), null, value);
+  }
+  assertEquals(parseMcpAmount(null), null);
+  assertEquals(parseMcpAmount(Number.NaN), null);
+});
+
+Deno.test("MCP display text removes control and bidi override characters and bounds output", () => {
+  assertEquals(safeMcpText("Host\u0000\u202EName\n", 40), "HostName");
+  assertEquals(safeMcpText("x".repeat(300), 80).length, 80);
+  assertEquals(safeMcpText(null), "");
 });
