@@ -29,18 +29,7 @@ export function getBootstrapAdminEmails(): string[] {
   // been observed in production Vercel settings. Matching any configured value
   // keeps break-glass access working even when only one of the duplicate
   // entries holds the correct address.
-  const candidates = [
-    process.env.ADMIN_EMAIL,
-    process.env.Admin_Email,
-    process.env.admin_email,
-    process.env.NEXT_PUBLIC_ADMIN_EMAIL,
-    process.env.NEXT_PUBLIC_Admin_Email,
-    // The documented break-glass administrator for this project. Keeping it as
-    // a final fallback guarantees the owner can recover access even if every
-    // env entry is missing or mistyped. Authorization still requires a
-    // Supabase-verified session for this exact email.
-    "therealabhijeetjain@gmail.com",
-  ];
+  const candidates = [process.env.ADMIN_EMAIL];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const c of candidates) {

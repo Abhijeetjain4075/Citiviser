@@ -260,22 +260,6 @@ export async function createVenue(input: CreateVenueInput) {
   return id;
 }
 
-export async function updateVenueStatus(id: string, status: "draft" | "pending" | "published" | "rejected" | "inactive" | "deleted") {
-  const db = getDb();
-  await db
-    .update(venues)
-    .set({ status, updatedAt: new Date() })
-    .where(eq(venues.id, id));
-}
-
-export async function softDeleteVenue(id: string) {
-  const db = getDb();
-  await db
-    .update(venues)
-    .set({ deletedAt: new Date(), status: "deleted" })
-    .where(eq(venues.id, id));
-}
-
 /**
  * Archive-first venue deletion (F-042). A venue with any lead, booking or
  * review history is soft-deleted so leads/reviews/payment evidence are never
@@ -391,11 +375,3 @@ export interface UpdateVenueInput {
   featured?: boolean;
 }
 
-export async function updateVenue(id: string, patch: UpdateVenueInput): Promise<void> {
-  const db = getDb();
-  const { eq } = await import("drizzle-orm");
-  await db
-    .update(venues)
-    .set({ ...patch, updatedAt: new Date() } as Partial<typeof venues.$inferInsert>)
-    .where(eq(venues.id, id));
-}

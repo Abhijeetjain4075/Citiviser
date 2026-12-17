@@ -9,11 +9,9 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { formatINR } from "@/lib/utils";
+import { uploadToCloudinarySigned } from "@/lib/cloudinaryClient";
 import Image from "next/image";
 import { Upload, CheckCircle, X, AlertCircle, Loader2, Building2, MapPin, Lock } from "lucide-react";
-
-const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
-const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
 
 async function compressImage(file: File): Promise<File> {
   return new Promise((resolve, reject) => {
@@ -42,32 +40,11 @@ async function compressImage(file: File): Promise<File> {
   });
 }
 
-async function uploadToCloudinary(rawFile: File, folder: string): Promise<{ secureUrl: string }> {
-  if (!CLOUD_NAME || !UPLOAD_PRESET) throw new Error("Cloud Storage not configured.");
+async function uploadVenueImage(rawFile: File, folder: string): Promise<{ secureUrl: string }> {
   if (!rawFile.type.startsWith("image/")) throw new Error("Invalid format. Images only.");
   if (rawFile.size > 15 * 1024 * 1024) throw new Error("Image exceeds 15MB. Please choose a smaller photo.");
   const finalFile = rawFile.size > 1.5 * 1024 * 1024 ? await compressImage(rawFile) : rawFile;
-  return new Promise((resolve, reject) => {
-    const fd = new FormData();
-    fd.append("file", finalFile);
-    fd.append("upload_preset", UPLOAD_PRESET);
-    fd.append("folder", folder);
-    const xhr = new XMLHttpRequest();
-    xhr.onload = () => {
-      if (xhr.status < 200 || xhr.status >= 300) {
-        reject(new Error(`Upload failed (HTTP ${xhr.status})`));
-        return;
-      }
-      try {
-        resolve({ secureUrl: JSON.parse(xhr.responseText).secure_url });
-      } catch {
-        reject(new Error("Upload failed (bad response)."));
-      }
-    };
-    xhr.onerror = () => reject(new Error("Network failure during upload."));
-    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, true);
-    xhr.send(fd);
-  });
+  return uploadToCloudinarySigned(finalFile, folder);
 }
 
 export default function HostListingsPage() {
@@ -106,7 +83,7 @@ export default function HostListingsPage() {
       }
       const newUrls: string[] = [];
       for (const f of picked) {
-        const { secureUrl } = await uploadToCloudinary(f, `citiviser/venues/${venueId}`);
+        const { secureUrl } = await uploadVenueImage(f, `citiviser/venues/${venueId}`);
         newUrls.push(secureUrl);
       }
       const merged = [...((target?.images ?? []) ?? []), ...newUrls];

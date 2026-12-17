@@ -97,7 +97,7 @@ export async function createVenue(
   const ownerEmail = caller.email || data.ownerEmail;
   const coverImage = formData.get("coverImage")?.toString() || "";
   // Sufficiency gate: photo-less listings can never be booked with
-  // confidence. Hosts upload before submit (unsigned Cloudinary preset).
+  // confidence. Hosts upload before submit (server-signed Cloudinary upload).
   if (!coverImage) {
     return { success: false, error: "A cover photo is required — guests never book sight unseen." };
   }

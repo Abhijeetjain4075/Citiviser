@@ -456,9 +456,11 @@ export async function hardDeleteBooking(
       booking.utr != null ||
       booking.utrSubmittedAt != null ||
       booking.utrVerified === true;
+    // Physical deletion is allowed only for a pristine slot_locked booking with
+    // no payment evidence. Every other status, including unknown/legacy ones,
+    // is archived instead.
     const preserveHistory =
-      hasPaymentHistory ||
-      ["confirmed", "completed", "cancelled", "refunded"].includes(booking.status);
+      hasPaymentHistory || booking.status !== "slot_locked";
     const now = new Date();
 
     if (preserveHistory) {

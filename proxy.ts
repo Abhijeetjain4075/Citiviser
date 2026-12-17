@@ -90,7 +90,16 @@ async function getVerifiedClaims(req: NextRequest, response: NextResponse): Prom
   });
   const { data, error } = await supabase.auth.getClaims();
   if (error || !data?.claims) return null;
-  return data.claims as Record<string, unknown>;
+  const claims = data.claims as Record<string, unknown>;
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData?.user || userData.user.id !== claims.sub) return null;
+  // Authoritative email-verification state comes from Supabase Auth, not JWT
+  // or user-editable metadata.
+  claims.email_verified =
+    userData.user.email_confirmed_at != null ||
+    userData.user.confirmed_at != null;
+  if (typeof userData.user.email === "string") claims.email = userData.user.email;
+  return claims;
 }
 
 export async function proxy(req: NextRequest) {
@@ -157,8 +166,7 @@ export async function proxy(req: NextRequest) {
   // Bootstrap-by-email requires a verified email claim; role claims from
   // app_metadata are issued by Supabase Auth itself.
   const claimEmailVerified =
-    (claims as { email_verified?: unknown } | null)?.email_verified === true ||
-    (claims as { user_metadata?: { email_verified?: unknown } } | null)?.user_metadata?.email_verified === true;
+    (claims as { email_verified?: unknown } | null)?.email_verified === true;
   const isAdmin =
     appMetadata?.role === "admin" ||
     (claimEmailVerified && isBootstrapAdmin(claimEmail));

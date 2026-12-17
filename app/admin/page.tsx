@@ -25,6 +25,7 @@ import { createVenue, hardDeleteVenue } from "@/db/repo/venues";
 import { updateBookingStatus, updateBookingAmount, hardDeleteBooking } from "@/db/repo/bookings";
 import { auditTx } from "@/lib/audit";
 import { BookingPolicyError } from "@/lib/bookingStateMachine";
+import { uploadToCloudinarySignedServer } from "@/lib/cloudinaryServer";
 import type { VenueCategory, BlogCategory } from "@/types";
 
 /** Safe, user-facing validation error for privileged admin forms. */
@@ -111,21 +112,9 @@ async function processAndUploadFile(file: File, folder: string): Promise<string 
   if (file.size > MAX_ADMIN_IMAGE_BYTES) {
     throw new Error("Cover image must be 10 MB or smaller.");
   }
-  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-  if (!cloudName || !uploadPreset) return null;
-  const uploadData = new FormData();
-  uploadData.append("file", file);
-  uploadData.append("upload_preset", uploadPreset);
-  uploadData.append("folder", folder);
+  const normalizedFolder = folder.startsWith("citiviser/") ? folder : `citiviser/${folder}`;
   try {
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-      method: "POST",
-      body: uploadData,
-    });
-    const json = await res.json();
-    if (!res.ok || typeof json.secure_url !== "string") return null;
-    return json.secure_url;
+    return await uploadToCloudinarySignedServer(file, normalizedFolder);
   } catch {
     return null;
   }

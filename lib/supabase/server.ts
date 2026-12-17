@@ -72,6 +72,41 @@ export function getSupabaseServer(): SupabaseClient {
  * Uses @supabase/ssr to read and refresh the auth cookie when needed.
  * Returns null if the user is signed out or the cookie is missing.
  */
+export async function getServerUser() {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(
+    requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
+    getPublicKey(),
+    {
+      cookieOptions: AUTH_COOKIE_OPTIONS,
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(
+          toSet: {
+            name: string;
+            value: string;
+            options: Parameters<typeof cookieStore.set>[2];
+          }[]
+        ) {
+          try {
+            toSet.forEach(({ name, value, options }) => {
+              cookieStore.set(name, value, options);
+            });
+          } catch {
+            // Called from a read-only Server Component context.
+          }
+        },
+      },
+    }
+  );
+
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data?.user) return null;
+  return data.user;
+}
+
 export async function getServerClaims() {
   const cookieStore = await cookies();
   const supabase = createServerClient(

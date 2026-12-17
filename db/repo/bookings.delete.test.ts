@@ -135,6 +135,30 @@ describe("hardDeleteBooking archival semantics and lock order", () => {
     );
   });
 
+  it("archives an inconsistent utr_submitted booking with no payment evidence", async () => {
+    const db = setupTx(
+      { ...baseBooking, status: "utr_submitted", utr: null, utrSubmittedAt: null, utrVerified: false },
+      [],
+    );
+
+    await hardDeleteBooking("book_1");
+
+    expect(db.del).not.toHaveBeenCalled();
+    expect(db.updates[0]).toMatchObject({ deletedAt: expect.any(Date) });
+  });
+
+  it("archives an unknown or unsupported booking status", async () => {
+    const db = setupTx(
+      { ...baseBooking, status: "quoted", utr: null, utrSubmittedAt: null, utrVerified: false },
+      [],
+    );
+
+    await hardDeleteBooking("book_1");
+
+    expect(db.del).not.toHaveBeenCalled();
+    expect(db.updates[0]).toMatchObject({ deletedAt: expect.any(Date) });
+  });
+
   it("is idempotent when the booking is already missing or archived", async () => {
     const missing = setupTx(null, []);
     await hardDeleteBooking("book_1");

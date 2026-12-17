@@ -7,13 +7,10 @@ import {
 } from "./authCookies";
 
 const originalAdminEmail = process.env.ADMIN_EMAIL;
-const originalPublicAdminEmail = process.env.NEXT_PUBLIC_ADMIN_EMAIL;
 
 afterEach(() => {
   if (originalAdminEmail === undefined) delete process.env.ADMIN_EMAIL;
   else process.env.ADMIN_EMAIL = originalAdminEmail;
-  if (originalPublicAdminEmail === undefined) delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;
-  else process.env.NEXT_PUBLIC_ADMIN_EMAIL = originalPublicAdminEmail;
 });
 
 describe("remember-device cookie policy", () => {
@@ -30,19 +27,16 @@ describe("remember-device cookie policy", () => {
 describe("bootstrap administrator matching", () => {
   it("normalizes case and surrounding whitespace", () => {
     process.env.ADMIN_EMAIL = "  Owner@Example.Test  ";
-    delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;
     expect(normalizeEmail(" OWNER@example.test ")).toBe("owner@example.test");
     expect(isBootstrapAdmin("owner@example.test")).toBe(true);
     expect(isBootstrapAdmin("  OWNER@EXAMPLE.TEST ")).toBe(true);
   });
 
-  it("rejects a different email and a missing configuration", () => {
+  it("rejects a different email and requires explicit configuration", () => {
     process.env.ADMIN_EMAIL = "owner@example.test";
     expect(isBootstrapAdmin("other@example.test")).toBe(false);
     delete process.env.ADMIN_EMAIL;
-    delete process.env.NEXT_PUBLIC_ADMIN_EMAIL;
-    // With no env configured, the documented owner email still matches.
-    expect(isBootstrapAdmin("therealabhijeetjain@gmail.com")).toBe(true);
+    expect(isBootstrapAdmin("therealabhijeetjain@gmail.com")).toBe(false);
     expect(isBootstrapAdmin("owner@example.test")).toBe(false);
   });
 });

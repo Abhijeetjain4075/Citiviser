@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   ensureUserRow: vi.fn(),
   getServerClaims: vi.fn(),
+  getServerUser: vi.fn(),
   isBootstrapAdmin: vi.fn(),
   getBootstrapAdminEmail: vi.fn(),
 }));
@@ -13,6 +14,7 @@ vi.mock("@/lib/supabase/mirror", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   getServerClaims: mocks.getServerClaims,
+  getServerUser: mocks.getServerUser,
 }));
 vi.mock("@/lib/authCookies", () => ({
   isBootstrapAdmin: mocks.isBootstrapAdmin,
@@ -33,6 +35,12 @@ describe("canonical profile synchronization", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getServerClaims.mockResolvedValue(claims);
+    mocks.getServerUser.mockResolvedValue({
+      id: claims.sub,
+      email: claims.email,
+      email_confirmed_at: "2026-01-01T00:00:00.000Z",
+      confirmed_at: "2026-01-01T00:00:00.000Z",
+    });
     mocks.ensureUserRow.mockResolvedValue(undefined);
     mocks.isBootstrapAdmin.mockReturnValue(false);
     mocks.getBootstrapAdminEmail.mockReturnValue("");
@@ -145,6 +153,12 @@ describe("canonical profile synchronization", () => {
 
   it("rejects an unverified bootstrap email", async () => {
     mocks.getServerClaims.mockResolvedValue({ ...claims, email_verified: false });
+    mocks.getServerUser.mockResolvedValue({
+      id: claims.sub,
+      email: claims.email,
+      email_confirmed_at: null,
+      confirmed_at: null,
+    });
     mocks.isBootstrapAdmin.mockReturnValue(false);
     await expect(requireAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
@@ -152,9 +166,31 @@ describe("canonical profile synchronization", () => {
   it("does not grant bootstrap admin access to an unverified email claim", async () => {
     mocks.getServerClaims.mockResolvedValue({
       ...claims,
-      email_verified: false,
+      email_verified: true,
       app_metadata: {},
-      user_metadata: { ...claims.user_metadata, email_verified: false },
+      user_metadata: { ...claims.user_metadata, email_verified: true },
+    });
+    mocks.getServerUser.mockResolvedValue({
+      id: claims.sub,
+      email: claims.email,
+      email_confirmed_at: null,
+      confirmed_at: null,
+    });
+    mocks.isBootstrapAdmin.mockReturnValue(true);
+    await expect(requireAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("does not trust user_metadata.email_verified when the Auth user is unverified", async () => {
+    mocks.getServerClaims.mockResolvedValue({
+      ...claims,
+      app_metadata: {},
+      user_metadata: { ...claims.user_metadata, email_verified: true },
+    });
+    mocks.getServerUser.mockResolvedValue({
+      id: claims.sub,
+      email: claims.email,
+      email_confirmed_at: null,
+      confirmed_at: null,
     });
     mocks.isBootstrapAdmin.mockReturnValue(true);
     await expect(requireAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });

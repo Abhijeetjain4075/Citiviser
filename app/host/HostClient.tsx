@@ -16,6 +16,7 @@ import { formatINR, VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
 import { TARGET_CITIES } from "@/lib/rankEngine";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import LoginModal from "@/components/LoginModal";
+import { uploadToCloudinarySigned } from "@/lib/cloudinaryClient";
 import Image from "next/image";
 import { 
   CheckCircle, Building2, Plus, Zap, 
@@ -34,38 +35,6 @@ type ClaimableVenueSearchResult = {
 };
 
 // ── 14. GHO: Secure Cloudinary Upload Protocol ────────────────────────────────
-const CLOUD_NAME    = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!;
-const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!;
-
-function uploadToCloudinary(file: File, folder: string, onProgress: (pct: number) => void): Promise<{ secureUrl: string }> {
-  return new Promise((resolve, reject) => {
-    if (!CLOUD_NAME || !UPLOAD_PRESET) return reject(new Error("Cloud Storage not configured."));
-    if (file.size > 5 * 1024 * 1024) return reject(new Error("Media exceeds 5MB limit. Optimize before upload."));
-    if (!file.type.startsWith("image/")) return reject(new Error("Invalid format. Images only."));
-
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("upload_preset", UPLOAD_PRESET);
-    fd.append("folder", folder);
-
-    const xhr = new XMLHttpRequest();
-    
-    xhr.upload.addEventListener("progress", (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-    });
-    xhr.addEventListener("load", () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve({ secureUrl: JSON.parse(xhr.responseText).secure_url });
-      } else {
-        reject(new Error(`Upload failed (HTTP ${xhr.status})`));
-      }
-    });
-    xhr.addEventListener("error", () => reject(new Error("Network timeout.")));
-    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`);
-    xhr.send(fd);
-  });
-}
-
 // 🌟 PEAK LOGIC: Safe Suspense Wrapper to prevent Next.js build crash
 export default function HostPage() {
   return (
@@ -247,7 +216,9 @@ function HostAcquisitionPortal() {
     setError("");
     try {
       const tempFolder = `citiviser/venues/temp_${Date.now()}`;
-      const { secureUrl } = await uploadToCloudinary(file, tempFolder, setUploadProgress);
+      if (file.size > 5 * 1024 * 1024) throw new Error("Media exceeds 5MB limit. Optimize before upload.");
+      if (!file.type.startsWith("image/")) throw new Error("Invalid format. Images only.");
+      const { secureUrl } = await uploadToCloudinarySigned(file, tempFolder, { onProgress: setUploadProgress });
       setCoverImageUrl(secureUrl);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to upload image.");
