@@ -276,3 +276,27 @@ export function matchesGuestCapacity(
   const max = venue.max_guest_capacity;
   return guestCount >= min && (max === null || guestCount <= max);
 }
+
+
+/**
+ * Require an access token audience scoped to exactly one protected resource.
+ * Supabase's generic `authenticated` audience is not sufficient for MCP:
+ * a normal signed-in user token or a multi-resource token must fail closed.
+ */
+export function hasExactMcpResourceAudience(
+  claims: unknown,
+  expectedResource: string,
+): boolean {
+  if (
+    !expectedResource ||
+    !claims ||
+    typeof claims !== "object" ||
+    Array.isArray(claims)
+  ) return false;
+
+  const audience = (claims as Record<string, unknown>).aud;
+  if (typeof audience === "string") return audience === expectedResource;
+  return Array.isArray(audience) &&
+    audience.length === 1 &&
+    audience[0] === expectedResource;
+}

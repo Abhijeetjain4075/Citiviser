@@ -1,6 +1,7 @@
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
   hasOAuthClientIdClaim,
+  hasExactMcpResourceAudience,
   isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
@@ -270,4 +271,28 @@ Deno.test("MCP inquiry projection normalizes invalid quote and guest count safel
   assertEquals(result.inquiries[0]?.quoteAmountINR, null);
   assertEquals(result.inquiries[0]?.eventType, "Wedding");
   assertEquals(result.inquiries[0]?.status, "quotedforged");
+});
+
+Deno.test("MCP access token audience must equal exactly one resource URL", () => {
+  const resource = "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
+  assert(hasExactMcpResourceAudience({ aud: resource }, resource));
+  assert(hasExactMcpResourceAudience({ aud: [resource] }, resource));
+
+  // Generic Supabase sessions are not scoped to the MCP protected resource.
+  assertFalse(hasExactMcpResourceAudience({ aud: "authenticated" }, resource));
+  assertFalse(hasExactMcpResourceAudience({ aud: ["authenticated"] }, resource));
+
+  // Multi-resource tokens are not accepted even when one audience matches.
+  assertFalse(hasExactMcpResourceAudience({
+    aud: [resource, "authenticated"],
+  }, resource));
+  assertFalse(hasExactMcpResourceAudience({
+    aud: ["authenticated", resource],
+  }, resource));
+
+  assertFalse(hasExactMcpResourceAudience(null, resource));
+  assertFalse(hasExactMcpResourceAudience({}, resource));
+  assertFalse(hasExactMcpResourceAudience({ aud: 123 }, resource));
+  assertFalse(hasExactMcpResourceAudience({ aud: resource }, ""));
+  assertFalse(hasExactMcpResourceAudience({ aud: resource.toUpperCase() }, resource));
 });

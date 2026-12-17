@@ -168,3 +168,13 @@ The transformer has dedicated tests for JSON and SSE payloads, malformed frames,
 - PR #99 uses the pinned @supabase/auth-js 2.118.0 contract (oauth.listGrants() and oauth.revokeGrant({ clientId })) and normalizes nested client/granted_at data. Approve/Deny pass skipBrowserRedirect=true, then validate the returned redirect before navigating. Consent and grant confirmation state are bound to the authenticated user.
 - The current Supabase discovery response has no registration_endpoint and no client_id_metadata_document_supported; code_challenge_methods_supported includes both S256 and plain. DCR remains a dashboard prerequisite if ChatGPT's selected auth mechanism requires it. Do not enable unrestricted registration without the consent, redirect and grant-revocation path being deployed and verified.
 - No production Edge Function deployment, OAuth dashboard change, database migration, RLS/grant change, secret change, Storage change or Vercel deployment was made during this source-hardening pass.
+
+
+- Production v11 currently verifies Supabase Auth issuer, generic `aud=authenticated`, bounded OAuth `client_id` and canonical profile identity. An isolated follow-up branch changes `createSupabaseContext` to require the exact MCP resource URL as `aud` and adds a second strict claim check that rejects generic and multi-resource audiences. Once deployed, Supabase's current generic token model will fail closed; the exact resource must be echoed through authorization and token requests and bound in every refreshed token before MCP data calls can work.
+
+
+## Exact resource audience requirement — 10 November 2026
+
+The code candidate `fix/mcp-exact-resource-audience-2026-11-10` requires:
+`aud = "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp"`
+as the only audience value. The app also explicitly checks the same claim after `createSupabaseContext`. It rejects generic `authenticated`, wrong resource and multi-audience arrays. Production's current Supabase issuer is not yet capable of issuing the required audience; once deployed, protected MCP tools will intentionally challenge/reject all currently issued generic tokens. This branch should be merged and deployed only with CI passing; the provider-side RFC 8707 resource issuance prerequisite remains open. No manual ChatGPT test is possible until the issuer can issue and refresh those exact-resource tokens.

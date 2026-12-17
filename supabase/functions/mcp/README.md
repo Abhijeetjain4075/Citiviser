@@ -22,7 +22,7 @@ An availability result describes only an active booking-row snapshot. It is not 
 ## Authentication and ChatGPT compatibility
 
 - `withOAuthProtectedResource()` is the first and only pipeline middleware. It publishes protected-resource metadata at `{MCP endpoint}/oauth-protected-resource`; the live endpoint was verified to return the `resource` URL and Supabase Auth authorization-server URL.
-- The deployed version 2 currently calls createSupabaseContext with auth=user. PR #101 hardens the release candidate to validate the exact Supabase Auth issuer, aud=authenticated, and a bounded OAuth client_id claim. A normal Citiviser website session must not be accepted as an MCP OAuth grant. tools/list remains discoverable before linking; data tools fail closed with the MCP mcp/www_authenticate challenge when OAuth is missing or invalid.
+- The production v11 code currently validates the issuer, generic `aud=authenticated`, bounded OAuth `client_id`, and canonical identity for inquiry reads. The isolated resource-audience hardening branch now changes the required audience to the exact MCP URL `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` and repeats the claim check in code. After that PR is merged/deployed, all generic `aud=authenticated` tokens will be rejected. The Supabase issuer currently does not issue that exact audience, so this intentional fail-closed change will keep data tools unavailable until RFC 8707 resource binding works through authorization-code exchange and every refresh.
 - The official MCP SDK v2.4.0 accepts tool metadata through _meta but does not expose OpenAI securitySchemes as a typed registerTool option. The deployed live tools/list currently exposes schemes only in _meta; a 3 November 2026 smoke test found all four top-level securitySchemes fields missing. PR #101 adds a bounded JSON/SSE adapter that mirrors schemes into the top-level tool descriptor.
 - `get_my_inquiries` uses only `context.supabase` (RLS-scoped) and the Auth user's ID. It does not query as admin.
 - Production denies direct browser-role SELECT on venue records. Only after verifying the user's token does the Edge Function use the server-only `supabaseAdmin` client for three narrow reads: public listing projection, active-host profile eligibility, and date-level booking aggregate. The client credential is never returned to the model or accepted as an argument.
@@ -72,3 +72,11 @@ The Supabase Edge Function management API reports mcp ACTIVE, version 2, with ve
 The current Production tool list is read-only. It does not create booking requests, reservations or payments. The active deployed availability implementation also counts completed as blocking; PR #101 corrects this to match the active database status contract. Do not advertise the live endpoint as ChatGPT-ready until the hardened PR is merged, deployed, and re-tested.
 
 Fresh Production aggregates: 90 venues; 89 published/non-deleted; zero published, verified and owner-associated; zero currently eligible host-owned listings; zero non-deleted bookings; two non-deleted leads; 12 profiles; one distinct non-null Supabase UID; 11 ID/UID mismatches. No personal identifiers or booking row details were queried for this check.
+
+
+## Next MCP authentication hardening — 10 November 2026
+
+The branch `fix/mcp-exact-resource-audience-2026-11-10` changes `createSupabaseContext` from the generic `aud=authenticated` audience to the exact protected resource:
+`https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`.
+
+It also verifies the JWT `aud` claim a second time in the application and requires exactly one audience value equal to this MCP URL. Tests reject generic Supabase sessions, wrong resources and multi-resource audience arrays. The currently deployed issuer does not yet issue the exact resource audience, so after this hardening is merged and deployed, authenticated data calls will remain unavailable until Supabase supports RFC 8707 resource binding end-to-end. This is intentional; do not weaken the audience to make an OAuth connection appear to work.

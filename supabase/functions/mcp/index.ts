@@ -10,6 +10,7 @@ import {
   ACTIVE_EVENT_BOOKING_STATUSES,
   hasOAuthClientIdClaim,
   isCanonicalAuthProfile,
+  hasExactMcpResourceAudience,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
@@ -19,6 +20,10 @@ import {
   toPublicVenue,
   toPublicVenueSearchResult,
 } from "./domain.ts";
+
+// RFC 8707 protected resource identifier. The access token must be issued
+// specifically for this resource, not the generic Supabase "authenticated" audience.
+const MCP_RESOURCE_URL = "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
 
 const PUBLIC_VENUE_COLUMNS = [
   "id",
@@ -98,7 +103,7 @@ const handleWithOAuthPipeline = pipeline(
     const authResult = await createSupabaseContext(request, {
       auth: "user",
       issuer: "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1",
-      audience: "authenticated",
+      audience: MCP_RESOURCE_URL,
     });
     const userContext = authResult.data;
     const authError = authResult.error;
@@ -107,6 +112,13 @@ const handleWithOAuthPipeline = pipeline(
     // as well; otherwise a browser session token could call MCP tools without
     // an approved ChatGPT/app grant.
     const hasOAuthClient = hasOAuthClientIdClaim(userContext?.jwtClaims);
+    // Defense in depth: do not trust only the SDK's audience filter.
+    // Exactly one aud value must equal this MCP resource; generic or
+    // multi-resource Supabase tokens are not accepted.
+    const hasMcpResource = hasExactMcpResourceAudience(
+      userContext?.jwtClaims,
+      MCP_RESOURCE_URL,
+    );
 
     // Use the exact URL resolved by Supabase's RFC 9728 middleware so the
     // tool-level challenge points to the same document as the HTTP challenge.
@@ -114,7 +126,7 @@ const handleWithOAuthPipeline = pipeline(
       resourceContext.oauthProtectedResource.resourceMetadataUrl;
 
     const requireUser = () => {
-      if (userContext && hasOAuthClient) return null;
+      if (userContext && hasOAuthClient && hasMcpResource) return null;
       return authError?.status === 401 || (userContext && !hasOAuthClient)
         ? authRequired(resourceMetadataUrl)
         : authUnavailable();
