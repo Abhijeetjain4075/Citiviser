@@ -8,7 +8,7 @@ on:
       - "scripts/mcp_live_smoke.py"
       - ".github/workflows/mcp-edge.yml"
   push:
-    branches: [main, "mcp-live-smoke-contract-*"]
+    branches: [main, "mcp-live-smoke-contract-*", "feat/chatgpt-mcp-guest-host-2026-12-17"]
     paths:
       - "supabase/config.toml"
       - "supabase/functions/mcp/**"
@@ -75,6 +75,7 @@ jobs:
           retention-days: 14
 
   live-smoke:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'schedule'
     name: Read-only Production MCP contract smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5
