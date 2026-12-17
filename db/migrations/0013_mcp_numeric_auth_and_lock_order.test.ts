@@ -55,6 +55,7 @@ describe("MCP numeric, host authorization and lock-order migration", () => {
     expect(migrationSql).toContain("PERFORM 1 FROM public.venues v WHERE v.id = v_venue_id FOR UPDATE");
     expect(migrationSql).toContain("PERFORM 1 FROM public.leads l WHERE l.id = v_lead_id FOR UPDATE");
     expect(migrationSql).toContain("Booking changed during this request");
+    expect(migrationSql).toContain("cancel booking revalidation anchor not found");
   });
 
   it("revokes client execution and grants only the Edge Function service role", () => {
