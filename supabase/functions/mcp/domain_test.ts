@@ -325,7 +325,6 @@ Deno.test("MCP inquiry projection normalizes invalid quote and guest count safel
   assertEquals(result.inquiries[0]?.status, "quotedforged");
 });
 
-
 Deno.test("verified host projection requires canonical identity and all host trust flags", () => {
   const authUid = "auth-host-123";
   const base = {
