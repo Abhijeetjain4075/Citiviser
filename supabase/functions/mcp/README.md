@@ -6,7 +6,7 @@ This is the **guest/host release candidate** for the Citiviser ChatGPT/MCP conne
 
 `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`
 
-## Tools (20)
+## Tools (21)
 
 Read tools:
 
@@ -26,6 +26,7 @@ Read tools:
 Write tools:
 
 - `create_inquiry`: creates a new inquiry for a published, verified, active-host-owned listing. It is not a reservation, quote, or payment.
+- `request_venue_claim`: submits a legal-owner claim request for an eligible unclaimed listing after an explicit declaration; no host role, ownership, verification or publication change occurs, and independent admin evidence review remains mandatory.
 - `update_my_preferences`: merges the supplied preference fields into the authenticated user's saved preferences.
 - `mark_notifications_read`: marks one or all of the authenticated user's notifications read.
 - `submit_utr`: after the guest pays the host's quoted advance directly by UPI, submits a 12-character UTR, locks the slot, creates a booking in `utr_submitted` state, and burns the UTR. It does not verify the payment.
@@ -34,7 +35,7 @@ Write tools:
 - `confirm_booking`: the owning host confirms a `utr_submitted` booking after checking the UTR against their bank statement.
 - `reject_utr`: the owning host rejects a `utr_submitted` booking; the booking is cancelled, the UTR is burned, and the inquiry returns to `quoted`.
 
-Every tool has a strict Zod input schema, strict output schema where data is returned, truthful read-only/destructive/open-world annotations, and OAuth `securitySchemes`. Tool handlers derive the actor only from the verified token and the canonical profile crosswalk; no actor ID, role, or host ID is accepted as a tool argument. All six host tools require an active role=host profile, is_host=true, profile-verified email and Supabase Auth email confirmation; host write RPCs repeat the role/email gate in SQL.
+Every tool has a strict Zod input schema, strict output schema where data is returned, truthful read-only/destructive/open-world annotations, and OAuth `securitySchemes`. Tool handlers derive the actor only from the verified token and the canonical profile crosswalk; no actor ID, role, or host ID is accepted as a tool argument. The request-only venue-claim tool requires a canonical identity and live Supabase Auth email confirmation; the existing admin workflow remains the sole ownership-transfer path. All six host tools require an active role=host profile, is_host=true, profile-verified email and Supabase Auth email confirmation; host write RPCs repeat the role/email gate in SQL.
 
 ## Security controls in this release candidate
 
@@ -110,5 +111,6 @@ See [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYM
 - domain.ts adds strict canonical verified-host, bounded INR amount and display-text helpers with Deno regression tests.
 - media.ts fetches only from res.cloudinary.com over HTTPS, refuses redirects and other MIME types, rejects signature mismatches, enforces an 8-second timeout and caps each response at 256 KiB.
 - Migration 0013_mcp_numeric_auth_and_lock_order.sql repairs legacy TEXT amount arithmetic and standardizes cancellation/host decision locks as venue → lead → booking. It patches only exact function text and aborts if definitions differ.
+- Migration 0014_mcp_venue_claim_requests.sql adds a request-only venue-claim RPC with canonical claimant checks, venue-first locking, active booking/inquiry checks, duplicate-pending protection, append-only moderation/audit events, and service_role-only execution. It never transfers ownership or promotes a host.
 - The Edge workflow tests the media modules and feature branch; production live smoke stays main/schedule-only.
 - No Edge Function deployment, production migration, OAuth approval enablement or payment operation is performed by these commits.
