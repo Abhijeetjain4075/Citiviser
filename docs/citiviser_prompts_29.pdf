@@ -1,0 +1,712 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R] /Count 10 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 4298 >>
+stream
+BT
+/F1 9 Tf
+50 750 Td
+13.2 TL
+(Citiviser - Zero-Budget Engineering & Launch Prompt Pack) Tj
+T* () Tj
+T* (Prepared: 14 December 2026) Tj
+T* (Repository: Abhijeetjain4075/Citiviser) Tj
+T* (Purpose: A sequential set of independently pasteable engineering prompts to resolve the specific) Tj
+T* (issues found in the 14 December 2026 audit and build the previously described nationwide,) Tj
+T* (partner-led public beta safely.) Tj
+T* () Tj
+T* (Operating constraint: INR 0 new spend. No paid upgrades, paid trials, metered services, paid APIs,) Tj
+T* (SMS charges, new domains, or services that can automatically bill.) Tj
+T* () Tj
+T* (Execution rule: Paste and run one prompt at a time, in the order shown. Do not paste the entire) Tj
+T* (pack as one instruction.) Tj
+T* () Tj
+T* (Read this before running Prompt 01) Tj
+T* () Tj
+T* (This pack is based on a point-in-time repository and deployment inspection. The audit identified) Tj
+T* (the following facts at that time; every prompt deliberately requires the agent to re-check them) Tj
+T* (rather than trust stale facts:) Tj
+T* () Tj
+T* (* Citiviser's public GitHub repository is Abhijeetjain4075/ Citiviser; default branch is main.) Tj
+T* (* The application architecture observed in the repository is Next.js / React, Drizzle ORM,) Tj
+T* (PostgreSQL on Supabase, Supabase Auth, Cloudinary media, and optional Groq AI. Do not reintroduce) Tj
+T* (Firebase or create a second persistence system.) Tj
+T* (* At the audit snapshot, main was at 665958f4...; feat/mobile- api-bff-2026-12-10 was at) Tj
+T* (966542d0..., 12 commits ahead, with failed CI. The latest feature branch had an early Android app) Tj
+T* (and stay-checkout-date migration, not a production-ready mobile release.) Tj
+T* (* The production Supabase project reference was resolved as ckdcdelruphylesnmwjv from Vercel's) Tj
+T* (non-decrypted URL configuration. The Supabase connector could not inspect that project. The user) Tj
+T* (has since said the project was paused and resumed, but live database health and data still need) Tj
+T* (verification.) Tj
+T* (* Vercel production deployment metadata showed a READY deployment from main; the connected Vercel) Tj
+T* (Hobby plan raised a commercial-use eligibility issue that must be rechecked against current) Tj
+T* (official terms.) Tj
+T* (* Cloudinary reported a Free plan with approximately 0.71% credit usage at the audit snapshot.) Tj
+T* (There were older temporary venue- image folders and possible legacy host-document uploads. Do not) Tj
+T* (delete assets on the strength of that snapshot.) Tj
+T* (* Code showed a quote-led journey: guest inquiry -> host quote -> guest pays host directly through) Tj
+T* (UPI -> guest submits a UTR -> host checks their own bank statement -> host confirms. Citiviser) Tj
+T* (does not receive, escrow, transfer, or independently verify money.) Tj
+T* (* The production inquiry form was event-date-centric. A stay checkout-date migration existed on) Tj
+T* (the feature branch but was not confirmed in production.) Tj
+T* (* The listing AI function enhances listing text; it does not establish property existence,) Tj
+T* (ownership, identity, physical inspection, image authenticity, availability, or payment. Do not) Tj
+T* (claim AI verification unless a different, independently evidenced implementation has since been) Tj
+T* (added.) Tj
+T* (* The public directory query on main visibly required published status and an owner UID; a draft) Tj
+T* (PR \(#120 at the audit snapshot\) proposed a stricter verified-only, guest-safe projection. Other) Tj
+T* (relevant open PRs at the snapshot included #123 \(ambiguous Supabase UID mappings\), #103 \(OAuth) Tj
+T* (token/PostgREST access\), and #113 \(unsupported product claims\). Recheck their current status and) Tj
+T* (diffs before doing work.) Tj
+T* (* The city registry was inconsistent across TARGET_CITIES, INDIAN_CITIES, and public/cities.json.) Tj
+T* (* Cloudinary was connected. Browser automation access was unavailable due insufficient credits, so) Tj
+T* (no live visual/browser journey was proven in that audit.) Tj
+T* () Tj
+T* (These are starting hypotheses, not permanent truths. Each task must inspect the current code,) Tj
+T* (current branch history, current dashboard state where permitted, and current official service) Tj
+T* (terms.) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 4394 >>
+stream
+BT
+/F1 9 Tf
+50 750 Td
+13.2 TL
+() Tj
+T* (Required order and dependency logic) Tj
+T* () Tj
+T* (Order Prompt Workstream Depends on) Tj
+T* (01 Reproducible baseline and evidence map Establish current truth None) Tj
+T* (02 Correct Supabase project access and read-only health audit Database access 01) Tj
+T* (03 Backup, restore and disaster-recovery proof Data safety 02) Tj
+T* (04 Migration and schema integrity Database engineering 02, 03) Tj
+T* (05 Supabase identity and account crosswalk Authentication 02, 04) Tj
+T* (06 Public listing boundary and privacy-safe projections Public data 04, 05) Tj
+T* (07 Admin authorization and privileged operations Authorization 05) Tj
+T* (08 CI failures, branch governance and test gates Release engineering 01) Tj
+T* (09 Booking state machine and concurrency correctness Core marketplace 04, 05, 07, 08) Tj
+T* (10 Complete stay date- range workflow Stays 09) Tj
+T* (11 UPI, UTR, cancellation and refund truthfulness Payments 09, 10) Tj
+T* (12 Human ownership evidence and verification workflow Trust 05, 06, 07) Tj
+T* (13 AI feature correctness, truthful claims and cost controls AI 06, 08, 12) Tj
+T* (14 Host onboarding, claim and listing-management UX Supply operations 05, 07, 12) Tj
+T* (15 Partner organisations, roles and referral attribution Partner operations 04, 05, 07) Tj
+T* (16 Permissioned bulk inventory intake Supply scaling 06, 12, 14, 15) Tj
+T* (17 External partner integration contracts Future interoperability 09, 15, 16) Tj
+T* (18 Unified city registry and national availability truth Pan-India experience 06, 10, 16) Tj
+T* (19 Cloudinary media safety, rights and retention Media/privacy 06, 12) Tj
+T* (20 Transactional email and notification reliability Communications 09, 14, 15) Tj
+T* (21 India privacy, e- commerce and consumer-protection review Governance 11, 12, 14, 15, 20) Tj
+T* (22 INR 0 hosting eligibility and deployment proof-of- concept Infrastructure 04, 08, 20, 23) Tj
+T* (23 Observability, operations and recovery runbooks Operations 02, 03, 08, 22) Tj
+T* (24 Application security and abuse-resistance validation Security 05-23) Tj
+T* (25 Reproducible performance and capacity benchmarks Performance 04, 08, 09, 22, 23) Tj
+T* (26 Android app build, API parity and release readiness Mobile 05, 08, 09, 10, 20) Tj
+T* (27 Web UX, accessibility, SEO and mobile web quality Experience 06, 10, 18, 20) Tj
+T* (28 Zero-cost partner acquisition operating system Commercial launch 12, 14-21) Tj
+T* (29 Final release-candidate and nationwide public- beta gate Launch approval All required prompts) Tj
+T* () Tj
+T* (If a dependency has not passed, the agent must identify the blocker and avoid building on an) Tj
+T* (unverified assumption. It may complete independent work, but must not mark a dependent feature) Tj
+T* (launch-ready.) Tj
+T* () Tj
+T* (Prompt 01 - Re-establish the reproducible baseline and evidence map) Tj
+T* () Tj
+T* (Act as a principal engineer, release auditor and independent QA) Tj
+T* () Tj
+T* (OBJECTIVE Create a reproducible, evidence-backed baseline of the reposito REQUIRED INVESTIGATION) Tj
+T* (1. Record current UTC time, repository default branch, HEAD com 2. Identify the actual package) Tj
+T* (manager, Node version, root scri 3. Compare `main` against every release-relevant feature branch) Tj
+T* (4. Inspect GitHub Actions runs for `main` and relevant feature 5. Inspect Vercel project and) Tj
+T* (deployment metadata without decry 6. Inspect Cloudinary usage read-only. Do not delete, rename, r) Tj
+T* (7. Inspect the public site only through an available no-cost me 8. Identify what cannot be) Tj
+T* (inspected \(especially Supabase permi BASELINE COMMANDS Inspect `package.json` first. Run) Tj
+T* (non-destructive dependency in ENGINEERING LOOP For each observation: cite exact path/line, live) Tj
+T* (tool evidence ZERO-COST / SAFETY Spend INR 0. No paid service, paid browser credits, paid CI) Tj
+T* (addon, DELIVERABLE Return an issue register with severity, evidence, affected code) Tj
+T* () Tj
+T* (Prompt 02 - Resolve and audit the correct Supabase project safely) Tj
+T* () Tj
+T* (Act as a senior Supabase/PostgreSQL reliability engineer for Ci OBJECTIVE Confirm that the correct) Tj
+T* (project is resumed and establish its p REQUIRED CHECKS 1. Compare the project reference embedded) Tj
+T* (in the configured Sup 2. Check project status, region, Postgres major version, pause/ 3. Test a) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 4767 >>
+stream
+BT
+/F1 9 Tf
+50 750 Td
+13.2 TL
+(harmless read-only database connection. Confirm conne 4. Inspect migration journal state versus) Tj
+T* (repository migrations 5. Inspect schema inventory, table names, row estimates/counts, 6. Check) Tj
+T* (whether database connection errors, timeouts, missing 7. Recheck actual public venue counts by) Tj
+T* (status, owner UID pres 8. Reconcile any observed values against the old November snaps 9. Inspect) Tj
+T* (Supabase project logs/health panels if available und READ-ONLY SQL SAFETY Only `SELECT`, `SHOW`,) Tj
+T* (`EXPLAIN` and catalog queries. Never run ZERO-COST / LOOP Spend INR 0. Re-run failed read-only) Tj
+T* (checks once after classifying DELIVERABLE A signed-off read-only report: exact project reference,) Tj
+T* (current) Tj
+T* () Tj
+T* (Prompt 03 - Prove database backup and restore recoverability) Tj
+T* () Tj
+T* (Act as a PostgreSQL disaster-recovery engineer for Citiviser. U OBJECTIVE Establish whether) Tj
+T* (Citiviser can recover from accidental deletio REQUIRED WORK 1. Verify current official Supabase) Tj
+T* (backup, point-in-time recov 2. Determine whether the current plan actually includes the nec 3. If) Tj
+T* (a backup is available through existing included capabilit 4. Restore the export into a disposable) Tj
+T* (local PostgreSQL databa 5. Validate tables, constraints, indexes, sequences, migration 6. Measure) Tj
+T* (actual export time, restore time, resulting database 7. Provide a documented manual recovery) Tj
+T* (sequence and a pre-migr SAFETY No production DDL/DML, no table truncation, no reset, no destru) Tj
+T* (ITERATIVE VALIDATION Perform at least one full isolated restore. Re-run schema and i DELIVERABLE) Tj
+T* (Backup capability matrix, evidence of backup source, restore lo) Tj
+T* () Tj
+T* (Prompt 04 - Harden schema and migration integrity) Tj
+T* () Tj
+T* (Act as a staff PostgreSQL and Drizzle migration engineer. Citiv OBJECTIVE Make every migration) Tj
+T* (safe, replayable, observable and compatibl INVESTIGATE 1. Compare every SQL migration, Drizzle) Tj
+T* (schema file, migration 2. Check the current Supabase Postgres major version from read- 3. Inspect) Tj
+T* (migration scripts for transaction assumptions, lock 4. Inspect the stay checkout migration on the) Tj
+T* (feature branch an IMPLEMENT Create only the minimum forward-only migration and schema corre) Tj
+T* (BENCHMARK LOOP On disposable PostgreSQL 16 and 17 instances: bootstrap, replay GUARDRAILS Spend) Tj
+T* (INR 0. No paid database tools, no production migrations, no r DELIVERABLE Scoped branch/PR,) Tj
+T* (migration diff, compatibility matrix, exact c) Tj
+T* () Tj
+T* (Prompt 05 - Fix Supabase Auth identity and account crosswalk) Tj
+T* () Tj
+T* (Act as an application security engineer specialising in Supabas OBJECTIVE Guarantee that one) Tj
+T* (authenticated Supabase identity maps to exac REQUIRED CASES - Fresh email OTP signup and login. -) Tj
+T* (Google OAuth login and callback. - Existing legacy account with a Supabase UID. - Email changed or) Tj
+T* (unverified after a session was issued. - Missing profile mirror, deleted profile, stale mirror,) Tj
+T* (null m - Two profiles claiming the same Supabase UID or email. - Customer, host and admin role) Tj
+T* (transitions. - Expired, forged, wrong-issuer, wrong-audience and wrong-signa - Session refresh,) Tj
+T* (sign-out, multiple devices and account delet - Any fallback based on email must not silently merge) Tj
+T* (two peopl IMPLEMENTATION RULES The signed Supabase JWT is the authentication source. Verify si) Tj
+T* (TESTS Use the existing Supabase Auth test stub or an isolated equival SAFETY Do not read, print or) Tj
+T* (change production secrets. Do not run bul DELIVERABLE Auth threat model, focused implementation,) Tj
+T* (tests and observed o) Tj
+T* () Tj
+T* (Prompt 06 - Enforce one secure public listing boundary) Tj
+T* () Tj
+T* (Act as a senior privacy and backend engineer. Inspect the curre OBJECTIVE Every public channel) Tj
+T* (must expose exactly the same eligible, gue REQUIRED WORK 1. Review the current public-visibility) Tj
+T* (draft PR if it exists; 2. Create a single canonical eligibility predicate/repository A 3. Use that) Tj
+T* (same predicate in homepage, directory, detail, city 4. Ensure `verified` means only the exact) Tj
+T* (documented human revi 5. Treat missing price, price unit, capacity, amenity, rating a 6. Ensure a) Tj
+T* (detail route and its metadata agree with API visibi 7. Ensure public APIs have safe pagination,) Tj
+T* (limits, cache heade TEST MATRIX Test every combination of published/pending/rejected, verified/) Tj
+T* (GUARDRAILS No production data edits, no mass publication, no fake badges, DELIVERABLE One) Tj
+T* (canonical predicate, all public surfaces aligned, guest-saf) Tj
+T* () Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 4769 >>
+stream
+BT
+/F1 9 Tf
+50 750 Td
+13.2 TL
+(Prompt 07 - Harden administrator roles and privileged actions) Tj
+T* () Tj
+T* (Act as a senior application-security engineer. Inspect all admi OBJECTIVE Make admin privileges) Tj
+T* (server-authoritative, least-privileged, a INVESTIGATE - Every use of `requireAdmin`, role) Tj
+T* (booleans, email allowlists, - Every privileged action callable from a server action or API -) Tj
+T* (Whether the user's MFA/AAL level is checked for high-impact o - Role grant/revoke and JWT refresh) Tj
+T* (semantics. - Admin self-promotion, host self-claim, user enumeration, mass - Whether an error in) Tj
+T* (audit logging can leave a privileged muta IMPLEMENT Use a single server-side authorization) Tj
+T* (contract. Recheck roles TESTS Anonymous/customer/host/admin and wrong-tenant matrix; forged c) Tj
+T* (SAFETY / ZERO-COST Do not change production admin assignments, invite users or alt DELIVERABLE) Tj
+T* (Role matrix, threat model, code changes, test evidence and exac) Tj
+T* () Tj
+T* (Prompt 08 - Repair CI, branch governance and release gates) Tj
+T* () Tj
+T* (Act as a CI/CD and release-engineering specialist. Inspect the OBJECTIVE Make the repository's) Tj
+T* (automated gates reproducible and reliable INVESTIGATE 1. Fetch the exact failed job logs and first) Tj
+T* (failing command. C 2. Compare workflow declarations to actual commands and scripts 3. Check if) Tj
+T* (`apps/android` is linted/typechecked/exported anywh 4. Inspect dependency pinning, `npm ci`,) Tj
+T* (action SHA pinning, pe 5. Detect skipped tests, `continue-on-error`, permissive exit h IMPLEMENT) Tj
+T* (Fix the genuine root cause with a minimal change. Never delete RUN Execute the exact CI commands) Tj
+T* (locally where feasible, then reru BRANCH PROTECTION SAFETY / ZERO-COST Do not use paid) Tj
+T* (branch-governance products, paid CI checks or p ZERO-COST No paid runner, third-party CI, new) Tj
+T* (service or billing change. DELIVERABLE Root-cause log, exact passing workflow run link, changed) Tj
+T* (workfl) Tj
+T* () Tj
+T* (Prompt 09 - Verify and harden booking state machine and concurrency) Tj
+T* () Tj
+T* (Act as a principal marketplace transaction engineer. Inspect bo OBJECTIVE Make the quote-led) Tj
+T* (booking journey correct under retries, simul DEFINE THE STATE MACHINE Derive the actual current) Tj
+T* (states from schema and code before ch TEST CONCURRENCY - Two guests requesting same property/date.) Tj
+T* (- Host claim and guest inquiry racing. - Two hosts/administrators attempting conflicting updates.) Tj
+T* (- Guest submitting same checkout twice. - Same UTR reused across bookings, including) Tj
+T* (case/whitespace no - Quote expires during payment submission. - Host cancels or property becomes) Tj
+T* (unpublished during checkout. - Database transaction fails after some intermediate writes. -) Tj
+T* (Duplicate network retry after successful server commit. IMPLEMENTATION Use transactions and) Tj
+T* (consistent row-lock ordering. Add database BENCHMARK LOOP Run unit and database-backed invariant) Tj
+T* (tests against disposable GUARDRAILS No live bookings, real UPI transfers, customer contacts,) Tj
+T* (produc DELIVERABLE State-transition diagram/table, database constraints, race-cond) Tj
+T* () Tj
+T* (Prompt 10 - Complete the actual multi-night stay workflow) Tj
+T* () Tj
+T* (Act as a senior travel-booking domain engineer. The production OBJECTIVE Deliver a coherent stay) Tj
+T* (inquiry and booking workflow that suppo DOMAIN RULES 1. Venue/event bookings and stays have) Tj
+T* (different date semantics 2. For a stay, require check-in date and checkout date; checkou 3. Define) Tj
+T* (price units unambiguously: per night, per stay, per e 4. Validate minimum/maximum nights, guest) Tj
+T* (count, age/house rule 5. Quote totals must disclose included nights, nightly rate, ma 6. Do not) Tj
+T* (claim live availability. Until a two-way inventory in 7. Avoid booking conflicts by checking) Tj
+T* (overlaps for the same pr MIGRATION AND UI Review existing checkout-date SQL and journal before) Tj
+T* (creating a TESTS Same-day check-in/check-out, one night, leap day, month/year bo SAFETY Use) Tj
+T* (disposable databases only. No production migration, live in DELIVERABLE Data-model decision,) Tj
+T* (migration, full UI/API flow, overlap polic) Tj
+T* () Tj
+T* (Prompt 11 - Make UPI, UTR, cancellations and refund statuses truthful) Tj
+T* () Tj
+T* (Act as a payments-domain risk engineer. Citiviser's current int OBJECTIVE Eliminate any misleading) Tj
+T* (payment/refund state and make the appl REQUIRED REVIEW - UTR f) Tj
+T* (ormat validation and canonical normalization. - Global/appropriate uniqueness and replay defense.) Tj
+T* (- Host bank-statement confirmation step. - Who can mark transfer verified and whether that) Tj
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 4903 >>
+stream
+BT
+/F1 9 Tf
+50 750 Td
+13.2 TL
+(decision is a - Whether `utrVerified` is ever set by guest submission or AI. - Whether `refunded`) Tj
+T* (can be set without host evidence that mone - 20% advance calculation, rounding, quote expiry,) Tj
+T* (balance due - Guest and host cancellation permissions and time cutoffs. - Host cancellation/refund) Tj
+T* (obligations and dispute path. - Terms/policy consistency across event and stay bookings. IMPLEMENT) Tj
+T* (Use precise states such as "UTR submitted", "Host checking tran TESTS Forged UTR, reused UTR, UTR) Tj
+T* (case/space variations, host not own GUARDRAILS Do not connect a payment gateway, wallet, escrow,) Tj
+T* (settlement, p DELIVERABLE Correct state model, truthful UI copy, tests, revised host/gues) Tj
+T* () Tj
+T* (Prompt 12 - Build a defensible human ownership-evidence workflow) Tj
+T* () Tj
+T* (Act as a marketplace trust-and-safety architect. Separate prope OBJECTIVE Create a precise,) Tj
+T* (auditable human-review workflow for owners an REVIEW CURRENT CODE Inspect `venueClaims`, claim) Tj
+T* (request/review schemas, owner role REQUIREMENTS 1. Define each verification type, evidence basis,) Tj
+T* (reviewer role 2. A verified email address is not ownership proof. A host decl 3. Support a) Tj
+T* (separate, documented delegated-authority path only 4. Evidence documents must have restricted) Tj
+T* (access, short retent 5. Require human review by an authorised admin; record reviewer 6. Ownership) Tj
+T* (transfer must clear legacy host email, phone and U 7. Do not allow public pages, SEO metadata or) Tj
+T* (AI answers to dis 8. Create an appeal/dispute process and a way to suspend suspic ADVERSARIAL) Tj
+T* (TESTS Impersonation, shared email, false representative, changed auth GUARDRAILS No production) Tj
+T* (claims approved, no real documents uploaded, no C DELIVERABLE Verification taxonomy,) Tj
+T* (implementation, admin checklist, access/) Tj
+T* () Tj
+T* (Prompt 13 - Correct AI capabilities, marketing claims and AI cost behavior) Tj
+T* () Tj
+T* (Act as an AI product-safety engineer and technical copy auditor OBJECTIVE Make each AI capability) Tj
+T* (real, bounded, optional and truthfully REQUIRED TASKS 1. Build an inventory of AI features, data) Tj
+T* (sent, models, endpoi 2. Recheck current official Groq model availability, usage limi 3. Validate) Tj
+T* (all model output with runtime schemas; reject invali 4. Ensure missing AI keys or provider outage) Tj
+T* (do not silently se 5. Cap usage per account and IP; make cost-bearing calls opt-in 6. Minimise PII) Tj
+T* (in prompts; do not send UPI, identity documents 7. Remove/replace claims such as "AI-verified",) Tj
+T* ("AI checked", a 8. Update README, landing pages, metadata, schema, terms, help TESTS Provider) Tj
+T* (timeout, no key, quota exhausted, deprecated model, ma GUARDRAILS No paid AI calls, no provider) Tj
+T* (upgrade, no external image modera DELIVERABLE AI capability matrix, safe fallback design, truthful) Tj
+T* (copy diff,) Tj
+T* () Tj
+T* (Prompt 14 - Improve host onboarding, existing-listing claim and owner dashboard) Tj
+T* () Tj
+T* (Act as a senior marketplace product engineer. Work only on host OBJECTIVE Make a legitimate owner) Tj
+T* (able to submit a listing, find and clai REQUIRED UX - Separate "Add a new property" from "Claim an) Tj
+T* (existing listing - Explain the exact evidence required, that email verification - Show pending,) Tj
+T* (rejected, approved, published, suspended and ac - Provide clear data requirements: property type,) Tj
+T* (Venue vs Stay - Allow editing only properties owned by the authenticated UID. - Prevent changing) Tj
+T* (owner UID, verification, price-unit semantic - Give owners a clear quote inbox, expiry information) Tj
+T* (and guest - Make all forms accessible, mobile-first and error-resilient. TESTS Owner A cannot) Tj
+T* (see/edit Owner B's listing; unverified email can GUARDRAILS No real owner contact, no mass claims,) Tj
+T* (no production listing up DELIVERABLE Host journey map, code changes, role/security matrix, E2E) Tj
+T* (proof) Tj
+T* () Tj
+T* (Prompt 15 - Implement partner organisations, roles and referral attribution) Tj
+T* () Tj
+T* (Act as a B2B marketplace platform architect. Citiviser needs a OBJECTIVE Design and, if justified,) Tj
+T* (implement a small, secure partner-org FIRST: DECIDE MINIMUM VIABLE SCOPE Separate property) Tj
+T* (owner/host, operator organisation, partner re DATA MODEL Consider organisation, membership, role,) Tj
+T* (partner agreement/vers SECURITY Tenant isolation must be enforced server-side and in RLS where) Tj
+T* (COMMERCIAL LOGIC Default to no exclusivity and zero standard booking commission, TESTS) Tj
+T* (Cross-organisation IDOR, role escalation, revoked member, invit GUARDRAILS No bulk invitations, no) Tj
+T* (partner outreach, no legal agreements s DELIVERABLE Minimum schema and workflows, threat model,) Tj
+T* (permission table, t) Tj
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 15 0 R >>
+endobj
+15 0 obj
+<< /Length 4706 >>
+stream
+BT
+/F1 9 Tf
+50 750 Td
+13.2 TL
+() Tj
+T* (Prompt 16 - Build permissioned CSV/bulk inventory intake) Tj
+T* () Tj
+T* (Act as a data-ingestion and marketplace catalog engineer. Citiv OBJECTIVE Create a safe, auditable) Tj
+T* (bulk-intake workflow for an authorised REQUIREMENTS 1. Publish a documented CSV template with) Tj
+T* (required and optional 2. Provide dry-run validation before any write: schema errors, 3. Use a) Tj
+T* (stable external partner/property identifier and a care 4. Store provenance: uploader, partner) Tj
+T* (organisation, source dat 5. Create draft/pending records only. Never bulk-publish or mar 6. Make) Tj
+T* (imports idempotent. Retrying a batch must not duplicate 7. Produce a row-level reject report and a) Tj
+T* (batch audit record. 8. Restrict batch access by partner organisation and admin role TESTS CSV) Tj
+T* (formula injection, malformed encoding, giant files, row/col GUARDRAILS No external scraping, no) Tj
+T* (automatic publishing, no production im DELIVERABLE Template, import schema, dry-run UI/API, audit) Tj
+T* (trail, tests, do) Tj
+T* () Tj
+T* (Prompt 17 - Define external partner API and webhook contracts) Tj
+T* () Tj
+T* (Act as a senior API integration architect. Citiviser may eventu OBJECTIVE Define a versioned,) Tj
+T* (secure integration contract and adapter arc DESIGN - Define partner identity and authentication) Tj
+T* (model. - Specify catalog/listing fields, price units, date-range inven - Define whether Citiviser) Tj
+T* (is source of truth, partner is sourc - Specify idempotency keys, request IDs, webhook signatures,) Tj
+T* (ti - Specify pagination, rate limits, versioning, schema evolution - Do not imply real-time) Tj
+T* (availability unless a two-way API and - Define consent, data-use rights, attribution, revocation,) Tj
+T* (off IMPLEMENT ONLY THE FOUNDATION Produce OpenAPI documentation and typed adapter interfaces with) Tj
+T* (TESTS Signature failure, replay, stale timestamp, duplicate webhook, ZERO-COST Use local fixtures) Tj
+T* (and tests only. No paid integration marketpl DELIVERABLE API contract, sequence diagrams, partner) Tj
+T* (capability maturity la) Tj
+T* () Tj
+T* (Prompt 18 - Unify city registry and make Pan-India availability truthful) Tj
+T* () Tj
+T* (Act as a geospatial product and discovery engineer. Inspect `TA OBJECTIVE Create one canonical,) Tj
+T* (maintainable Indian city/region registry REQUIREMENTS 1. Define canonical city ID, display name,) Tj
+T* (state/UT, aliases, l 2. Deduplicate NCR aliases and avoid treating Delhi, Delhi NCR, 3. Derive) Tj
+T* (dropdowns, allowlists, metadata and route generation 4. Derive city "available" status from live) Tj
+T* (eligible inventory, 5. Empty city pages must be honest: "No verified/bookable listi 6. National) Tj
+T* (sign-up and partner intake can remain available eve 7. Do not create SEO city pages that contain) Tj
+T* (no useful local co 8. Document city expansion criteria: minimum verified propertie TESTS City) Tj
+T* (aliases, case/diacritics, unknown geolocation headers, wro GUARDRAILS No fake inventory, no random) Tj
+T* (geo assignment, no public scraping DELIVERABLE Canonical registry, migration/compatibility plan,) Tj
+T* (UI update, ci) Tj
+T* () Tj
+T* (Prompt 19 - Audit Cloudinary media rights, safety and retention) Tj
+T* () Tj
+T* (Act as a media-security and privacy engineer. Use the existing OBJECTIVE Protect guest/host) Tj
+T* (privacy, image rights, upload security and s INVESTIGATE - Asset inventory by folder, resource) Tj
+T* (type, created date, bytes - Any legacy host KYC/lease/utility uploads or other sensitive - Whether) Tj
+T* (direct uploads use signed or restricted upload preset - Whether untrusted image URLs can cause) Tj
+T* (SSRF, remote fetch abu - Whether each displayed property photo has a rights/permission IMPLEMENT) Tj
+T* (Harden new uploads, path naming, owner authorization, image val LEGACY CLEANUP PLAN Produce a) Tj
+T* (read-only inventory and classification of assets. For TESTS Oversized files, invalid MIME) Tj
+T* (disguised as image, unsafe host, ZERO-COST Use existing free plan and local tools. Do not enable) Tj
+T* (paid anal DELIVERABLE Asset inventory aggregates, upload threat model, hardened code,) Tj
+T* () Tj
+T* (Prompt 20 - Make transactional email and notifications dependable) Tj
+T* () Tj
+T* (Act as a notification and deliverability engineer. Inspect OBJECTIVE Make the essential) Tj
+T* (communication path dependable at INR 0 and clear REQUIREMENTS 1. Map events: inquiry received,) Tj
+T* (quote sent, quote expiring, gu 2. Define recipient, consent/legal basis, template, required da 3.) Tj
+T* (Use an outbox or equivalent durable dispatch so a committed 4. Do not expose guest phone/email to) Tj
+ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 17 0 R >>
+endobj
+17 0 obj
+<< /Length 4913 >>
+stream
+BT
+/F1 9 Tf
+50 750 Td
+13.2 TL
+(another guest or referral 5. Verify current official free Resend limits and current sende 6. Use) Tj
+T* (in-app notifications as a fallback. SMS must be disabled 7. Do not let notification failure roll) Tj
+T* (back an already success TESTS Provider timeout, quota exhausted, invalid address, unverified) Tj
+T* (GUARDRAILS No real customer emails/SMS/push, no domain purchase, no paid e DELIVERABLE) Tj
+T* (Notification matrix, outbox/retry implementation, verified prov) Tj
+T* () Tj
+T* (Prompt 21 - Review Indian privacy, e-commerce and consumer obligations) Tj
+T* () Tj
+T* (Act as a compliance research analyst and product counsel suppor OBJECTIVE Produce an) Tj
+T* (evidence-backed compliance requirements map for Citi RESEARCH 1. Current Consumer Protection Act) Tj
+T* (and Consumer Protection \(E-C 2. Current Digital Personal Data Protection Act and Rules comme 3.) Tj
+T* (Consumer grievance, nodal contact, seller/host disclosure, r 4. GST classification and) Tj
+T* (intermediary/e-commerce operator impl 5. Company/sole-proprietor/other lawful operator) Tj
+T* (disclosures, c 6. Data processor/subprocessor terms for Supabase, Cloudinary, 7. Retention,) Tj
+T* (access/deletion requests, consent notices, child/ PRODUCT MAPPING For each requirement, map the) Tj
+T* (actual Citiviser feature/data/pro IMPLEMENT You may draft technical notices/checklists and flag) Tj
+T* (missing UI, ZERO-COST No paid legal AI, no filing or registration, no data export of VALIDATION /) Tj
+T* (STRESS TEST Run every identified requirement through three checks: \(a\) prim DELIVERABLE) Tj
+T* (Primary-source bibliography, date/effective-date matrix, legal/) Tj
+T* () Tj
+T* (Prompt 22 - Prove a commercially eligible INR 0 hosting path) Tj
+T* () Tj
+T* (Act as a platform-infrastructure architect. Citiviser is intend OBJECTIVE Select and prove a) Tj
+T* (legitimate hosting path with a hard INR 0 increm COMPARE CURRENT OFFICIAL TERMS - Vercel current) Tj
+T* (Hobby/Pro use restrictions and relevant limits - Netlify Free current commercial-use permission,) Tj
+T* (monthly credi - Any other credible no-cost provider only if current terms per TECHNICAL PROOF 1.) Tj
+T* (Inspect Next.js features used: Server Actions, ISR/revalidat 2. Build a separate proof-of-concept) Tj
+T* (deployment branch or provi 3. Verify OAuth callback URLs, cookie/session behavior, databas 4. Test) Tj
+T* (a preview deployment with safe test credentials and dis 5. Measure one production build and a) Tj
+T* (representative request su 6. Confirm whether free usage is hard-capped or may auto-bill. 7.) Tj
+T* (Document domain/DNS requirements; do not buy a domain or cha GUARDRAILS No production domain) Tj
+T* (cutover, no Vercel plan upgrade, no billin DELIVERABLE Official policy citations with dates,) Tj
+T* (architecture compatibilit) Tj
+T* () Tj
+T* (Prompt 23 - Improve observability, support and operational recovery) Tj
+T* () Tj
+T* (Act as a site reliability engineer for a very small, zero-budge OBJECTIVE Make Citiviser) Tj
+T* (diagnosable and recoverable without paid monitor REQUIREMENTS 1. Separate liveness, readiness and) Tj
+T* (dependency health. Do not r 2. Use structured, redacted logs with correlation/request IDs. 3.) Tj
+T* (Track core funnel states: inquiry attempted/created, quote s 4. Define safe error categories,) Tj
+T* (alert thresholds, log retentio 5. Verify current free quotas/terms for existing Sentry/analyti 6.) Tj
+T* (Define incident severity, owner, first response, user commun 7. Document Supabase pause, provider) Tj
+T* (outage, email failure, bad 8. Ensure cron/auth secrets are referenced only by name; never TESTS DB) Tj
+T* (down, Auth down, Sentry absent, logging storage unavailable, GUARDRAILS No production outage) Tj
+T* (simulation, no secret changes, no monitori DELIVERABLE Runbooks, health semantics, safe telemetry,) Tj
+T* (free-tier proof, te) Tj
+T* () Tj
+T* (Prompt 24 - Perform application-security and abuse- resistance testing) Tj
+T* () Tj
+T* (Act as an application security lead using an OWASP ASVS-aligned OBJECTIVE Identify and fix) Tj
+T* (demonstrable security weaknesses without disru TEST SCOPE - Broken access control/IDOR across) Tj
+T* (guest, host, admin and part - Authentication bypass, session fixation, cookie flags, OAuth - RLS,) Tj
+T* (table grants, service-role exposure, PostgREST and RPC r - CSRF, origin validation, CORS, SSRF,) Tj
+T* (redirect/DNS rebinding, - XSS, HTML/Markdown sanitisation, JSON-LD script injection and - SQL) Tj
+T* (injection, mass assignment, unsafe filters, pagination ab - Rate-limit bypass, replay, race) Tj
+T* (conditions, enumeration, acco - UTR fraud/replay, claim impersonation, partner tenant leakage -) Tj
+T* (Prompt injection, model output validation and unsafe AI tool - Dependency vulnerabilities and) Tj
+T* (secret scanning. PROCESS Create a threat model and safe local test plan. Use disposable SAFETY No) Tj
+ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 19 0 R >>
+endobj
+19 0 obj
+<< /Length 4841 >>
+stream
+BT
+/F1 9 Tf
+50 750 Td
+13.2 TL
+(production penetration test, load test, destructive query, e DELIVERABLE Threat model, findings) Tj
+T* (ranked by severity/evidence, patches, re) Tj
+T* () Tj
+T* (Prompt 25 - Run reproducible performance and capacity benchmarks) Tj
+T* () Tj
+T* (Act as a performance engineer. Citiviser's operations documenta OBJECTIVE Find the real bottleneck) Tj
+T* (and establish defensible performance b TEST ENVIRONMENT Use a local disposable PostgreSQL) Tj
+T* (database, the repository's se SCENARIOS - Cold and warm homepage. - Directory and property details) Tj
+T* (with small, medium and large f - Search filters and pagination. - Anonymous inquiry reads/writes.) Tj
+T* (- Authenticated host quote and guest checkout path using Auth s - DB connection-pool saturation) Tj
+T* (and rate-limit behavior. - Concurrent same-date inquiry/booking conflicts. - Image-heavy mobile) Tj
+T* (page rendering, but do not fetch or transf MEASURE Requests/second, p50/p95/p99 latency, error) Tj
+T* (rate, timeouts, CPU BENCHMARK LOOP Establish baseline; identify top bottleneck; change one variabl) Tj
+T* (GUARDRAILS No production load test, paid APM/load service, paid infrastruc DELIVERABLE) Tj
+T* (Reproducible scripts, raw results, environment, three-run summa) Tj
+T* () Tj
+T* (Prompt 26 - Validate the Android application as a separate product surface) Tj
+T* () Tj
+T* (Act as a React Native/Expo release engineer. Inspect `apps/andr OBJECTIVE Determine whether) Tj
+T* (Android can become a reliable companion to th REQUIRED WORK 1. Verify current Expo/React Native) Tj
+T* (versions, compatibility, pa 2. Run local install, TypeScript checks, export/bundle, static 3.) Tj
+T* (Review AuthProvider, secure storage, refresh, logout, offlin 4. Check API parity for discovery,) Tj
+T* (stay dates, quotes, checkout 5. Test API error semantics, expired token, offline, duplicate 6.) Tj
+T* (Build a reproducible local APK/AAB only with existing free t 7. Document a real physical Android) Tj
+T* (device test matrix; use ava TESTS Minimum/target Android SDK, different screen sizes, slow/offlin) Tj
+T* (GUARDRAILS No Play Store upload, signing-key disclosure, new paid EAS plan DELIVERABLE Android) Tj
+T* (readiness scorecard, exact commands/artifacts, API pari) Tj
+T* () Tj
+T* (Prompt 27 - Improve web UX, accessibility, SEO and mobile behavior) Tj
+T* () Tj
+T* (Act as a principal frontend engineer with accessibility and tec OBJECTIVE Improve the real guest) Tj
+T* (and host journeys without inventing inve SCOPE - Homepage search and national availability) Tj
+T* (language. - Directory filters, empty states, error states and city select - Venue and stay detail) Tj
+T* (pages, price-unit and unknown-value ren - Guest inquiry, quote acceptance, UPI/UTR instructions) Tj
+T* (and can - Host onboarding, claim, review status and quote dashboard. - Help, privacy, terms,) Tj
+T* (contact and grievance surfaces. - PWA/offline behavior and mobile navigation. ACCESSIBILITY Test) Tj
+T* (semantic landmarks, one clear H1, heading hierarchy, keybo PERFORMANCE Use optimized images,) Tj
+T* (responsive sizes, lazy loading, minimal c SEO/TRUTH) Tj
+T* (Check canonical URLs, titles, descriptions, robots, sitemap, st TESTS Desktop and common mobile) Tj
+T* (viewport sizes, Android browser, narr GUARDRAILS No paid browser credits, no paid SEO tools, no) Tj
+T* (invented copy, n DELIVERABLE Journey audit, accessibility/SEO/performance findings, code cha) Tj
+T* () Tj
+T* (Prompt 28 - Build the no-cost partner acquisition operating system) Tj
+T* () Tj
+T* (Act as a B2B marketplace growth operator and partner-developmen OBJECTIVE Acquire authorised) Tj
+T* (venue/stay inventory and qualified demand th SEGMENT THE PARTNER UNIVERSE - Multi-property venue) Tj
+T* (operators and venue directories. - Villa, homestay, resort and hotel operators. - Regional) Tj
+T* (hospitality groups and local property managers. - Wedding planners, event managers, corporate) Tj
+T* (admins and MICE o - Travel agents, DMCs and regional stay specialists. - Associations, chambers) Tj
+T* (and tourism bodies. - PMS/channel-manager/OTA companies as exploratory future integ SCORING Score) Tj
+T* (each prospect on authorised inventory volume, city conc PARTNERSHIP OFFERS Create separate offer) Tj
+T* (sheets for: individual property owner, mu OPERATING SYSTEM Create an editable partner register) Tj
+T* (schema \(company, contact so PILOT DESIGN Design a 30-day zero-fee pilot with defined operator) Tj
+T* (responsibi MEASURES Partner response rate, authorised properties submitted, evidenc STRESS TEST) Tj
+T* (THE PARTNER PLAN Challenge the proposed strategy against at least these cases: l GUARDRAILS No) Tj
+T* (scraping restricted sources, no mass email, no WhatsApp blas DELIVERABLE Prioritised partner) Tj
+T* (segments, sourced prospect list with confid) Tj
+T* () Tj
+ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 21 0 R >>
+endobj
+21 0 obj
+<< /Length 4798 >>
+stream
+BT
+/F1 9 Tf
+50 750 Td
+13.2 TL
+(Prompt 29 - Final release- candidate and nationwide public- beta gate) Tj
+T* () Tj
+T* (Act as an independent release manager and adversarial launch re OBJECTIVE Make a binary,) Tj
+T* (evidence-backed decision: GO for a constrained n RELEASE EVIDENCE REQUIRED 1. Correct Supabase) Tj
+T* (production project identity, resumed/health 2. Backup/restore proof appropriate to the actual) Tj
+T* (plan, or a cl 3. Migration parity and a reviewed forward-migration plan; prod 4. Auth identity,) Tj
+T* (role, RLS and public data boundary tests. 5. CI green on the exact release commit; no unreviewed) Tj
+T* (failing 6. End-to-end guest inquiry -> host quote -> direct UPI instructi 7. Stay flow either) Tj
+T* (passes full multi-night date-range tests or 8. Property trust/ownership labels match actual) Tj
+T* (evidence. No un 9. Host support and grievance processes, accurate terms/privacy 10. Notification) Tj
+T* (delivery and fallback behavior tested without 11. Hosting provider's commercial-use eligibility,) Tj
+T* (hard free-ti 12. Public pages, accessibility, SEO, data leakage, security an 13. Current inventory) Tj
+T* (has verified owner authority, useful phot 14. Partner pipeline contains only sourced, permissioned) Tj
+T* (and ac 15. Operations runbook, incident response, rollback, data delet ADVERSARIAL FINAL TEST Try) Tj
+T* (to make the release fail: stale database, empty catalogue, BENCHMARK PROOF Run the actual root CI) Tj
+T* (suite, migration/schema suite, E2E suite DECISION RULE No-go for any unresolved P0/P1 security,) Tj
+T* (data integrity, paymen GUARDRAILS / ZERO-COST Spend INR 0. Do not deploy, migrate production,) Tj
+T* (change DNS, publish DELIVERABLE Signed-style release report with GO / CONDITIONAL GO / NO-GO, e) Tj
+T* () Tj
+T* (How to run the pack safely) Tj
+T* () Tj
+T* (1. Run Prompt 01 first. It re-establishes the exact current repository and release state.) Tj
+T* (2. Run Prompts 02-08 before modifying the booking product. These resolve database, identity,) Tj
+T* (public-data and release-control foundations.) Tj
+T* (3. Run Prompts 09-14 for the actual guest, host, booking, stay and verification journeys.) Tj
+T* (4. Run Prompts 15-20 for partner operations, bulk intake, interoperability, national city logic,) Tj
+T* (media and communications.) Tj
+T* (5. Run Prompt 21 alongside product hardening; legal review must be performed by qualified Indian) Tj
+T* (counsel/CA where required.) Tj
+T* (6. Run Prompts 22-27 for hosting, operations, security, capacity, Android and UX.) Tj
+T* (7. Run Prompt 28 to prepare partner acquisition; it deliberately does not send outreach.) Tj
+T* (8. Run Prompt 29 only after the evidence exists. It is a release decision, not permission to) Tj
+T* (deploy.) Tj
+T* () Tj
+T* (Global acceptance rules for every prompt) Tj
+T* () Tj
+T* (* No invented evidence: Every "passed" claim must be backed by a command output, CI run, test) Tj
+T* (report, captured response or official source. If not run, say NOT RUN; if blocked, say BLOCKED.) Tj
+T* (* No benchmark theatre: Do not report a test count from a file, a README claim or a mock as proof) Tj
+T* (of a successful live run. Report environment, sample size, repetitions and raw values.) Tj
+T* (* No test weakening: Never delete/skip tests, remove assertions, lower coverage thresholds,) Tj
+T* (disable lint/security rules, silently widen access or convert a failing assertion to a warning) Tj
+T* (merely to achieve green CI.) Tj
+T* (* No unrelated refactor: Keep each prompt scoped to one issue. If a dependency fix is essential,) Tj
+T* (explain it and keep the diff minimal.) Tj
+T* (* Zero cost means zero: Do not consume paid credits, enable pay-as-you-go, start a paid trial,) Tj
+T* (purchase a domain, trigger billable build minutes or use an API without verified remaining free) Tj
+T* (quota and hard billing protection.) Tj
+T* (* Production safety: No production database mutation, migration, reset, backfill, asset deletion,) Tj
+T* (user role change, deployment, DNS change, customer email/SMS, booking, payment or refund unless) Tj
+T* (there is a separately explicit approval for that exact operation.) Tj
+T* (* Secrets: Never print, paste, commit, log or put secret values in reports. Use environment) Tj
+T* (variable names and redacted presence/ absence only.) Tj
+T* (* Branch discipline: Work on a focused feature branch. Do not push to or merge into main unless) Tj
+T* (the user separately instructs that action. Do not create a PR that hides failing checks. Keep) Tj
+T* (migrations additive and document any release ordering.) Tj
+T* (* Looping: Baseline -> diagnose -> plan -> minimal patch -> targeted tests -> adversarial tests ->) Tj
+T* (full relevant suite -> review diff -> repeat after failure. Perform up to three focused repair) Tj
+ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 23 0 R >>
+endobj
+23 0 obj
+<< /Length 1365 >>
+stream
+BT
+/F1 9 Tf
+50 750 Td
+13.2 TL
+(cycles; if still failing, stop, preserve evidence and report the blocker rather than making) Tj
+T* (uncontrolled changes.) Tj
+T* (* Honest completion: Report changed files, migrations, exact commands, exit codes, CI links, tests) Tj
+T* (passed/failed/skipped, benchmarks, cost consumed \(must be INR 0\), production actions not taken and) Tj
+T* (remaining risks.) Tj
+T* () Tj
+T* (What "ready" means for Citiviser) Tj
+T* () Tj
+T* (A national public beta does not mean all Indian cities have inventory. It means the platform can) Tj
+T* (be accessed nationwide, partner interest can be collected, and only genuine, permissioned,) Tj
+T* (reviewed, host-supported inventory is represented as bookable. A city with no eligible listings) Tj
+T* (must say so. A future PMS/OTA integration must remain labelled exploratory until an authorised) Tj
+T* (partner connection has passed contract, security, reconciliation and end-to-end tests. The) Tj
+T* (product's current quote-led booking model must remain clear: the guest pays the host directly; the) Tj
+T* (host checks the transfer; a submitted UTR is not independent proof; only the host's platform) Tj
+T* (confirmation establishes the booking. Stay booking must not be marketed as full multi-night) Tj
+T* (booking until the checkout-date workflow passes end-to-end validation.) Tj
+T* () Tj
+ET
+endstream
+endobj
+xref
+0 24
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000183 00000 n 
+0000000280 00000 n 
+0000000406 00000 n 
+0000004756 00000 n 
+0000004882 00000 n 
+0000009328 00000 n 
+0000009454 00000 n 
+0000014273 00000 n 
+0000014401 00000 n 
+0000019223 00000 n 
+0000019351 00000 n 
+0000024307 00000 n 
+0000024435 00000 n 
+0000029194 00000 n 
+0000029322 00000 n 
+0000034288 00000 n 
+0000034416 00000 n 
+0000039310 00000 n 
+0000039438 00000 n 
+0000044289 00000 n 
+0000044417 00000 n 
+trailer
+<< /Size 24 /Root 1 0 R /Info << /Title (Citiviser - 29 Prompt Pack) /Producer (Citiviser local archive) >> >>
+startxref
+45835
+%%EOF
