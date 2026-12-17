@@ -201,7 +201,7 @@ export default function OAuthConsentClient({
         process.env.NODE_ENV !== "production",
       )
     ) {
-      setDecisionError("The requested permissions or registered callback are not approved for this read-only connection. No consent decision was submitted. You may deny the request.");
+      setDecisionError("The requested permissions or registered callback are not approved for this MCP connection. No consent decision was submitted. You may deny the request.");
       return;
     }
     const expectedUserId = state.details.user?.id;
@@ -469,7 +469,7 @@ export default function OAuthConsentClient({
       )}
       {state.status === "details" && !scopeRequestAllowed && (
         <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this read-only MCP contract. The required scopes are openid and offline_access; the advertised OIDC scopes email, profile and phone are also accepted only when requested and explicitly shown above. These identity scopes do not independently grant the business capabilities listed in this review; the MCP server enforces authorization at every operation.
+          The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this MCP connection's advertised scopes. The required scopes are openid and offline_access; the advertised OIDC scopes email, profile and phone are also accepted only when requested and explicitly shown above. These identity scopes do not independently grant the business capabilities listed in this review; the MCP server enforces authorization at every operation.
         </p>
       )}
       {state.status === "details" && !scopeRequestAllowed && (
