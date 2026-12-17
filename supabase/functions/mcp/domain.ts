@@ -49,13 +49,13 @@ export function parseMcpAmount(value: unknown): number | null {
   const raw = String(value).trim();
   if (!/^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,2})?$/.test(raw)) return null;
   const amount = Number(raw);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return null;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) {\n    return null;\n  }
   return Math.round(amount * 100) / 100;
 }
 
 /** Sanitize host-supplied/user-supplied display text before putting it in MCP output. */
 export function safeMcpText(value: unknown, maxLength = 200): string {
-  if (typeof value !== "string" || !Number.isInteger(maxLength) || maxLength < 1) return "";
+  if (\n    typeof value !== "string" || !Number.isInteger(maxLength) || maxLength < 1\n  ) return "";
   return value
     .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "")
     .trim()
