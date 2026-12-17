@@ -192,13 +192,11 @@ BEGIN
       v_new := '  IF v_booking.venue_id IS DISTINCT FROM v_venue_id OR v_booking.lead_id IS DISTINCT FROM v_lead_id THEN' || chr(10) ||
         '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking changed during this request. Please retry.'');' || chr(10) ||
         '  END IF;' || chr(10) || v_old;
-|| v_old;
     ELSE
       v_old := '  IF v_booking.guest_uid <> p_actor_uid THEN';
       v_new := '  IF v_booking.venue_id IS DISTINCT FROM v_venue_id OR v_booking.lead_id IS DISTINCT FROM v_lead_id THEN' || chr(10) ||
         '    RETURN jsonb_build_object(''ok'', false, ''error'', ''Booking changed during this request. Please retry.'');' || chr(10) ||
         '  END IF;' || chr(10) || v_old;
-|| v_old;
     END IF;
     IF position(v_old IN v_definition) = 0 THEN
       RAISE EXCEPTION '0013 expected booking ownership check not found';
