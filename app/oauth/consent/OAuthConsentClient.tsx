@@ -441,12 +441,13 @@ export default function OAuthConsentClient({
       <section className="mt-6 rounded-2xl border border-blue-100 bg-blue-50 p-5">
         <h2 className="text-sm font-bold text-slate-900">What this Citiviser connection can do now</h2>
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-5 text-slate-700">
-          <li>Search published, verified, host-owned venues and stays.</li>
-          <li>Read public listing details and event-date booking-record snapshots.</li>
-          <li>Read only the inquiries associated with your signed-in Citiviser account.</li>
+          <li>Search published, verified, host-owned venues and stays; read listing details and up to three validated listing photos.</li>
+          <li>Check an event-date booking-record snapshot. This is not a real-time calendar or a guarantee of availability.</li>
+          <li>As a guest, read and create your own inquiries, view your bookings, update preferences, read notifications, retrieve UPI instructions for your own live quote, submit a UTR after paying the host directly, and cancel eligible bookings.</li>
+          <li>As a verified host, read only your own listings, inquiries and bookings; view guest contact details and UTR references; submit quotes; and confirm or reject submitted UTRs after checking your bank statement.</li>
         </ul>
         <p className="mt-3 text-sm font-bold text-slate-800">
-          This release cannot create a booking, send an inquiry, initiate payment, submit a UTR, or confirm a reservation.
+          This connection does not collect or transfer money, verify bank payments, issue refunds, create or edit host listings, process venue claims, upload photos, or manage host calendar blocks. Stay date-range availability is not supported.
         </p>
       </section>
       <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
@@ -468,7 +469,7 @@ export default function OAuthConsentClient({
       )}
       {state.status === "details" && !scopeRequestAllowed && (
         <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this read-only MCP contract. The required scopes are openid and offline_access; the advertised OIDC scopes email, profile and phone are also accepted only when requested and explicitly shown above. Approval is disabled for every other scope.
+          The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this read-only MCP contract. The required scopes are openid and offline_access; the advertised OIDC scopes email, profile and phone are also accepted only when requested and explicitly shown above. These identity scopes do not independently grant the business capabilities listed in this review; the MCP server enforces authorization at every operation.
         </p>
       )}
       {state.status === "details" && !scopeRequestAllowed && (
