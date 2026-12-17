@@ -1,12 +1,16 @@
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
+  hasExactMcpResourceAudience,
   hasOAuthClientIdClaim,
+  isAllowedOAuthClientId,
   isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
   type OwnInquiryRow,
+  parseOAuthClientIdAllowlist,
+  sha256Hex,
   toMcpInquiries,
   toPublicVenue,
   toPublicVenueSearchResult,
@@ -112,8 +116,53 @@ Deno.test("OAuth MCP authorization requires a bounded client_id claim", () => {
   assertFalse(hasOAuthClientIdClaim({}));
   assertFalse(hasOAuthClientIdClaim({ client_id: "" }));
   assertFalse(hasOAuthClientIdClaim({ client_id: "   " }));
+  assertFalse(hasOAuthClientIdClaim({ client_id: "x\u0000y" }));
   assertFalse(hasOAuthClientIdClaim({ client_id: 123 }));
-  assertFalse(hasOAuthClientIdClaim({ client_id: "x".repeat(256) }));
+  assertFalse(hasOAuthClientIdClaim({ client_id: "x".repeat(2049) }));
+});
+
+Deno.test("OAuth client allowlist fails closed on absent or malformed JSON", () => {
+  assertEquals(parseOAuthClientIdAllowlist(undefined).size, 0);
+  assertEquals(parseOAuthClientIdAllowlist("").size, 0);
+  assertEquals(parseOAuthClientIdAllowlist("not-json").size, 0);
+  assertEquals(parseOAuthClientIdAllowlist("[]").size, 0);
+  assertEquals(parseOAuthClientIdAllowlist('["good","bad\\n"]').size, 0);
+  const allowlist = parseOAuthClientIdAllowlist(
+    '["chatgpt-client-123","https://chatgpt.com/client.json"]',
+  );
+  assertEquals(allowlist.size, 2);
+  assert(
+    isAllowedOAuthClientId({ client_id: "chatgpt-client-123" }, allowlist),
+  );
+  assertFalse(isAllowedOAuthClientId({ client_id: "other-client" }, allowlist));
+  assertFalse(
+    isAllowedOAuthClientId(
+      { client_id: "chatgpt-client-123" },
+      new Set<string>(),
+    ),
+  );
+});
+
+Deno.test("exact MCP resource audience rejects generic and multi-audience tokens", () => {
+  const resource = "https://example.supabase.co/functions/v1/mcp";
+  assert(hasExactMcpResourceAudience({ aud: resource }, resource));
+  assert(hasExactMcpResourceAudience({ aud: [resource] }, resource));
+  assertFalse(hasExactMcpResourceAudience({ aud: "authenticated" }, resource));
+  assertFalse(
+    hasExactMcpResourceAudience({ aud: [resource, resource] }, resource),
+  );
+  assertFalse(
+    hasExactMcpResourceAudience({ aud: [resource, "authenticated"] }, resource),
+  );
+  assertFalse(hasExactMcpResourceAudience({}, resource));
+  assertFalse(hasExactMcpResourceAudience(null, resource));
+});
+
+Deno.test("SHA-256 limiter keys use lowercase hex and a known vector", async () => {
+  assertEquals(
+    await sha256Hex("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
 });
 
 function priceUnitFixture(listingType: string, priceUnit: string | null) {

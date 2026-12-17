@@ -1,0 +1,125 @@
+# Citiviser ChatGPT/MCP deployment runbook
+
+**Candidate:** branch `feat/chatgpt-mcp-guest-host-2026-12-17`  
+**Endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`  
+**Status:** source-verified release candidate; not deployed by this change.
+
+This runbook covers the owner-only steps that cannot be completed from the source workspace. Do not skip staging or backups.
+
+## 0. Prerequisites and go/no-go
+
+Do not deploy until all of these are true:
+
+- Encrypted off-site database and asset backups exist, and an isolated restore has been tested (`R06_1_PRODUCTION_ROLLOUT_AND_ROLLBACK_PLAN.md`).
+- Production migration history is reconciled. The 17 December audit found Production at `0007` while source had later migrations; reconcile `0007`–`0011` before applying `0012`.
+- The canonical identity crosswalk is clean: every active host/guest profile that will use MCP has exactly one active row with `id = supabase_uid`. The Edge Function and every new RPC fail closed otherwise.
+- At least one real, published, verified, active-host-owned listing exists for meaningful catalogue tests.
+- A reviewed OAuth client path exists for ChatGPT (pre-registered client or enabled DCR/CIMD), and the app routes `/oauth/consent` and `/settings/connections` are ready to deploy.
+- The OpenAI plan/workspace supports the custom connector and write permissions you intend to offer.
+- You have a maintenance window and the ability to roll back both the Edge Function and the Next.js deployment.
+
+## 1. Verify the candidate locally
+
+From the repository root:
+
+```sh
+cd supabase/functions/mcp
+npx --yes deno fmt --check index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
+npx --yes deno lint index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
+npx --yes deno check --frozen index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
+npx --yes deno test --frozen domain_test.ts protocol_test.ts
+cd ../../..
+npx vitest run db/migrations/0012_mcp_rate_limit_and_actions.test.ts lib/oauthConsent.test.ts
+npm run type-check
+```
+
+Expected on this candidate: Deno 38 tests pass, Vitest 37 tests pass, type check exits 0.
+
+## 2. Stage the database migration
+
+Apply `db/migrations/0012_mcp_rate_limit_and_actions.sql` to staging first with the project's normal migration mechanism, after confirming `_journal.json` has idx 12 / `0012_mcp_rate_limit_and_actions`.
+
+This migration:
+
+- creates the MCP rate-limit index and `consume_citiviser_mcp_rate_limit`;
+- creates `mcp_create_inquiry`, `mcp_submit_quote`, `mcp_submit_utr`, `mcp_cancel_booking`, `mcp_confirm_booking`, `mcp_reject_utr`, and `mcp_save_preferences`;
+- makes all of them `SECURITY INVOKER`, `SET search_path = ''`, executable only by `service_role`;
+- verifies execute privileges and `prosecdef = false` at the end of the migration.
+
+If the verification block raises, stop. Do not edit production grants to bypass it.
+
+Then run staging workflow checks with sandbox accounts (never real guest data):
+
+1. Guest creates an inquiry; verify the host notification and lead `status = new`.
+2. Host quotes the inquiry; verify 48-hour expiry and guest notification.
+3. Guest submits a syntactically valid test UTR; verify booking `utr_submitted`, advance = 20% rounded to whole rupees, and UTR ledger row `held`.
+4. Reusing the same UTR fails; confirming/rejecting as a different user fails.
+5. Host confirms; verify booking `confirmed`, `utr_verified = true`, lead `accepted`, guest notification.
+6. Repeat with a second inquiry: host rejects UTR; verify booking `cancelled`, UTR ledger `rejected`, lead `quoted`, and that the same UTR cannot be reused.
+7. Cancel a verified booking more than 72 hours before the event; verify 50% advance refund calculation and audit row.
+8. Call a protected RPC directly as `anon` and `authenticated`; both must fail with permission denied.
+9. Save preferences and confirm the users row and audit row update.
+10. Send more requests than the per-tool limit; confirm the limiter returns `allowed = false` instead of throwing.
+
+Rollback for staging: drop the eight functions and the `rate_limits_mcp_expiry_idx` index only after confirming no deployed caller depends on them. Do not delete `rate_limits` rows outside the `mcp:v1:%` namespace.
+
+## 3. Deploy the Edge Function and set secrets
+
+Deploy `supabase/functions/mcp` to the Supabase project (`ckdcdelruphylesnmwjv`) using the owner's CLI/session. The function keeps `verify_jwt = false` because the function performs its own issuer/audience/OAuth-client verification; do not expose it anonymously.
+
+Set the required project secret **in the Supabase dashboard or with the owner's CLI** (never commit it):
+
+- `MCP_ALLOWED_OAUTH_CLIENT_IDS`: JSON array of exact reviewed OAuth client IDs, for example `["<reviewed-chatgpt-client-id>"]`. Missing, empty, malformed, or non-array value disables every protected tool. Do not use wildcards or put user IDs here.
+
+Audience handling:
+
+- Default (recommended): exact MCP resource audience required. The token `aud` must equal `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` exactly (single audience or one-element array).
+- Only if the real Supabase OAuth access token is observed to use `aud = authenticated` and resource-bound tokens are not available, set `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true` as a temporary exception. With the client allowlist and issuer checks still active, generic website session tokens remain rejected unless they also carry an allowlisted `client_id`. Record this exception with an owner and expiry date, and remove it when resource-bound tokens work.
+
+After deployment, verify in an unauthenticated check:
+
+- `GET {MCP_URL}/oauth-protected-resource` returns the MCP resource and Supabase Auth issuer.
+- `POST {MCP_URL}` initialize and tools/list succeed and list 18 tools with top-level `securitySchemes`.
+- An anonymous tool call returns the `mcp/www_authenticate` challenge and no data.
+- `OPTIONS {MCP_URL}` returns CORS 204 with the expected headers.
+- `python3 scripts/mcp_live_smoke.py` passes against the deployed candidate.
+
+## 4. Deploy the Next.js OAuth UI
+
+Deploy the app containing:
+
+- `app/oauth/consent/page.tsx` and `OAuthConsentClient.tsx`
+- `app/settings/connections/page.tsx` and `OAuthConnectionsClient.tsx`
+- `lib/oauthConsent.ts`
+- `components/ConnectionBanner.tsx` (mounted in `app/application/layout.tsx`)
+
+Confirm the public site serves `/oauth/consent` and `/settings/connections` at `https://citiviser.vercel.app` (or the configured base URL), and that Supabase Auth redirect URLs allow the consent callback used by the OAuth server.
+
+In the Supabase dashboard, configure the OAuth server/client path:
+
+- Register or enable the reviewed ChatGPT client; verify the exact redirect URI(s) ChatGPT uses.
+- If dynamic client registration is enabled, confirm discovery advertises `registration_endpoint`, test registration, and monitor/revoke unexpected clients. If using a pre-registered client, verify `client_id` matches `MCP_ALLOWED_OAUTH_CLIENT_IDS`.
+- Confirm discovery behavior for PKCE (S256 must be accepted; note if plain is still advertised), refresh tokens/offline access, and revocation.
+- Test consent approve and deny as a real host and as a real guest; test grant revocation in `/settings/connections`.
+
+## 5. Connect ChatGPT and run authenticated acceptance tests
+
+Add the connector in ChatGPT with URL `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` and complete OAuth. Then test with staging/sandbox accounts:
+
+- Connect succeeds; tools list all 18 tools; `get_my_preferences` and `get_host_listings` return only the connected user's data.
+- A guest creates an inquiry, sees it in `get_my_inquiries`, then a different guest cannot read or act on it.
+- The owning host sees the inquiry in `get_host_inquiries` and sends a quote; a different host cannot quote it.
+- Guest submits a test UTR; duplicate UTR and mismatched venue/lead fail; booking appears in `get_my_bookings` and host `get_host_bookings`.
+- Host confirms only after checking the UTR; guest sees `confirmed` and UTR-verified state.
+- Confirm/reject/cancel by the wrong user fails. Reject returns the lead to `quoted`; cancelled/rejected UTRs cannot be reused.
+- Prompt-injection checks: model must not accept actor IDs, roles, or payment claims from tool arguments. Confirm the server ignores them because they are not schema fields.
+- Token checks: inspect the access-token claims (issuer, `aud`/resource, `client_id`, expiry, scopes). Test refresh and revocation; revoked tokens must stop working.
+- Check logs for secrets, tokens, full guest contact details, and UTRs. Rate-limit and error messages must not leak them.
+
+## 6. Rollback
+
+- Edge rollback: redeploy the previous known-good function version; keep the new DB functions unused. Browser roles cannot execute them, so leaving them is lower risk than dropping during an incident.
+- OAuth rollback: remove the new client ID from `MCP_ALLOWED_OAUTH_CLIENT_IDS` or unset it to disable all protected tools; revoke ChatGPT grants in Supabase Auth/dashboard and `/settings/connections` as needed.
+- App rollback: redeploy the previous Next.js build; OAuth consent routes stop being reachable if the old build did not include them.
+- Database rollback: only after incident review, drop the 0012 functions/index with a reviewed down-migration; do not delete audit rows or `utr_ledger` rows that record real actions.
+- After any rollback, re-run `scripts/mcp_live_smoke.py` and verify anonymous denial, tool list truthfulness, and that no old write path remains callable.

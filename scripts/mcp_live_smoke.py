@@ -13,7 +13,11 @@ MCP_URL = os.environ.get(
 ISSUER = "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1"
 PROTO = "2025-11-25"
 EXPECTED_TOOLS = {
-    "search_venues", "get_venue_details", "check_availability", "get_my_inquiries"
+    "search_venues", "get_venue_details", "check_availability", "get_my_inquiries",
+    "create_inquiry", "get_my_bookings", "submit_utr", "cancel_booking",
+    "get_my_preferences", "update_my_preferences", "get_my_notifications",
+    "mark_notifications_read", "get_host_inquiries", "submit_quote",
+    "get_host_bookings", "confirm_booking", "reject_utr", "get_host_listings",
 }
 BASE = {
     "accept": "application/json, text/event-stream",
@@ -208,6 +212,32 @@ def main():
             "venueId": "citiviser-live-smoke-nonexistent", "eventDate": "2099-12-31",
         },
         "get_my_inquiries": {"limit": 1},
+        "create_inquiry": {
+            "venueId": "citiviser-live-smoke-nonexistent",
+            "guestName": "Smoke Test",
+            "guestPhone": "9876543210",
+            "eventDate": "2099-12-31",
+            "guestCount": 10,
+        },
+        "get_my_bookings": {"limit": 1},
+        "submit_utr": {
+            "leadId": "citiviser-live-smoke-nonexistent",
+            "venueId": "citiviser-live-smoke-nonexistent",
+            "utr": "ABCDEF123456",
+        },
+        "cancel_booking": {"bookingId": "citiviser-live-smoke-nonexistent"},
+        "get_my_preferences": {},
+        "update_my_preferences": {},
+        "get_my_notifications": {"limit": 1},
+        "mark_notifications_read": {},
+        "get_host_inquiries": {"limit": 1},
+        "submit_quote": {
+            "leadId": "citiviser-live-smoke-nonexistent", "hostQuoteAmount": 1000,
+        },
+        "get_host_bookings": {"limit": 1},
+        "confirm_booking": {"bookingId": "citiviser-live-smoke-nonexistent"},
+        "reject_utr": {"bookingId": "citiviser-live-smoke-nonexistent"},
+        "get_host_listings": {"limit": 1},
     }
     if initialized and descriptors:
         for request_id, name in enumerate(sorted(EXPECTED_TOOLS), 10):

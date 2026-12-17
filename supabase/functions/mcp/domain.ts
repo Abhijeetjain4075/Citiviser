@@ -1,5 +1,9 @@
 export const CITIVISER_BASE_URL = "https://citiviser.vercel.app";
 
+/** Canonical RFC 8707 resource identifier for the MCP endpoint. */
+export const CITIVISER_MCP_RESOURCE_URI =
+  "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
+
 export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "slot_locked",
   "utr_submitted",
@@ -26,12 +30,85 @@ export function isCanonicalAuthProfile(
     profile.deleted_at === null;
 }
 
+function hasControlCharacters(value: string): boolean {
+  return Array.from(value).some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
+  });
+}
+
 export function hasOAuthClientIdClaim(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const clientId = (value as Record<string, unknown>).client_id;
   return typeof clientId === "string" &&
-    clientId.trim().length > 0 &&
-    clientId.length <= 255;
+    clientId.length > 0 &&
+    clientId.length <= 2048 &&
+    clientId === clientId.trim() &&
+    !hasControlCharacters(clientId);
+}
+
+/** Fail closed on missing, malformed or empty OAuth client allowlists. */
+export function parseOAuthClientIdAllowlist(
+  raw: string | undefined,
+): ReadonlySet<string> {
+  if (!raw?.trim()) return new Set<string>();
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 100) {
+      return new Set<string>();
+    }
+    if (
+      !parsed.every((item) =>
+        typeof item === "string" &&
+        item.length > 0 &&
+        item.length <= 2048 &&
+        item === item.trim() &&
+        !hasControlCharacters(item)
+      )
+    ) {
+      return new Set<string>();
+    }
+    return new Set<string>(parsed);
+  } catch {
+    return new Set<string>();
+  }
+}
+
+export function isAllowedOAuthClientId(
+  claims: unknown,
+  allowedClientIds: ReadonlySet<string>,
+): boolean {
+  if (!hasOAuthClientIdClaim(claims)) return false;
+  const clientId = (claims as Record<string, unknown>).client_id as string;
+  return allowedClientIds.size > 0 && allowedClientIds.has(clientId);
+}
+
+/** Require one exact MCP resource audience; generic or multi-aud tokens fail. */
+export function hasExactMcpResourceAudience(
+  claims: unknown,
+  expectedResource: string,
+): boolean {
+  if (
+    !expectedResource ||
+    !claims ||
+    typeof claims !== "object" ||
+    Array.isArray(claims)
+  ) return false;
+  const audience = (claims as Record<string, unknown>).aud;
+  if (typeof audience === "string") return audience === expectedResource;
+  return Array.isArray(audience) &&
+    audience.length === 1 &&
+    audience[0] === expectedResource;
+}
+
+export async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 export function isWithinMaxPriceINR(

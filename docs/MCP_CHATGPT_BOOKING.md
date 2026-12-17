@@ -1,6 +1,6 @@
 # Citiviser MCP for ChatGPT — implementation RFC
 
-**Status:** Read-only MCP transport is reachable in Production (3 November 2026); the hardened source and OAuth consent app are still review-branch work. Booking/write tools remain blocked pending identity, backup/restore, verified inventory, Stay integrity and transactional notification prerequisites.
+**Status:** Read-only MCP transport is reachable in Production (3 November 2026). The guest/host release candidate with 18 tools, strict OAuth allowlist/audience gating, rate limits, transactional RPCs and OAuth consent UI exists on branch `feat/chatgpt-mcp-guest-host-2026-12-17` (17 December 2026). It is tested in source and PGlite, but **not deployed or live-verified**. Production still exposes the four read-only tools. See the release-candidate section at the end of this document and `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
 **Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (live version 2; not yet a release-ready ChatGPT connection)
 
@@ -168,3 +168,23 @@ The transformer has dedicated tests for JSON and SSE payloads, malformed frames,
 - PR #99 uses the pinned @supabase/auth-js 2.118.0 contract (oauth.listGrants() and oauth.revokeGrant({ clientId })) and normalizes nested client/granted_at data. Approve/Deny pass skipBrowserRedirect=true, then validate the returned redirect before navigating. Consent and grant confirmation state are bound to the authenticated user.
 - The current Supabase discovery response has no registration_endpoint and no client_id_metadata_document_supported; code_challenge_methods_supported includes both S256 and plain. DCR remains a dashboard prerequisite if ChatGPT's selected auth mechanism requires it. Do not enable unrestricted registration without the consent, redirect and grant-revocation path being deployed and verified.
 - No production Edge Function deployment, OAuth dashboard change, database migration, RLS/grant change, secret change, Storage change or Vercel deployment was made during this source-hardening pass.
+
+
+## Release candidate — 17 December 2026
+
+Branch `feat/chatgpt-mcp-guest-host-2026-12-17` (based on the audited `ca404e1` head of `prompt-pack-corrective-2026-12-17`) implements the guest/host ChatGPT MCP candidate:
+
+- **18 tools:** the four existing read tools plus `create_inquiry`, `get_my_bookings`, `submit_utr`, `cancel_booking`, `get_my_preferences`, `update_my_preferences`, `get_my_notifications`, `mark_notifications_read`, `get_host_inquiries`, `submit_quote`, `get_host_bookings`, `confirm_booking`, `reject_utr`, and `get_host_listings`.
+- **OAuth hardening:** protected tools require an allowlisted OAuth `client_id` from the `MCP_ALLOWED_OAUTH_CLIENT_IDS` JSON secret and, by default, an exact MCP resource audience. Both fail closed. A temporary opt-in (`MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true`) exists only for observed `aud=authenticated` Supabase tokens; it still requires the allowlist and issuer check.
+- **Identity and rate limits:** every account action resolves exactly one active `public.users` row with `id = supabase_uid = auth user id`; every protected tool uses atomic dual-bucket rate limiting with hashed keys and fails closed when the limiter is unavailable.
+- **Database actions:** migration `0012_mcp_rate_limit_and_actions.sql` adds service-role-only, `SECURITY INVOKER`, empty-`search_path` RPCs for all guest/host mutations. They preserve venue -> lead -> booking lock order, UTR replay blocking, 48-hour quote expiry, 20% advance calculation, refund policy calculation, audit rows, and in-app notifications.
+- **OAuth UI:** `/oauth/consent`, `/settings/connections`, `lib/oauthConsent.ts`, and `ConnectionBanner` are included from the reviewed OAuth branch; `lib/oauthConsent.test.ts` passes 31 tests.
+
+Observed checks in the source workspace:
+
+- Deno (2.9.9) format, lint, `check --frozen`, and tests: 38 passed, 0 failed.
+- Vitest for the new migration and OAuth consent logic: 37 passed, 0 failed.
+- Next.js `npm run type-check`: exit 0.
+- PGlite execution of migrations `0000`–`0009` + `0012` (skipping Supabase-specific `0010`/`0011` verification blocks): migration applied; inquiry -> quote -> UTR -> confirm -> cancel, UTR rejection/replay block, preferences, and rate limits passed.
+
+Not yet true: no Production migration, deployment, secret, OAuth dashboard, or Vercel change was made; no real ChatGPT OAuth flow or authenticated live call was run. Production blockers remain identity crosswalk, backup/restore, migration history reconciliation, verified inventory, Stay integrity, durable notifications, and OAuth client/consent deployment. Use `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md` for the external steps.
