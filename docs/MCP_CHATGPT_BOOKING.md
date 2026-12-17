@@ -1,6 +1,6 @@
 # Citiviser MCP for ChatGPT — implementation RFC
 
-**Status:** Read-only MCP transport is reachable in Production (3 November 2026). The guest/host release candidate with 18 tools, strict OAuth allowlist/audience gating, rate limits, transactional RPCs and OAuth consent UI exists on branch `feat/chatgpt-mcp-guest-host-2026-12-17` (17 December 2026). It is tested in source and PGlite, but **not deployed or live-verified**. Production still exposes the four read-only tools. See the release-candidate section at the end of this document and `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`.
+**Status:** Read-only MCP transport is reachable in Production (3 November 2026). The guest/host release candidate with 20 tools, strict OAuth allowlist/audience gating, rate limits, transactional RPCs and OAuth consent UI exists on branch `feat/chatgpt-mcp-guest-host-2026-12-17` (17 December 2026). It is **not deployed or live-verified**. The new source and migration checks must pass CI and a disposable/staging database before release. Production still exposes the four read-only tools. See the release-candidate section at the end of this document and `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
 **Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (live version 2; not yet a release-ready ChatGPT connection)
 
@@ -17,7 +17,7 @@ A successful `create_booking_request` is **not a reservation or payment**. The e
 5. Guest submits the UTR on Citiviser.
 6. Host verifies the transfer against the host's bank statement and confirms the booking.
 
-The first MCP release must not accept UTRs, initiate or claim to verify a payment, confirm/cancel/refund a booking, or imply that availability is guaranteed by the host. The deployed Production version currently exposes only four read-only tools and has no booking-request action.
+The current candidate supports inquiry creation, quote submission, guest UTR submission, eligible cancellation and host confirmation/rejection after manual bank-statement review. It never initiates, holds, transfers or independently verifies money, and it does not perform automated refunds. The deployed Production version currently exposes only four read-only tools and has no booking-request action.
 
 ## Runtime architecture
 
@@ -188,3 +188,10 @@ Observed checks in the source workspace:
 - PGlite execution of migrations `0000`–`0009` + `0012` (skipping Supabase-specific `0010`/`0011` verification blocks): migration applied; inquiry -> quote -> UTR -> confirm -> cancel, UTR rejection/replay block, preferences, and rate limits passed.
 
 Not yet true: no Production migration, deployment, secret, OAuth dashboard, or Vercel change was made; no real ChatGPT OAuth flow or authenticated live call was run. Production blockers remain identity crosswalk, backup/restore, migration history reconciliation, verified inventory, Stay integrity, durable notifications, and OAuth client/consent deployment. Use `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md` for the external steps.
+
+
+## 17 December 2026 hardening addendum
+
+The branch now contains 20 MCP tools. In addition to the original 18, get_venue_media can return up to three validated Cloudinary image payloads, and get_guest_payment_instructions returns a UPI VPA only to the guest who owns a live, quoted and unexpired inquiry. UPI transfers remain direct-to-host and outside Citiviser's payment custody. Guests are instructed to verify the payee in their UPI application; submitting a UTR is not payment verification.
+
+Migration 0013_mcp_numeric_auth_and_lock_order.sql introduces a strict bounded parser for legacy text amounts, repairs the text-to-numeric operations in UTR submission and cancellation, enforces verified-host status inside quote/confirm/reject RPCs, and orders booking locks as venue → lead → booking. It uses exact-text fail-closed patches. Do not apply it to production until the current definitions match, a database backup/restore has been rehearsed and staging tests pass.
