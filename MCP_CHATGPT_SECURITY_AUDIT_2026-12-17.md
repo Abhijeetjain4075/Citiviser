@@ -1,7 +1,7 @@
 # ChatGPT / MCP security and readiness audit — 2026-12-17
 
 **Repository:** `Abhijeetjain4075/Citiviser`  
-**Branch audited:** `prompt-pack-corrective-2026-12-17` at `67166b7` (pushed to `origin/prompt-pack-corrective-2026-12-17`, not merged into `main`)  
+**Branch audited:** `feat/chatgpt-mcp-guest-host-2026-12-17` (follow-up remediation recorded 17 December 2026) (pushed to `origin/prompt-pack-corrective-2026-12-17`, not merged into `main`)  
 **Mode:** Read-only code audit and read-only live protocol check. No production mutation, deployment, migration, OAuth setting change, or secret change was made.  
 **Overall decision:** **NOT READY for ChatGPT connection or any MCP write action.** The read-only MCP transport is reachable and basic protocol defenses are present. Release blockers remain in authorization audience binding, OAuth client authorization, consent/revocation UI, rate limiting, identity reconciliation, and documentation truth.
 
@@ -13,7 +13,7 @@ There is no separate OpenAI "plugin" manifest or ChatGPT-specific API route in t
 
 | Area | File(s) | Purpose |
 |---|---|---|
-| MCP server | `supabase/functions/mcp/index.ts` | OAuth pipeline, four read-only tools, admin/service-role reads, auth challenges |
+| MCP server | `supabase/functions/mcp/index.ts` | OAuth pipeline, 20 guest/host tools in the feature branch (Production still serves the older four read-only tools), admin/service-role reads, auth challenges |
 | Domain/projection helpers | `supabase/functions/mcp/domain.ts` | OAuth claim check, inquiry/venue allowlist projections, date/price/capacity logic |
 | Protocol wrapper | `supabase/functions/mcp/protocol.ts` | 64 KiB request guard, CORS, OpenAI top-level `securitySchemes` JSON/SSE adapter |
 | Unit tests | `supabase/functions/mcp/domain_test.ts` (13 tests), `supabase/functions/mcp/protocol_test.ts` (22 tests) | Domain and protocol guard checks |
@@ -135,3 +135,16 @@ In addition, the integration branch's workflow removes `scripts/mcp_live_smoke.p
 8. Run the Deno checks in CI (format, lint, check, 35 unit tests), authenticated OAuth tests, and MCP Inspector/ChatGPT web tests before any release.
 
 No production change was made by this audit. The live smoke used only public read-only requests.
+
+
+## 17 December 2026 follow-up remediation
+
+The active MCP feature branch has been extended from 18 to 20 tools:
+- get_venue_media returns up to three native image content blocks after Cloudinary HTTPS host allowlisting, redirect denial, an 8-second timeout, a 256 KiB streaming limit per image, MIME validation and signature validation.
+- get_guest_payment_instructions reveals host UPI details only to the signed-in guest who owns the live, unexpired quoted inquiry; amounts are parsed strictly, payee details are treated as host-supplied, and Citiviser does not initiate or verify transfers.
+- Host MCP tools require a canonical active role=host profile, is_host=true, profile email verification and Supabase Auth email confirmation. Migration 0013 repeats the host role/email gate inside write RPCs.
+- Migration 0013 repairs legacy TEXT numeric conversions and fixes the lock inversion by acquiring locks in venue → lead → booking order.
+- Branch workflows now trigger CI for this branch, exercise the image module and prevent feature-branch commits from running the production live smoke job.
+- Groq defaults now use current documented models: openai/gpt-oss-20b (fast), openai/gpt-oss-120b (smart), and qwen/qwen3.8-27b (vision). The production Vercel runtime log showed retired model identifiers; Groq's current deprecation and vision documentation supports these replacements.
+
+**Current release status remains NOT READY for production.** No migration 0013, Edge Function deployment, OAuth approval enablement, production data change or live booking transaction has been performed. Production still runs Edge Function version 12 with the older four-tool implementation. The live DB snapshot has zero venues and zero canonical active host profiles, preventing real guest/host E2E tests. An isolated staging database plus synthetic test identities and listings is required.
