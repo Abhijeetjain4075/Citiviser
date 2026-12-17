@@ -13,14 +13,14 @@ import {
   hasExactMcpResourceAudience,
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
-  parseMcpAmount,
-  safeMcpText,
   isFutureOrTodayInKolkata,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
   type OwnInquiryRow,
   parseOAuthClientIdAllowlist,
   type PublicVenueRow,
+  parseMcpAmount,
+  safeMcpText,
   sha256Hex,
   toMcpInquiries,
   toPublicVenue,
@@ -851,8 +851,13 @@ const handleWithOAuthPipeline = pipeline(
               ? lead.expires_at.toISOString()
               : "";
             const expiresAtMs = Date.parse(expiresAt);
-            if (!expiresAt || !Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
-              return toolError("This quote has expired. Ask the host for a new quote.");
+            if (
+              !expiresAt || !Number.isFinite(expiresAtMs) ||
+              expiresAtMs <= Date.now()
+            ) {
+              return toolError(
+                "This quote has expired. Ask the host for a new quote.",
+              );
             }
 
             const quoteAmountINR = parseMcpAmount(lead.host_quote_amount);
@@ -899,8 +904,13 @@ const handleWithOAuthPipeline = pipeline(
             }
 
             const upiId = safeMcpText(venue.host_upi_id, 128);
-            if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,80}@[A-Za-z][A-Za-z0-9.-]{1,25}$/.test(upiId)) {
-              return toolError("The host has not configured a valid UPI payment address.");
+            if (
+              !/^[A-Za-z0-9][A-Za-z0-9._-]{1,80}@[A-Za-z][A-Za-z0-9.-]{1,25}$/
+                .test(upiId)
+            ) {
+              return toolError(
+                "The host has not configured a valid UPI payment address.",
+              );
             }
             const advanceAmountINR = Math.round(quoteAmountINR * 0.20);
             const output = {
