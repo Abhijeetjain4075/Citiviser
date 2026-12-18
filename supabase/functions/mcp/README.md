@@ -1,6 +1,6 @@
 # Citiviser MCP Edge Function
 
-This is the **guest/host release candidate** for the Citiviser ChatGPT/MCP connection (branch `feat/chatgpt-mcp-guest-host-2026-12-17`). It is committed to the feature branch; current CI and staging validation are required before release, but it is **not deployed** to Production by this change. Production still serves the older four-tool read-only version until the owner-only deployment steps in [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md) are completed.
+This is the **guest/host 21-tool release** for the Citiviser ChatGPT/MCP connection (branch `feat/chatgpt-mcp-guest-host-2026-12-17`). **18 December 2026:** Edge Function version 13 is deployed to Production with `verify_jwt=false` and import map enabled; migrations 0013–0015 are applied; the live read-only smoke passes with 0 failures and 3 OAuth-discovery warnings. ChatGPT connection is still blocked by missing OAuth client/DCR configuration, unset `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app consent routes (branch preview returns 200; production returns 404), and canonical `site_url`. See [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md).
 
 ## Endpoint
 
@@ -63,10 +63,13 @@ deno task check
 deno task test
 ```
 
-Observed in this workspace with Deno 2.9.9:
+Observed in this workspace (18 December 2026):
 
-- `deno fmt`, `deno lint`, `deno check --frozen`: pass.
-- `deno test --frozen domain_test.ts protocol_test.ts`: 38 passed, 0 failed.
+- `npx vitest run` for migrations 0012–0015 plus OAuth consent logic: 51 passed, 0 failed.
+- `npm run type-check`: exit 0.
+- PGlite replay of 0000–0009 + 0012–0015 (production-like TEXT money columns): 29 checks passed, including unverified-listing rejection and the request-only claim flow.
+- Live `scripts/mcp_live_smoke.py`: 0 failures, 3 OAuth-discovery warnings.
+- Deno was not installed in this workspace. Earlier Deno 2.9.9 runs recorded `deno fmt`, `deno lint`, `deno check --frozen` passing and 38 unit tests passing; the new `media_test.ts` is part of branch CI.
 
 From the repository root:
 
@@ -75,9 +78,9 @@ npx vitest run db/migrations/0012_mcp_rate_limit_and_actions.test.ts lib/oauthCo
 npm run type-check
 ```
 
-Observed: 37 tests passed, `tsc --noEmit` exit 0.
+Observed: 51 tests passed, `tsc --noEmit` exit 0.
 
-The new migration was also executed in PGlite against migrations `0000`–`0009` and `0012` (not `0010`/`0011` because PGlite's role/privilege harness does not reproduce those Supabase-specific verification blocks). Workflow checks passed for inquiry -> quote -> UTR -> confirm -> cancel, UTR rejection and replay block, preferences, and rate-limit enforcement. This is strong SQL evidence, but it is not a substitute for applying the migration in a real Supabase staging database.
+Migrations `0000`–`0009` plus `0012`–`0015` were executed in PGlite (not `0010`/`0011` because PGlite's role/privilege harness does not reproduce those Supabase-specific verification blocks). Workflow checks passed for inquiry -> quote -> UTR -> confirm -> cancel, UTR rejection and replay block, preferences, rate-limit enforcement, unverified-listing rejection, and the request-only venue claim flow. Production migrations 0013–0015 were then applied with the same SQL and verified in the live database.
 
 ## Verified vs. not verified
 
@@ -89,15 +92,15 @@ Verified in source/tests:
 
 Not verified here:
 
-- No Production migration, Edge Function deployment, secret change, Auth/OAuth dashboard change, or Vercel deployment was made.
+- Production migrations 0013–0015 and Edge Function version 13 were deployed and unauthenticated smoke-tested on 18 December 2026, but no authenticated MCP tool call was made.
 - No real ChatGPT OAuth authorization-code flow, consent approve/deny, token inspection, refresh rotation, revocation, or live write action was executed.
-- No live authenticated MCP tool call was made against the new 21-tool candidate.
-- Production recovery/backup, migration history (`0007`–`0011`), identity crosswalk, verified inventory, and Stay date integrity remain owner/platform prerequisites described in the audit and runbook.
+- No OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS` secret, or Production app deployment of the consent routes was made.
+- Production recovery/backup, identity crosswalk, verified inventory, and Stay date integrity remain owner/platform prerequisites described in the audit and runbook.
 
 ## Current Production blockers
 
-1. **Deployment:** deploy migration `0012` and the Edge Function after staging checks; configure `MCP_ALLOWED_OAUTH_CLIENT_IDS`.
-2. **OAuth client and consent:** Production must have a reviewed ChatGPT-compatible OAuth client path (DCR or pre-registered client) and the `/oauth/consent` + `/settings/connections` app routes deployed. Earlier discovery advertised neither `registration_endpoint` nor `client_id_metadata_document_supported`, and advertised plain PKCE alongside S256.
+1. **Deployment:** Edge Function version 13 and migrations 0012–0015 are deployed; still configure `MCP_ALLOWED_OAUTH_CLIENT_IDS` after registering the reviewed client.
+2. **OAuth client and consent:** Production must have a reviewed ChatGPT-compatible OAuth client path (DCR or pre-registered client) and the `/oauth/consent` + `/settings/connections` app routes deployed on `https://citiviser.vercel.app` (branch preview serves them; production still 404). Discovery advertises neither `registration_endpoint` nor `client_id_metadata_document_supported`, and advertises plain PKCE alongside S256.
 3. **Identity crosswalk (#23):** Production profile ID/UID mappings were ambiguous in the 3 November and 17 December audits. Writes fail closed until each active user has one canonical `id = supabase_uid` row.
 4. **Backup/restore (#87) and migration history (#26):** take encrypted off-site DB/asset backups, prove an isolated restore, and reconcile migration history and effective grants before applying `0012`.
 5. **Verified inventory (#42):** the catalogue may legitimately return an empty list until real approved host-owned listings exist.
@@ -105,6 +108,12 @@ Not verified here:
 
 See [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md) for the exact external steps and rollback.
 
+
+## 18 December 2026 deployment addendum
+
+- Migration `0015_mcp_inquiry_verified_gate.sql` adds an idempotent `v_venue.verified IS NOT TRUE` gate to `mcp_create_inquiry` and verifies service-role-only execute. It is applied to Production.
+- Live smoke tool arguments were updated for all 21 tools, including `get_venue_media`, `get_guest_payment_instructions`, and `request_venue_claim`.
+- Edge Function deployment set `verify_jwt=true` initially; configuration was corrected to `verify_jwt=false`, `import_map=true`, entrypoint `index.ts`, import map `deno.json`. Live smoke then passed with 0 failures.
 
 ## 17 December branch hardening
 

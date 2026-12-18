@@ -2,13 +2,13 @@
 
 **Candidate:** branch `feat/chatgpt-mcp-guest-host-2026-12-17`  
 **Endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`  
-**Status:** source-verified release candidate; not deployed by this change.
+**Status (18 December 2026):** Edge Function version 13 (21 tools) deployed; migrations 0013–0015 applied to Production; live read-only smoke passes (0 failures, 3 OAuth-discovery warnings). Still blocked for ChatGPT use by OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app consent routes (currently 404; branch preview returns 200), and canonical `site_url`. See section 10.
 
 This runbook covers the owner-only steps that cannot be completed from the source workspace. Do not skip staging or backups.
 
 ## 0. Prerequisites and go/no-go
 
-Do not deploy until all of these are true:
+The Edge Function and migrations 0013–0015 are already deployed; the remaining gates below still block authenticated ChatGPT use. Do not enable OAuth approvals until all of these are true:
 
 - Encrypted off-site database and asset backups exist, and an isolated restore has been tested (`R06_1_PRODUCTION_ROLLOUT_AND_ROLLBACK_PLAN.md`).
 - Production migration history is reconciled. The 17 December audit found Production at `0007` while source had later migrations; reconcile `0007`–`0011` before applying `0012`.
@@ -37,7 +37,7 @@ Do not use earlier historical test counts as release evidence. The current featu
 
 ## 2. Stage the database migration
 
-Apply `db/migrations/0012_mcp_rate_limit_and_actions.sql` to staging first with the project's normal migration mechanism, after confirming `_journal.json` has idx 12 / `0012_mcp_rate_limit_and_actions`.
+Migrations `0012`–`0015` are applied to Production (0013–0015 on 18 December 2026). For a fresh environment, apply `db/migrations/0012_mcp_rate_limit_and_actions.sql` first after confirming `_journal.json` ordering, then 0013, 0014, and 0015. The original 0012 instructions follow for reference.
 
 This migration:
 
@@ -146,9 +146,25 @@ The migration is a Drizzle-journal entry only on this branch until deployed in o
 
 ## 9. Additional 0014 venue-claim request gate — mandatory before release
 
-Migration `0014_mcp_venue_claim_requests.sql` and tool `request_venue_claim` add only the claimant request step. Apply the migration to the disposable/staging database first and execute `tests/migrations/0014_mcp_venue_claim_request_behavior.sql`. Verify the canonical UID crosswalk, current Auth email confirmation, owner-only declaration, venue-first lock, active-booking and active-inquiry rejection, duplicate pending-claim rejection, append-only moderation/audit rows, and service_role-only function execute grant. Confirm the RPC cannot update `venues` or `users`. Keep the existing `reviewVenueClaimRequest` administrator workflow as the only ownership-transfer path; never expose approval/evidence-review fields to ChatGPT.
+Migration `0014_mcp_venue_claim_requests.sql` and tool `request_venue_claim` add only the claimant request step. This migration is applied to Production (18 December 2026). For new environments, apply it to a disposable/staging database first and execute `tests/migrations/0014_mcp_venue_claim_request_behavior.sql`. Verify the canonical UID crosswalk, current Auth email confirmation, owner-only declaration, venue-first lock, active-booking and active-inquiry rejection, duplicate pending-claim rejection, append-only moderation/audit rows, and service_role-only function execute grant. Confirm the RPC cannot update `venues` or `users`. Keep the existing `reviewVenueClaimRequest` administrator workflow as the only ownership-transfer path; never expose approval/evidence-review fields to ChatGPT.
 
 
 ## Production smoke activation gate
 
-The scheduled/main-branch read-only smoke compares Production with the expected 21-tool contract. Production currently remains on the legacy four-tool Edge Function version 12, so the GitHub Actions `live-smoke` job is intentionally skipped unless the repository variable `CITIVISER_MCP_PRODUCTION_SMOKE_ENABLED=true` is explicitly set. Set that variable only after the 21-tool migration and Edge Function have been deployed and the live OAuth discovery/tools-list contract is expected to match. Keep the variable unset during staging and pre-release work. This is separate from the Vercel consent flag `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED` and the Supabase secret `MCP_ALLOWED_OAUTH_CLIENT_IDS`.
+The scheduled/main-branch read-only smoke compares Production with the expected 21-tool contract. Production now runs the 21-tool Edge Function version 13 and the live smoke passes when run manually. The GitHub Actions `live-smoke` job still runs only when the repository variable `CITIVISER_MCP_PRODUCTION_SMOKE_ENABLED=true` is set; the variable has not been set from this workspace. This is separate from the Vercel consent flag `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED` (unset/false) and the Supabase secret `MCP_ALLOWED_OAUTH_CLIENT_IDS` (unset).
+
+
+## 10. Migration 0015 inquiry verified gate — applied 18 December 2026
+
+`db/migrations/0015_mcp_inquiry_verified_gate.sql` adds `v_venue.verified IS NOT TRUE` to `mcp_create_inquiry` so MCP never accepts inquiries for unverified listings. The patch is idempotent, reasserts service-role-only execute, and verifies the gate in Production. PGlite replay of 0000–0009 plus 0012–0015 passed 29 checks including rejection of an unverified listing and the request-only claim flow.
+
+## 11. Observed 18 December 2026 deployment state
+
+- Supabase Edge Function `mcp` version 13: ACTIVE, `verify_jwt=false`, `import_map=true` (`deno.json`).
+- Live smoke: 0 failures; 3 warnings: no `registration_endpoint` (DCR), no `client_id_metadata_document_supported` (CIMD), plain PKCE advertised alongside S256.
+- Production migrations applied and tracked: `0013_mcp_numeric_auth_and_lock_order`, `0015_mcp_inquiry_verified_gate`, `0014_mcp_venue_claim_requests_retry` (the rollout name for migration 0014).
+- Production RPC verification: all nine `mcp_*` / `citiviser_mcp_parse_amount` functions are `SECURITY INVOKER`, deny anon/authenticated execute, allow service_role execute, and include the expected guards.
+- Vercel: branch preview deployment of `858cd20` serves `/oauth/consent` and `/settings/connections` with HTTP 200; `https://citiviser.vercel.app` still returns 404 for both. The branch is 107 commits ahead of `main` (`499880e`) and 0 behind.
+- Supabase auth config: `oauth_server_enabled=true`, `oauth_server_allow_dynamic_registration=false`, `oauth_server_authorization_path="/oauth/consent"`, `site_url=https://citiviser-abhijeet-jains-projects-6ef9200f.vercel.app/` (redirects to `citiviser.vercel.app`). `auth.oauth_clients` and `auth.oauth_consents` were empty; `MCP_ALLOWED_OAUTH_CLIENT_IDS` is not set.
+- Production data blockers remain: 0 venues; only 2 of 13 active profiles are canonical `id = supabase_uid`; 0 canonical active hosts. Authenticated catalogue/booking acceptance requires staging data or owner-approved data reconciliation.
+

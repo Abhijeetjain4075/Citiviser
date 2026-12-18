@@ -152,4 +152,14 @@ The active MCP feature branch has been extended from 18 to 20 tools:
 
 ## Superseding source update — 17 December 2026
 
-This document's 18-to-20 tool statement above records an earlier branch snapshot. The current feature branch now has 21 tools, adding `request_venue_claim` as a request-only legal-owner flow. Its database migration 0014 and behavior test are included in full schema replay; ownership transfer remains administrator-only. The current production boundary is unchanged: Supabase MCP Edge Function version 12 remains deployed, and the 21-tool candidate has not been deployed or live-authenticated.
+This document's 18-to-20 tool statement above records an earlier branch snapshot. The current feature branch now has 21 tools, adding `request_venue_claim` as a request-only legal-owner flow. Its database migration 0014 and behavior test are included in full schema replay; ownership transfer remains administrator-only.
+
+
+## 18 December 2026 deployment update
+
+This section supersedes earlier statements that Production still runs Edge Function version 12 and that migrations 0013/0014 are unapplied:
+
+- Supabase Edge Function `mcp` version 13 is ACTIVE with 21 tools, `verify_jwt=false`, and `deno.json` import map enabled. Live read-only smoke: 0 failures, 3 OAuth-discovery warnings (no DCR, no CIMD, plain PKCE advertised alongside S256).
+- Production migrations `0013_mcp_numeric_auth_and_lock_order`, `0014_mcp_venue_claim_requests`, and `0015_mcp_inquiry_verified_gate` are applied and recorded in migration history. All nine MCP/helper RPCs were verified `SECURITY INVOKER`, service-role-only, with the expected amount/host/lock-order/verified-listing guards.
+- The branch preview deployment (`858cd20`) serves `/oauth/consent` and `/settings/connections` with HTTP 200, but those routes remain 404 on the main Production app.
+- Remaining release blockers: reviewed OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app deployment of the consent routes, Supabase `site_url` pointing to the canonical Production host, identity crosswalk reconciliation, verified inventory, consented approval flag, and authenticated ChatGPT acceptance tests. The release is still NOT READY for ChatGPT connection until these are completed.

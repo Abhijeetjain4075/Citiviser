@@ -1,8 +1,8 @@
 # Citiviser MCP for ChatGPT — implementation RFC
 
-**Status:** Read-only MCP transport is reachable in Production (3 November 2026). The guest/host release candidate with 21 tools, strict OAuth allowlist/audience gating, rate limits, transactional RPCs, request-only venue claims and OAuth consent UI exists on branch `feat/chatgpt-mcp-guest-host-2026-12-17` (17 December 2026). It is **not deployed or live-verified**. The current branch passed full CI on 17 December 2026 (Deno Edge validation, application validation, full PostgreSQL 16 replay including migrations 0013/0014 and the request-only claim behavior test, PG16/PG17 migration contracts, and browser E2E: 119 passed, 1 skipped, 0 failed). It still requires a real Supabase staging migration, reviewed OAuth client/consent flow, and authenticated guest/host tool acceptance before release. Production still exposes the four read-only tools. See the release-candidate section at the end of this document and `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`.
+**Status (18 December 2026):** The 21-tool MCP Edge Function version 13 is deployed and live-verified for unauthenticated discovery/transport, with migrations 0013–0015 applied and production RPC guards verified. The live read-only smoke passes with 0 failures and 3 OAuth-discovery warnings. **Not yet connectable from ChatGPT:** no reviewed OAuth client/DCR is configured, `MCP_ALLOWED_OAUTH_CLIENT_IDS` is unset, and `/oauth/consent` plus `/settings/connections` return 200 only on the branch preview deployment, not on the main Production app. No authenticated tool call has been executed. See `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
-**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (Production currently serves Supabase Edge Function version 12, a four-tool read-only release; the 21-tool branch candidate is not deployed or live-verified)
+**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (Production serves Supabase Edge Function version 13, the 21-tool release with OAuth client allowlist and exact audience gates; authenticated ChatGPT use remains blocked by missing OAuth client configuration and Production consent routes)
 
 ## Product contract
 
@@ -194,9 +194,18 @@ Not yet true: no Production migration, deployment, secret, OAuth dashboard, or V
 
 The branch now contains 20 MCP tools. In addition to the original 18, get_venue_media can return up to three validated Cloudinary image payloads, and get_guest_payment_instructions returns a UPI VPA only to the guest who owns a live, quoted and unexpired inquiry. UPI transfers remain direct-to-host and outside Citiviser's payment custody. Guests are instructed to verify the payee in their UPI application; submitting a UTR is not payment verification.
 
-Migration 0013_mcp_numeric_auth_and_lock_order.sql introduces a strict bounded parser for legacy text amounts, repairs the text-to-numeric operations in UTR submission and cancellation, enforces verified-host status inside quote/confirm/reject RPCs, and orders booking locks as venue → lead → booking. It uses exact-text fail-closed patches. Do not apply it to production until the current definitions match, a database backup/restore has been rehearsed and staging tests pass.
+Migration 0013_mcp_numeric_auth_and_lock_order.sql introduces a strict bounded parser for legacy text amounts, repairs the text-to-numeric operations in UTR submission and cancellation, enforces verified-host status inside quote/confirm/reject RPCs, and orders booking locks as venue → lead → booking. It uses exact-text fail-closed patches. It was applied to Production on 18 December 2026 after restoring the baseline 0012 function bodies it patches and replaying it in PGlite. Migration 0015_mcp_inquiry_verified_gate.sql adds the verified-listing gate to `mcp_create_inquiry` and is also applied.
 
 
 ## Venue claims through MCP — request only
 
 The 21st tool, `request_venue_claim`, mirrors only the claimant-submission half of the existing website workflow. It requires a canonical, active account, a currently confirmed Supabase Auth email, an explicit legal-owner declaration, and an eligible ownerless `unclaimed` or legacy `published` listing. It blocks active bookings, active inquiries/quotes, and duplicate pending claims. The function writes an append-only `moderation_logs` request and `audit_log` entry. It does not change `venues.owner_uid`, `users.role`, `users.is_host`, `venues.verified`, or `venues.status`. An administrator must independently review evidence and create a separate review decision before any ownership change; a separate publication review still follows approval. Delegated/property-manager claims are not supported by this route.
+
+
+## 18 December 2026 production deployment update
+
+- Edge Function `mcp` version 13 is ACTIVE with 21 tools, `verify_jwt=false`, and import map enabled.
+- Migrations 0013, 0014, and 0015 are applied to Production and recorded in migration history; all nine MCP/helper RPCs are `SECURITY INVOKER`, service-role-only, with expected guards.
+- Live read-only smoke: 0 failures; warnings only for missing DCR, missing CIMD, and plain PKCE advertised alongside S256.
+- Preview deployment of commit `858cd20` serves `/oauth/consent` and `/settings/connections` (HTTP 200); the main Production app still returns 404 for both.
+- Still required before ChatGPT can connect: reviewed OAuth client/DCR, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app deployment of the consent routes, canonical `site_url`, identity crosswalk and inventory fixes, approval flag enablement after tests, and authenticated guest/host acceptance.
