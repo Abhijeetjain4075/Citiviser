@@ -9,6 +9,7 @@ type SiteEnvironment = {
   NEXT_PUBLIC_APP_URL?: string;
   VERCEL_PROJECT_PRODUCTION_URL?: string;
   NODE_ENV?: string;
+  VERCEL_ENV?: string;
 };
 
 function canonicalOrigin(): string {
@@ -56,7 +57,13 @@ function normalizeOrigin(value: string, label: string, production: boolean): str
 }
 
 export function getBaseUrl(env: SiteEnvironment = process.env): string {
-  const production = env.NODE_ENV === "production";
+  // Next.js sets NODE_ENV=production for both production and Preview builds.
+  // Use Vercel's deployment environment to distinguish them so a branch-scoped
+  // Preview origin can receive its own PKCE/OAuth callback without weakening
+  // the canonical Production-origin guard.
+  const production = env.VERCEL_ENV
+    ? env.VERCEL_ENV === "production"
+    : env.NODE_ENV === "production";
   const configured =
     env.NEXT_PUBLIC_BASE_URL?.trim() ||
     env.NEXT_PUBLIC_SITE_URL?.trim() ||
@@ -69,7 +76,7 @@ export function getBaseUrl(env: SiteEnvironment = process.env): string {
     return normalizeOrigin(
       env.VERCEL_PROJECT_PRODUCTION_URL,
       "VERCEL_PROJECT_PRODUCTION_URL",
-      true,
+      production,
     );
   }
 
