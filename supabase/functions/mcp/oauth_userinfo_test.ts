@@ -10,13 +10,13 @@ const baseArgs = {
 
 Deno.test("OAuth UserInfo uses the OAuth-client endpoint and validates the subject", async () => {
   let requestedUrl = "";
-  let requestedHeaders: Headers | null = null;
+  const requestedHeaders: Headers[] = [];
 
   const result = await fetchOAuthUserInfo({
     ...baseArgs,
     fetcher: (input, init) => {
       requestedUrl = String(input);
-      requestedHeaders = new Headers(init?.headers);
+      requestedHeaders.push(new Headers(init?.headers));
       return new Response(
         JSON.stringify({
           sub: baseArgs.expectedSub,
@@ -33,10 +33,10 @@ Deno.test("OAuth UserInfo uses the OAuth-client endpoint and validates the subje
     "https://rbvwlvvnznndtrmlrxeb.supabase.co/auth/v1/oauth/userinfo",
   );
   assertEquals(
-    requestedHeaders?.get("authorization"),
+    requestedHeaders[0]?.get("authorization"),
     "Bearer test-access-token",
   );
-  assertEquals(requestedHeaders?.get("apikey"), "sb_publishable_test");
+  assertEquals(requestedHeaders[0]?.get("apikey"), "sb_publishable_test");
   assertEquals(result, {
     ok: true,
     userInfo: {
