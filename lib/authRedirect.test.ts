@@ -31,6 +31,13 @@ describe("resolveAuthOrigin", () => {
     expect(resolveAuthOrigin("citiviser.vercel.app")).toBe(CANONICAL_PRODUCTION_ORIGIN);
   });
 
+  it("allows a generated HTTPS deployment host only when preview opt-in is explicit", () => {
+    expect(resolveAuthOrigin(`https://${PREVIEW_HOST}`)).toBe(CANONICAL_PRODUCTION_ORIGIN);
+    expect(resolveAuthOrigin(`https://${PREVIEW_HOST}`, true)).toBe(`https://${PREVIEW_HOST}`);
+    expect(resolveAuthOrigin("http://attacker.example", true)).toBe(CANONICAL_PRODUCTION_ORIGIN);
+    expect(resolveAuthOrigin("https://user:pass@example.test", true)).toBe(CANONICAL_PRODUCTION_ORIGIN);
+  });
+
   it("falls back to the canonical origin when nothing is configured", () => {
     expect(resolveAuthOrigin(undefined)).toBe(CANONICAL_PRODUCTION_ORIGIN);
     expect(resolveAuthOrigin("")).toBe(CANONICAL_PRODUCTION_ORIGIN);
