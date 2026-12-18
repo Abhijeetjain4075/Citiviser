@@ -271,6 +271,7 @@ Use a Session Pooler connection string if the runner is IPv4-only. Set `SUPABASE
 
 ```bash
 set +x
+set -euo pipefail
 umask 077
 : "${SUPABASE_DB_URL:?Set the Production DB connection string in the secret environment}"
 : "${BACKUP_AGE_RECIPIENT:?Set the approved age public recipient}"
