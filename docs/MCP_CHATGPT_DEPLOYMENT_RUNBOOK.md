@@ -2,7 +2,7 @@
 
 **Candidate:** branch `feat/chatgpt-mcp-guest-host-2026-12-17`  
 **Endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`  
-**Status (18 December 2026):** Edge Function version 13 (21 tools) deployed; migrations 0013–0015 applied to Production; branch migrations 0016 and 0017 are CI-tested but not applied to Production: 0016 adds the canonical verified-owner gate for MCP inquiry creation; 0017 adds a client-scoped Supabase Custom Access Token Hook for exact MCP resource-audience tokens; live read-only smoke passes (0 failures, 3 OAuth-discovery warnings). Still blocked for ChatGPT use by OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app consent routes (currently 404; branch preview returns 200), and canonical `site_url`. See section 10.
+**Status (18 December 2026):** Edge Function version 13 (21 tools) deployed; migrations 0013–0015 applied to Production; branch migrations 0016 and 0017 are CI-tested but not applied to Production: 0016 adds the canonical verified-owner gate for MCP inquiry creation; 0017 adds a client-scoped Supabase Custom Access Token Hook for exact MCP resource-audience tokens; live read-only smoke passes (0 failures, 3 OAuth-discovery warnings). Still blocked for ChatGPT use by OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production consent routes (HTTP 404); branch preview routes exist but are behind Vercel SSO and are not publicly reachable, and canonical `site_url`. See section 10.
 
 This runbook covers the owner-only steps that cannot be completed from the source workspace. Do not skip staging or backups.
 
@@ -17,7 +17,7 @@ The Edge Function and migrations 0013–0015 are already deployed. Migrations 00
 - A reviewed OAuth client path exists for ChatGPT (pre-registered client or enabled DCR/CIMD), and the app routes `/oauth/consent` and `/settings/connections` are ready to deploy.
 - Before approving a ChatGPT OAuth request, inspect `getAuthorizationDetails().scope`. Supabase advertises `phone` as a supported OIDC scope, and OpenAI documents that ChatGPT requests advertised OIDC scopes by default. Citiviser's consent policy intentionally rejects `phone` to avoid unnecessary phone-number disclosure. If the actual staged request includes `phone`, do not enable approval or silently allow it; escalate for an explicit data-sharing decision or a compatible identity-provider/scopes solution.
 
-- The OpenAI plan/workspace supports the custom connector and write permissions you intend to offer.
+- The OpenAI plan/workspace supports the custom connector and write permissions you intend to offer. The branch's 21-tool listing/search and inquiry flows are not full host listing management or stay date-range booking.
 - You have a maintenance window and the ability to roll back both the Edge Function and the Next.js deployment.
 
 ## 0.1 Critical: reconcile the two Production migration ledgers before any migration command
@@ -60,7 +60,7 @@ Do not use earlier historical test counts as release evidence. The current featu
 
 ## 2. Stage the database migration
 
-Migrations `0012`–`0015` are applied to Production (0013–0015 on 18 December 2026). Migration `0016_mcp_inquiry_verified_owner_gate.sql` is present on the feature branch only and is not applied to Production. For a fresh environment, apply `db/migrations/0012_mcp_rate_limit_and_actions.sql` first after confirming `_journal.json` ordering, then 0013, 0014, 0015, and 0016. For the existing Production project, do not run the normal Drizzle migrator until section 0.1 is completed. Test 0016 in an isolated staging clone and take a verified backup before any Production application. The original 0012 instructions follow for reference.
+Migrations `0012`–`0015` are applied to Production (0013–0015 on 18 December 2026). Migrations `0016_mcp_inquiry_verified_owner_gate.sql` and `0017_mcp_resource_audience_access_token_hook.sql` are feature-branch-only and not applied to Production. For a fresh environment, apply migrations in Drizzle journal order only after reviewing the schema baseline and both migration ledgers. For this existing Production project, do not run the normal Drizzle migrator until section 0.1 is completed. Test 0016 and 0017 in an isolated staging restore; migration 0017 must be followed by explicit Auth Hook enablement and real OAuth initial/refresh token verification. Take a verified backup before any Production application. The original 0012 instructions follow for reference.
 
 This migration:
 
@@ -101,8 +101,12 @@ The Next.js consent UI uses a separate **Vercel environment variable**, not a Su
 
 Audience handling:
 
-- Default (recommended): exact MCP resource audience required. The token `aud` must equal `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` exactly (single audience or one-element array).
-- Only if the real Supabase OAuth access token is observed to use `aud = authenticated` and resource-bound tokens are not available, set `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true` as a temporary exception. With the client allowlist and issuer checks still active, generic website session tokens remain rejected unless they also carry an allowlisted `client_id`. Record this exception with an owner and expiry date, and remove it when resource-bound tokens work.
+- The MCP server requires `aud` to equal `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` exactly (or a one-element array containing only that value). Do not accept generic or multi-audience tokens.
+- Supabase's default OAuth token uses `aud=authenticated`. Migration 0017 adds `public.citiviser_mcp_access_token_hook(event jsonb)` and the empty-by-default `public.citiviser_mcp_oauth_resource_clients` allowlist. The hook changes only `aud`, only for an exact `claims.client_id` whose row is `enabled=true`, and preserves the remaining JWT claims.
+- On staging, after applying migration 0017, register the reviewed ChatGPT OAuth client and insert its exact client ID into `public.citiviser_mcp_oauth_resource_clients` with `enabled=true`. Add the same exact ID to the Edge secret `MCP_ALLOWED_OAUTH_CLIENT_IDS` as a JSON array. The two allowlists must match; no wildcard is permitted.
+- In Supabase Dashboard, navigate to **Authentication → Hooks (Beta) → Custom Access Token** and select `pg-functions://postgres/public/citiviser_mcp_access_token_hook`. The migration grants only `supabase_auth_admin` SELECT on enabled allowlist rows and EXECUTE on the hook; browser roles and `service_role` are denied. Keep this hook off until it has been tested in staging.
+- Test both initial OAuth authorization and token refresh. Verify `iss`, exact `aud`, `client_id`, `sub`, `exp`, `role`, `aal`, and session claims. Verify disabled/unlisted OAuth clients and ordinary website password sessions retain the original `aud=authenticated`. If refresh loses `client_id` or the custom `aud`, stop; do not enable production approval.
+- Keep `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` unset/false. Do not weaken the resource audience check to work around hook errors.
 
 After deploying the Edge Function and applying the approved migrations, verify in an unauthenticated check:
 
@@ -126,7 +130,7 @@ Confirm the public site serves `/oauth/consent` and `/settings/connections` at `
 In the Supabase dashboard, configure the OAuth server/client path:
 
 - Register or enable the reviewed ChatGPT client; verify the exact redirect URI(s) ChatGPT uses.
-- If dynamic client registration is enabled, confirm discovery advertises `registration_endpoint`, test registration, and monitor/revoke unexpected clients. If using a pre-registered client, verify `client_id` matches `MCP_ALLOWED_OAUTH_CLIENT_IDS`.
+- Discovery currently advertises neither `registration_endpoint` (DCR) nor CIMD. Use a manually pre-registered OAuth client unless fresh metadata proves otherwise. Register the exact callback URI ChatGPT displays in its MCP connector setup; do not guess or use a wildcard. Verify `client_id` matches both `MCP_ALLOWED_OAUTH_CLIENT_IDS` and the staging resource-client allowlist.
 - Confirm discovery behavior for PKCE (S256 must be accepted; note if plain is still advertised), refresh tokens/offline access, and revocation.
 - Test consent approve and deny as a real host and as a real guest; test grant revocation in `/settings/connections`.
 
@@ -180,6 +184,24 @@ The scheduled/main-branch read-only smoke compares Production with the expected 
 ## 10. Migration 0015 inquiry verified gate — applied 18 December 2026
 
 `db/migrations/0015_mcp_inquiry_verified_gate.sql` adds `v_venue.verified IS NOT TRUE` to `mcp_create_inquiry` so MCP never accepts inquiries for unverified listings. The patch is idempotent, reasserts service-role-only execute, and verifies the gate in Production. PGlite replay of 0000–0009 plus 0012–0015 passed 29 checks including rejection of an unverified listing and the request-only claim flow.
+
+## 12. Migration 0017 — resource-bound Supabase OAuth access tokens
+
+Supabase's OAuth Server documentation now explicitly supports setting a third-party `aud` claim with a Custom Access Token Hook. Migration `0017_mcp_resource_audience_access_token_hook.sql` implements this for Citiviser, but it is branch-only until staging validation and release approval.
+
+Staging procedure after ledger reconciliation and backup:
+
+1. Apply migration 0017 after 0016 in journal order on the restored staging project.
+2. Register a dedicated OAuth client for the ChatGPT integration. Use the exact redirect URI provided by ChatGPT's connector flow. Prefer a public client (`token_endpoint_auth_method=none`) only if ChatGPT supports it; otherwise use a supported confidential method and store the client secret only in the ChatGPT connection UI/secret manager.
+3. Insert the exact new client ID into `public.citiviser_mcp_oauth_resource_clients` with `enabled=true`. This table starts empty; do not insert a guessed ID or wildcard.
+4. Add the same exact client ID to the Supabase Edge Function secret `MCP_ALLOWED_OAUTH_CLIENT_IDS`, e.g. JSON array `["<exact-client-id>"]`.
+5. In **Authentication → Hooks (Beta) → Custom Access Token**, select `pg-functions://postgres/public/citiviser_mcp_access_token_hook`. Enable only in staging initially.
+6. Complete a real OAuth authorization-code + PKCE S256 flow. Verify the access token has the exact MCP audience, expected Supabase issuer, exact client ID, correct subject and expiry, and the remaining standard claims. Do not paste access tokens into logs or tickets.
+7. Refresh the token and verify the exact MCP audience remains. Also test an unlisted OAuth client, a disabled allowlist row and a normal password-based Citiviser website session; their audience must remain `authenticated` and MCP must reject them.
+8. Revoke the grant and verify all subsequent MCP calls using the revoked token fail. Supabase discovery currently has no standard `revocation_endpoint`, so verify revocation through the actual Supabase OAuth grant/session lifecycle and Citiviser connected-app UI rather than assuming an RFC endpoint exists.
+9. Keep the Vercel consent approval flag false until approve, deny, callback, token refresh and revocation tests pass. Repeat tests with both guest and host staging identities after their canonical profile mappings are verified.
+
+Do not enable `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` as a workaround. If this custom hook fails or changes non-MCP tokens, disable it in staging, inspect Auth logs and keep protected tools unavailable until fixed.
 
 ## 11. Observed 18 December 2026 deployment state
 
