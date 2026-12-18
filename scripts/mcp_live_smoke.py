@@ -140,6 +140,11 @@ def main():
         grants = discovery.get("grant_types_supported", []) if discovery else []
         pkce = discovery.get("code_challenge_methods_supported", []) if discovery else []
         scopes = discovery.get("scopes_supported", []) if discovery else []
+        registration_endpoint = discovery.get("registration_endpoint") if discovery else None
+        cimd_supported = discovery.get("client_id_metadata_document_supported") is True if discovery else False
+        token_auth_methods = discovery.get("token_endpoint_auth_methods_supported", []) if discovery else []
+        client_registration_supported = bool(registration_endpoint) or cimd_supported
+        public_client_auth_supported = "none" in token_auth_methods
         ok = (
             status == 200 and discovery is not None
             and discovery.get("issuer") == ISSUER
@@ -150,6 +155,8 @@ def main():
             and "refresh_token" in grants
             and "offline_access" in scopes
             and "S256" in pkce
+            and client_registration_supported
+            and public_client_auth_supported
         )
         expected_disabled = (
             status == 404
@@ -162,12 +169,21 @@ def main():
                 "HTTP 404; expected until the staging OAuth 2.1 Server is enabled in the Supabase dashboard.",
             )
         else:
-            check("OAuth discovery baseline", ok, f"HTTP {status}; grants={grants}; PKCE={pkce}")
+            check(
+                "OAuth discovery baseline", ok,
+                f"HTTP {status}; grants={grants}; PKCE={pkce}; "
+                f"registration_endpoint={bool(registration_endpoint)}; "
+                f"CIMD={cimd_supported}; token_auth_methods={token_auth_methods}",
+            )
         if discovery is not None:
-            if not discovery.get("registration_endpoint"):
-                report("WARN", "DCR", "No registration_endpoint is advertised.")
-            if discovery.get("client_id_metadata_document_supported") is not True:
-                report("WARN", "CIMD", "Client ID Metadata Documents are not advertised.")
+            if not registration_endpoint and not cimd_supported:
+                report("FAIL", "Client registration", "Neither DCR nor CIMD is advertised; ChatGPT cannot auto-register this OAuth client.")
+            elif not registration_endpoint:
+                report("WARN", "DCR", "No registration_endpoint is advertised; CIMD is available.")
+            elif not cimd_supported:
+                report("WARN", "CIMD", "CIMD is unavailable; ChatGPT will use DCR.")
+            if not public_client_auth_supported:
+                report("FAIL", "Public OAuth client", "token_endpoint_auth_methods_supported does not include none.")
             if "plain" in pkce:
                 report("WARN", "PKCE policy", "Issuer also advertises plain; clients must use S256.")
     except Exception as error:
