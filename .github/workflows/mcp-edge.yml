@@ -48,16 +48,16 @@ jobs:
         run: deno cache --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
 
       - name: Verify committed formatting without mutating the checkout
-        run: deno fmt --check index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+        run: deno fmt --check index.ts domain.ts domain_test.ts media.ts media_test.ts oauth_userinfo.ts oauth_userinfo_test.ts protocol.ts protocol_test.ts
 
       - name: Lint
-        run: deno lint index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+        run: deno lint index.ts domain.ts domain_test.ts media.ts media_test.ts oauth_userinfo.ts oauth_userinfo_test.ts protocol.ts protocol_test.ts
 
       - name: Type check
-        run: deno check --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+        run: deno check --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts oauth_userinfo.ts oauth_userinfo_test.ts protocol.ts protocol_test.ts
 
       - name: Unit tests
-        run: deno test --frozen domain_test.ts media_test.ts protocol_test.ts
+        run: deno test --frozen domain_test.ts media_test.ts oauth_userinfo_test.ts protocol_test.ts
 
       - name: Upload committed Deno lockfile as build evidence
         if: always()
