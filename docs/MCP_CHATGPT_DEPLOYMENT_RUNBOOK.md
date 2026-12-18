@@ -2,13 +2,13 @@
 
 **Candidate:** branch `feat/chatgpt-mcp-guest-host-2026-12-17`  
 **Endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`  
-**Status (18 December 2026):** Edge Function version 13 (21 tools) deployed; migrations 0013–0015 applied to Production; branch migrations 0016 and 0017 are CI-tested but not applied to Production: 0016 adds the canonical verified-owner gate for MCP inquiry creation; 0017 adds a client-scoped Supabase Custom Access Token Hook for exact MCP resource-audience tokens; live read-only smoke passes (0 failures, 3 OAuth-discovery warnings). Still blocked for ChatGPT use by OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production consent routes (HTTP 404); branch preview routes exist but are behind Vercel SSO and are not publicly reachable, and canonical `site_url`. See section 10.
+**Status (18 December 2026):** Production Edge Function v14 (21 tools) remains active; Production migrations 0013–0017 are applied and its Drizzle ledger is reconciled through 0017 (18 verified rows). Free staging project `Citiviser-Free-Staging` (`rbvwlvvnznndtrmlrxeb`, Mumbai) has the 19-migration schema through 0018, a 19-row Drizzle ledger, and active MCP Edge Function v1. PR #132 adds project-derived MCP issuer/resource handling and migration 0018. CI Deno, PostgreSQL 16/17 migration contracts, full 19-migration replay, and OAuth hook behavior pass; browser E2E status must be checked in the latest run. Production remains blocked for authenticated ChatGPT use: no reviewed OAuth client, no allowlisted client ID, no real authorization/refresh/revocation test, and production consent/site URL setup remains to be completed. Staging is a blank-schema validation project, not a production restore.
 
 This runbook covers the owner-only steps that cannot be completed from the source workspace. Do not skip staging or backups.
 
 ## 0. Prerequisites and go/no-go
 
-The Edge Function and migrations 0013–0015 are already deployed. Migrations 0016 and 0017 are branch-only forward migrations and must first be reviewed and applied to staging; the remaining gates below still block authenticated ChatGPT use. Do not enable OAuth approvals until all of these are true:
+The Production Edge Function and migrations 0013–0017 are already deployed. Staging has the full schema through migration 0018 and a staging Edge Function deployment. Migration 0018 remains staging-only and must pass final CI/E2E and real OAuth validation before Production release; the remaining gates below still block authenticated ChatGPT use. Do not enable OAuth approvals until all of these are true:
 
 - Encrypted off-site database and asset backups exist, and an isolated restore has been tested (`R06_1_PRODUCTION_ROLLOUT_AND_ROLLBACK_PLAN.md`).
 - Production migration history is reconciled across both ledgers. The Drizzle ledger currently stops at migration 0006, while Supabase migration history records 0007–0015 (including multiple 0012 revisions and an 0014/0015 retry order). Do not run `npm run db:migrate` against Production until this split history is reconciled.
@@ -22,13 +22,14 @@ The Edge Function and migrations 0013–0015 are already deployed. Migrations 00
 
 ## 0.1 Critical: reconcile the two Production migration ledgers before any migration command
 
-A read-only Production check on 18 December 2026 found two separate migration ledgers with materially different progress:
+An initial Production audit found divergent migration ledgers. That reconciliation has since been completed and independently rechecked:
 
-- `drizzle.__drizzle_migrations` contains seven rows; its newest `created_at` is `1791300000000`, which matches journal entry `0006_rls_performance_and_explicit_denies`.
-- `supabase_migrations.schema_migrations` separately records 0007, 0008, 0009, 0010, 0011, several 0012 revisions, and MCP revisions 0013, 0015, and the 0014 retry.
-- `db/migrator.ts` reads only `drizzle.__drizzle_migrations` and skips entries only when their journal `when` is less than or equal to the newest Drizzle `created_at`. It does not consult `supabase_migrations.schema_migrations`.
+- `drizzle.__drizzle_migrations` now contains 18 rows with 18 distinct hashes, ending at journal timestamp `1797585000000` (migration 0017).
+- The corresponding exact SQL hashes and journal timestamps were reconciled only after verifying the actual schema effects of migrations 0007–0017; the Drizzle sequence is aligned.
+- Supabase migration history separately records the deployed SQL/migration operations.
+- `db/migrator.ts` reads the Drizzle ledger and uses the newest journal timestamp to skip migrations.
 
-**STOP: do not run `npm run db:migrate`, `npx drizzle-kit migrate`, or `npm run db:push` against Production.** The runner would currently consider migrations 0007–0016 pending even though Supabase's separate history indicates that many of their effects are already present. Blindly replaying them risks duplicate or conflicting DDL; blindly inserting bookkeeping rows risks skipping SQL that was never applied.
+The earlier ledger divergence is resolved through 0017. **Do not run a Production migration command until the next forward migration is separately reviewed, backed up and approved.** Migration 0018 is staging-only at this point.
 
 Required reconciliation procedure:
 
@@ -37,9 +38,9 @@ Required reconciliation procedure:
 3. For every journal entry from 0007 onward, compare the exact migration SQL with the actual schema, indexes, grants, RLS policies, functions and data invariants. A Supabase history row alone is not proof that the corresponding Drizzle migration file ran byte-for-byte.
 4. For migrations proven applied, calculate the SHA-256 from the exact repository file and reconcile the Drizzle row with the exact journal `when` value, after independent review. Do not fabricate hashes or timestamps.
 5. For migrations proven absent, apply them on staging in journal order and verify them before considering Production.
-6. Only after the Drizzle ledger is aligned and a second dry/replay verification shows no pending historical migrations should migrations 0016–0017 be considered for staging/Production release.
+6. The ledger is now aligned through 0017. The new staging project is a blank schema replay environment, not a restore of Production. Migration 0018 was applied there and verified through PostgreSQL 16 schema replay and hook behavior tests.
 
-Migrations 0016–0017 are branch-only. Migration 0016 adds a canonical, active, email-verified host-owner requirement to `mcp_create_inquiry`. Migration 0017 adds the optional Custom Access Token Hook and an empty-by-default OAuth client allowlist that changes `aud` only for enabled exact client IDs. Both have PostgreSQL replay and behavior tests in CI; neither has been applied to Production.
+Migration 0016 adds a canonical, active, email-verified host-owner requirement to `mcp_create_inquiry`; migration 0017 creates the optional Custom Access Token Hook and empty-by-default exact client allowlist; migration 0018 derives the resource audience from the token's signed Supabase issuer. Migrations 0016 and 0017 are applied to Production; migration 0018 is staging-only. Do not apply 0018 to Production until a verified backup/restore and real OAuth initial/refresh tests are complete.
 
 ## 1. Verify the candidate locally
 
@@ -60,7 +61,7 @@ Do not use earlier historical test counts as release evidence. The current featu
 
 ## 2. Stage the database migration
 
-Migrations `0012`–`0015` are applied to Production (0013–0015 on 18 December 2026). Migrations `0016_mcp_inquiry_verified_owner_gate.sql` and `0017_mcp_resource_audience_access_token_hook.sql` are feature-branch-only and not applied to Production. For a fresh environment, apply migrations in Drizzle journal order only after reviewing the schema baseline and both migration ledgers. For this existing Production project, do not run the normal Drizzle migrator until section 0.1 is completed. Test 0016 and 0017 in an isolated staging restore; migration 0017 must be followed by explicit Auth Hook enablement and real OAuth initial/refresh token verification. Take a verified backup before any Production application. The original 0012 instructions follow for reference.
+Production has migrations 0012–0017 applied and its Drizzle ledger reconciled through 0017. Staging has migrations 0000–0018 in a new empty Free project (not a restore). Migration 0018 is staging-only. For the existing Production project, do not run a normal migration command for 0018 until a verified backup/restore, review, real OAuth initial/refresh validation, and release approval are complete. Do not enable the Auth Hook merely because the SQL migration is present.
 
 This migration:
 
@@ -93,7 +94,7 @@ Deploy `supabase/functions/mcp` to the Supabase project (`ckdcdelruphylesnmwjv`)
 Set the required project secret **in the Supabase dashboard or with the owner's CLI** (never commit it):
 
 - `MCP_ALLOWED_OAUTH_CLIENT_IDS`: JSON array of exact reviewed OAuth client IDs, for example `["<reviewed-chatgpt-client-id>"]`. Missing, empty, malformed, or non-array value disables every protected tool. Do not use wildcards or put user IDs here.
-- `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE`: leave unset or `false`. Do not use this as the normal OAuth compatibility fix. Migration 0017 provides a client-specific resource-audience hook instead.
+- `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE`: leave unset or `false`. Do not use this as the normal OAuth compatibility fix. Migrations 0017–0018 provide a client-specific, environment-bound resource-audience hook instead.
 
 The Next.js consent UI uses a separate **Vercel environment variable**, not a Supabase Edge secret:
 
@@ -101,9 +102,9 @@ The Next.js consent UI uses a separate **Vercel environment variable**, not a Su
 
 Audience handling:
 
-- The MCP server requires `aud` to equal `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` exactly (or a one-element array containing only that value). Do not accept generic or multi-audience tokens.
-- Supabase's default OAuth token uses `aud=authenticated`. Migration 0017 adds `public.citiviser_mcp_access_token_hook(event jsonb)` and the empty-by-default `public.citiviser_mcp_oauth_resource_clients` allowlist. The hook changes only `aud`, only for `oauth`, `oauth_provider/authorization_code`, or `token_refresh` events where an exact `claims.client_id` row is `enabled=true`; password, OTP, anonymous and other auth methods keep their original claims even if a client_id is unexpectedly present.
-- On staging, after applying migration 0017, register the reviewed ChatGPT OAuth client and insert its exact client ID into `public.citiviser_mcp_oauth_resource_clients` with `enabled=true`. Add the same exact ID to the Edge secret `MCP_ALLOWED_OAUTH_CLIENT_IDS` as a JSON array. The two allowlists must match; no wildcard is permitted.
+- The MCP server requires `aud` to equal the exact resource URI derived from the active Supabase project origin (or a one-element array containing only that value). Production resolves to `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`; staging resolves to its own project URI. Do not accept generic or multi-audience tokens.
+- Supabase's default OAuth token uses `aud=authenticated`. Migration 0017 adds `public.citiviser_mcp_access_token_hook(event jsonb)` and the empty-by-default `public.citiviser_mcp_oauth_resource_clients` allowlist. Migration 0018 changes the hook to derive `aud` from the signed Supabase `iss` claim, after validating the canonical project issuer form. The hook changes only `aud`, only for OAuth authorization-code or refresh events with an exact enabled `claims.client_id`; password and other non-OAuth methods keep their original claims.
+- On staging, after applying migrations 0017 and 0018, insert an exact reviewed OAuth client ID into the allowlist with `enabled=true` and configure the same exact ID in the Edge secret `MCP_ALLOWED_OAUTH_CLIENT_IDS`. No wildcard or guessed ID is permitted; currently the staging allowlist is empty and the hook is not enabled.
 - In Supabase Dashboard, navigate to **Authentication → Hooks (Beta) → Custom Access Token** and select `pg-functions://postgres/public/citiviser_mcp_access_token_hook`. The migration grants only `supabase_auth_admin` SELECT on enabled allowlist rows and EXECUTE on the hook; browser roles and `service_role` are denied. Keep this hook off until it has been tested in staging.
 - Test both initial OAuth authorization and token refresh. Verify `iss`, exact `aud`, `client_id`, `sub`, `exp`, `role`, `aal`, and session claims. Verify disabled/unlisted OAuth clients and ordinary website password sessions retain the original `aud=authenticated`. If refresh loses `client_id` or the custom `aud`, stop; do not enable production approval.
 - Keep `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` unset/false. Do not weaken the resource audience check to work around hook errors.
@@ -187,11 +188,11 @@ The scheduled/main-branch read-only smoke compares Production with the expected 
 
 ## 12. Migration 0017 — resource-bound Supabase OAuth access tokens
 
-Supabase's OAuth Server documentation now explicitly supports setting a third-party `aud` claim with a Custom Access Token Hook. Migration `0017_mcp_resource_audience_access_token_hook.sql` implements this for Citiviser, but it is branch-only until staging validation and release approval.
+Supabase's OAuth Server documentation now explicitly supports setting a third-party `aud` claim with a Custom Access Token Hook. Migration `0017_mcp_resource_audience_access_token_hook.sql` creates the exact-client allowlist and hook. Migration `0018_mcp_project_bound_oauth_resource_audience.sql` derives the resource from the signed issuer so staging and Production cannot share the wrong audience. Both are in the reviewed candidate; 0018 is applied to Free staging but not Production.
 
 Staging procedure after ledger reconciliation and backup:
 
-1. Apply migration 0017 after 0016 in journal order on the restored staging project.
+1. Staging already has migrations 0017 and 0018 applied in journal order on the newly created blank Free project; it is not a restored Production database.
 2. Register a dedicated OAuth client for the ChatGPT integration. Use the exact redirect URI provided by ChatGPT's connector flow. Prefer a public client (`token_endpoint_auth_method=none`) only if ChatGPT supports it; otherwise use a supported confidential method and store the client secret only in the ChatGPT connection UI/secret manager.
 3. Insert the exact new client ID into `public.citiviser_mcp_oauth_resource_clients` with `enabled=true`. This table starts empty; do not insert a guessed ID or wildcard.
 4. Add the same exact client ID to the Supabase Edge Function secret `MCP_ALLOWED_OAUTH_CLIENT_IDS`, e.g. JSON array `["<exact-client-id>"]`.
@@ -213,3 +214,15 @@ Do not enable `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` as a workaround. If thi
 - Supabase auth config: `oauth_server_enabled=true`, `oauth_server_allow_dynamic_registration=false`, `oauth_server_authorization_path="/oauth/consent"`, `site_url=https://citiviser-abhijeet-jains-projects-6ef9200f.vercel.app/` (redirects to `citiviser.vercel.app`). `auth.oauth_clients` and `auth.oauth_consents` were empty; `MCP_ALLOWED_OAUTH_CLIENT_IDS` is not set.
 - Production data blockers remain: 0 venues; only 2 of 13 active profiles are canonical `id = supabase_uid`; 0 canonical active hosts. Authenticated catalogue/booking acceptance requires staging data or owner-approved data reconciliation.
 
+
+
+## 13. Free staging execution addendum — 18 December 2026
+
+- Created Supabase Free project `Citiviser-Free-Staging` in Atlas, Mumbai (`ap-south-1`), ref `rbvwlvvnznndtrmlrxeb`. It is a blank project, not a clone or backup of Production.
+- Replayed migrations 0000–0018. Migration 0011's `CREATE INDEX CONCURRENTLY` was executed as standalone autocommit SQL because PostgreSQL forbids it inside a transaction. Its resulting index was verified valid.
+- Reconciled the staging Drizzle ledger to 19 entries / 19 unique SHA-256 hashes, through the journal timestamp for migration 0018; IDs and sequence are aligned.
+- Verified 15/15 public tables have RLS. MCP helper/tool RPCs are `SECURITY INVOKER`, fixed empty `search_path`, and service_role-only. The OAuth hook has a fixed empty search path, is invoker-only, and only `supabase_auth_admin` has execute access; `service_role`, `anon`, and `authenticated` cannot execute it. The allowlist has zero rows.
+- Deployed MCP Edge Function v1 to staging with `verify_jwt=false` and import map enabled. The handler derives its issuer and resource identifier from the active `SUPABASE_URL`.
+- CI run [50281801309](https://github.com/AbhijeetJain4075/Citiviser/actions/runs/50281801309) passed production dependency audit gates, app tests/lint/typecheck/build, Deno validation, PostgreSQL 16/17 migration contracts, and full 19-migration schema replay including migration 0018 behavior. Check the current run for final browser E2E status.
+- No real OAuth client was registered, no allowlist entries or Edge secrets were configured, no Custom Access Token Hook was enabled, and no real authorization-code/refresh/revocation flow was executed. This is intentionally fail-closed.
+- Before pausing the staging project, complete available read-only verification and preserve the CI evidence. Pausing it stops its Edge Function/API until restored; it does not create a backup or replace the required encrypted off-site Production backup and tested restore.
