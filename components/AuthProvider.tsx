@@ -104,6 +104,7 @@ function callbackUrl(next?: string): string {
   return buildAuthCallbackUrl(
     resolveAuthOrigin(
       process.env.NEXT_PUBLIC_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL,
+      process.env.NEXT_PUBLIC_VERCEL_ENV === "preview",
     ),
     next,
   );
