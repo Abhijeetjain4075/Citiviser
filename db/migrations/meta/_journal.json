@@ -113,6 +113,13 @@
       "when": 1797568453216,
       "tag": "0015_mcp_inquiry_verified_gate",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797580000000,
+      "tag": "0016_mcp_inquiry_verified_owner_gate",
+      "breakpoints": true
     }
   ]
 }
