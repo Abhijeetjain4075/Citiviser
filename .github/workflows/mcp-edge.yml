@@ -94,7 +94,7 @@ jobs:
         run: python3 scripts/mcp_live_smoke.py
 
   staging-smoke:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/mcp-env-bound-resource-2026-12-18'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'fix/mcp-env-bound-resource-2026-12-18'
     name: Read-only Free staging MCP protocol smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5
