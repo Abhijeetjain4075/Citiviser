@@ -51,8 +51,10 @@ export function createConsentPageResponse(
   }
 
   const nonce = crypto.randomUUID().replaceAll("-", "");
-  const approvalEnabled = config.approvalEnabled && config.apiKey.length > 0;
-  const apiKey = approvalEnabled ? config.apiKey : "";
+  const approvalEnabled = config.approvalEnabled;
+  const apiKey = approvalEnabled && config.apiKey.length > 0
+    ? config.apiKey
+    : "";
   const authorizationId = config.authorizationId ?? "";
 
   const script = `
@@ -277,7 +279,10 @@ export function createConsentPageResponse(
         throw new Error("The authorization server returned an invalid redirect.");
       }
       const url = new URL(redirect);
-      if (url.protocol !== "https:" || url.username || url.password || !url.hostname) {
+      if (
+        url.protocol !== "https:" || url.username || url.password ||
+        !url.hostname || url.hash
+      ) {
         throw new Error("The authorization server returned an unsafe redirect.");
       }
       setStatus("This application connection was already authorized. Returning to the requesting application…");
@@ -412,6 +417,11 @@ export function createConsentPageResponse(
     setStatus("OAuth connections are paused. This page will not fetch authorization details or approve any application until staging release gates are completed.", "warning");
   } else if (!config.apiKey) {
     setStatus("The staging authentication client is not configured. No consent request was fetched.", "error");
+  } else if (
+    !config.authorizationId || config.authorizationId.length > 128
+  ) {
+    loginPanel.hidden = true;
+    setStatus("The authorization request is missing or invalid. No access has been approved.", "error");
   } else {
     showLogin();
   }
@@ -516,7 +526,10 @@ ul{padding-left:20px}li{margin:12px 0}li strong,li span{display:block}li span{fo
   });
 }
 
-Deno.serve((request) => {
+export function handleConsentRequest(
+  request: Request,
+  env: Record<string, string | undefined>,
+): Response {
   if (request.method !== "GET") {
     return new Response("Method not allowed.", {
       status: 405,
@@ -541,11 +554,9 @@ Deno.serve((request) => {
     });
   }
 
-  const projectUrl = Deno.env.get("SUPABASE_URL") ?? "";
-  const apiKey = Deno.env.get("SUPABASE_ANON_KEY") ??
-    Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
-  const approvalEnabled =
-    Deno.env.get("CITIVISER_MCP_OAUTH_APPROVALS_ENABLED") === "true";
+  const projectUrl = env.SUPABASE_URL ?? "";
+  const apiKey = env.SUPABASE_ANON_KEY ?? env.SUPABASE_PUBLISHABLE_KEY ?? "";
+  const approvalEnabled = env.CITIVISER_MCP_OAUTH_APPROVALS_ENABLED === "true";
   const authorizationId = requestUrl.searchParams.get("authorization_id");
 
   return createConsentPageResponse({
@@ -554,4 +565,17 @@ Deno.serve((request) => {
     approvalEnabled,
     authorizationId,
   });
-});
+}
+
+if (import.meta.main) {
+  Deno.serve((request) =>
+    handleConsentRequest(request, {
+      SUPABASE_URL: Deno.env.get("SUPABASE_URL"),
+      SUPABASE_ANON_KEY: Deno.env.get("SUPABASE_ANON_KEY"),
+      SUPABASE_PUBLISHABLE_KEY: Deno.env.get("SUPABASE_PUBLISHABLE_KEY"),
+      CITIVISER_MCP_OAUTH_APPROVALS_ENABLED: Deno.env.get(
+        "CITIVISER_MCP_OAUTH_APPROVALS_ENABLED",
+      ),
+    })
+  );
+}
