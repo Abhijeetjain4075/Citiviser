@@ -11,7 +11,7 @@ export type OAuthUserInfoResult =
 type OAuthUserInfoFetcher = (
   input: RequestInfo | URL,
   init?: RequestInit,
-) => Promise<Response>;
+) => Response | Promise<Response>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
