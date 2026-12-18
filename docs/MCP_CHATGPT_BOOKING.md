@@ -222,3 +222,6 @@ The 21st tool, `request_venue_claim`, mirrors only the claimant-submission half 
 
 
 **Current staging OAuth blockers:** OAuth Server is disabled in the Free staging project (metadata HTTP 404). Vercel Preview deployments are SSO-protected, and the latest branch commit has no new Vercel build because the Free daily deployment API quota was reached. Production consent approval remains off and no client ID is allowlisted. See the current runbook addenda before attempting an OAuth test.
+
+
+**ChatGPT client compatibility:** OpenAI's current help documentation states that custom remote MCP connections are supported for Business and Enterprise/Edu workspaces on ChatGPT web; Free and mobile are not included. The current account is Free and being used on Android, so the custom ChatGPT connector cannot be the immediate acceptance client. Validate server behavior independently and perform ChatGPT-specific connection/approval acceptance only from an eligible workspace on web. This does not prevent the MCP server from being production-capable for other compatible clients.
