@@ -6,6 +6,7 @@ import {
 } from "@supabase/server";
 import { z } from "zod";
 import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
+import { fetchOAuthUserInfo } from "./oauth_userinfo.ts";
 import { fetchMcpVenueImage, type McpVenueImage } from "./media.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
@@ -33,6 +34,8 @@ const {
   issuer: SUPABASE_AUTH_ISSUER,
   resourceUri: CITIVISER_MCP_RESOURCE_URI,
 } = resolveSupabaseMcpEndpoints(Deno.env.get("SUPABASE_URL"));
+const SUPABASE_PUBLIC_API_KEY = Deno.env.get("SUPABASE_ANON_KEY") ??
+  Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
 
 const PUBLIC_VENUE_COLUMNS = [
   "id",
@@ -186,8 +189,8 @@ const handleWithOAuthPipeline = pipeline(
       verifiedHost: boolean;
       authUser: {
         id: string;
-        email?: string | null;
-        email_confirmed_at?: string | null;
+        email: string | null;
+        email_verified: boolean;
       };
     };
 
@@ -202,6 +205,28 @@ const handleWithOAuthPipeline = pipeline(
           : "",
       };
     };
+
+    const bearerToken = request.headers.get("authorization")?.match(
+      /^Bearer\s+(\S+)$/i,
+    )?.[1] ?? "";
+    let oauthUserInfoPromise: ReturnType<typeof fetchOAuthUserInfo> | null =
+      null;
+    const getOAuthUserInfo = () => {
+      if (!oauthUserInfoPromise) {
+        oauthUserInfoPromise = fetchOAuthUserInfo({
+          issuer: SUPABASE_AUTH_ISSUER,
+          apiKey: SUPABASE_PUBLIC_API_KEY,
+          accessToken: bearerToken,
+          expectedSub: claimsIdentity().uid,
+        });
+      }
+      return oauthUserInfoPromise;
+    };
+    const oauthUserInfoFailure = (
+      kind: "unauthorized" | "unavailable",
+    ): ToolFailure => kind === "unauthorized"
+      ? authRequired(resourceMetadataUrl)
+      : toolError("Citiviser authentication is temporarily unavailable.");
 
     const enforceMcpRateLimit = async (
       identity: { uid: string; clientId: string },
@@ -280,17 +305,20 @@ const handleWithOAuthPipeline = pipeline(
         };
       }
       try {
-        const { data: authData, error: userError } = await userContext!
-          .supabase.auth.getUser();
-        if (userError || !authData.user) {
-          return { ok: false, result: authRequired(resourceMetadataUrl) };
+        const userInfoResult = await getOAuthUserInfo();
+        if (!userInfoResult.ok) {
+          return {
+            ok: false,
+            result: oauthUserInfoFailure(userInfoResult.kind),
+          };
         }
+        const userInfo = userInfoResult.userInfo;
         const { data: profiles, error: profileError } = await admin
           .from("users")
           .select(
             "id,supabase_uid,deleted_at,email,is_host,email_verified,role",
           )
-          .eq("supabase_uid", authData.user.id)
+          .eq("supabase_uid", userInfo.sub)
           .limit(2);
         if (profileError) {
           return {
@@ -298,7 +326,7 @@ const handleWithOAuthPipeline = pipeline(
             result: toolError("Your Citiviser profile could not be verified."),
           };
         }
-        if (!isCanonicalAuthProfile(profiles, authData.user.id)) {
+        if (!isCanonicalAuthProfile(profiles, userInfo.sub)) {
           return {
             ok: false,
             result: toolError(
@@ -311,16 +339,20 @@ const handleWithOAuthPipeline = pipeline(
         return {
           ok: true,
           actor: {
-            uid: authData.user.id,
+            uid: userInfo.sub,
             email: typeof profile?.email === "string" && profile.email
               ? profile.email
-              : (authData.user.email ?? ""),
+              : (userInfo.email ?? ""),
             clientId: identity.clientId,
             isHost: profile?.is_host === true,
             role: typeof profile?.role === "string" ? profile.role : "",
             emailVerified: profile?.email_verified === true,
-            verifiedHost: isVerifiedHostProfile(profiles, authData.user.id),
-            authUser: authData.user as Actor["authUser"],
+            verifiedHost: isVerifiedHostProfile(profiles, userInfo.sub),
+            authUser: {
+              id: userInfo.sub,
+              email: userInfo.email,
+              email_verified: userInfo.emailVerified,
+            },
           },
         };
       } catch {
@@ -339,9 +371,15 @@ const handleWithOAuthPipeline = pipeline(
     > => {
       const auth = await resolveActor();
       if (!auth.ok) return auth;
+      const verifiedAuthEmail = auth.actor.authUser.email?.trim().toLowerCase() ??
+        "";
+      const profileEmail = auth.actor.email.trim().toLowerCase();
       if (
         !auth.actor.verifiedHost ||
-        !auth.actor.authUser.email_confirmed_at
+        !auth.actor.authUser.email_verified ||
+        !verifiedAuthEmail ||
+        !profileEmail ||
+        verifiedAuthEmail !== profileEmail
       ) {
         return {
           ok: false,
@@ -1158,26 +1196,26 @@ const handleWithOAuthPipeline = pipeline(
               300,
             );
             if (limitFailure) return limitFailure;
-            const { data: authData, error: userError } = await userContext!
-              .supabase.auth.getUser();
-            if (userError || !authData.user) {
-              return authRequired(resourceMetadataUrl);
+            const userInfoResult = await getOAuthUserInfo();
+            if (!userInfoResult.ok) {
+              return oauthUserInfoFailure(userInfoResult.kind);
             }
+            const userInfo = userInfoResult.userInfo;
 
             const admin = getAdminClient();
             if (!admin) {
               return toolError("Your inquiries are temporarily unavailable.");
             }
 
-            // The browser-role token proves identity only; it never gets a
-            // PostgREST business-data read. Resolve the guest FK to exactly one
+            // The validated OAuth token proves identity; the OAuth UserInfo
+            // endpoint confirms its subject. Resolve the guest FK to exactly one
             // canonical application profile through the server-only admin client.
             // Do not filter soft-deleted rows here: doing so could hide an old
             // duplicate UID mapping and incorrectly make an ambiguous identity pass.
             const { data: profiles, error: profileError } = await admin
               .from("users")
               .select("id,supabase_uid,deleted_at")
-              .eq("supabase_uid", authData.user.id)
+              .eq("supabase_uid", userInfo.sub)
               .limit(2);
 
             if (profileError) {
@@ -1185,7 +1223,7 @@ const handleWithOAuthPipeline = pipeline(
             }
             const canonicalProfileId = isCanonicalAuthProfile(
                 profiles,
-                authData.user.id,
+                userInfo.sub,
               )
               ? profiles[0]?.id
               : null;
@@ -1240,7 +1278,7 @@ const handleWithOAuthPipeline = pipeline(
           _meta: {
             securitySchemes: [{
               type: "oauth2",
-              scopes: ["openid", "offline_access"],
+              scopes: ["openid", "offline_access", "email"],
             }],
           },
           annotations: {
@@ -1254,14 +1292,16 @@ const handleWithOAuthPipeline = pipeline(
             const auth = await resolveActor();
             if (!auth.ok) return auth.result;
 
-            // The live Supabase Auth user is authoritative for confirmation.
-            // Do not rely only on the mirrored public.users email flag.
-            const verifiedEmail = typeof auth.actor.authUser.email === "string"
-              ? auth.actor.authUser.email.trim().toLowerCase()
-              : "";
+            // Supabase OAuth UserInfo is authoritative for email confirmation.
+            // Require the verified Auth email to match the canonical profile
+            // email; never claim a listing with a stale or mismatched address.
+            const verifiedEmail = auth.actor.authUser.email?.trim().toLowerCase() ??
+              "";
+            const profileEmail = auth.actor.email.trim().toLowerCase();
             if (
-              !auth.actor.authUser.email_confirmed_at ||
+              !auth.actor.authUser.email_verified ||
               !verifiedEmail ||
+              verifiedEmail !== profileEmail ||
               verifiedEmail.length > 254 ||
               !verifiedEmail.includes("@")
             ) {
@@ -2117,7 +2157,7 @@ const handleWithOAuthPipeline = pipeline(
           _meta: {
             securitySchemes: [{
               type: "oauth2",
-              scopes: ["openid", "offline_access"],
+              scopes: ["openid", "offline_access", "email"],
             }],
           },
           annotations: {
@@ -2248,7 +2288,7 @@ const handleWithOAuthPipeline = pipeline(
           _meta: {
             securitySchemes: [{
               type: "oauth2",
-              scopes: ["openid", "offline_access"],
+              scopes: ["openid", "offline_access", "email"],
             }],
           },
           annotations: {
@@ -2344,7 +2384,7 @@ const handleWithOAuthPipeline = pipeline(
           _meta: {
             securitySchemes: [{
               type: "oauth2",
-              scopes: ["openid", "offline_access"],
+              scopes: ["openid", "offline_access", "email"],
             }],
           },
           annotations: {
@@ -2442,7 +2482,7 @@ const handleWithOAuthPipeline = pipeline(
           _meta: {
             securitySchemes: [{
               type: "oauth2",
-              scopes: ["openid", "offline_access"],
+              scopes: ["openid", "offline_access", "email"],
             }],
           },
           annotations: {
@@ -2515,7 +2555,7 @@ const handleWithOAuthPipeline = pipeline(
           _meta: {
             securitySchemes: [{
               type: "oauth2",
-              scopes: ["openid", "offline_access"],
+              scopes: ["openid", "offline_access", "email"],
             }],
           },
           annotations: {
@@ -2600,7 +2640,7 @@ const handleWithOAuthPipeline = pipeline(
           _meta: {
             securitySchemes: [{
               type: "oauth2",
-              scopes: ["openid", "offline_access"],
+              scopes: ["openid", "offline_access", "email"],
             }],
           },
           annotations: {
