@@ -97,6 +97,16 @@ Not verified here:
 - No OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS` secret, or Production app deployment of the consent routes was made.
 - Production recovery/backup, identity crosswalk, verified inventory, and Stay date integrity remain owner/platform prerequisites described in the audit and runbook.
 
+## Branch-only migration 0017: resource-bound OAuth audience
+
+Supabase's OAuth Server supports setting a third-party `aud` claim through a Custom Access Token Hook. Migration 0017 creates:
+
+- `public.citiviser_mcp_oauth_resource_clients`: owner-managed exact OAuth client allowlist, empty by default.
+- `public.citiviser_mcp_access_token_hook(event jsonb)`: `SECURITY INVOKER`, empty search path; preserves the original claims and changes only `aud` for an exact enabled `client_id`.
+- Restricted access: the `supabase_auth_admin` role can read enabled allowlist rows and execute the hook; `anon`, `authenticated`, `service_role`, and `PUBLIC` are denied.
+
+The CI behavior test proves enabled MCP client audience binding, refresh preservation, and no audience change for disabled/unlisted clients or ordinary website sessions. Migration 0017 is **not applied to Production**. Apply only in a reconciled staging environment, enable the Auth Hook in Dashboard → Authentication → Hooks (Beta), and test actual initial/refresh tokens before any Production migration or approval change. See the deployment runbook section 12.
+
 ## Current Production blockers
 
 1. **OAuth resource binding:** Edge Function v13 is deployed, but protected tools fail closed until the reviewed OAuth client is registered, the exact ID is in `MCP_ALLOWED_OAUTH_CLIENT_IDS`, and the client-specific Custom Access Token Hook is staged/enabled after migration 0017.
