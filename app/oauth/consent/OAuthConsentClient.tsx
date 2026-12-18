@@ -201,7 +201,7 @@ export default function OAuthConsentClient({
         process.env.NODE_ENV !== "production",
       )
     ) {
-      setDecisionError("The requested permissions or registered callback are not approved for this read-only connection. No consent decision was submitted. You may deny the request.");
+      setDecisionError("The requested permissions or registered callback are not approved for this MCP connection. No consent decision was submitted. You may deny the request.");
       return;
     }
     const expectedUserId = state.details.user?.id;
@@ -439,20 +439,22 @@ export default function OAuthConsentClient({
       </section>
 
       <section className="mt-6 rounded-2xl border border-blue-100 bg-blue-50 p-5">
-        <h2 className="text-sm font-bold text-slate-900">What this Citiviser connection can do now</h2>
+        <h2 className="text-sm font-bold text-slate-900">What this Citiviser connection can do</h2>
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-5 text-slate-700">
-          <li>Search published, verified, host-owned venues and stays.</li>
-          <li>Read public listing details and event-date booking-record snapshots.</li>
-          <li>Read only the inquiries associated with your signed-in Citiviser account.</li>
+          <li>Search published, verified, host-owned venues and stays, and read public listing details.</li>
+          <li>Check event-date booking-record snapshots (not a full availability guarantee).</li>
+          <li>Read your own inquiries, bookings, saved preferences and in-app notifications.</li>
+          <li>As a guest: create an inquiry, update your preferences, mark notifications read, submit a UTR after paying the host by UPI, and cancel your own booking.</li>
+          <li>As a host: read inquiries, bookings and listings for venues you own, send quotes, and confirm or reject submitted UTRs.</li>
         </ul>
         <p className="mt-3 text-sm font-bold text-slate-800">
-          This release cannot create a booking, send an inquiry, initiate payment, submit a UTR, or confirm a reservation.
+          Every action runs as your signed-in account and only for the role and records you are allowed to use. The assistant can act only when you ask it to. Citiviser does not move money: a booking is confirmed only after the host checks the UTR against their bank statement, and any refund is settled off-platform by the host.
         </p>
       </section>
       <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
         <p className="text-sm font-bold text-amber-950">Important account-permission notice</p>
         <p className="mt-2 text-sm leading-5 text-amber-900">
-          These OAuth scopes describe identity information; they do not by themselves reduce API permissions. Citiviser will enable approval only after the database Data API is locked down and tokens are proven to be bound to this exact MCP resource.
+          These OAuth scopes describe identity information; Citiviser enforces the allowed actions, account role and record ownership on the server for every tool call. Approve only applications you trust. You can review and revoke this connection later from Connected applications.
         </p>
       </div>
 
@@ -468,7 +470,7 @@ export default function OAuthConsentClient({
       )}
       {state.status === "details" && !scopeRequestAllowed && (
         <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this read-only MCP contract. The required scopes are openid and offline_access; the advertised OIDC scopes email, profile and phone are also accepted only when requested and explicitly shown above. Approval is disabled for every other scope.
+          The requested permission list is missing a required scope, malformed, too large, or includes permissions outside this MCP connection contract. The required scopes are openid and offline_access; the advertised OIDC scopes email and profile are also accepted only when requested and explicitly shown above. Approval is disabled for every other scope.
         </p>
       )}
       {state.status === "details" && !scopeRequestAllowed && (

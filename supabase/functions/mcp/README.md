@@ -13,7 +13,7 @@ Read tools:
 - `search_venues`: published, admin-verified, active-host-owned event venues and stays; strict public projection only.
 - `get_venue_details`: public details for a published, verified listing whose owner is still an active host.
 - `check_availability`: date-level aggregate snapshot for event venues only. Stays are explicitly unsupported until canonical check-in/check-out overlap rules are deployed and tested.
-- `get_my_inquiries`: current user's own inquiries via their OAuth-scoped Supabase client and RLS.
+- `get_my_inquiries`: current user's own inquiries, resolved only through the canonical `id = supabase_uid` profile crosswalk and the server-side allowlisted projection.
 - `get_my_bookings`: bookings where the authenticated user is the guest. Status `confirmed` means the host verified the UTR; nothing else is a confirmed booking.
 - `get_my_preferences`: the authenticated user's saved discovery and notification preferences with defaults.
 - `get_my_notifications`: recent in-app notifications for the authenticated user only.

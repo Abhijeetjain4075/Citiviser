@@ -19,6 +19,12 @@ EXPECTED_TOOLS = {
     "mark_notifications_read", "get_host_inquiries", "submit_quote",
     "get_host_bookings", "confirm_booking", "reject_utr", "get_host_listings",
 }
+READ_ONLY_TOOLS = {
+    "search_venues", "get_venue_details", "check_availability", "get_my_inquiries",
+    "get_my_bookings", "get_my_preferences", "get_my_notifications",
+    "get_host_inquiries", "get_host_bookings", "get_host_listings",
+}
+DESTRUCTIVE_TOOLS = {"submit_utr", "cancel_booking", "reject_utr"}
 BASE = {
     "accept": "application/json, text/event-stream",
     "mcp-protocol-version": PROTO,
@@ -196,8 +202,10 @@ def main():
                         and {"openid", "offline_access"}.issubset(set(scheme.get("scopes", [])))
                         for scheme in tool["securitySchemes"]
                     )
-                    and tool.get("annotations", {}).get("readOnlyHint") is True
-                    and tool.get("annotations", {}).get("destructiveHint") is False
+                    and tool.get("annotations", {}).get("readOnlyHint")
+                        is (tool.get("name") in READ_ONLY_TOOLS)
+                    and tool.get("annotations", {}).get("destructiveHint")
+                        is (tool.get("name") in DESTRUCTIVE_TOOLS)
                     for tool in descriptors
                 )
             )
@@ -293,7 +301,7 @@ def main():
 
     print(
         f"SUMMARY: failures={failures}, warnings={warnings}; "
-        "authenticated_oauth=NOT_TESTED; booking_write=NOT_EXPOSED",
+        "authenticated_oauth=NOT_TESTED; write_tools=NOT_EXERCISED",
         flush=True,
     )
     return 1 if failures else 0
