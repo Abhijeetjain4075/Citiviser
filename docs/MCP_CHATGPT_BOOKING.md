@@ -1,6 +1,16 @@
-# Citiviser MCP for ChatGPT — implementation RFC
+**Current release status (18 December 2026):** Supabase Edge Function `mcp` version 13 is ACTIVE and exposes 21 tools. Production migrations 0013–0015 are recorded and the nine MCP/helper RPCs were checked for `SECURITY INVOKER`, empty search path and service-role-only grants. Branch migrations 0016 (canonical verified host owner for inquiry creation) and 0017 (client-specific resource-audience Custom Access Token Hook) pass PostgreSQL replay/behavior tests but are **not applied to Production**. The full application and Deno CI runs passed on the validated code head; the most recent docs-only changes have their own fresh CI run.
 
-**Status (18 December 2026):** The 21-tool MCP Edge Function version 13 is deployed and live-verified for unauthenticated discovery/transport, with Production migrations 0013–0015 applied and production RPC guards verified. Branch migration 0016 adds canonical verified-host ownership validation to `mcp_create_inquiry`; full PostgreSQL CI replay and behavior tests pass, but 0016 is not applied to Production. The live read-only smoke passes with 0 failures and 3 OAuth-discovery warnings. **Not yet connectable from ChatGPT:** no reviewed OAuth client/DCR is configured, `MCP_ALLOWED_OAUTH_CLIENT_IDS` is unset, and `/oauth/consent` plus `/settings/connections` return 200 only on the branch preview deployment, not on the main Production app. No authenticated tool call has been executed. See `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`.
+**ChatGPT is not connected yet.** Production `/oauth/consent` and `/settings/connections` return HTTP 404; the preview routes are protected by Vercel SSO. Supabase OAuth discovery is reachable, but the OAuth client/consent/authorization tables are empty, there is no DCR registration endpoint or CIMD support, and `MCP_ALLOWED_OAUTH_CLIENT_IDS` has not been configured. No authenticated ChatGPT OAuth flow or tool action has been executed.
+
+**OAuth audience design:** Supabase's default OAuth access tokens use `aud=authenticated`, whereas Citiviser's MCP server strictly requires the exact MCP resource URI. Branch migration 0017 adds an empty-by-default client allowlist and a Custom Access Token Hook which modifies only `aud` for one explicitly enabled `client_id`; normal website sessions and unlisted clients keep their original audience. This is the intended staging path; do not enable the generic audience fallback.
+
+**Production data blockers:** 13 active profiles have an ambiguous canonical UID crosswalk (only 2 satisfy `id=supabase_uid`); there are no canonical verified host profiles, venues, leads or bookings. Production also has divergent Drizzle and Supabase migration ledgers; do not run the normal Drizzle migrator on Production before reconciling both ledgers and actual SQL effects.
+
+**Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
+**Draft PR:** [#131 — Citiviser ChatGPT MCP 21-tool production integration](https://github.com/Abhijeetjain4075/Citiviser/pull/131)  
+**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`
+
+The remainder of this RFC contains original design requirements and historical implementation notes. Where it conflicts with the current status block above or the deployment runbook, the current deployment evidence and runbook take precedence.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
 **Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (Production serves Supabase Edge Function version 13, the 21-tool release with OAuth client allowlist and exact audience gates; authenticated ChatGPT use remains blocked by missing OAuth client configuration and Production consent routes)
 
@@ -17,7 +27,7 @@ A successful `create_inquiry` is **not a reservation or payment**. The existing 
 5. Guest submits the UTR on Citiviser.
 6. Host verifies the transfer against the host's bank statement and confirms the booking.
 
-The current candidate supports inquiry creation, request-only venue-claim submission, quote submission, guest UTR submission, eligible cancellation and host confirmation/rejection after manual bank-statement review. It never initiates, holds, transfers or independently verifies money, and it does not perform automated refunds. The deployed Production version currently exposes only four read-only tools and has no booking-request action.
+The current candidate supports inquiry creation, request-only venue-claim submission, quote submission, guest UTR submission, eligible cancellation and host confirmation/rejection after manual bank-statement review. It never initiates, holds, transfers or independently verifies money, and it does not perform automated refunds. Production Edge Function version 13 currently registers all 21 MCP tools, but ChatGPT has not completed OAuth authorization and no authenticated operation has been executed.
 
 ## Runtime architecture
 
