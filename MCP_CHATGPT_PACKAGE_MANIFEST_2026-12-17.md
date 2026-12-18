@@ -16,7 +16,7 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 - `db/migrations/0014_mcp_venue_claim_requests.sql` — request-only legal-owner venue claim workflow; administrator evidence review remains separate.
 - `db/migrations/0015_mcp_inquiry_verified_gate.sql` — idempotent verified-listing gate on `mcp_create_inquiry`.
 - `db/migrations/0016_mcp_inquiry_verified_owner_gate.sql` — canonical, active and email-verified host-owner gate for inquiry creation (branch-only).
-- `db/migrations/0017_mcp_resource_audience_access_token_hook.sql` — empty-by-default exact OAuth client allowlist and Custom Access Token Hook that binds only enabled MCP clients to the exact MCP `aud` (branch-only).
+- `db/migrations/0017_mcp_resource_audience_access_token_hook.sql` — empty-by-default exact OAuth client allowlist and Custom Access Token Hook that binds only enabled OAuth/refresh events to the exact MCP `aud`, preserving non-OAuth sessions (branch-only).
 - `db/migrations/0016_mcp_inquiry_verified_owner_gate.sql` — canonical active and email-verified host-owner gate for `mcp_create_inquiry`; branch-only.
 - `db/migrations/0017_mcp_resource_audience_access_token_hook.sql` — exact OAuth client allowlist and Supabase Custom Access Token Hook that changes only the `aud` claim for explicitly enabled MCP clients; branch-only and disabled by default.
 - `tests/migrations/0016_mcp_inquiry_verified_owner_behavior.sql` and `tests/migrations/0017_mcp_oauth_resource_audience_behavior.sql` — PostgreSQL behavior tests for the verified-owner gate and client-scoped resource audience hook.
