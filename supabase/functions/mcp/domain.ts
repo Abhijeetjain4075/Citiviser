@@ -1,9 +1,5 @@
 export const CITIVISER_BASE_URL = "https://citiviser.vercel.app";
 
-/** Canonical RFC 8707 resource identifier for the MCP endpoint. */
-export const CITIVISER_MCP_RESOURCE_URI =
-  "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
-
 /**
  * Derive the OAuth issuer and RFC 8707 resource identifier from the active
  * Supabase project. This prevents preview/staging deployments from validating
