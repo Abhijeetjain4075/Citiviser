@@ -29,6 +29,10 @@ describe("MCP resource audience Custom Access Token Hook migration", () => {
 
   it("binds only an enabled exact OAuth client to the MCP resource audience", () => {
     expect(migrationSql).toContain("claims ->> 'client_id'");
+    expect(migrationSql).toContain("event ->> 'authentication_method'");
+    expect(migrationSql).toContain("'oauth_provider/authorization_code'");
+    expect(migrationSql).toContain("'token_refresh'");
+
     expect(migrationSql).toContain("WHERE c.client_id = v_client_id");
     expect(migrationSql).toContain("AND c.enabled IS TRUE");
     expect(migrationSql).toContain("to_jsonb('https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp'::text)");
