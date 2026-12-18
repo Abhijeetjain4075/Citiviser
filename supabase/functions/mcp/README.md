@@ -1,6 +1,6 @@
 # Citiviser MCP Edge Function
 
-This is the **guest/host 21-tool release** for the Citiviser ChatGPT/MCP connection (branch `feat/chatgpt-mcp-guest-host-2026-12-17`). **18 December 2026:** Edge Function version 13 is deployed to Production with `verify_jwt=false` and import map enabled; Production migrations 0013–0015 are applied; branch migration 0016 adds the canonical verified-owner gate to `mcp_create_inquiry` and is CI-tested but not yet applied to Production; the live read-only smoke passes with 0 failures and 3 OAuth-discovery warnings. ChatGPT connection is still blocked by missing OAuth client/DCR configuration, unset `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app consent routes (branch preview returns 200; production returns 404), and canonical `site_url`. See [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md).
+This is the **guest/host 21-tool release** for the Citiviser ChatGPT/MCP connection (branch `feat/chatgpt-mcp-guest-host-2026-12-17`). **18 December 2026:** Edge Function version 13 is deployed to Production with `verify_jwt=false` and import map enabled; Production migrations 0013–0015 are applied. Branch migrations 0016 and 0017 add (respectively) canonical verified-owner enforcement for `mcp_create_inquiry` and a client-scoped Supabase Custom Access Token Hook for resource-bound MCP audiences; both are CI-tested but not applied to Production. ChatGPT is still not connected: no reviewed OAuth client or Edge allowlist is configured, Production consent routes return 404, the preview is Vercel SSO-protected, and the canonical Supabase `site_url` is not configured. See [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md).
 
 ## Endpoint
 
@@ -43,7 +43,7 @@ Every tool has a strict Zod input schema, strict output schema where data is ret
 - **OAuth gate:** `createSupabaseContext` validates the Supabase Auth issuer. The Edge Function then requires:
   - a bounded OAuth `client_id` claim present in `MCP_ALLOWED_OAUTH_CLIENT_IDS` (JSON array secret); missing, empty, or malformed allowlist fails closed for every protected tool;
   - by default, an exact MCP resource audience equal to `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (RFC 8707 style). Generic `aud=authenticated` or multi-audience tokens are rejected.
-  - Temporary transition: set `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true` only after the allowlist is configured and only if Supabase's issued ChatGPT token is observed to use `aud=authenticated` instead of the MCP resource URL. Remove this exception once resource-bound tokens work.
+  - Resource audience: keep `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` unset/false. Supabase OAuth defaults to `aud=authenticated`; branch migration 0017 adds `citiviser_mcp_access_token_hook`, which changes `aud` to the MCP URI only for an exact OAuth `client_id` explicitly enabled in `citiviser_mcp_oauth_resource_clients`. This requires enabling the Custom Access Token Hook in Supabase Auth > Hooks after migration 0017 is applied to staging. The same client ID must also be in the Edge secret `MCP_ALLOWED_OAUTH_CLIENT_IDS`. The table is empty by default; no client receives the resource audience until explicitly enabled.
 - **No browser sessions:** a normal Citiviser website session JWT is rejected even if it reaches the endpoint.
 - **Canonical identity:** every write and account-scoped read resolves exactly one active `public.users` row where `id = supabase_uid = auth user id`. Zero, multiple, deleted, or mismatched rows fail closed.
 - **Rate limits:** each protected tool uses the atomic `consume_citiviser_mcp_rate_limit` RPC. User and client buckets are keyed by SHA-256 hashes; missing limiter state fails closed. Per-tool limits are enforced in `index.ts`.
@@ -67,7 +67,7 @@ Observed in CI (18 December 2026):
 
 - `npx vitest run` for migrations 0012–0015 plus OAuth consent logic: 51 passed, 0 failed.
 - `npm run type-check`: exit 0.
-- PostgreSQL 16 full replay of 17 migrations passed, including migration 0014 request-only claim behavior, migration 0016 canonical verified-owner behavior, schema invariants and booking/venue concurrency experiments. PostgreSQL 16 and 17 migration-contract jobs passed.
+- PostgreSQL 16 full replay of 18 migrations is under current CI validation, including migration 0014 request-only claim behavior, migration 0016 canonical verified-owner behavior, migration 0017 resource-audience hook behavior, schema invariants and booking/venue concurrency experiments. PostgreSQL 16 and 17 migration-contract jobs are part of required CI.
 - Live `scripts/mcp_live_smoke.py`: 0 failures, 3 OAuth-discovery warnings.
 - Deno was not installed in this workspace. Earlier Deno 2.9.9 runs recorded `deno fmt`, `deno lint`, `deno check --frozen` passing and 38 unit tests passing; the new `media_test.ts` is part of branch CI.
 
@@ -80,7 +80,7 @@ npm run type-check
 
 Observed: 51 tests passed, `tsc --noEmit` exit 0.
 
-CI executes the complete committed migration chain against PostgreSQL 16 and tests migration contracts on PostgreSQL 16/17. Production has migrations 0013–0015 recorded; migration 0016 remains branch-only pending staging, backup and release approval. Workflow checks passed for inquiry -> quote -> UTR -> confirm -> cancel, UTR rejection and replay block, preferences, rate-limit enforcement, unverified-listing rejection, and the request-only venue claim flow. Production migrations 0013–0015 were then applied with the same SQL and verified in the live database.
+CI executes the complete committed migration chain against PostgreSQL 16 and tests migration contracts on PostgreSQL 16/17. Production has migrations 0013–0015 recorded; migrations 0016–0017 remain branch-only pending staging, backup, Auth Hook validation and release approval. Workflow checks passed for inquiry -> quote -> UTR -> confirm -> cancel, UTR rejection and replay block, preferences, rate-limit enforcement, unverified-listing rejection, and the request-only venue claim flow. Production migrations 0013–0015 were then applied with the same SQL and verified in the live database.
 
 ## Verified vs. not verified
 
@@ -99,10 +99,10 @@ Not verified here:
 
 ## Current Production blockers
 
-1. **Deployment:** Edge Function version 13 and migrations 0012–0015 are deployed; still configure `MCP_ALLOWED_OAUTH_CLIENT_IDS` after registering the reviewed client.
-2. **OAuth client and consent:** Production must have a reviewed ChatGPT-compatible OAuth client path (DCR or pre-registered client) and the `/oauth/consent` + `/settings/connections` app routes deployed on `https://citiviser.vercel.app` (branch preview serves them; production still 404). Discovery advertises neither `registration_endpoint` nor `client_id_metadata_document_supported`, and advertises plain PKCE alongside S256.
+1. **OAuth resource binding:** Edge Function v13 is deployed, but protected tools fail closed until the reviewed OAuth client is registered, the exact ID is in `MCP_ALLOWED_OAUTH_CLIENT_IDS`, and the client-specific Custom Access Token Hook is staged/enabled after migration 0017.
+2. **OAuth client and consent:** Production needs a manually pre-registered OAuth client because discovery advertises neither DCR `registration_endpoint` nor CIMD support. Deploy `/oauth/consent` and `/settings/connections` to `https://citiviser.vercel.app`; production currently returns 404, while branch previews redirect to Vercel SSO/login and are not publicly reachable. Discovery advertises S256 and `plain`; ChatGPT must use S256. Supabase also advertises `phone`, which Citiviser's consent policy rejects; inspect the actual requested scopes in staging and do not silently approve a `phone` request.
 3. **Identity crosswalk (#23):** Production profile ID/UID mappings were ambiguous in the 3 November and 17 December audits. Writes fail closed until each active user has one canonical `id = supabase_uid` row.
-4. **Backup/restore (#87) and migration history (#26):** take encrypted off-site DB/asset backups, prove an isolated restore, and reconcile migration history and effective grants before applying `0012`.
+4. **Backup/restore and migration history:** take encrypted off-site DB/asset backups, prove an isolated restore, and reconcile `drizzle.__drizzle_migrations` (stops at 0006) with `supabase_migrations.schema_migrations` (records 0007–0015) before any migration command. Never run the normal Drizzle migrator on Production until both ledgers and actual SQL effects are reconciled.
 5. **Verified inventory (#42):** the catalogue may legitimately return an empty list until real approved host-owned listings exist.
 6. **Stay integrity (#86), durable notifications (#28), monitoring/alerts/runbook:** complete before advertising booking writes broadly.
 
