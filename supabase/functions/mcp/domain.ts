@@ -20,11 +20,19 @@ export function resolveSupabaseMcpEndpoints(
   }
 
   const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
+  // Supabase-hosted projects use one project-ref label under supabase.co.
+  // Do not let a misconfigured SUPABASE_URL silently turn the resource server
+  // into an issuer validator for an arbitrary HTTPS origin. Custom domains
+  // require an explicit, separately reviewed allowlist design.
+  const managedSupabaseHost = /^[a-z0-9-]+[.]supabase[.]co$/.test(
+    base.hostname,
+  );
   const secureProtocol = base.protocol === "https:" ||
     (localHost && base.protocol === "http:");
 
   if (
     !secureProtocol ||
+    (!localHost && !managedSupabaseHost) ||
     base.username.length > 0 ||
     base.password.length > 0 ||
     (base.pathname !== "" && base.pathname !== "/") ||
