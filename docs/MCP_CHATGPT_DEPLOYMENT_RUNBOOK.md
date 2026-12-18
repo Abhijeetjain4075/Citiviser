@@ -253,3 +253,57 @@ The Supabase Free project does not have the paid-plan scheduled-backup facility.
 Before Production migration 0018 or enabling the Production Custom Access Token Hook, obtain a database backup with an explicitly documented scope, store it encrypted outside the project, record its SHA-256 and byte size, and perform a restore into an isolated target. Compare table/row counts, schema objects, indexes, constraints, RLS policies, grants, functions, Auth identity records where included, and representative application data. Separately verify recovery of Storage objects and deployment/Auth configuration. A backup is accepted only when the restore succeeds and the differences are explained. Do not use the blank staging schema replay as restore evidence.
 
 Current execution limitation: the connected Supabase tools expose SQL, migrations, project and Edge Function operations, but no database export/download or Auth dashboard configuration action. The owner must provide a secure database connection path and run the documented backup/export from a trusted machine or approved runner; never paste the database password or access token into chat, GitHub issues, logs or source files. The Production release remains blocked until that evidence exists.
+
+## 16. Free-plan Production backup procedure (operator-run; not yet executed)
+
+### Inventory observed on 18 December 2026
+
+- Production has 5 Auth users, 6 Auth identities and 2 Auth sessions.
+- Production has 0 Storage buckets and 0 Storage objects at audit time.
+- No custom triggers on `auth` tables and no custom Storage RLS policies were found.
+- These counts are a point-in-time inventory, not a backup or restore proof.
+
+### Logical database export
+
+Supabase Free does not include scheduled backups. Use the official Supabase CLI v3 `db dump` commands from a trusted workstation or approved private runner. CLI v3 requires an explicit `--remote` target. Obtain the Production connection string from the Supabase Dashboard Connect panel and keep it only in a protected environment variable; do not paste it into chat, shell history, workflow logs, repository files or command arguments recorded by process monitors.
+
+Use a Session Pooler connection string if the runner is IPv4-only. Set `SUPABASE_DB_URL` as a masked secret in the runner environment. Install and verify Supabase CLI v3, `age`, and `sha256sum` first. Configure `BACKUP_AGE_RECIPIENT` with the public age recipient whose private key is held separately by the recovery custodian.
+
+```bash
+set +x
+umask 077
+: "${SUPABASE_DB_URL:?Set the Production DB connection string in the secret environment}"
+: "${BACKUP_AGE_RECIPIENT:?Set the approved age public recipient}"
+command -v supabase >/dev/null
+command -v age >/dev/null
+command -v sha256sum >/dev/null
+supabase --version
+OUT="citiviser-production-$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -m 700 "$OUT"
+supabase db dump --remote="$SUPABASE_DB_URL" --role-only | age -r "$BACKUP_AGE_RECIPIENT" -o "$OUT/roles.sql.age"
+supabase db dump --remote="$SUPABASE_DB_URL" -f "$OUT/schema.sql"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$OUT/schema.sql.age" "$OUT/schema.sql"
+shred -u "$OUT/schema.sql" 2>/dev/null || rm -f "$OUT/schema.sql"
+supabase db dump --remote="$SUPABASE_DB_URL" --data-only --use-copy -x storage.buckets_vectors -x storage.vector_indexes | age -r "$BACKUP_AGE_RECIPIENT" -o "$OUT/data.sql.age"
+sha256sum "$OUT"/*.age > "$OUT/SHA256SUMS"
+age -r "$BACKUP_AGE_RECIPIENT" -o "$OUT/SHA256SUMS.age" "$OUT/SHA256SUMS"
+rm -f "$OUT/SHA256SUMS"
+```
+
+Do not treat command exit status alone as proof: check that each encrypted artifact is non-empty, decrypt into a protected temporary location, verify its checksum, and inspect SQL headers/expected object sections without publishing any contents. The above stream-encrypts role and data dumps; schema is briefly written as plaintext before encryption because the CLI `-f` option is used. Run this on encrypted local storage with restrictive permissions and promptly remove plaintext. A hardened operator may instead pipe CLI stdout to `age` after validating the CLI's stdout behavior on a disposable database.
+
+### Scope limitations that must be handled separately
+
+- `supabase db dump` excludes Supabase-managed schemas such as `auth` and `storage` by default. It also does not include custom roles unless `--role-only` is used.
+- The Auth inventory is sensitive: `auth.users` and `auth.identities` contain identity information and password hashes; sessions contain refresh-token material. Export only the minimum necessary, encrypt immediately, restrict access and retention, and do not attempt to restore Auth internals by blindly replaying managed-schema dumps.
+- Storage object bytes are not included in database dumps. Production currently has zero buckets and zero objects, so no object payload export is presently required; re-inventory immediately before backup.
+- Supabase Auth provider settings, OAuth app registrations, the Custom Access Token Hook enablement, project secrets, Edge Function deployments/secrets, Vercel environment variables, SSO settings and DNS are control-plane configuration, not part of the Postgres dump. Record them through a redacted configuration inventory and restore them separately.
+- The project has no scheduled Free-plan backups. A manually generated dump is not a verified recovery point until it has been restored and compared in an isolated target.
+
+### Restore acceptance
+
+Do not restore Production data into the existing staging project without explicit approval: it contains a separate schema test environment and a Production restore would overwrite it and copy personal data. Use an isolated target approved for that purpose. Before restore, inspect the SQL and target defaults; Supabase warns that default privileges on a new project can grant more than the source dump. Revoke unsafe target defaults before schema restore, then restore roles/schema/data using the official Supabase CLI migration guide. Compare all public table counts, schema objects, RLS, grants, policies, functions, indexes, sequences, migration ledger and representative records. Record excluded Auth/control-plane objects and explain how they are recovered. Preserve encrypted artifacts and the restore report outside the project.
+
+Official references: Supabase CLI `db dump` and flags (https://supabase.com/docs/reference/cli/supabase-config); backup/restore guide (https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore); Free-plan backup FAQ (https://supabase.com/kb/faqs/platform/free-plan-backups); Auth user export guidance (https://supabase.com/docs/guides/auth/managing-user-data).
+
+Status: this is an operator runbook only. No Production dump, Auth export, restore, or data movement was performed by the connected tools.
