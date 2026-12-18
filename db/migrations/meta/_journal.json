@@ -120,6 +120,13 @@
       "when": 1797580000000,
       "tag": "0016_mcp_inquiry_verified_owner_gate",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797585000000,
+      "tag": "0017_mcp_resource_audience_access_token_hook",
+      "breakpoints": true
     }
   ]
 }
