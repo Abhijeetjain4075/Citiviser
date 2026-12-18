@@ -17,6 +17,20 @@ describe("getBaseUrl", () => {
     })).toBe("https://citiviser.vercel.app");
   });
 
+  it("accepts an explicitly configured generated HTTPS origin only in Vercel Preview", () => {
+    expect(getBaseUrl({
+      NODE_ENV: "production",
+      VERCEL_ENV: "preview",
+      NEXT_PUBLIC_BASE_URL: "https://citiviser-git-fix-mcp-e-0ac549-abhijeet-jains-projects-6ef9200f.vercel.app",
+    })).toBe("https://citiviser-git-fix-mcp-e-0ac549-abhijeet-jains-projects-6ef9200f.vercel.app");
+
+    expect(getBaseUrl({
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      NEXT_PUBLIC_BASE_URL: "https://citiviser-git-fix-mcp-e-0ac549-abhijeet-jains-projects-6ef9200f.vercel.app",
+    })).toBe("https://citiviser.vercel.app");
+  });
+
   it("uses localhost outside production when no URL is configured", () => {
     expect(getBaseUrl({ NODE_ENV: "development" })).toBe("http://localhost:3000");
   });
