@@ -11,12 +11,33 @@ This runbook covers the owner-only steps that cannot be completed from the sourc
 The Edge Function and migrations 0013–0015 are already deployed. Migration 0016 is a branch-only forward migration and must first be reviewed and applied to staging; the remaining gates below still block authenticated ChatGPT use. Do not enable OAuth approvals until all of these are true:
 
 - Encrypted off-site database and asset backups exist, and an isolated restore has been tested (`R06_1_PRODUCTION_ROLLOUT_AND_ROLLBACK_PLAN.md`).
-- Production migration history is reconciled. The 17 December audit found Production at `0007` while source had later migrations; reconcile `0007`–`0011` before applying `0012`.
+- Production migration history is reconciled across both ledgers. The Drizzle ledger currently stops at migration 0006, while Supabase migration history records 0007–0015 (including multiple 0012 revisions and an 0014/0015 retry order). Do not run `npm run db:migrate` against Production until this split history is reconciled.
 - The canonical identity crosswalk is clean: every active host/guest profile that will use MCP has exactly one active row with `id = supabase_uid`. The Edge Function and every new RPC fail closed otherwise.
 - At least one real, published, verified, active-host-owned listing exists for meaningful catalogue tests.
 - A reviewed OAuth client path exists for ChatGPT (pre-registered client or enabled DCR/CIMD), and the app routes `/oauth/consent` and `/settings/connections` are ready to deploy.
 - The OpenAI plan/workspace supports the custom connector and write permissions you intend to offer.
 - You have a maintenance window and the ability to roll back both the Edge Function and the Next.js deployment.
+
+## 0.1 Critical: reconcile the two Production migration ledgers before any migration command
+
+A read-only Production check on 18 December 2026 found two separate migration ledgers with materially different progress:
+
+- `drizzle.__drizzle_migrations` contains seven rows; its newest `created_at` is `1791300000000`, which matches journal entry `0006_rls_performance_and_explicit_denies`.
+- `supabase_migrations.schema_migrations` separately records 0007, 0008, 0009, 0010, 0011, several 0012 revisions, and MCP revisions 0013, 0015, and the 0014 retry.
+- `db/migrator.ts` reads only `drizzle.__drizzle_migrations` and skips entries only when their journal `when` is less than or equal to the newest Drizzle `created_at`. It does not consult `supabase_migrations.schema_migrations`.
+
+**STOP: do not run `npm run db:migrate`, `npx drizzle-kit migrate`, or `npm run db:push` against Production.** The runner would currently consider migrations 0007–0016 pending even though Supabase's separate history indicates that many of their effects are already present. Blindly replaying them risks duplicate or conflicting DDL; blindly inserting bookkeeping rows risks skipping SQL that was never applied.
+
+Required reconciliation procedure:
+
+1. Take a verified database backup and restore it into an isolated staging project.
+2. Export both migration ledgers and the current schema/function definitions from that restore.
+3. For every journal entry from 0007 onward, compare the exact migration SQL with the actual schema, indexes, grants, RLS policies, functions and data invariants. A Supabase history row alone is not proof that the corresponding Drizzle migration file ran byte-for-byte.
+4. For migrations proven applied, calculate the SHA-256 from the exact repository file and reconcile the Drizzle row with the exact journal `when` value, after independent review. Do not fabricate hashes or timestamps.
+5. For migrations proven absent, apply them on staging in journal order and verify them before considering Production.
+6. Only after the Drizzle ledger is aligned and a second dry/replay verification shows no pending historical migrations should migration 0016 be considered for staging/Production release.
+
+Migration 0016 is branch-only. It adds a canonical, active, email-verified host-owner requirement to `mcp_create_inquiry`; its PostgreSQL replay and behavior test pass in CI, but it has not been applied to Production.
 
 ## 1. Verify the candidate locally
 
@@ -37,7 +58,7 @@ Do not use earlier historical test counts as release evidence. The current featu
 
 ## 2. Stage the database migration
 
-Migrations `0012`–`0015` are applied to Production (0013–0015 on 18 December 2026). Migration `0016_mcp_inquiry_verified_owner_gate.sql` is present on the feature branch only and is not applied to Production. For a fresh environment, apply `db/migrations/0012_mcp_rate_limit_and_actions.sql` first after confirming `_journal.json` ordering, then 0013, 0014, 0015, and 0016. For the existing Production project, test 0016 in an isolated staging clone and take a verified backup before any Production application. The original 0012 instructions follow for reference.
+Migrations `0012`–`0015` are applied to Production (0013–0015 on 18 December 2026). Migration `0016_mcp_inquiry_verified_owner_gate.sql` is present on the feature branch only and is not applied to Production. For a fresh environment, apply `db/migrations/0012_mcp_rate_limit_and_actions.sql` first after confirming `_journal.json` ordering, then 0013, 0014, 0015, and 0016. For the existing Production project, do not run the normal Drizzle migrator until section 0.1 is completed. Test 0016 in an isolated staging clone and take a verified backup before any Production application. The original 0012 instructions follow for reference.
 
 This migration:
 
