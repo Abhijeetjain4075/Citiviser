@@ -105,7 +105,7 @@ Supabase's OAuth Server supports setting a third-party `aud` claim through a Cus
 - `public.citiviser_mcp_access_token_hook(event jsonb)`: `SECURITY INVOKER`, empty search path; preserves the original claims and changes only `aud` for an exact enabled `client_id`.
 - Restricted access: the `supabase_auth_admin` role can read enabled allowlist rows and execute the hook; `anon`, `authenticated`, `service_role`, and `PUBLIC` are denied.
 
-The CI behavior test proves enabled MCP client audience binding, refresh preservation, and no audience change for disabled/unlisted clients or ordinary website sessions. Migration 0017 is **not applied to Production**. Apply only in a reconciled staging environment, enable the Auth Hook in Dashboard → Authentication → Hooks (Beta), and test actual initial/refresh tokens before any Production migration or approval change. See the deployment runbook section 12.
+The CI behavior test proves enabled MCP client audience binding, refresh preservation, no audience change for disabled/unlisted clients, and no audience rewrite for password/other non-OAuth methods even if they carry an unexpected client_id. Migration 0017 is **not applied to Production**. Apply only in a reconciled staging environment, enable the Auth Hook in Dashboard → Authentication → Hooks (Beta), and test actual initial/refresh tokens before any Production migration or approval change. See the deployment runbook section 12.
 
 ## Current Production blockers
 
