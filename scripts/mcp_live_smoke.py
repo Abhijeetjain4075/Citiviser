@@ -13,14 +13,15 @@ MCP_URL = os.environ.get(
 ISSUER = "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1"
 PROTO = "2025-11-25"
 EXPECTED_TOOLS = {
-    "search_venues", "get_venue_details", "check_availability", "get_my_inquiries",
+    "search_venues", "get_venue_details", "get_venue_media", "get_guest_payment_instructions", "check_availability", "get_my_inquiries",
     "create_inquiry", "get_my_bookings", "submit_utr", "cancel_booking",
     "get_my_preferences", "update_my_preferences", "get_my_notifications",
-    "mark_notifications_read", "get_host_inquiries", "submit_quote",
+    "mark_notifications_read", "get_host_inquiries", "submit_quote", "request_venue_claim",
     "get_host_bookings", "confirm_booking", "reject_utr", "get_host_listings",
 }
 READ_ONLY_TOOLS = {
-    "search_venues", "get_venue_details", "check_availability", "get_my_inquiries",
+    "search_venues", "get_venue_details", "get_venue_media",
+    "get_guest_payment_instructions", "check_availability", "get_my_inquiries",
     "get_my_bookings", "get_my_preferences", "get_my_notifications",
     "get_host_inquiries", "get_host_bookings", "get_host_listings",
 }
@@ -216,6 +217,8 @@ def main():
     args = {
         "search_venues": {"limit": 1},
         "get_venue_details": {"venueId": "citiviser-live-smoke-nonexistent"},
+        "get_venue_media": {"venueId": "citiviser-live-smoke-nonexistent"},
+        "get_guest_payment_instructions": {"leadId": "citiviser-live-smoke-nonexistent"},
         "check_availability": {
             "venueId": "citiviser-live-smoke-nonexistent", "eventDate": "2099-12-31",
         },
@@ -246,6 +249,11 @@ def main():
         "confirm_booking": {"bookingId": "citiviser-live-smoke-nonexistent"},
         "reject_utr": {"bookingId": "citiviser-live-smoke-nonexistent"},
         "get_host_listings": {"limit": 1},
+        "request_venue_claim": {
+            "venueId": "citiviser-live-smoke-nonexistent",
+            "authorityRelationship": "owner",
+            "declarationAccepted": True,
+        },
     }
     if initialized and descriptors:
         for request_id, name in enumerate(sorted(EXPECTED_TOOLS), 10):
@@ -301,7 +309,7 @@ def main():
 
     print(
         f"SUMMARY: failures={failures}, warnings={warnings}; "
-        "authenticated_oauth=NOT_TESTED; write_tools=NOT_EXERCISED",
+        "authenticated_oauth=NOT_TESTED; authenticated_booking_writes=NOT_TESTED",
         flush=True,
     )
     return 1 if failures else 0

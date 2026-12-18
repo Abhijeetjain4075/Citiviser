@@ -298,6 +298,9 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
   } catch (err: unknown) {
     return { success: false, error: toActionError(err, "Please sign in.", "booking.auth") };
   }
+  if (caller.role !== "host" || !caller.isHost || !caller.emailVerified) {
+    return { success: false, error: "Verified host access is required." };
+  }
 
   const bookingId = formData.get("bookingId")?.toString() || "";
   const reason    = (formData.get("reason")?.toString() || "Host rejected the UTR").slice(0, 300);
@@ -305,9 +308,46 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
 
   try {
     const result = await dbAtomic(async (tx) => {
-      const rows = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1).for("update");
+      // Read the immutable parent pointers without locking, then apply the
+      // global lock order shared with UTR submission and quote processing:
+      // venue -> lead (when present) -> booking.
+      const pointerRows = await tx
+        .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1);
+      if (pointerRows.length === 0) throw new ActionError("Booking not found.");
+      const pointer = pointerRows[0];
+
+      const venueRows = await tx
+        .select({ id: venues.id })
+        .from(venues)
+        .where(eq(venues.id, pointer.venueId))
+        .limit(1)
+        .for("update");
+      if (venueRows.length === 0) throw new ActionError("Booking venue not found.");
+
+      if (pointer.leadId) {
+        const leadLockRows = await tx
+          .select({ id: leads.id })
+          .from(leads)
+          .where(eq(leads.id, pointer.leadId))
+          .limit(1)
+          .for("update");
+        if (leadLockRows.length === 0) throw new ActionError("Booking inquiry not found.");
+      }
+
+      const rows = await tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1)
+        .for("update");
       if (rows.length === 0) throw new ActionError("Booking not found.");
       const booking = rows[0];
+      if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+        throw new ActionError("Booking changed during this request. Please retry.");
+      }
 
       if (booking.ownerUid !== caller.uid) {
         throw new ActionError("Unauthorized. You do not own this venue's booking.");
@@ -396,9 +436,46 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
 
   try {
     const result = await dbAtomic(async (tx) => {
-      const rows = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1).for("update");
+      // Read the immutable parent pointers without locking, then apply the
+      // global lock order shared with UTR submission and quote processing:
+      // venue -> lead (when present) -> booking.
+      const pointerRows = await tx
+        .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1);
+      if (pointerRows.length === 0) throw new ActionError("Booking not found.");
+      const pointer = pointerRows[0];
+
+      const venueRows = await tx
+        .select({ id: venues.id })
+        .from(venues)
+        .where(eq(venues.id, pointer.venueId))
+        .limit(1)
+        .for("update");
+      if (venueRows.length === 0) throw new ActionError("Booking venue not found.");
+
+      if (pointer.leadId) {
+        const leadLockRows = await tx
+          .select({ id: leads.id })
+          .from(leads)
+          .where(eq(leads.id, pointer.leadId))
+          .limit(1)
+          .for("update");
+        if (leadLockRows.length === 0) throw new ActionError("Booking inquiry not found.");
+      }
+
+      const rows = await tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1)
+        .for("update");
       if (rows.length === 0) throw new ActionError("Booking not found.");
       const booking = rows[0];
+      if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+        throw new ActionError("Booking changed during this request. Please retry.");
+      }
 
       if (booking.guestUid !== caller.uid) throw new ActionError("Unauthorised action.");
       if (["completed", "cancelled", "refunded"].includes(booking.status)) {
@@ -488,15 +565,55 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
   } catch (err: unknown) {
     return { success: false, error: toActionError(err, "Please sign in.", "booking.auth") };
   }
+  if (caller.role !== "host" || !caller.isHost || !caller.emailVerified) {
+    return { success: false, error: "Verified host access is required." };
+  }
 
   const bookingId = formData.get("bookingId")?.toString() || "";
   if (!bookingId) return { success: false, error: "Missing required security parameters." };
 
   try {
     const result = await dbAtomic(async (tx) => {
-      const rows = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1).for("update");
+      // Read the immutable parent pointers without locking, then apply the
+      // global lock order shared with UTR submission and quote processing:
+      // venue -> lead (when present) -> booking.
+      const pointerRows = await tx
+        .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1);
+      if (pointerRows.length === 0) throw new ActionError("Booking not found.");
+      const pointer = pointerRows[0];
+
+      const venueRows = await tx
+        .select({ id: venues.id })
+        .from(venues)
+        .where(eq(venues.id, pointer.venueId))
+        .limit(1)
+        .for("update");
+      if (venueRows.length === 0) throw new ActionError("Booking venue not found.");
+
+      if (pointer.leadId) {
+        const leadLockRows = await tx
+          .select({ id: leads.id })
+          .from(leads)
+          .where(eq(leads.id, pointer.leadId))
+          .limit(1)
+          .for("update");
+        if (leadLockRows.length === 0) throw new ActionError("Booking inquiry not found.");
+      }
+
+      const rows = await tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1)
+        .for("update");
       if (rows.length === 0) throw new ActionError("Booking not found.");
       const booking = rows[0];
+      if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+        throw new ActionError("Booking changed during this request. Please retry.");
+      }
 
       if (booking.ownerUid !== caller.uid) {
         throw new ActionError("Unauthorized. You do not own this venue's booking.");
@@ -622,6 +739,9 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
     caller = await requireAuth();
   } catch {
     return { success: false, error: "Please sign in to submit a quote." };
+  }
+  if (caller.role !== "host" || !caller.isHost || !caller.emailVerified) {
+    return { success: false, error: "Verified host access is required." };
   }
 
   const parsed = QuoteSchema.safeParse({

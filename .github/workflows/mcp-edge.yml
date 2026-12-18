@@ -8,7 +8,7 @@ on:
       - "scripts/mcp_live_smoke.py"
       - ".github/workflows/mcp-edge.yml"
   push:
-    branches: [main, "mcp-live-smoke-contract-*"]
+    branches: [main, "mcp-live-smoke-contract-*", "feat/chatgpt-mcp-guest-host-2026-12-17"]
     paths:
       - "supabase/config.toml"
       - "supabase/functions/mcp/**"
@@ -45,19 +45,19 @@ jobs:
           cache: true
 
       - name: Verify the committed, exact Deno dependency graph
-        run: deno cache --frozen index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
+        run: deno cache --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
 
       - name: Verify committed formatting without mutating the checkout
-        run: deno fmt --check index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
+        run: deno fmt --check index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
 
       - name: Lint
-        run: deno lint index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
+        run: deno lint index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
 
       - name: Type check
-        run: deno check --frozen index.ts domain.ts domain_test.ts protocol.ts protocol_test.ts
+        run: deno check --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
 
       - name: Unit tests
-        run: deno test --frozen domain_test.ts protocol_test.ts
+        run: deno test --frozen domain_test.ts media_test.ts protocol_test.ts
 
       - name: Upload committed Deno lockfile as build evidence
         if: always()
@@ -69,12 +69,15 @@ jobs:
             supabase/functions/mcp/index.ts
             supabase/functions/mcp/domain.ts
             supabase/functions/mcp/domain_test.ts
+            supabase/functions/mcp/media.ts
+            supabase/functions/mcp/media_test.ts
             supabase/functions/mcp/protocol.ts
             supabase/functions/mcp/protocol_test.ts
           if-no-files-found: warn
           retention-days: 14
 
   live-smoke:
+    if: (github.ref == 'refs/heads/main' || github.event_name == 'schedule') && vars.CITIVISER_MCP_PRODUCTION_SMOKE_ENABLED == 'true'
     name: Read-only Production MCP contract smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5

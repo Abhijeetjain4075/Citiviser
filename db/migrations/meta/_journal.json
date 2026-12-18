@@ -96,8 +96,22 @@
     {
       "idx": 13,
       "version": "7",
-      "when": 1796500000000,
-      "tag": "0013_mcp_production_hardening",
+      "when": 1797524989932,
+      "tag": "0013_mcp_numeric_auth_and_lock_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797528009507,
+      "tag": "0014_mcp_venue_claim_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797568453216,
+      "tag": "0015_mcp_inquiry_verified_gate",
       "breakpoints": true
     }
   ]

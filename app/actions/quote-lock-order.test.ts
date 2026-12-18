@@ -16,7 +16,7 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
 import { submitQuote } from "./booking";
 
-const caller = { uid: "host-123", email: "host@example.test", isAdmin: false, isHost: true };
+const caller = { uid: "host-123", email: "host@example.test", emailVerified: true, role: "host", isAdmin: false, isHost: true };
 const venue = {
   id: "venue-123", status: "published", ownerUid: "host-123", deletedAt: null,
 };

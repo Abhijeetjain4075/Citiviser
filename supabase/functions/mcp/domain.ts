@@ -30,11 +30,56 @@ export function isCanonicalAuthProfile(
     profile.deleted_at === null;
 }
 
+/** A host actor must be a canonical, active profile with all three host trust flags. */
+export function isVerifiedHostProfile(
+  value: unknown,
+  authUserId: string,
+): boolean {
+  if (!isCanonicalAuthProfile(value, authUserId)) return false;
+  const profile = (value as unknown[])[0] as Record<string, unknown>;
+  return profile.role === "host" &&
+    profile.is_host === true &&
+    profile.email_verified === true;
+}
+
+/** Parse a bounded INR amount stored in legacy text columns; reject locale and exponent forms. */
+export function parseMcpAmount(value: unknown): number | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  if (typeof value === "number" && !Number.isFinite(value)) return null;
+  const raw = String(value).trim();
+  if (!/^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,2})?$/.test(raw)) return null;
+  const amount = Number(raw);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) {
+    return null;
+  }
+  return Math.round(amount * 100) / 100;
+}
+
+/** Sanitize host-supplied/user-supplied display text before putting it in MCP output. */
+function isUnsafeMcpTextCodePoint(codePoint: number): boolean {
+  return codePoint <= 0x1f ||
+    (codePoint >= 0x7f && codePoint <= 0x9f) ||
+    (codePoint >= 0x202a && codePoint <= 0x202e) ||
+    (codePoint >= 0x2066 && codePoint <= 0x2069);
+}
+
+export function safeMcpText(value: unknown, maxLength = 200): string {
+  if (
+    typeof value !== "string" || !Number.isInteger(maxLength) || maxLength < 1
+  ) return "";
+  return Array.from(value)
+    .filter((character) =>
+      !isUnsafeMcpTextCodePoint(character.codePointAt(0) ?? 0)
+    )
+    .join("")
+    .trim()
+    .slice(0, maxLength);
+}
+
 function hasControlCharacters(value: string): boolean {
-  return Array.from(value).some((character) => {
-    const codePoint = character.codePointAt(0) ?? 0;
-    return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
-  });
+  return Array.from(value).some((character) =>
+    isUnsafeMcpTextCodePoint(character.codePointAt(0) ?? 0)
+  );
 }
 
 export function hasOAuthClientIdClaim(value: unknown): boolean {
