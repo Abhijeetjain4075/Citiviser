@@ -1,7 +1,4 @@
-import {
-  createConsentPageResponse,
-  handleConsentRequest,
-} from "./index.ts";
+import { createConsentPageResponse, handleConsentRequest } from "./index.ts";
 
 const validConfig = {
   projectUrl: "https://rbvwlvvnznndtrmlrxeb.supabase.co",
