@@ -33,6 +33,8 @@ BASE = {
     "accept": "application/json, text/event-stream",
     "mcp-protocol-version": PROTO,
 }
+# Supabase middleware advertises this function-local suffix route in WWW-Authenticate.
+# Verify the challenge target itself, not only a separately hard-coded metadata URL.
 EXPECTED_RESOURCE_METADATA_CHALLENGE = (
     f'resource_metadata="{MCP_URL}/oauth-protected-resource"'
 )
