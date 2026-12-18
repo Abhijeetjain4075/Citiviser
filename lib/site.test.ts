@@ -80,7 +80,7 @@ describe("getBaseUrl", () => {
     expect(() => getBaseUrl({
       NODE_ENV: "production",
       NEXT_PUBLIC_SITE_URL: "http://example.test",
-    })).toThrow(/HTTPS in production/);
+    })).toThrow(/HTTPS.*local development/);
   });
 
   it.each([
