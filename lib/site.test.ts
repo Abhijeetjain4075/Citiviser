@@ -17,6 +17,20 @@ describe("getBaseUrl", () => {
     })).toBe("https://citiviser.vercel.app");
   });
 
+  it("rejects remote HTTP origins in Vercel Preview and Production", () => {
+    expect(() => getBaseUrl({
+      NODE_ENV: "production",
+      VERCEL_ENV: "preview",
+      NEXT_PUBLIC_BASE_URL: "http://citiviser-preview.example.com",
+    })).toThrow(/HTTP is allowed only for local development/);
+
+    expect(() => getBaseUrl({
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      NEXT_PUBLIC_BASE_URL: "http://citiviser.example.com",
+    })).toThrow(/HTTP is allowed only for local development/);
+  });
+
   it("accepts an explicitly configured generated HTTPS origin only in Vercel Preview", () => {
     expect(getBaseUrl({
       NODE_ENV: "production",
