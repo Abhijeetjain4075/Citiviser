@@ -224,9 +224,10 @@ const handleWithOAuthPipeline = pipeline(
     };
     const oauthUserInfoFailure = (
       kind: "unauthorized" | "unavailable",
-    ): ToolFailure => kind === "unauthorized"
-      ? authRequired(resourceMetadataUrl)
-      : toolError("Citiviser authentication is temporarily unavailable.");
+    ): ToolFailure =>
+      kind === "unauthorized"
+        ? authRequired(resourceMetadataUrl)
+        : toolError("Citiviser authentication is temporarily unavailable.");
 
     const enforceMcpRateLimit = async (
       identity: { uid: string; clientId: string },
