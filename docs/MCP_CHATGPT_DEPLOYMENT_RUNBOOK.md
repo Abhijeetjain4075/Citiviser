@@ -186,13 +186,13 @@ The scheduled/main-branch read-only smoke compares Production with the expected 
 
 `db/migrations/0015_mcp_inquiry_verified_gate.sql` adds `v_venue.verified IS NOT TRUE` to `mcp_create_inquiry` so MCP never accepts inquiries for unverified listings. The patch is idempotent, reasserts service-role-only execute, and verifies the gate in Production. PGlite replay of 0000–0009 plus 0012–0015 passed 29 checks including rejection of an unverified listing and the request-only claim flow.
 
-## 12. Migration 0017 — resource-bound Supabase OAuth access tokens
+## 12. Migrations 0017–0018 — resource-bound Supabase OAuth access tokens
 
 Supabase's OAuth Server documentation now explicitly supports setting a third-party `aud` claim with a Custom Access Token Hook. Migration `0017_mcp_resource_audience_access_token_hook.sql` creates the exact-client allowlist and hook. Migration `0018_mcp_project_bound_oauth_resource_audience.sql` derives the resource from the signed issuer so staging and Production cannot share the wrong audience. Both are in the reviewed candidate; 0018 is applied to Free staging but not Production.
 
 Staging procedure after ledger reconciliation and backup:
 
-1. Staging already has migrations 0017 and 0018 applied in journal order on the newly created blank Free project; it is not a restored Production database.
+1. Staging already has migrations 0017 and 0018 applied in journal order on the newly created blank Free project; it is not a restored Production database. The OAuth Server currently returns 404 because it is not enabled. Enable it manually in the staging project's Dashboard → Authentication → OAuth Server (keep dynamic registration off), then rerun the public staging smoke.
 2. Register a dedicated OAuth client for the ChatGPT integration. Use the exact redirect URI provided by ChatGPT's connector flow. Prefer a public client (`token_endpoint_auth_method=none`) only if ChatGPT supports it; otherwise use a supported confidential method and store the client secret only in the ChatGPT connection UI/secret manager.
 3. Insert the exact new client ID into `public.citiviser_mcp_oauth_resource_clients` with `enabled=true`. This table starts empty; do not insert a guessed ID or wildcard.
 4. Add the same exact client ID to the Supabase Edge Function secret `MCP_ALLOWED_OAUTH_CLIENT_IDS`, e.g. JSON array `["<exact-client-id>"]`.
@@ -223,6 +223,8 @@ Do not enable `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` as a workaround. If thi
 - Reconciled the staging Drizzle ledger to 19 entries / 19 unique SHA-256 hashes, through the journal timestamp for migration 0018; IDs and sequence are aligned.
 - Verified 15/15 public tables have RLS. MCP helper/tool RPCs are `SECURITY INVOKER`, fixed empty `search_path`, and service_role-only. The OAuth hook has a fixed empty search path, is invoker-only, and only `supabase_auth_admin` has execute access; `service_role`, `anon`, and `authenticated` cannot execute it. The allowlist has zero rows.
 - Deployed MCP Edge Function v1 to staging with `verify_jwt=false` and import map enabled. The handler derives its issuer and resource identifier from the active `SUPABASE_URL`.
+- Read-only staging protocol smoke: CORS preflight, protected-resource metadata, `initialize`, initialization notification, all 21 tool descriptors, all 21 anonymous denial challenges, unsupported GET, malformed JSON and invalid JSON-RPC passed. OAuth discovery returned HTTP 404 because the Supabase OAuth 2.1 Server is disabled in staging; this is a configuration blocker, not a failing MCP transport/tool-list test.
+- Manual owner step: enable **Authentication → OAuth Server** on the staging project, keeping dynamic registration disabled. Supabase currently documents the OAuth 2.1 Server as available on all plans with no separate charge; MAU usage still counts against the project quota. Then rerun the staging smoke and verify S256, issuer, authorization/token endpoints and JWKS.
 - CI run [50281801309](https://github.com/AbhijeetJain4075/Citiviser/actions/runs/50281801309) passed production dependency audit gates, app tests/lint/typecheck/build, Deno validation, PostgreSQL 16/17 migration contracts, and full 19-migration schema replay including migration 0018 behavior. Check the current run for final browser E2E status.
 - No real OAuth client was registered, no allowlist entries or Edge secrets were configured, no Custom Access Token Hook was enabled, and no real authorization-code/refresh/revocation flow was executed. This is intentionally fail-closed.
 - Before pausing the staging project, complete available read-only verification and preserve the CI evidence. Pausing it stops its Edge Function/API until restored; it does not create a backup or replace the required encrypted off-site Production backup and tested restore.
