@@ -28,6 +28,10 @@ READ_ONLY_TOOLS = {
     "get_my_bookings", "get_my_preferences", "get_my_notifications",
     "get_host_inquiries", "get_host_bookings", "get_host_listings",
 }
+EMAIL_SCOPE_TOOLS = {
+    "request_venue_claim", "get_host_inquiries", "submit_quote",
+    "get_host_bookings", "confirm_booking", "reject_utr", "get_host_listings",
+}
 DESTRUCTIVE_TOOLS = {"submit_utr", "cancel_booking", "reject_utr"}
 BASE = {
     "accept": "application/json, text/event-stream",
@@ -159,6 +163,8 @@ def main():
             and "authorization_code" in grants
             and "refresh_token" in grants
             and "offline_access" in scopes
+            and "email" in scopes
+            and discovery.get("userinfo_endpoint") == f"{ISSUER}/oauth/userinfo"
             and "S256" in pkce
             and client_registration_supported
             and public_client_auth_supported
@@ -246,6 +252,10 @@ def main():
                         isinstance(scheme, dict)
                         and scheme.get("type") == "oauth2"
                         and {"openid", "offline_access"}.issubset(set(scheme.get("scopes", [])))
+                        and (
+                            tool.get("name") not in EMAIL_SCOPE_TOOLS
+                            or "email" in set(scheme.get("scopes", []))
+                        )
                         for scheme in tool["securitySchemes"]
                     )
                     and tool.get("annotations", {}).get("readOnlyHint")
