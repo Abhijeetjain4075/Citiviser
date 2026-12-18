@@ -14,6 +14,7 @@ import {
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
+  isVerifiedHostOwnerProfile,
   isVerifiedHostProfile,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
@@ -506,17 +507,24 @@ const handleWithOAuthPipeline = pipeline(
               if (ownerIds.length > 0) {
                 const { data: owners, error: ownersError } = await admin
                   .from("users")
-                  .select("id")
+                  .select("id,supabase_uid,deleted_at,role,is_host,email_verified")
                   .in("id", ownerIds)
                   .eq("role", "host")
                   .eq("is_host", true)
+                  .eq("email_verified", true)
                   .is("deleted_at", null);
 
                 if (ownersError || !owners) {
                   return toolError("Venue ownership could not be verified.");
                 }
 
-                const activeHostIds = new Set(owners.map((owner) => owner.id));
+                const activeHostIds = new Set(
+                  owners
+                    .filter((owner) =>
+                      isVerifiedHostOwnerProfile(owner, owner.id)
+                    )
+                    .map((owner) => owner.id),
+                );
                 for (const row of rows) {
                   if (
                     row.owner_uid === null ||
@@ -635,13 +643,18 @@ const handleWithOAuthPipeline = pipeline(
 
             const { data: owner, error: ownerError } = await admin
               .from("users")
-              .select("id")
+              .select("id,supabase_uid,deleted_at,role,is_host,email_verified")
               .eq("id", internalVenue.owner_uid)
+              .eq("supabase_uid", internalVenue.owner_uid)
               .eq("role", "host")
               .eq("is_host", true)
+              .eq("email_verified", true)
               .is("deleted_at", null)
               .maybeSingle();
-            if (ownerError || !owner) {
+            if (
+              ownerError ||
+              !isVerifiedHostOwnerProfile(owner, internalVenue.owner_uid)
+            ) {
               return toolError("Published listing not found.");
             }
 
@@ -733,14 +746,17 @@ const handleWithOAuthPipeline = pipeline(
 
             const { data: owner, error: ownerError } = await admin
               .from("users")
-              .select("id")
+              .select("id,supabase_uid,deleted_at,role,is_host,email_verified")
               .eq("id", venue.owner_uid)
+              .eq("supabase_uid", venue.owner_uid)
               .eq("role", "host")
               .eq("is_host", true)
               .eq("email_verified", true)
               .is("deleted_at", null)
               .maybeSingle();
-            if (ownerError || !owner) {
+            if (
+              ownerError || !isVerifiedHostOwnerProfile(owner, venue.owner_uid)
+            ) {
               return toolError("Published listing not found.");
             }
 
@@ -896,14 +912,17 @@ const handleWithOAuthPipeline = pipeline(
 
             const { data: owner, error: ownerError } = await admin
               .from("users")
-              .select("id")
+              .select("id,supabase_uid,deleted_at,role,is_host,email_verified")
               .eq("id", venue.owner_uid)
+              .eq("supabase_uid", venue.owner_uid)
               .eq("role", "host")
               .eq("is_host", true)
               .eq("email_verified", true)
               .is("deleted_at", null)
               .maybeSingle();
-            if (ownerError || !owner) {
+            if (
+              ownerError || !isVerifiedHostOwnerProfile(owner, venue.owner_uid)
+            ) {
               return toolError(
                 "The listing host is not currently eligible to receive an inquiry payment.",
               );
@@ -1020,13 +1039,17 @@ const handleWithOAuthPipeline = pipeline(
             }
             const { data: owner, error: ownerError } = await admin
               .from("users")
-              .select("id")
+              .select("id,supabase_uid,deleted_at,role,is_host,email_verified")
               .eq("id", venue.owner_uid)
+              .eq("supabase_uid", venue.owner_uid)
               .eq("role", "host")
               .eq("is_host", true)
+              .eq("email_verified", true)
               .is("deleted_at", null)
               .maybeSingle();
-            if (ownerError || !owner) {
+            if (
+              ownerError || !isVerifiedHostOwnerProfile(owner, venue.owner_uid)
+            ) {
               return toolError("Published listing not found.");
             }
 
