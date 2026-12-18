@@ -1,6 +1,6 @@
 # Citiviser MCP Edge Function
 
-This is the **guest/host 21-tool release** for the Citiviser ChatGPT/MCP connection (branch `feat/chatgpt-mcp-guest-host-2026-12-17`). **18 December 2026:** Edge Function version 13 is deployed to Production with `verify_jwt=false` and import map enabled; migrations 0013–0015 are applied; the live read-only smoke passes with 0 failures and 3 OAuth-discovery warnings. ChatGPT connection is still blocked by missing OAuth client/DCR configuration, unset `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app consent routes (branch preview returns 200; production returns 404), and canonical `site_url`. See [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md).
+This is the **guest/host 21-tool release** for the Citiviser ChatGPT/MCP connection (branch `feat/chatgpt-mcp-guest-host-2026-12-17`). **18 December 2026:** Edge Function version 13 is deployed to Production with `verify_jwt=false` and import map enabled; Production migrations 0013–0015 are applied; branch migration 0016 adds the canonical verified-owner gate to `mcp_create_inquiry` and is CI-tested but not yet applied to Production; the live read-only smoke passes with 0 failures and 3 OAuth-discovery warnings. ChatGPT connection is still blocked by missing OAuth client/DCR configuration, unset `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app consent routes (branch preview returns 200; production returns 404), and canonical `site_url`. See [`docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`](../../../docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md).
 
 ## Endpoint
 
@@ -63,11 +63,11 @@ deno task check
 deno task test
 ```
 
-Observed in this workspace (18 December 2026):
+Observed in CI (18 December 2026):
 
 - `npx vitest run` for migrations 0012–0015 plus OAuth consent logic: 51 passed, 0 failed.
 - `npm run type-check`: exit 0.
-- PGlite replay of 0000–0009 + 0012–0015 (production-like TEXT money columns): 29 checks passed, including unverified-listing rejection and the request-only claim flow.
+- PostgreSQL 16 full replay of 17 migrations passed, including migration 0014 request-only claim behavior, migration 0016 canonical verified-owner behavior, schema invariants and booking/venue concurrency experiments. PostgreSQL 16 and 17 migration-contract jobs passed.
 - Live `scripts/mcp_live_smoke.py`: 0 failures, 3 OAuth-discovery warnings.
 - Deno was not installed in this workspace. Earlier Deno 2.9.9 runs recorded `deno fmt`, `deno lint`, `deno check --frozen` passing and 38 unit tests passing; the new `media_test.ts` is part of branch CI.
 
@@ -80,7 +80,7 @@ npm run type-check
 
 Observed: 51 tests passed, `tsc --noEmit` exit 0.
 
-Migrations `0000`–`0009` plus `0012`–`0015` were executed in PGlite (not `0010`/`0011` because PGlite's role/privilege harness does not reproduce those Supabase-specific verification blocks). Workflow checks passed for inquiry -> quote -> UTR -> confirm -> cancel, UTR rejection and replay block, preferences, rate-limit enforcement, unverified-listing rejection, and the request-only venue claim flow. Production migrations 0013–0015 were then applied with the same SQL and verified in the live database.
+CI executes the complete committed migration chain against PostgreSQL 16 and tests migration contracts on PostgreSQL 16/17. Production has migrations 0013–0015 recorded; migration 0016 remains branch-only pending staging, backup and release approval. Workflow checks passed for inquiry -> quote -> UTR -> confirm -> cancel, UTR rejection and replay block, preferences, rate-limit enforcement, unverified-listing rejection, and the request-only venue claim flow. Production migrations 0013–0015 were then applied with the same SQL and verified in the live database.
 
 ## Verified vs. not verified
 
