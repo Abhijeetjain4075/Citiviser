@@ -45,7 +45,7 @@ jobs:
           cache: true
 
       - name: Verify the committed, exact Deno dependency graph
-        run: deno cache --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+        run: deno cache --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts oauth_userinfo.ts oauth_userinfo_test.ts protocol.ts protocol_test.ts
 
       - name: Verify committed formatting without mutating the checkout
         run: deno fmt --check index.ts domain.ts domain_test.ts media.ts media_test.ts oauth_userinfo.ts oauth_userinfo_test.ts protocol.ts protocol_test.ts
@@ -71,6 +71,8 @@ jobs:
             supabase/functions/mcp/domain_test.ts
             supabase/functions/mcp/media.ts
             supabase/functions/mcp/media_test.ts
+            supabase/functions/mcp/oauth_userinfo.ts
+            supabase/functions/mcp/oauth_userinfo_test.ts
             supabase/functions/mcp/protocol.ts
             supabase/functions/mcp/protocol_test.ts
           if-no-files-found: warn
