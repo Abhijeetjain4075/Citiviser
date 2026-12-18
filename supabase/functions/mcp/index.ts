@@ -9,7 +9,6 @@ import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import { fetchMcpVenueImage, type McpVenueImage } from "./media.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
-  resolveSupabaseMcpEndpoints,
   hasExactMcpResourceAudience,
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
@@ -21,6 +20,7 @@ import {
   type OwnInquiryRow,
   parseMcpAmount,
   parseOAuthClientIdAllowlist,
+  resolveSupabaseMcpEndpoints,
   type PublicVenueRow,
   safeMcpText,
   sha256Hex,
@@ -33,7 +33,6 @@ const {
   issuer: SUPABASE_AUTH_ISSUER,
   resourceUri: CITIVISER_MCP_RESOURCE_URI,
 } = resolveSupabaseMcpEndpoints(Deno.env.get("SUPABASE_URL"));
-
 
 const PUBLIC_VENUE_COLUMNS = [
   "id",
