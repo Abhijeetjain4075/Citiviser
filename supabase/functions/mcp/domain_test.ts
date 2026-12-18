@@ -380,7 +380,10 @@ Deno.test("public listing owner gate requires a canonical active verified host p
     isVerifiedHostOwnerProfile({ ...validOwner, is_host: false }, ownerUid),
   );
   assertFalse(
-    isVerifiedHostOwnerProfile({ ...validOwner, email_verified: false }, ownerUid),
+    isVerifiedHostOwnerProfile(
+      { ...validOwner, email_verified: false },
+      ownerUid,
+    ),
   );
   assertFalse(
     isVerifiedHostOwnerProfile(
