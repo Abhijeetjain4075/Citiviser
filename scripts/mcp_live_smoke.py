@@ -4,13 +4,16 @@ import json
 import os
 import sys
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 MCP_URL = os.environ.get(
     "CITIVISER_MCP_URL",
     "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp",
 ).rstrip("/")
-ISSUER = "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1"
+MCP_ORIGIN = f"{urlsplit(MCP_URL).scheme}://{urlsplit(MCP_URL).netloc}"
+ISSUER = f"{MCP_ORIGIN}/auth/v1"
+DISCOVERY_URL = f"{MCP_ORIGIN}/.well-known/oauth-authorization-server/auth/v1"
 PROTO = "2025-11-25"
 EXPECTED_TOOLS = {
     "search_venues", "get_venue_details", "get_venue_media", "get_guest_payment_instructions", "check_availability", "get_my_inquiries",
@@ -125,8 +128,7 @@ def main():
 
     try:
         discovery_url = (
-            "https://ckdcdelruphylesnmwjv.supabase.co/"
-            ".well-known/oauth-authorization-server/auth/v1"
+            DISCOVERY_URL
         )
         status, headers, body = http(discovery_url)
         discovery = parse(headers, body)
