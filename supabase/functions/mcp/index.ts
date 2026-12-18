@@ -9,7 +9,7 @@ import { dispatchWithOpenAIToolSecuritySchemes } from "./protocol.ts";
 import { fetchMcpVenueImage, type McpVenueImage } from "./media.ts";
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
-  CITIVISER_MCP_RESOURCE_URI,
+  resolveSupabaseMcpEndpoints,
   hasExactMcpResourceAudience,
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
@@ -28,6 +28,10 @@ import {
   toPublicVenue,
   toPublicVenueSearchResult,
 } from "./domain.ts";
+
+const { issuer: SUPABASE_AUTH_ISSUER, resourceUri: CITIVISER_MCP_RESOURCE_URI } =
+  resolveSupabaseMcpEndpoints(Deno.env.get("SUPABASE_URL"));
+
 
 const PUBLIC_VENUE_COLUMNS = [
   "id",
@@ -132,7 +136,7 @@ const handleWithOAuthPipeline = pipeline(
       : CITIVISER_MCP_RESOURCE_URI;
     const authResult = await createSupabaseContext(request, {
       auth: "user",
-      issuer: "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1",
+      issuer: SUPABASE_AUTH_ISSUER,
       audience: expectedAudience,
     });
     const userContext = authResult.data;
