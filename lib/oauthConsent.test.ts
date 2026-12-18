@@ -232,6 +232,17 @@ describe("isAllowedOAuthConsentApproval", () => {
       false,
     )).toBe(false);
   });
+
+  it("rejects registered callback URIs with query strings or fragments", () => {
+    expect(isAllowedOAuthConsentApproval(
+      "openid offline_access",
+      "https://chatgpt.com/connector/callback?tenant=1",
+    )).toBe(false);
+    expect(isAllowedOAuthConsentApproval(
+      "openid offline_access",
+      "https://chatgpt.com/connector/callback#fragment",
+    )).toBe(false);
+  });
 });
 
 describe("revokeOAuthGrantWithAccessToken", () => {
