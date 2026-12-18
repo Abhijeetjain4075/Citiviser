@@ -21,6 +21,27 @@ Deno.test("consent page is default-off and does not expose the public API key", 
   if (!body.includes("will not fetch authorization details")) {
     throw new Error("default-off state must explain that no request is fetched");
   }
+  for (const id of [
+    "status",
+    "login-panel",
+    "login-form",
+    "email",
+    "password",
+    "details-panel",
+    "client-name",
+    "redirect-uri",
+    "scope-list",
+    "raw-scope",
+    "approve",
+    "deny",
+    "decision-error",
+    "login-button",
+    "logout",
+  ]) {
+    if (!body.includes(`id="${id}"`)) {
+      throw new Error(`consent page is missing required control: ${id}`);
+    }
+  }
   if (response.headers.get("cache-control") !== "no-store, max-age=0") {
     throw new Error("consent HTML must not be cached");
   }
