@@ -367,11 +367,27 @@ Deno.test("public listing owner gate requires a canonical active verified host p
   assert(isVerifiedHostOwnerProfile(validOwner, ownerUid));
   assertFalse(isVerifiedHostOwnerProfile(null, ownerUid));
   assertFalse(isVerifiedHostOwnerProfile(validOwner, "different-owner"));
-  assertFalse(isVerifiedHostOwnerProfile({ ...validOwner, supabase_uid: "other" }, ownerUid));
-  assertFalse(isVerifiedHostOwnerProfile({ ...validOwner, role: "admin" }, ownerUid));
-  assertFalse(isVerifiedHostOwnerProfile({ ...validOwner, is_host: false }, ownerUid));
-  assertFalse(isVerifiedHostOwnerProfile({ ...validOwner, email_verified: false }, ownerUid));
-  assertFalse(isVerifiedHostOwnerProfile({ ...validOwner, deleted_at: "2026-12-18T00:00:00Z" }, ownerUid));
+  assertFalse(
+    isVerifiedHostOwnerProfile(
+      { ...validOwner, supabase_uid: "other" },
+      ownerUid,
+    ),
+  );
+  assertFalse(
+    isVerifiedHostOwnerProfile({ ...validOwner, role: "admin" }, ownerUid),
+  );
+  assertFalse(
+    isVerifiedHostOwnerProfile({ ...validOwner, is_host: false }, ownerUid),
+  );
+  assertFalse(
+    isVerifiedHostOwnerProfile({ ...validOwner, email_verified: false }, ownerUid),
+  );
+  assertFalse(
+    isVerifiedHostOwnerProfile(
+      { ...validOwner, deleted_at: "2026-12-18T00:00:00Z" },
+      ownerUid,
+    ),
+  );
 });
 
 Deno.test("MCP amount parser accepts bounded INR values without locale coercion", () => {
