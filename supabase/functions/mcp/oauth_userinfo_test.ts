@@ -14,7 +14,7 @@ Deno.test("OAuth UserInfo uses the OAuth-client endpoint and validates the subje
 
   const result = await fetchOAuthUserInfo({
     ...baseArgs,
-    fetcher: async (input, init) => {
+    fetcher: (input, init) => {
       requestedUrl = String(input);
       requestedHeaders = new Headers(init?.headers);
       return new Response(
@@ -50,7 +50,7 @@ Deno.test("OAuth UserInfo uses the OAuth-client endpoint and validates the subje
 Deno.test("OAuth UserInfo remains usable without the optional email scope", async () => {
   const result = await fetchOAuthUserInfo({
     ...baseArgs,
-    fetcher: async () =>
+    fetcher: () =>
       new Response(JSON.stringify({ sub: baseArgs.expectedSub }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -70,7 +70,7 @@ Deno.test("OAuth UserInfo remains usable without the optional email scope", asyn
 Deno.test("OAuth UserInfo rejects a subject that differs from the verified JWT", async () => {
   const result = await fetchOAuthUserInfo({
     ...baseArgs,
-    fetcher: async () =>
+    fetcher: () =>
       new Response(
         JSON.stringify({
           sub: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
@@ -87,11 +87,11 @@ Deno.test("OAuth UserInfo rejects a subject that differs from the verified JWT",
 Deno.test("OAuth UserInfo classifies authentication and service failures separately", async () => {
   const unauthorized = await fetchOAuthUserInfo({
     ...baseArgs,
-    fetcher: async () => new Response("unauthorized", { status: 401 }),
+    fetcher: () => new Response("unauthorized", { status: 401 }),
   });
   const unavailable = await fetchOAuthUserInfo({
     ...baseArgs,
-    fetcher: async () => new Response("unavailable", { status: 503 }),
+    fetcher: () => new Response("unavailable", { status: 503 }),
   });
 
   assertEquals(unauthorized, { ok: false, kind: "unauthorized" });
@@ -103,7 +103,7 @@ Deno.test("OAuth UserInfo refuses non-Supabase remote issuers before making a re
   const result = await fetchOAuthUserInfo({
     ...baseArgs,
     issuer: "https://attacker.example/auth/v1",
-    fetcher: async () => {
+    fetcher: () => {
       fetchCalled = true;
       return new Response("unexpected", { status: 200 });
     },
@@ -116,7 +116,7 @@ Deno.test("OAuth UserInfo refuses non-Supabase remote issuers before making a re
 Deno.test("OAuth UserInfo rejects malformed email claims", async () => {
   const result = await fetchOAuthUserInfo({
     ...baseArgs,
-    fetcher: async () =>
+    fetcher: () =>
       new Response(
         JSON.stringify({
           sub: baseArgs.expectedSub,
@@ -133,7 +133,7 @@ Deno.test("OAuth UserInfo rejects malformed email claims", async () => {
 Deno.test("OAuth UserInfo only marks an email verified when an email is present", async () => {
   const result = await fetchOAuthUserInfo({
     ...baseArgs,
-    fetcher: async () =>
+    fetcher: () =>
       new Response(
         JSON.stringify({
           sub: baseArgs.expectedSub,
