@@ -38,7 +38,10 @@ Deno.test("consent page is default-off and does not expose the public API key", 
   if (!nonce || !body.includes(`<script nonce="${nonce}">`)) {
     throw new Error("CSP nonce must match the only inline script");
   }
-  if (csp.includes("unsafe-inline") && csp.includes("script-src")) {
+  const scriptDirective = csp.split(";").find((directive) =>
+    directive.trim().startsWith("script-src")
+  ) ?? "";
+  if (scriptDirective.includes("unsafe-inline")) {
     throw new Error("inline script execution must not be enabled");
   }
 });
