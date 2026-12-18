@@ -36,7 +36,7 @@ describe("MCP resource audience Custom Access Token Hook migration", () => {
 
   it("uses an invoker hook with an empty search path and no browser/service access", () => {
     expect(migrationSql).toContain("SECURITY INVOKER");
-    expect(migrationSql).toContain('SET search_path = ""');
+    expect(migrationSql).toContain("SET search_path = ''");
     expect(migrationSql).toContain("FROM PUBLIC, anon, authenticated, service_role");
     expect(migrationSql).toContain("TO supabase_auth_admin");
   });
