@@ -246,8 +246,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM information_schema.tables
              WHERE table_schema = 'public'
-               AND table_name IN ('users','venues','venue_reviews','bookings','leads','blogs','notifications','error_logs','pipeline_runs','pipeline_saves','rate_limits','audit_log','moderation_logs','utr_ledger')
-          " | grep -qx '14' || { echo "::error::Replay did not create every expected table."; exit 1; }
+               AND table_name IN ('users','venues','venue_reviews','bookings','leads','blogs','notifications','error_logs','pipeline_runs','pipeline_saves','rate_limits','audit_log','moderation_logs','utr_ledger','citiviser_mcp_oauth_resource_clients')
+          " | grep -qx '15' || { echo "::error::Replay did not create every expected table."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM pg_class
