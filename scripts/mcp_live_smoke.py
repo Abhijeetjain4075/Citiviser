@@ -143,7 +143,12 @@ def main():
         registration_endpoint = discovery.get("registration_endpoint") if discovery else None
         cimd_supported = discovery.get("client_id_metadata_document_supported") is True if discovery else False
         token_auth_methods = discovery.get("token_endpoint_auth_methods_supported", []) if discovery else []
-        client_registration_supported = bool(registration_endpoint) or cimd_supported
+        allow_pre_registered_client = os.environ.get(
+            "CITIVISER_MCP_ALLOW_PRE_REGISTERED_CLIENT"
+        ) == "true"
+        client_registration_supported = (
+            bool(registration_endpoint) or cimd_supported or allow_pre_registered_client
+        )
         public_client_auth_supported = "none" in token_auth_methods
         ok = (
             status == 200 and discovery is not None
@@ -177,7 +182,10 @@ def main():
             )
         if discovery is not None:
             if not registration_endpoint and not cimd_supported:
-                report("FAIL", "Client registration", "Neither DCR nor CIMD is advertised; ChatGPT cannot auto-register this OAuth client.")
+                if allow_pre_registered_client:
+                    report("WARN", "Client registration", "Neither DCR nor CIMD is advertised; a predefined public OAuth client must be configured manually in ChatGPT.")
+                else:
+                    report("FAIL", "Client registration", "Neither DCR nor CIMD is advertised; enable DCR or configure a predefined client explicitly.")
             elif not registration_endpoint:
                 report("WARN", "DCR", "No registration_endpoint is advertised; CIMD is available.")
             elif not cimd_supported:
