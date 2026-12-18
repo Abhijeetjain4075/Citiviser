@@ -4,6 +4,49 @@ export const CITIVISER_BASE_URL = "https://citiviser.vercel.app";
 export const CITIVISER_MCP_RESOURCE_URI =
   "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
 
+/**
+ * Derive the OAuth issuer and RFC 8707 resource identifier from the active
+ * Supabase project. This prevents preview/staging deployments from validating
+ * production-issued tokens or advertising the production MCP resource.
+ */
+export function resolveSupabaseMcpEndpoints(
+  supabaseUrl: string | null | undefined,
+): { issuer: string; resourceUri: string } {
+  if (typeof supabaseUrl !== "string" || !supabaseUrl.trim()) {
+    throw new Error("SUPABASE_URL is required for the MCP resource server.");
+  }
+
+  let base: URL;
+  try {
+    base = new URL(supabaseUrl.trim());
+  } catch {
+    throw new Error("SUPABASE_URL must be an absolute URL.");
+  }
+
+  const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
+  const secureProtocol = base.protocol === "https:" ||
+    (localHost && base.protocol === "http:");
+
+  if (
+    !secureProtocol ||
+    base.username.length > 0 ||
+    base.password.length > 0 ||
+    (base.pathname !== "" && base.pathname !== "/") ||
+    base.search.length > 0 ||
+    base.hash.length > 0 ||
+    (!localHost && base.port.length > 0)
+  ) {
+    throw new Error(
+      "SUPABASE_URL must be an HTTPS project origin (HTTP is allowed only for local development).",
+    );
+  }
+
+  return {
+    issuer: `${base.origin}/auth/v1`,
+    resourceUri: `${base.origin}/functions/v1/mcp`,
+  };
+}
+
 export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "slot_locked",
   "utr_submitted",
