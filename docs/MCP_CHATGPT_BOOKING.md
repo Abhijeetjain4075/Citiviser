@@ -1,6 +1,6 @@
 # Citiviser MCP for ChatGPT — implementation RFC
 
-**Status (18 December 2026):** The 21-tool MCP Edge Function version 13 is deployed and live-verified for unauthenticated discovery/transport, with migrations 0013–0015 applied and production RPC guards verified. The live read-only smoke passes with 0 failures and 3 OAuth-discovery warnings. **Not yet connectable from ChatGPT:** no reviewed OAuth client/DCR is configured, `MCP_ALLOWED_OAUTH_CLIENT_IDS` is unset, and `/oauth/consent` plus `/settings/connections` return 200 only on the branch preview deployment, not on the main Production app. No authenticated tool call has been executed. See `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`.
+**Status (18 December 2026):** The 21-tool MCP Edge Function version 13 is deployed and live-verified for unauthenticated discovery/transport, with Production migrations 0013–0015 applied and production RPC guards verified. Branch migration 0016 adds canonical verified-host ownership validation to `mcp_create_inquiry`; full PostgreSQL CI replay and behavior tests pass, but 0016 is not applied to Production. The live read-only smoke passes with 0 failures and 3 OAuth-discovery warnings. **Not yet connectable from ChatGPT:** no reviewed OAuth client/DCR is configured, `MCP_ALLOWED_OAUTH_CLIENT_IDS` is unset, and `/oauth/consent` plus `/settings/connections` return 200 only on the branch preview deployment, not on the main Production app. No authenticated tool call has been executed. See `docs/MCP_CHATGPT_DEPLOYMENT_RUNBOOK.md`.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
 **Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (Production serves Supabase Edge Function version 13, the 21-tool release with OAuth client allowlist and exact audience gates; authenticated ChatGPT use remains blocked by missing OAuth client configuration and Production consent routes)
 
@@ -205,7 +205,7 @@ The 21st tool, `request_venue_claim`, mirrors only the claimant-submission half 
 ## 18 December 2026 production deployment update
 
 - Edge Function `mcp` version 13 is ACTIVE with 21 tools, `verify_jwt=false`, and import map enabled.
-- Migrations 0013, 0014, and 0015 are applied to Production and recorded in migration history; all nine MCP/helper RPCs are `SECURITY INVOKER`, service-role-only, with expected guards.
+- Migrations 0013, 0014, and 0015 are applied to Production and recorded in migration history. Branch-only migration 0016 is CI-tested but not applied to Production; all nine MCP/helper RPCs are `SECURITY INVOKER`, service-role-only, with expected guards.
 - Live read-only smoke: 0 failures; warnings only for missing DCR, missing CIMD, and plain PKCE advertised alongside S256.
 - Preview deployment of commit `858cd20` serves `/oauth/consent` and `/settings/connections` (HTTP 200); the main Production app still returns 404 for both.
 - Still required before ChatGPT can connect: reviewed OAuth client/DCR, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app deployment of the consent routes, canonical `site_url`, identity crosswalk and inventory fixes, approval flag enablement after tests, and authenticated guest/host acceptance.
