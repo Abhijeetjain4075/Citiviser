@@ -65,11 +65,11 @@ deno task test
 
 Observed in CI (18 December 2026):
 
-- `npx vitest run` for migrations 0012–0015 plus OAuth consent logic: 51 passed, 0 failed.
+- Latest full application validation runs unit/coverage tests, lint, TypeScript and production build; the exact run for the current code commit is linked in PR #131. Migration test coverage includes 0012–0017.
 - `npm run type-check`: exit 0.
-- PostgreSQL 16 full replay of 18 migrations is under current CI validation, including migration 0014 request-only claim behavior, migration 0016 canonical verified-owner behavior, migration 0017 resource-audience hook behavior, schema invariants and booking/venue concurrency experiments. PostgreSQL 16 and 17 migration-contract jobs are part of required CI.
+- PostgreSQL 16 full replay of 18 migrations passed, including migration 0014 request-only claim behavior, migration 0016 canonical verified-owner behavior, migration 0017 resource-audience hook behavior, schema invariants and booking/venue concurrency experiments. PostgreSQL 16 and 17 migration-contract jobs passed.
 - Live `scripts/mcp_live_smoke.py`: 0 failures, 3 OAuth-discovery warnings.
-- Deno was not installed in this workspace. Earlier Deno 2.9.9 runs recorded `deno fmt`, `deno lint`, `deno check --frozen` passing and 38 unit tests passing; the new `media_test.ts` is part of branch CI.
+- The dedicated GitHub Actions MCP Edge workflow provisions Deno and passes frozen dependency validation, formatting, lint, type-check and Deno unit tests. Do not substitute local tool availability for the branch CI result.
 
 From the repository root:
 
@@ -80,7 +80,7 @@ npm run type-check
 
 Observed: 51 tests passed, `tsc --noEmit` exit 0.
 
-CI executes the complete committed migration chain against PostgreSQL 16 and tests migration contracts on PostgreSQL 16/17. Production has migrations 0013–0015 recorded; migrations 0016–0017 remain branch-only pending staging, backup, Auth Hook validation and release approval. Workflow checks passed for inquiry -> quote -> UTR -> confirm -> cancel, UTR rejection and replay block, preferences, rate-limit enforcement, unverified-listing rejection, and the request-only venue claim flow. Production migrations 0013–0015 were then applied with the same SQL and verified in the live database.
+CI executes the complete committed migration chain against PostgreSQL 16 and tests migration contracts on PostgreSQL 16/17. Production has migrations 0013–0015 recorded; migrations 0016–0017 remain branch-only pending staging, backup, Auth Hook validation and release approval. Workflow checks passed for inquiry -> quote -> UTR -> confirm -> cancel, UTR rejection and replay block, preferences, rate-limit enforcement, unverified-listing rejection, and the request-only venue claim flow. Production migrations 0013–0015 were applied with the same SQL and verified in the live database. Branch migrations 0016–0017 are not deployed; 0017 requires staging Auth Hook enablement and real OAuth initial/refresh token validation.
 
 ## Verified vs. not verified
 
@@ -94,7 +94,7 @@ Not verified here:
 
 - Production migrations 0013–0015 and Edge Function version 13 were deployed and unauthenticated smoke-tested on 18 December 2026, but no authenticated MCP tool call was made.
 - No real ChatGPT OAuth authorization-code flow, consent approve/deny, token inspection, refresh rotation, revocation, or live write action was executed.
-- No OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS` secret, or Production app deployment of the consent routes was made.
+- No OAuth client registration, `MCP_ALLOWED_OAUTH_CLIENT_IDS` secret, Custom Access Token Hook enablement, or Production app deployment of the consent routes was made.
 - Production recovery/backup, identity crosswalk, verified inventory, and Stay date integrity remain owner/platform prerequisites described in the audit and runbook.
 
 ## Branch-only migration 0017: resource-bound OAuth audience
