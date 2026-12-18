@@ -372,8 +372,8 @@ const handleWithOAuthPipeline = pipeline(
     > => {
       const auth = await resolveActor();
       if (!auth.ok) return auth;
-      const verifiedAuthEmail = auth.actor.authUser.email?.trim().toLowerCase() ??
-        "";
+      const verifiedAuthEmail =
+        auth.actor.authUser.email?.trim().toLowerCase() ?? "";
       const profileEmail = auth.actor.email.trim().toLowerCase();
       if (
         !auth.actor.verifiedHost ||
@@ -1296,8 +1296,8 @@ const handleWithOAuthPipeline = pipeline(
             // Supabase OAuth UserInfo is authoritative for email confirmation.
             // Require the verified Auth email to match the canonical profile
             // email; never claim a listing with a stale or mismatched address.
-            const verifiedEmail = auth.actor.authUser.email?.trim().toLowerCase() ??
-              "";
+            const verifiedEmail =
+              auth.actor.authUser.email?.trim().toLowerCase() ?? "";
             const profileEmail = auth.actor.email.trim().toLowerCase();
             if (
               !auth.actor.authUser.email_verified ||
