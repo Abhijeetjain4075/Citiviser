@@ -49,7 +49,10 @@ export function safeNextPath(value: string | null | undefined): string {
  *   • a generated deployment host, an insecure non-loopback origin, or an
  *     unparsable value falls back to the canonical production origin.
  */
-export function resolveAuthOrigin(raw?: string | null): string {
+export function resolveAuthOrigin(
+  raw?: string | null,
+  allowGeneratedPreviewHost = false,
+): string {
   const value = (raw ?? "").trim();
   if (!value) return CANONICAL_PRODUCTION_ORIGIN;
 
@@ -71,7 +74,9 @@ export function resolveAuthOrigin(raw?: string | null): string {
     return LOOPBACK_HOSTNAMES.has(hostname) ? parsed.origin : CANONICAL_PRODUCTION_ORIGIN;
   }
   if (parsed.protocol !== "https:") return CANONICAL_PRODUCTION_ORIGIN;
-  if (isGeneratedDeploymentHost(hostname)) return CANONICAL_PRODUCTION_ORIGIN;
+  if (isGeneratedDeploymentHost(hostname) && !allowGeneratedPreviewHost) {
+    return CANONICAL_PRODUCTION_ORIGIN;
+  }
   return parsed.origin;
 }
 
