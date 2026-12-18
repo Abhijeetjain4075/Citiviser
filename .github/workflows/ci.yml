@@ -241,7 +241,7 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM drizzle.__drizzle_migrations
-          " | grep -qx '18' || { echo "::error::Expected 18 applied migrations."; exit 1; }
+          " | grep -qx '19' || { echo "::error::Expected 19 applied migrations."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM information_schema.tables
@@ -280,7 +280,7 @@ jobs:
               done
             done
           done
-          echo "Schema replay complete: 18 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present."
+          echo "Schema replay complete: 19 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present."
       - name: Database-backed schema invariants
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
@@ -293,7 +293,7 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0016_mcp_inquiry_verified_owner_behavior.sql
-      - name: Exercise the MCP resource-audience token hook
+      - name: Exercise the project-bound MCP resource-audience token hook
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0017_mcp_oauth_resource_audience_behavior.sql
