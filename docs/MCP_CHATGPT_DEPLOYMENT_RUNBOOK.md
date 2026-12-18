@@ -1,17 +1,17 @@
 # Citiviser ChatGPT/MCP deployment runbook
 
-**Candidate:** branch `feat/chatgpt-mcp-guest-host-2026-12-17`  
+**Candidate:** PR #132, branch `fix/mcp-env-bound-resource-2026-12-18`, head `3b96cfe3e2b7add7a99bab6e1c8391f9eb4d8643`  
 **Endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`  
-**Status (18 December 2026):** Production Edge Function v14 (21 tools) remains active; Production migrations 0013–0017 are applied and its Drizzle ledger is reconciled through 0017 (18 verified rows). Free staging project `Citiviser-Free-Staging` (`rbvwlvvnznndtrmlrxeb`, Mumbai) has the 19-migration schema through 0018, a 19-row Drizzle ledger, and active MCP Edge Function v1. PR #132 adds project-derived MCP issuer/resource handling and migration 0018. CI Deno, PostgreSQL 16/17 migration contracts, full 19-migration replay, and OAuth hook behavior pass; browser E2E status must be checked in the latest run. Production remains blocked for authenticated ChatGPT use: no reviewed OAuth client, no allowlisted client ID, no real authorization/refresh/revocation test, and production consent/site URL setup remains to be completed. Staging is a blank-schema validation project, not a production restore.
+**Verified status (18 December 2026):** Production Edge Function v14 (21 tools) is active; migrations 0013–0017 are applied and the Drizzle ledger has 18 verified entries through 0017. Free staging project `Citiviser-Free-Staging` (`rbvwlvvnznndtrmlrxeb`, Mumbai) has migrations 0000–0018, 19 unique Drizzle hashes, and active MCP Edge Function v2. PR #132 head `3b96cfe3` passes all six CI jobs, including the full Playwright E2E suite, PG16/17 migration contracts and full 19-migration replay. The staging live MCP smoke reports zero failures and three explicit OAuth-discovery warnings: OAuth Server disabled, no DCR, no CIMD. Staging is a blank schema replay, not a Production restore. The remaining blockers are a public staging consent surface (Vercel Preview SSO is enabled), OAuth Server/client setup and real OAuth acceptance, a verified Production backup/restore, and the current ChatGPT plan limitation.
 
 This runbook covers the owner-only steps that cannot be completed from the source workspace. Do not skip staging or backups.
 
 ## 0. Prerequisites and go/no-go
 
-The Production Edge Function and migrations 0013–0017 are already deployed. Staging has the full schema through migration 0018 and a staging Edge Function deployment. Migration 0018 remains staging-only and must pass final CI/E2E and real OAuth validation before Production release; the remaining gates below still block authenticated ChatGPT use. Do not enable OAuth approvals until all of these are true:
+Production Edge Function v14 and migrations 0013–0017 are deployed. Staging has migrations 0000–0018 and Edge Function v2. Migration 0018 remains staging-only. CI and the browser E2E suite have passed, but the actual OAuth authorization/refresh/revocation flow has not been tested because the staging OAuth Server is off and the Vercel Preview deployment is SSO-protected. Do not enable OAuth approvals until all of these are true:
 
 - Encrypted off-site database and asset backups exist, and an isolated restore has been tested (`R06_1_PRODUCTION_ROLLOUT_AND_ROLLBACK_PLAN.md`).
-- Production migration history is reconciled across both ledgers. The Drizzle ledger currently stops at migration 0006, while Supabase migration history records 0007–0015 (including multiple 0012 revisions and an 0014/0015 retry order). Do not run `npm run db:migrate` against Production until this split history is reconciled.
+- Production migration history is reconciled through 0017: the Drizzle ledger has 18 distinct, verified hashes and its sequence is aligned. Do not replay historical migrations. Migration 0018 is a new forward migration and remains staging-only pending backup/restore, OAuth tests and separate Production approval.
 - The canonical identity crosswalk is clean: every active host/guest profile that will use MCP has exactly one active row with `id = supabase_uid`. The Edge Function and every new RPC fail closed otherwise.
 - At least one real, published, verified, active-host-owned listing exists for meaningful catalogue tests.
 - A reviewed OAuth client path exists for ChatGPT (pre-registered client or enabled DCR/CIMD), and the app routes `/oauth/consent` and `/settings/connections` are ready to deploy.
@@ -38,7 +38,7 @@ Required reconciliation procedure:
 3. For every journal entry from 0007 onward, compare the exact migration SQL with the actual schema, indexes, grants, RLS policies, functions and data invariants. A Supabase history row alone is not proof that the corresponding Drizzle migration file ran byte-for-byte.
 4. For migrations proven applied, calculate the SHA-256 from the exact repository file and reconcile the Drizzle row with the exact journal `when` value, after independent review. Do not fabricate hashes or timestamps.
 5. For migrations proven absent, apply them on staging in journal order and verify them before considering Production.
-6. The ledger is now aligned through 0017. The new staging project is a blank schema replay environment, not a restore of Production. Migration 0018 was applied there and verified through PostgreSQL 16 schema replay and hook behavior tests.
+6. The Production ledger is aligned through 0017. The new Free staging project is a blank schema replay environment, not a restore of Production. Migration 0018 was applied there and verified through PostgreSQL 16 schema replay and hook behavior tests.
 
 Migration 0016 adds a canonical, active, email-verified host-owner requirement to `mcp_create_inquiry`; migration 0017 creates the optional Custom Access Token Hook and empty-by-default exact client allowlist; migration 0018 derives the resource audience from the token's signed Supabase issuer. Migrations 0016 and 0017 are applied to Production; migration 0018 is staging-only. Do not apply 0018 to Production until a verified backup/restore and real OAuth initial/refresh tests are complete.
 
@@ -160,7 +160,7 @@ Add the connector in ChatGPT with URL `https://ckdcdelruphylesnmwjv.supabase.co/
 
 ## 8. Additional 0013 migration gate — mandatory before release
 
-Migration 0013_mcp_numeric_auth_and_lock_order.sql is new and has NOT been applied to Production. It must first be applied to a disposable/staging database whose schema and live RPC definitions match the target. Its exact-source patches intentionally raise an exception if any target function text differs. Verify all of the following before production rollout:
+Migration `0013_mcp_numeric_auth_and_lock_order.sql` was applied to Production on 18 December 2026 and is included in the current validated baseline. Its exact-source patch tests passed in the current CI replay. The following checks describe the behavior that remains covered by regression tests and must be rerun if this migration is changed:
 
 1. Inspect pg_get_functiondef for mcp_submit_utr, mcp_cancel_booking, mcp_submit_quote, mcp_confirm_booking and mcp_reject_utr against the patch anchors. Do not edit migration 0012 or mark it as applied to bypass a mismatch.
 2. Execute a guest UTR submission with synthetic host quote and booking records using valid text amounts; test malformed, exponent, comma-separated, negative, zero, over-precision and over-limit amount strings.
@@ -169,7 +169,7 @@ Migration 0013_mcp_numeric_auth_and_lock_order.sql is new and has NOT been appli
 5. Verify helper privileges: only service_role may execute it; PUBLIC, anon and authenticated must be denied.
 6. Re-run app booking integration tests and the migration contract suite, then perform a restore/rollback rehearsal.
 
-The migration is a Drizzle-journal entry only on this branch until deployed in order. Production stays on the previous migration state until a separate reviewed production rollout.
+Migration 0013 is applied and recorded in Production. Migration 0018 is the only new migration in this PR and remains staging-only until the OAuth and backup gates pass.
 
 
 ## 9. Additional 0014 venue-claim request gate — mandatory before release
@@ -179,7 +179,7 @@ Migration `0014_mcp_venue_claim_requests.sql` and tool `request_venue_claim` add
 
 ## Production smoke activation gate
 
-The scheduled/main-branch read-only smoke compares Production with the expected 21-tool contract. Production now runs the 21-tool Edge Function version 13 and the live smoke passes when run manually. The GitHub Actions `live-smoke` job still runs only when the repository variable `CITIVISER_MCP_PRODUCTION_SMOKE_ENABLED=true` is set; the variable has not been set from this workspace. This is separate from the Vercel consent flag `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED` (unset/false) and the Supabase secret `MCP_ALLOWED_OAUTH_CLIENT_IDS` (unset).
+The scheduled/main-branch read-only smoke compares Production with the expected 21-tool contract. Production runs Edge Function v14. The live production smoke has previously passed; the scheduled GitHub Actions `live-smoke` job remains skipped unless the repository variable `CITIVISER_MCP_PRODUCTION_SMOKE_ENABLED=true` is set. This is separate from the Vercel consent flag `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED=false` and the Supabase Edge secret `MCP_ALLOWED_OAUTH_CLIENT_IDS`, which remains unset.
 
 
 ## 10. Migration 0015 inquiry verified gate — applied 18 December 2026
@@ -206,12 +206,12 @@ Do not enable `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` as a workaround. If thi
 
 ## 11. Observed 18 December 2026 deployment state
 
-- Supabase Edge Function `mcp` version 13: ACTIVE, `verify_jwt=false`, `import_map=true` (`deno.json`).
+- Supabase Production Edge Function `mcp` version 14: ACTIVE, `verify_jwt=false`, import map enabled. Staging Edge Function `mcp` version 2: ACTIVE, `verify_jwt=false`, project-bound issuer/resource derivation.
 - Live smoke: 0 failures; 3 warnings: no `registration_endpoint` (DCR), no `client_id_metadata_document_supported` (CIMD), plain PKCE advertised alongside S256.
-- Production migrations applied and tracked: `0013_mcp_numeric_auth_and_lock_order`, `0015_mcp_inquiry_verified_gate`, `0014_mcp_venue_claim_requests_retry` (the rollout name for migration 0014).
+- Production migrations applied and tracked through `0017`: `0013_mcp_numeric_auth_and_lock_order`, `0014_mcp_venue_claim_requests` (applied under retry rollout name), `0015_mcp_inquiry_verified_gate`, `0016_mcp_inquiry_verified_owner_gate`, `0017_mcp_resource_audience_access_token_hook`.
 - Production RPC verification: all nine `mcp_*` / `citiviser_mcp_parse_amount` functions are `SECURITY INVOKER`, deny anon/authenticated execute, allow service_role execute, and include the expected guards.
-- Vercel: branch preview deployment of `858cd20` serves `/oauth/consent` and `/settings/connections` with HTTP 200; `https://citiviser.vercel.app` still returns 404 for both. The branch is 107 commits ahead of `main` (`499880e`) and 0 behind.
-- Supabase auth config: `oauth_server_enabled=true`, `oauth_server_allow_dynamic_registration=false`, `oauth_server_authorization_path="/oauth/consent"`, `site_url=https://citiviser-abhijeet-jains-projects-6ef9200f.vercel.app/` (redirects to `citiviser.vercel.app`). `auth.oauth_clients` and `auth.oauth_consents` were empty; `MCP_ALLOWED_OAUTH_CLIENT_IDS` is not set.
+- Vercel: Production deployment from merge commit `9ed410296f697d8681e8d9ed9501485a65ba5534` is READY and the consent/connections routes were previously verified HTTP 200. Project-level SSO protection is enabled for all Preview deployments, so the staging Preview consent URL is not publicly reachable. The latest PR head does not have a new Vercel build: the Vercel Free daily deployment API quota was exhausted (HTTP 402); no billing/security settings were changed.
+- OAuth configuration: staging OAuth discovery currently returns HTTP 404 because its Supabase OAuth 2.1 Server is disabled. The Production Vercel approval flag is false in all targets; no reviewed ChatGPT client ID or `MCP_ALLOWED_OAUTH_CLIENT_IDS` value is registered. The historical Production `site_url` snapshot above is not treated as current until rechecked in the dashboard.
 - Production data blockers remain: 0 venues; only 2 of 13 active profiles are canonical `id = supabase_uid`; 0 canonical active hosts. Authenticated catalogue/booking acceptance requires staging data or owner-approved data reconciliation.
 
 
@@ -225,6 +225,16 @@ Do not enable `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` as a workaround. If thi
 - Deployed MCP Edge Function v1 to staging with `verify_jwt=false` and import map enabled. The handler derives its issuer and resource identifier from the active `SUPABASE_URL`.
 - Read-only staging protocol smoke: CORS preflight, protected-resource metadata, `initialize`, initialization notification, all 21 tool descriptors, all 21 anonymous denial challenges, unsupported GET, malformed JSON and invalid JSON-RPC passed. OAuth discovery returned HTTP 404 because the Supabase OAuth 2.1 Server is disabled in staging; this is a configuration blocker, not a failing MCP transport/tool-list test.
 - Manual owner step: enable **Authentication → OAuth Server** on the staging project, keeping dynamic registration disabled. Supabase currently documents the OAuth 2.1 Server as available on all plans with no separate charge; MAU usage still counts against the project quota. Then rerun the staging smoke and verify S256, issuer, authorization/token endpoints and JWKS.
-- CI run [50281801309](https://github.com/AbhijeetJain4075/Citiviser/actions/runs/50281801309) passed production dependency audit gates, app tests/lint/typecheck/build, Deno validation, PostgreSQL 16/17 migration contracts, and full 19-migration schema replay including migration 0018 behavior. Check the current run for final browser E2E status.
+- CI run [50284761392](https://github.com/AbhijeetJain4075/Citiviser/actions/runs/50284761392) passed all six jobs, including Playwright E2E; MCP workflow [50284761264](https://github.com/AbhijeetJain4075/Citiviser/actions/runs/50284761264) passed Deno validation and staging live protocol smoke. The smoke had 0 failures and 3 warnings (OAuth Server off, no DCR, no CIMD).
 - No real OAuth client was registered, no allowlist entries or Edge secrets were configured, no Custom Access Token Hook was enabled, and no real authorization-code/refresh/revocation flow was executed. This is intentionally fail-closed.
 - Before pausing the staging project, complete available read-only verification and preserve the CI evidence. Pausing it stops its Edge Function/API until restored; it does not create a backup or replace the required encrypted off-site Production backup and tested restore.
+
+
+## 14. Current environment and access blockers — 18 December 2026
+
+- Staging OAuth Server: HTTP 404 at the OAuth metadata endpoint. In Supabase Dashboard for `Citiviser-Free-Staging` (`rbvwlvvnznndtrmlrxeb`), enable **Authentication → OAuth Server** and keep dynamic client registration disabled. Set the authorization path to `/oauth/consent`. The feature is documented as free during beta on all Supabase plans; MAU usage still counts against project quota.
+- Preview callback limitation: Vercel project SSO protection is enabled for `deploymentType=preview`. OAuth providers cannot send an unauthenticated user through that protected Preview consent page. Do not disable SSO project-wide or expose a bypass token. A publicly reachable, isolated staging consent deployment/domain is required before real authorization tests.
+- Vercel deployment quota: the Vercel API returned HTTP 402 `api-deployments-free-per-day` after more than 100 deployment operations in the daily window. The latest PR head therefore has no corresponding Vercel build. Do not retry deployment through another route or enable billing to bypass the limit; wait for the normal free quota to reset.
+- Production remains fail-closed: `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED=false`; no reviewed client is in the resource allowlist; migration 0018 remains staging-only. Do not enable the consent feature flag or apply migration 0018 to Production yet.
+- ChatGPT plan limitation: this account is on Free. The custom remote MCP connector flow is not available on this plan; use an eligible workspace/web client for eventual ChatGPT connector acceptance, or validate with an independent MCP client. The server itself remains independently testable.
+- Production data readiness is separate from protocol readiness: there are no published venues, no canonical active host crosswalk, and no guest/host booking fixtures. Business-flow acceptance must use a deliberately prepared staging dataset after identity mapping; do not fabricate Production records to make tests pass.
