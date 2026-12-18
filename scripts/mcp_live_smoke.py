@@ -180,7 +180,10 @@ def main():
                 f"registration_endpoint={bool(registration_endpoint)}; "
                 f"CIMD={cimd_supported}; token_auth_methods={token_auth_methods}",
             )
-        if discovery is not None:
+        # When OAuth is explicitly expected to be disabled, the 404 body may
+        # still be JSON (for example, a gateway error object). Do not interpret
+        # that body as authorization-server metadata or fail registration checks.
+        if discovery is not None and not expected_disabled:
             if not registration_endpoint and not cimd_supported:
                 if allow_pre_registered_client:
                     report("WARN", "Client registration", "Neither DCR nor CIMD is advertised; a predefined public OAuth client must be configured manually in ChatGPT.")
