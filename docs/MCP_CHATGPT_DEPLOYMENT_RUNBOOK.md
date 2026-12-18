@@ -2,19 +2,21 @@
 
 **Candidate:** branch `feat/chatgpt-mcp-guest-host-2026-12-17`  
 **Endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`  
-**Status (18 December 2026):** Edge Function version 13 (21 tools) deployed; migrations 0013–0015 applied to Production; branch migration 0016 adds the canonical verified-owner gate for MCP inquiry creation, is CI-tested, and is not yet applied to Production; live read-only smoke passes (0 failures, 3 OAuth-discovery warnings). Still blocked for ChatGPT use by OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app consent routes (currently 404; branch preview returns 200), and canonical `site_url`. See section 10.
+**Status (18 December 2026):** Edge Function version 13 (21 tools) deployed; migrations 0013–0015 applied to Production; branch migrations 0016 and 0017 are CI-tested but not applied to Production: 0016 adds the canonical verified-owner gate for MCP inquiry creation; 0017 adds a client-scoped Supabase Custom Access Token Hook for exact MCP resource-audience tokens; live read-only smoke passes (0 failures, 3 OAuth-discovery warnings). Still blocked for ChatGPT use by OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app consent routes (currently 404; branch preview returns 200), and canonical `site_url`. See section 10.
 
 This runbook covers the owner-only steps that cannot be completed from the source workspace. Do not skip staging or backups.
 
 ## 0. Prerequisites and go/no-go
 
-The Edge Function and migrations 0013–0015 are already deployed. Migration 0016 is a branch-only forward migration and must first be reviewed and applied to staging; the remaining gates below still block authenticated ChatGPT use. Do not enable OAuth approvals until all of these are true:
+The Edge Function and migrations 0013–0015 are already deployed. Migrations 0016 and 0017 are branch-only forward migrations and must first be reviewed and applied to staging; the remaining gates below still block authenticated ChatGPT use. Do not enable OAuth approvals until all of these are true:
 
 - Encrypted off-site database and asset backups exist, and an isolated restore has been tested (`R06_1_PRODUCTION_ROLLOUT_AND_ROLLBACK_PLAN.md`).
 - Production migration history is reconciled across both ledgers. The Drizzle ledger currently stops at migration 0006, while Supabase migration history records 0007–0015 (including multiple 0012 revisions and an 0014/0015 retry order). Do not run `npm run db:migrate` against Production until this split history is reconciled.
 - The canonical identity crosswalk is clean: every active host/guest profile that will use MCP has exactly one active row with `id = supabase_uid`. The Edge Function and every new RPC fail closed otherwise.
 - At least one real, published, verified, active-host-owned listing exists for meaningful catalogue tests.
 - A reviewed OAuth client path exists for ChatGPT (pre-registered client or enabled DCR/CIMD), and the app routes `/oauth/consent` and `/settings/connections` are ready to deploy.
+- Before approving a ChatGPT OAuth request, inspect `getAuthorizationDetails().scope`. Supabase advertises `phone` as a supported OIDC scope, and OpenAI documents that ChatGPT requests advertised OIDC scopes by default. Citiviser's consent policy intentionally rejects `phone` to avoid unnecessary phone-number disclosure. If the actual staged request includes `phone`, do not enable approval or silently allow it; escalate for an explicit data-sharing decision or a compatible identity-provider/scopes solution.
+
 - The OpenAI plan/workspace supports the custom connector and write permissions you intend to offer.
 - You have a maintenance window and the ability to roll back both the Edge Function and the Next.js deployment.
 
@@ -35,9 +37,9 @@ Required reconciliation procedure:
 3. For every journal entry from 0007 onward, compare the exact migration SQL with the actual schema, indexes, grants, RLS policies, functions and data invariants. A Supabase history row alone is not proof that the corresponding Drizzle migration file ran byte-for-byte.
 4. For migrations proven applied, calculate the SHA-256 from the exact repository file and reconcile the Drizzle row with the exact journal `when` value, after independent review. Do not fabricate hashes or timestamps.
 5. For migrations proven absent, apply them on staging in journal order and verify them before considering Production.
-6. Only after the Drizzle ledger is aligned and a second dry/replay verification shows no pending historical migrations should migration 0016 be considered for staging/Production release.
+6. Only after the Drizzle ledger is aligned and a second dry/replay verification shows no pending historical migrations should migrations 0016–0017 be considered for staging/Production release.
 
-Migration 0016 is branch-only. It adds a canonical, active, email-verified host-owner requirement to `mcp_create_inquiry`; its PostgreSQL replay and behavior test pass in CI, but it has not been applied to Production.
+Migrations 0016–0017 are branch-only. Migration 0016 adds a canonical, active, email-verified host-owner requirement to `mcp_create_inquiry`. Migration 0017 adds the optional Custom Access Token Hook and an empty-by-default OAuth client allowlist that changes `aud` only for enabled exact client IDs. Both have PostgreSQL replay and behavior tests in CI; neither has been applied to Production.
 
 ## 1. Verify the candidate locally
 
@@ -91,7 +93,7 @@ Deploy `supabase/functions/mcp` to the Supabase project (`ckdcdelruphylesnmwjv`)
 Set the required project secret **in the Supabase dashboard or with the owner's CLI** (never commit it):
 
 - `MCP_ALLOWED_OAUTH_CLIENT_IDS`: JSON array of exact reviewed OAuth client IDs, for example `["<reviewed-chatgpt-client-id>"]`. Missing, empty, malformed, or non-array value disables every protected tool. Do not use wildcards or put user IDs here.
-- `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE`: leave unset or `false` unless an actual reviewed Supabase OAuth token has been observed with `aud=authenticated` and resource-bound tokens are unavailable. Any temporary exception needs an owner and expiry date.
+- `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE`: leave unset or `false`. Do not use this as the normal OAuth compatibility fix. Migration 0017 provides a client-specific resource-audience hook instead.
 
 The Next.js consent UI uses a separate **Vercel environment variable**, not a Supabase Edge secret:
 
@@ -102,7 +104,7 @@ Audience handling:
 - Default (recommended): exact MCP resource audience required. The token `aud` must equal `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` exactly (single audience or one-element array).
 - Only if the real Supabase OAuth access token is observed to use `aud = authenticated` and resource-bound tokens are not available, set `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true` as a temporary exception. With the client allowlist and issuer checks still active, generic website session tokens remain rejected unless they also carry an allowlisted `client_id`. Record this exception with an owner and expiry date, and remove it when resource-bound tokens work.
 
-After deployment, verify in an unauthenticated check:
+After deploying the Edge Function and applying the approved migrations, verify in an unauthenticated check:
 
 - `GET {MCP_URL}/oauth-protected-resource` returns the MCP resource and Supabase Auth issuer.
 - `POST {MCP_URL}` initialize and tools/list succeed and list 21 tools with top-level `securitySchemes`.
