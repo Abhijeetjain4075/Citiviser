@@ -45,7 +45,7 @@ CI uses Deno 2.9.8, a committed frozen lockfile, formatting, lint, type checks, 
 
 ## Production blockers
 
-1. Supabase Production discovery advertises Authorization Code + refresh tokens and offline_access, but currently advertises neither registration_endpoint nor client_id_metadata_document_supported; it advertises both S256 and plain PKCE. PR #99 adds /oauth/consent and /settings/connections to the app review branch, but those routes are not yet part of deployed Production main. The Supabase OAuth authorization path and a ChatGPT-compatible client-registration method must be explicitly configured and verified.
+1. Supabase Production discovery advertises Authorization Code + refresh tokens and offline_access, but currently advertises neither registration_endpoint nor client_id_metadata_document_supported; it advertises both S256 and plain PKCE. The OAuth consent and connected-app routes are present in the integration candidate source; verify the latest Vercel deployment and run an end-to-end Auth redirect test before marking those pages live. The Supabase OAuth authorization path and a ChatGPT-compatible client-registration method must be explicitly configured and verified.
 2. Issue #23 identity crosswalk is ambiguous (12 profiles, one distinct Supabase UID, one duplicate group, 11 mismatches). Do not enable any write action until it is reconciled with a reviewed one-to-one mapping.
 3. Issue #26/#87: reconcile migration 0007 vs source history, effective grants and constraints; create encrypted off-site DB + Cloudinary asset backup and prove an isolated restore first.
 4. Issue #28: durable inquiry notification/outbox semantics must be implemented before a booking-request action is offered.
