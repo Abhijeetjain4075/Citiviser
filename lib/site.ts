@@ -34,8 +34,11 @@ function normalizeOrigin(value: string, label: string, production: boolean): str
   if (!["https:", "http:"].includes(parsed.protocol)) {
     throw new Error("[site] " + label + " must use HTTPS (HTTP is allowed only for local development).");
   }
-  if (production && parsed.protocol !== "https:") {
-    throw new Error("[site] " + label + " must use HTTPS in production.");
+  const loopbackHost = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(
+    parsed.hostname.toLowerCase(),
+  );
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && !production && loopbackHost)) {
+    throw new Error("[site] " + label + " must use HTTPS (HTTP is allowed only for local development).");
   }
   if (!parsed.hostname || parsed.username || parsed.password) {
     throw new Error("[site] " + label + " must not contain credentials and must include a hostname.");
