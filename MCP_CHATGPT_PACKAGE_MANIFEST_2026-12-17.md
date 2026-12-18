@@ -15,12 +15,15 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 - `db/migrations/0013_mcp_numeric_auth_and_lock_order.sql` — bounded numeric parsing, verified-host SQL gates and venue → lead → booking lock-order hardening.
 - `db/migrations/0014_mcp_venue_claim_requests.sql` — request-only legal-owner venue claim workflow; administrator evidence review remains separate.
 - `db/migrations/0015_mcp_inquiry_verified_gate.sql` — idempotent verified-listing gate on `mcp_create_inquiry`.
+- `db/migrations/0016_mcp_inquiry_verified_owner_gate.sql` — canonical, active and email-verified host-owner gate for inquiry creation (branch-only).
+- `db/migrations/0017_mcp_resource_audience_access_token_hook.sql` — empty-by-default exact OAuth client allowlist and Custom Access Token Hook that binds only enabled MCP clients to the exact MCP `aud` (branch-only).
 - `db/migrations/0016_mcp_inquiry_verified_owner_gate.sql` — canonical active and email-verified host-owner gate for `mcp_create_inquiry`; branch-only.
 - `db/migrations/0017_mcp_resource_audience_access_token_hook.sql` — exact OAuth client allowlist and Supabase Custom Access Token Hook that changes only the `aud` claim for explicitly enabled MCP clients; branch-only and disabled by default.
 - `tests/migrations/0016_mcp_inquiry_verified_owner_behavior.sql` and `tests/migrations/0017_mcp_oauth_resource_audience_behavior.sql` — PostgreSQL behavior tests for the verified-owner gate and client-scoped resource audience hook.
 - `db/migrations/0012_mcp_rate_limit_and_actions.test.ts`, `0013_mcp_numeric_auth_and_lock_order.test.ts`, `0014_mcp_venue_claim_requests.test.ts`, and `0015_mcp_inquiry_verified_gate.test.ts` — migration contract tests.
 - `tests/migrations/0014_mcp_venue_claim_request_behavior.sql` — PostgreSQL test proving a request does not transfer ownership or allow a duplicate pending claim.
-- `db/migrations/meta/_journal.json` — migration registrations 0012 through 0015.
+- `tests/migrations/0016_mcp_inquiry_verified_owner_behavior.sql` and `tests/migrations/0017_mcp_oauth_resource_audience_behavior.sql` — PostgreSQL behavior tests for verified listing owners and client-scoped resource-audience tokens.
+- `db/migrations/meta/_journal.json` — migration registrations 0012 through 0017.
 - `app/oauth/consent/` and `app/settings/connections/` — OAuth consent and connected-app management UI.
 - `lib/oauthConsent.ts` and `lib/oauthConsent.test.ts` — OAuth consent helpers and tests.
 - `components/ConnectionBanner.tsx` — connection status/revocation banner.
@@ -40,7 +43,7 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 
 - Edge Function `mcp` version 13 is ACTIVE with 21 tools; public discovery, initialize, tools/list, anonymous OAuth challenges, and transport rejection checks pass.
 - Production migrations 0013, 0014, and 0015 are applied; all MCP RPCs are verified as `SECURITY INVOKER`, service-role-only, with the expected amount/host/lock-order/verified-listing gates.
-- The branch preview deployment serves `/oauth/consent` and `/settings/connections` with HTTP 200.
+- The branch preview contains `/oauth/consent` and `/settings/connections`, but unauthenticated checks redirect to Vercel SSO/login; public preview availability is not established. Production routes still return HTTP 404.
 
 ## Still not done
 
