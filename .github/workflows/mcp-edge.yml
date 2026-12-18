@@ -102,4 +102,5 @@ jobs:
       - name: Verify staging OAuth discovery, protocol, tool schemas and anonymous denials
         env:
           CITIVISER_MCP_URL: https://rbvwlvvnznndtrmlrxeb.supabase.co/functions/v1/mcp
+          CITIVISER_MCP_EXPECT_OAUTH_SERVER_DISABLED: "true"
         run: python3 scripts/mcp_live_smoke.py
