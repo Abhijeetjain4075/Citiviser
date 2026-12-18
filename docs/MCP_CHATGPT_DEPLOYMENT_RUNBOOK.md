@@ -2,13 +2,13 @@
 
 **Candidate:** branch `feat/chatgpt-mcp-guest-host-2026-12-17`  
 **Endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`  
-**Status (18 December 2026):** Edge Function version 13 (21 tools) deployed; migrations 0013–0015 applied to Production; live read-only smoke passes (0 failures, 3 OAuth-discovery warnings). Still blocked for ChatGPT use by OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app consent routes (currently 404; branch preview returns 200), and canonical `site_url`. See section 10.
+**Status (18 December 2026):** Edge Function version 13 (21 tools) deployed; migrations 0013–0015 applied to Production; branch migration 0016 adds the canonical verified-owner gate for MCP inquiry creation, is CI-tested, and is not yet applied to Production; live read-only smoke passes (0 failures, 3 OAuth-discovery warnings). Still blocked for ChatGPT use by OAuth client/DCR configuration, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app consent routes (currently 404; branch preview returns 200), and canonical `site_url`. See section 10.
 
 This runbook covers the owner-only steps that cannot be completed from the source workspace. Do not skip staging or backups.
 
 ## 0. Prerequisites and go/no-go
 
-The Edge Function and migrations 0013–0015 are already deployed; the remaining gates below still block authenticated ChatGPT use. Do not enable OAuth approvals until all of these are true:
+The Edge Function and migrations 0013–0015 are already deployed. Migration 0016 is a branch-only forward migration and must first be reviewed and applied to staging; the remaining gates below still block authenticated ChatGPT use. Do not enable OAuth approvals until all of these are true:
 
 - Encrypted off-site database and asset backups exist, and an isolated restore has been tested (`R06_1_PRODUCTION_ROLLOUT_AND_ROLLBACK_PLAN.md`).
 - Production migration history is reconciled. The 17 December audit found Production at `0007` while source had later migrations; reconcile `0007`–`0011` before applying `0012`.
@@ -37,7 +37,7 @@ Do not use earlier historical test counts as release evidence. The current featu
 
 ## 2. Stage the database migration
 
-Migrations `0012`–`0015` are applied to Production (0013–0015 on 18 December 2026). For a fresh environment, apply `db/migrations/0012_mcp_rate_limit_and_actions.sql` first after confirming `_journal.json` ordering, then 0013, 0014, and 0015. The original 0012 instructions follow for reference.
+Migrations `0012`–`0015` are applied to Production (0013–0015 on 18 December 2026). Migration `0016_mcp_inquiry_verified_owner_gate.sql` is present on the feature branch only and is not applied to Production. For a fresh environment, apply `db/migrations/0012_mcp_rate_limit_and_actions.sql` first after confirming `_journal.json` ordering, then 0013, 0014, 0015, and 0016. For the existing Production project, test 0016 in an isolated staging clone and take a verified backup before any Production application. The original 0012 instructions follow for reference.
 
 This migration:
 
