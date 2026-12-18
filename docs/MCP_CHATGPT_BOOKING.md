@@ -1,6 +1,6 @@
-**Current release status (18 December 2026):** Production Supabase Edge Function `mcp` version 14 is active and exposes 21 tools. Production migrations 0013–0017 are applied; the Drizzle ledger is reconciled through 0017 with 18 verified entries. A new Free staging project in Mumbai has migrations 0000–0018, a 19-entry Drizzle ledger, and MCP Edge Function v1 active. Migration 0018 adds project-bound OAuth audience derivation and is not yet applied to Production. PR #132 Deno, migration-contract, schema-replay, SQL behavior and browser E2E checks passed in run 50281801309. A new live staging smoke confirmed MCP transport/tool discovery and anonymous denial, but OAuth discovery is HTTP 404 until the staging OAuth Server is enabled.
+**Current release status (18 December 2026):** Production Supabase Edge Function `mcp` version 14 is active and exposes 21 tools. Production migrations 0013–0017 are applied; the Drizzle ledger is reconciled through 0017 with 18 verified entries. A new Free staging project in Mumbai has migrations 0000–0018, a 19-entry Drizzle ledger, and MCP Edge Function v1 active. Migration 0018 adds project-bound OAuth audience derivation and is not yet applied to Production. PR #132 Deno, migration-contract, schema-replay, SQL behavior and browser E2E checks passed in run 50284761392; staging live smoke passed in run 50284761264. A new live staging smoke confirmed MCP transport/tool discovery and anonymous denial, but OAuth discovery is HTTP 404 until the staging OAuth Server is enabled.
 
-**ChatGPT is not connected yet.** Production `/oauth/consent` and `/settings/connections` return HTTP 404; the preview routes are protected by Vercel SSO. Supabase OAuth discovery is reachable, but the OAuth client/consent/authorization tables are empty, there is no DCR registration endpoint or CIMD support, and `MCP_ALLOWED_OAUTH_CLIENT_IDS` has not been configured. No authenticated ChatGPT OAuth flow or tool action has been executed.
+**ChatGPT is not connected yet.** Production `/oauth/consent` and `/settings/connections` were verified HTTP 200 on the current production deployment, but consent approval remains disabled. Preview routes are protected by Vercel SSO, so the branch-specific staging callback is not publicly reachable. Supabase OAuth discovery is reachable, but the OAuth client/consent/authorization tables are empty, there is no DCR registration endpoint or CIMD support, and `MCP_ALLOWED_OAUTH_CLIENT_IDS` has not been configured. No authenticated ChatGPT OAuth flow or tool action has been executed.
 
 **OAuth audience design:** Supabase's default OAuth access tokens use `aud=authenticated`, whereas Citiviser's MCP server requires the exact project-specific MCP resource URI. Migration 0017 adds an empty-by-default client allowlist and hook; migration 0018 derives the audience from the signed Supabase issuer so staging and Production resolve to their own resource URIs. Normal website sessions and unlisted clients keep their original audience. The staging hook remains disabled and the allowlist empty; do not enable the generic audience fallback.
 
@@ -12,7 +12,7 @@
 
 The remainder of this RFC contains original design requirements and historical implementation notes. Where it conflicts with the current status block above or the deployment runbook, the current deployment evidence and runbook take precedence.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
-**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (Production serves Supabase Edge Function version 13, the 21-tool release with OAuth client allowlist and exact audience gates; authenticated ChatGPT use remains blocked by missing OAuth client configuration and Production consent routes)
+**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (Production serves Supabase Edge Function version 14, the 21-tool release with OAuth client allowlist and exact audience gates; authenticated ChatGPT use remains blocked by missing OAuth client configuration and Production consent routes)
 
 ## Product contract
 
@@ -27,7 +27,7 @@ A successful `create_inquiry` is **not a reservation or payment**. The existing 
 5. Guest submits the UTR on Citiviser.
 6. Host verifies the transfer against the host's bank statement and confirms the booking.
 
-The current candidate supports inquiry creation, request-only venue-claim submission, quote submission, guest UTR submission, eligible cancellation and host confirmation/rejection after manual bank-statement review. It never initiates, holds, transfers or independently verifies money, and it does not perform automated refunds. Production Edge Function version 13 currently registers all 21 MCP tools, but ChatGPT has not completed OAuth authorization and no authenticated operation has been executed.
+The current candidate supports inquiry creation, request-only venue-claim submission, quote submission, guest UTR submission, eligible cancellation and host confirmation/rejection after manual bank-statement review. It never initiates, holds, transfers or independently verifies money, and it does not perform automated refunds. Production Edge Function version 14 currently registers all 21 MCP tools, but ChatGPT has not completed OAuth authorization and no authenticated operation has been executed.
 
 ## Runtime architecture
 
@@ -214,8 +214,11 @@ The 21st tool, `request_venue_claim`, mirrors only the claimant-submission half 
 
 ## 18 December 2026 production deployment update
 
-- Edge Function `mcp` version 13 is ACTIVE with 21 tools, `verify_jwt=false`, and import map enabled.
-- Migrations 0013, 0014, and 0015 are applied to Production and recorded in migration history. Branch-only migration 0016 is CI-tested but not applied to Production; all nine MCP/helper RPCs are `SECURITY INVOKER`, service-role-only, with expected guards.
+- Production Edge Function `mcp` version 14 is ACTIVE with 21 tools; staging Edge Function v2 is ACTIVE with the project-bound resource resolver. Both use `verify_jwt=false` and the import map is enabled.
+- Production migrations 0013–0017 are applied and its Drizzle ledger is reconciled through 0017 (18 unique verified entries). Migration 0018 is applied only to Free staging. All MCP/helper RPCs remain `SECURITY INVOKER`, fixed empty `search_path`, and service-role-only; the OAuth hook is separately restricted to `supabase_auth_admin`.
 - Live read-only smoke: 0 failures; warnings only for missing DCR, missing CIMD, and plain PKCE advertised alongside S256.
 - Preview deployment of commit `858cd20` serves `/oauth/consent` and `/settings/connections` (HTTP 200); the main Production app still returns 404 for both.
 - Still required before ChatGPT can connect: reviewed OAuth client/DCR, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, Production app deployment of the consent routes, canonical `site_url`, identity crosswalk and inventory fixes, approval flag enablement after tests, and authenticated guest/host acceptance.
+
+
+**Current staging OAuth blockers:** OAuth Server is disabled in the Free staging project (metadata HTTP 404). Vercel Preview deployments are SSO-protected, and the latest branch commit has no new Vercel build because the Free daily deployment API quota was reached. Production consent approval remains off and no client ID is allowlisted. See the current runbook addenda before attempting an OAuth test.
