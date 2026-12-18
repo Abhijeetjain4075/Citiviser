@@ -18,6 +18,7 @@ DECLARE
   v_unlisted jsonb;
   v_disabled jsonb;
   v_no_client jsonb;
+  v_password_with_client jsonb;
   v_resource text :=
     'https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp';
 BEGIN
@@ -101,6 +102,22 @@ BEGIN
   );
   IF v_no_client->'claims'->>'aud' IS DISTINCT FROM 'authenticated' THEN
     RAISE EXCEPTION '0017 changed the audience for a normal website sign-in';
+  END IF;
+
+  -- A non-OAuth method must keep the original audience even if a client_id
+  -- value is present in its claims.
+  v_password_with_client := public.citiviser_mcp_access_token_hook(
+    jsonb_build_object(
+      'authentication_method', 'password',
+      'claims', jsonb_build_object(
+        'aud', 'authenticated',
+        'sub', '00000000-0000-0000-0000-000000000003',
+        'client_id', 'citiviser-test-mcp-client-enabled'
+      )
+    )
+  );
+  IF v_password_with_client->'claims'->>'aud' IS DISTINCT FROM 'authenticated' THEN
+    RAISE EXCEPTION '0017 changed the audience for a non-OAuth method carrying client_id';
   END IF;
 END
 $test$;
