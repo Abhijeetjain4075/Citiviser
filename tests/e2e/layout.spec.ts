@@ -10,7 +10,7 @@ const SCROLL_BY = 900;
 
 async function headerTop(page: import("@playwright/test").Page) {
   return page.evaluate(() => {
-    const header = document.querySelector("header");
+    const header = document.querySelector('header[role="banner"]');
     return header ? Math.round(header.getBoundingClientRect().top) : null;
   });
 }
@@ -19,7 +19,7 @@ for (const path of ["/", "/venues"]) {
   test(`the navbar stays pinned to the viewport on ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(path, { waitUntil: "domcontentloaded" });
-    await expect(page.locator("header")).toBeVisible();
+    await expect(page.getByRole("banner")).toBeVisible();
 
     // `scroll-behavior: smooth` is on <html>, so this must be instant or the
     // measurement races the animation.
@@ -36,7 +36,7 @@ for (const path of ["/", "/venues"]) {
     // And it has an opaque-ish background, so content scrolling underneath is
     // not read through it (the `bg-white/97` dead-class bug).
     const background = await page.evaluate(() => {
-      const header = document.querySelector("header");
+      const header = document.querySelector('header[role="banner"]');
       return header ? getComputedStyle(header).backgroundColor : "";
     });
     expect(background).not.toBe("rgba(0, 0, 0, 0)");
@@ -52,7 +52,7 @@ test("the category bar sticks directly under the navbar", async ({ page }) => {
   // The seeded fixture is too short to scroll the bar up to its offset, so a
   // spacer is appended: this asserts the sticky mechanics, not the fixture size.
   const pinned = await page.evaluate(async () => {
-    const header = document.querySelector("header");
+    const header = document.querySelector('header[role="banner"]');
     const category = document.querySelector('[aria-label="Venue category filter"]');
     if (!header || !category) return null;
     const spacer = document.createElement("div");
@@ -86,7 +86,7 @@ test("the modal layer sits above the floating assistant and the header", async (
   await page.goto("/", { waitUntil: "domcontentloaded" });
   // The navbar streams in behind a Suspense boundary; measure the real header,
   // not the placeholder that precedes it.
-  await page.locator("header").waitFor({ state: "attached" });
+  await page.getByRole("banner").waitFor({ state: "attached" });
   const layers = await page.evaluate(() => {
     const z = (selector: string) => {
       const element = document.querySelector(selector);
