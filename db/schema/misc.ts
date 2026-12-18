@@ -134,6 +134,22 @@ export const rateLimits = pgTable("rate_limits", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Owner-managed client allowlist used by the Supabase Custom Access Token Hook.
+ * Only enabled OAuth clients receive the Citiviser MCP resource audience.
+ * Keep this table inaccessible to browser roles and the Edge service role.
+ */
+export const citiviserMcpOauthResourceClients = pgTable(
+  "citiviser_mcp_oauth_resource_clients",
+  {
+    clientId: text("client_id").primaryKey(),
+    enabled: boolean("enabled").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+
 export const pipelineSaves = pgTable(
   "pipeline_saves",
   {
