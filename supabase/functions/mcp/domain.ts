@@ -30,16 +30,33 @@ export function isCanonicalAuthProfile(
     profile.deleted_at === null;
 }
 
-/** A host actor must be a canonical, active profile with all three host trust flags. */
+/** A listing owner must be a canonical, active profile with all host trust flags. */
+export function isVerifiedHostOwnerProfile(
+  value: unknown,
+  ownerUid: string,
+): boolean {
+  if (
+    !ownerUid || !value || typeof value !== "object" || Array.isArray(value)
+  ) return false;
+  const profile = value as Record<string, unknown>;
+  return profile.id === ownerUid &&
+    profile.supabase_uid === ownerUid &&
+    profile.deleted_at === null &&
+    profile.role === "host" &&
+    profile.is_host === true &&
+    profile.email_verified === true;
+}
+
+/** An authenticated host actor must have one canonical, active verified profile. */
 export function isVerifiedHostProfile(
   value: unknown,
   authUserId: string,
 ): boolean {
   if (!isCanonicalAuthProfile(value, authUserId)) return false;
-  const profile = (value as unknown[])[0] as Record<string, unknown>;
-  return profile.role === "host" &&
-    profile.is_host === true &&
-    profile.email_verified === true;
+  return isVerifiedHostOwnerProfile(
+    (value as unknown[])[0],
+    authUserId,
+  );
 }
 
 /** Parse a bounded INR amount stored in legacy text columns; reject locale and exponent forms. */
