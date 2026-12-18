@@ -29,8 +29,10 @@ import {
   toPublicVenueSearchResult,
 } from "./domain.ts";
 
-const { issuer: SUPABASE_AUTH_ISSUER, resourceUri: CITIVISER_MCP_RESOURCE_URI } =
-  resolveSupabaseMcpEndpoints(Deno.env.get("SUPABASE_URL"));
+const {
+  issuer: SUPABASE_AUTH_ISSUER,
+  resourceUri: CITIVISER_MCP_RESOURCE_URI,
+} = resolveSupabaseMcpEndpoints(Deno.env.get("SUPABASE_URL"));
 
 
 const PUBLIC_VENUE_COLUMNS = [
