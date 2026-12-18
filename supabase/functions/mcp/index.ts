@@ -507,7 +507,9 @@ const handleWithOAuthPipeline = pipeline(
               if (ownerIds.length > 0) {
                 const { data: owners, error: ownersError } = await admin
                   .from("users")
-                  .select("id,supabase_uid,deleted_at,role,is_host,email_verified")
+                  .select(
+                    "id,supabase_uid,deleted_at,role,is_host,email_verified",
+                  )
                   .in("id", ownerIds)
                   .eq("role", "host")
                   .eq("is_host", true)
