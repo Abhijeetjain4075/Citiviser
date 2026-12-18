@@ -1,5 +1,5 @@
 // db/repo/bookings.ts — Bookings + leads data access
-import { and, desc, eq, isNull, sql, inArray, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, sql, inArray, type SQL } from "drizzle-orm";
 import type { BookingStatus, LeadStatus } from "@/types";
 import { getDb, dbAtomic } from "../client";
 import { bookings, leads, venues, pipelineSaves, utrLedger } from "../schema";
@@ -12,6 +12,9 @@ import {
   BookingPolicyError,
 } from "@/lib/bookingStateMachine";
 import { auditTx, type AuditActor } from "@/lib/audit";
+
+// Active statuses used by conflict checks and parent-first workflows.
+const ACTIVE_BOOKING_STATUSES = ["slot_locked", "utr_submitted", "confirmed"] as const;
 
 // ────────────────────────────────────────────────────────────────────────
 // Leads
@@ -209,7 +212,8 @@ export async function updateBookingUTR(bookingId: string, utr: string) {
  * Administrator booking status change. Uses the centralized state machine
  * (lib/bookingStateMachine.ts): an administrator may only cancel an active
  * booking, with a recorded reason and mandatory audit row in the same
- * transaction. Lock order: booking → utr_ledger → lead.
+ * transaction. Lock order: venue -> lead (when present) -> booking ->
+ * utr_ledger, matching the host and guest booking workflows.
  */
 export async function updateBookingStatus(
   bookingId: string,
@@ -221,6 +225,41 @@ export async function updateBookingStatus(
     throw new BookingPolicyError("A reason is required to change a booking status.");
   }
   return dbAtomic(async (tx) => {
+    // Read the immutable parent pointers without locking, then apply the
+    // global parent-first lock order shared with host UTR/quote flows:
+    // venue -> lead (when present) -> booking -> utr_ledger.
+    const pointerRows = await tx
+      .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+    if (pointerRows.length === 0) {
+      throw new BookingPolicyError("Booking not found.");
+    }
+    const pointer = pointerRows[0];
+
+    const venueRows = await tx
+      .select({ id: venues.id })
+      .from(venues)
+      .where(eq(venues.id, pointer.venueId))
+      .limit(1)
+      .for("update");
+    if (venueRows.length === 0) {
+      throw new BookingPolicyError("Booking venue not found.");
+    }
+
+    if (pointer.leadId) {
+      const leadLockRows = await tx
+        .select({ id: leads.id })
+        .from(leads)
+        .where(eq(leads.id, pointer.leadId))
+        .limit(1)
+        .for("update");
+      if (leadLockRows.length === 0) {
+        throw new BookingPolicyError("Booking inquiry not found.");
+      }
+    }
+
     const rows = await tx
       .select()
       .from(bookings)
@@ -230,6 +269,9 @@ export async function updateBookingStatus(
     const booking = rows[0];
     if (!booking || booking.deletedAt) {
       throw new BookingPolicyError("Booking not found.");
+    }
+    if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+      throw new BookingPolicyError("Booking changed during this request. Please retry.");
     }
 
     assertAdminBookingTransition(booking.status, status);
@@ -257,10 +299,23 @@ export async function updateBookingStatus(
     }
 
     if (booking.leadId) {
-      await tx
-        .update(leads)
-        .set({ status: "cancelled", updatedAt: now })
-        .where(eq(leads.id, booking.leadId));
+      // Reconcile the lead only when no other active booking remains.
+      const otherActiveRows = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(and(
+          eq(bookings.leadId, booking.leadId),
+          ne(bookings.id, bookingId),
+          inArray(bookings.status, [...ACTIVE_BOOKING_STATUSES]),
+          isNull(bookings.deletedAt),
+        ))
+        .limit(1);
+      if (otherActiveRows.length === 0) {
+        await tx
+          .update(leads)
+          .set({ status: "cancelled", updatedAt: now })
+          .where(eq(leads.id, booking.leadId));
+      }
     }
 
     await auditTx(tx, {
@@ -341,7 +396,9 @@ export async function getLeadById(id: string) {
  * Administrator booking value edit. Financial terms are immutable once any
  * payment evidence exists (UTR submitted, ledger row, verified receipt) or
  * once the booking left the initial slot_locked state (F-046).
- * Lock order: booking → utr_ledger. Mandatory audit in the same transaction.
+ * Lock order: venue -> lead (when present) -> booking -> utr_ledger, matching
+ * the host and guest booking workflows. Mandatory audit in the same
+ * transaction.
  */
 export async function updateBookingAmount(
   bookingId: string,
@@ -360,6 +417,41 @@ export async function updateBookingAmount(
   }
 
   return dbAtomic(async (tx) => {
+    // Read the immutable parent pointers without locking, then apply the
+    // global parent-first lock order shared with host UTR/quote flows:
+    // venue -> lead (when present) -> booking -> utr_ledger.
+    const pointerRows = await tx
+      .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+    if (pointerRows.length === 0) {
+      throw new BookingPolicyError("Booking not found.");
+    }
+    const pointer = pointerRows[0];
+
+    const venueRows = await tx
+      .select({ id: venues.id })
+      .from(venues)
+      .where(eq(venues.id, pointer.venueId))
+      .limit(1)
+      .for("update");
+    if (venueRows.length === 0) {
+      throw new BookingPolicyError("Booking venue not found.");
+    }
+
+    if (pointer.leadId) {
+      const leadLockRows = await tx
+        .select({ id: leads.id })
+        .from(leads)
+        .where(eq(leads.id, pointer.leadId))
+        .limit(1)
+        .for("update");
+      if (leadLockRows.length === 0) {
+        throw new BookingPolicyError("Booking inquiry not found.");
+      }
+    }
+
     const rows = await tx
       .select()
       .from(bookings)
@@ -368,6 +460,9 @@ export async function updateBookingAmount(
       .for("update");
     const booking = rows[0];
     if (!booking) throw new BookingPolicyError("Booking not found.");
+    if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+      throw new BookingPolicyError("Booking changed during this request. Please retry.");
+    }
     if (!canEditBookingAmount(booking)) {
       throw new BookingPolicyError(
         "Booking amount can only be edited before any payment evidence is submitted.",
@@ -428,14 +523,49 @@ export async function updateBookingAmount(
  * - Only a pristine slot_locked booking with no UTR evidence is physically
  *   deleted.
  * - An associated lead is reconciled in the same transaction so an archived
- *   booking never leaves a lead stuck in pending_utr (F-045).
- * - Lock order: booking → utr_ledger → lead (matches host reject/cancel/confirm).
+ *   booking never leaves a lead stuck in pending_utr (F-045). The lead is
+ *   reconciled only when no other active booking remains for that lead.
+ * - Lock order: venue -> lead (when present) -> booking -> utr_ledger,
+ *   matching host reject/cancel/confirm.
  */
 export async function hardDeleteBooking(
   id: string,
   options: { actor?: AuditActor; reason?: string } = {},
 ) {
   return dbAtomic(async (tx) => {
+    // Read the immutable parent pointers without locking, then apply the
+    // global parent-first lock order shared with host UTR/quote flows:
+    // venue -> lead (when present) -> booking -> utr_ledger.
+    const pointerRows = await tx
+      .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+      .from(bookings)
+      .where(eq(bookings.id, id))
+      .limit(1);
+    if (pointerRows.length === 0) return;
+    const pointer = pointerRows[0];
+
+    const venueRows = await tx
+      .select({ id: venues.id })
+      .from(venues)
+      .where(eq(venues.id, pointer.venueId))
+      .limit(1)
+      .for("update");
+    if (venueRows.length === 0) {
+      throw new BookingPolicyError("Booking venue not found.");
+    }
+
+    if (pointer.leadId) {
+      const leadLockRows = await tx
+        .select({ id: leads.id })
+        .from(leads)
+        .where(eq(leads.id, pointer.leadId))
+        .limit(1)
+        .for("update");
+      if (leadLockRows.length === 0) {
+        throw new BookingPolicyError("Booking inquiry not found.");
+      }
+    }
+
     const bookingRows = await tx
       .select()
       .from(bookings)
@@ -444,6 +574,9 @@ export async function hardDeleteBooking(
       .for("update");
     const booking = bookingRows[0];
     if (!booking || booking.deletedAt) return;
+    if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+      throw new BookingPolicyError("Booking changed during this request. Please retry.");
+    }
 
     const ledgerRows = await tx
       .select({ utr: utrLedger.utr })
@@ -469,10 +602,23 @@ export async function hardDeleteBooking(
         .set({ deletedAt: now, updatedAt: now })
         .where(eq(bookings.id, id));
       if (booking.leadId) {
-        await tx
-          .update(leads)
-          .set({ status: "archived", updatedAt: now })
-          .where(eq(leads.id, booking.leadId));
+        // Reconcile the lead only when no other active booking remains.
+        const otherActiveRows = await tx
+          .select({ id: bookings.id })
+          .from(bookings)
+          .where(and(
+            eq(bookings.leadId, booking.leadId),
+            ne(bookings.id, id),
+            inArray(bookings.status, [...ACTIVE_BOOKING_STATUSES]),
+            isNull(bookings.deletedAt),
+          ))
+          .limit(1);
+        if (otherActiveRows.length === 0) {
+          await tx
+            .update(leads)
+            .set({ status: "archived", updatedAt: now })
+            .where(eq(leads.id, booking.leadId));
+        }
       }
       await auditTx(tx, {
         actor: options.actor ?? {},
@@ -492,10 +638,23 @@ export async function hardDeleteBooking(
     // ON DELETE SET NULL and is handled by the database.
     await tx.delete(bookings).where(eq(bookings.id, id));
     if (booking.leadId) {
-      await tx
-        .update(leads)
-        .set({ status: "quoted", updatedAt: now })
-        .where(and(eq(leads.id, booking.leadId), eq(leads.status, "pending_utr")));
+      // Reconcile the lead only when no other active booking remains.
+      const otherActiveRows = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(and(
+          eq(bookings.leadId, booking.leadId),
+          ne(bookings.id, id),
+          inArray(bookings.status, [...ACTIVE_BOOKING_STATUSES]),
+          isNull(bookings.deletedAt),
+        ))
+        .limit(1);
+      if (otherActiveRows.length === 0) {
+        await tx
+          .update(leads)
+          .set({ status: "quoted", updatedAt: now })
+          .where(and(eq(leads.id, booking.leadId), eq(leads.status, "pending_utr")));
+      }
     }
     await auditTx(tx, {
       actor: options.actor ?? {},
