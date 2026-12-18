@@ -111,6 +111,7 @@ jobs:
           import json
           import urllib.request
 
+          failures = []
           for project_ref in (
               "ckdcdelruphylesnmwjv",
               "rbvwlvvnznndtrmlrxeb",
@@ -138,12 +139,19 @@ jobs:
                       f"signing_key_count={len(keys)}; asymmetric_oidc_ready={bool(asymmetric)}"
                   )
                   if not asymmetric:
-                      print(
-                          f"::warning:: {project_ref} has no published RS256/ES256 signing key. "
-                          "Supabase requires asymmetric signing for the openid ID-token flow."
+                      failures.append(
+                          f"{project_ref} has no published RS256/ES256 signing key; "
+                          "Supabase requires asymmetric signing for openid ID tokens."
                       )
               except Exception as error:
-                  print(f"::warning:: {project_ref}: JWKS inspection failed: {type(error).__name__}")
+                  failures.append(
+                      f"{project_ref} JWKS inspection failed: {type(error).__name__}"
+                  )
+
+          for failure in failures:
+              print(f"::error:: {failure}")
+          if failures:
+              raise SystemExit(1)
           PY
 
       - name: Verify staging OAuth discovery, protocol, tool schemas and anonymous denials
