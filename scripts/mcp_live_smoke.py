@@ -146,7 +146,18 @@ def main():
             and "offline_access" in scopes
             and "S256" in pkce
         )
-        check("OAuth discovery baseline", ok, f"HTTP {status}; grants={grants}; PKCE={pkce}")
+        expected_disabled = (
+            status == 404
+            and os.environ.get("CITIVISER_MCP_EXPECT_OAUTH_SERVER_DISABLED") == "true"
+        )
+        if expected_disabled:
+            report(
+                "WARN",
+                "OAuth discovery baseline",
+                "HTTP 404; expected until the staging OAuth 2.1 Server is enabled in the Supabase dashboard.",
+            )
+        else:
+            check("OAuth discovery baseline", ok, f"HTTP {status}; grants={grants}; PKCE={pkce}")
         if discovery is not None:
             if not discovery.get("registration_endpoint"):
                 report("WARN", "DCR", "No registration_endpoint is advertised.")
