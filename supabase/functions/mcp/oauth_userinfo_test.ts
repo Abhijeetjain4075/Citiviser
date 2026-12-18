@@ -32,7 +32,10 @@ Deno.test("OAuth UserInfo uses the OAuth-client endpoint and validates the subje
     requestedUrl,
     "https://rbvwlvvnznndtrmlrxeb.supabase.co/auth/v1/oauth/userinfo",
   );
-  assertEquals(requestedHeaders?.get("authorization"), "Bearer test-access-token");
+  assertEquals(
+    requestedHeaders?.get("authorization"),
+    "Bearer test-access-token",
+  );
   assertEquals(requestedHeaders?.get("apikey"), "sb_publishable_test");
   assertEquals(result, {
     ok: true,
@@ -75,7 +78,7 @@ Deno.test("OAuth UserInfo rejects a subject that differs from the verified JWT",
           email_verified: true,
         }),
         { status: 200 },
-        ),
+      ),
   });
 
   assertEquals(result, { ok: false, kind: "unauthorized" });
