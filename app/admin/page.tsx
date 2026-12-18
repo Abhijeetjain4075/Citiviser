@@ -17,13 +17,24 @@ import {
   Megaphone, MapPin, type LucideIcon
 } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
-import { sql } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { eq, isNull, sql } from "drizzle-orm";
+import { getDb, dbAtomic } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
 import { createBlog, hardDeleteBlog } from "@/db/repo/blogs";
-import { createVenue, updateVenue, hardDeleteVenue } from "@/db/repo/venues";
+import { createVenue, hardDeleteVenue } from "@/db/repo/venues";
 import { updateBookingStatus, updateBookingAmount, hardDeleteBooking } from "@/db/repo/bookings";
+import { auditTx } from "@/lib/audit";
+import { BookingPolicyError } from "@/lib/bookingStateMachine";
+import { uploadToCloudinarySignedServer } from "@/lib/cloudinaryServer";
 import type { VenueCategory, BlogCategory } from "@/types";
+
+/** Safe, user-facing validation error for privileged admin forms. */
+class AdminInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AdminInputError";
+  }
+}
 
 export const dynamic = "force-dynamic";
 
@@ -61,9 +72,9 @@ async function getGodModeData(): Promise<AdminData> {
     // (Order by createdAt desc; a full table scan with LIMIT is fine for the
     // admin dashboard at this size; for >100k rows we'd add a cursor.)
     const [vRows, bRows, blRows] = await Promise.all([
-      db.select().from(venues).orderBy(sql`${venues.createdAt} desc`).limit(500),
-      db.select().from(bookings).orderBy(sql`${bookings.createdAt} desc`).limit(500),
-      db.select().from(blogs).orderBy(sql`${blogs.createdAt} desc`).limit(200),
+      db.select().from(venues).where(isNull(venues.deletedAt)).orderBy(sql`${venues.createdAt} desc`).limit(500),
+      db.select().from(bookings).where(isNull(bookings.deletedAt)).orderBy(sql`${bookings.createdAt} desc`).limit(500),
+      db.select().from(blogs).where(isNull(blogs.deletedAt)).orderBy(sql`${blogs.createdAt} desc`).limit(200),
     ]);
 
     // system_settings was a Firestore convenience — for now, return
@@ -75,31 +86,35 @@ async function getGodModeData(): Promise<AdminData> {
       // NOTE: former AI-settings/guidelines controls removed 2026-09-26 —
       // they only console.logged (no backing store, no consumers).
     };
-  } catch {
-    return { venues: [], bookings: [], blogs: [] };
+  } catch (err) {
+    // F-049: never present a failed query as an empty dashboard. Log only
+    // safe diagnostic metadata with a correlation id, and fail visibly.
+    const correlationId = crypto.randomUUID();
+    console.error("[admin:getGodModeData] failed", {
+      correlationId,
+      errorName: err instanceof Error ? err.name : "UnknownError",
+    });
+    throw new Error(`Admin data is temporarily unavailable. Reference: ${correlationId}`);
   }
 }
 
 // ── 3. UPLOAD HELPER ───────────────────────────────────────────────────────
 // Image upload is still Firebase Storage (was). For now we accept a URL
 // instead — admin can paste a Cloudinary / Supabase Storage URL.
+const ALLOWED_ADMIN_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+const MAX_ADMIN_IMAGE_BYTES = 10 * 1024 * 1024;
+
 async function processAndUploadFile(file: File, folder: string): Promise<string | null> {
   if (!file || file.size === 0 || file.name === "undefined") return null;
-  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-  if (!cloudName || !uploadPreset) return null;
-  const uploadData = new FormData();
-  uploadData.append("file", file);
-  uploadData.append("upload_preset", uploadPreset);
-  uploadData.append("folder", folder);
+  if (!ALLOWED_ADMIN_IMAGE_TYPES.has(file.type)) {
+    throw new Error("Cover image must be JPEG, PNG, WebP or AVIF.");
+  }
+  if (file.size > MAX_ADMIN_IMAGE_BYTES) {
+    throw new Error("Cover image must be 10 MB or smaller.");
+  }
+  const normalizedFolder = folder.startsWith("citiviser/") ? folder : `citiviser/${folder}`;
   try {
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-      method: "POST",
-      body: uploadData,
-    });
-    const json = await res.json();
-    if (!res.ok || typeof json.secure_url !== "string") return null;
-    return json.secure_url;
+    return await uploadToCloudinarySignedServer(file, normalizedFolder);
   } catch {
     return null;
   }
@@ -111,36 +126,73 @@ async function processAndUploadFile(file: File, folder: string): Promise<string 
 
 
 async function quickAddVenue(formData: FormData) {
-  "use server"; const seeder = await verifySuperAdmin();
+  "use server"; await verifySuperAdmin();
+  const propertyName = String(formData.get("propertyName") ?? "").trim();
+  const city = String(formData.get("city") ?? "").trim();
+  const category = (formData.get("category") as string) || "Banquet Hall";
+  const validCategories = ["Banquet Hall","Farmhouse","Resort","Conference Room","Marriage Garden","Homestay","Rooftop","Lawn","Hotel","Other"];
+  const propertyType = (validCategories as readonly string[]).includes(category) ? category as VenueCategory : "Other";
+  const price = Number(formData.get("price"));
+  if (propertyName.length < 2 || propertyName.length > 120) {
+    throw new Error("Venue name must be between 2 and 120 characters.");
+  }
+  if (city.length > 80) throw new Error("City name is too long.");
+  if (!Number.isFinite(price) || price < 0) throw new Error("Venue price must be a non-negative number.");
   try {
-    const propertyName = formData.get("propertyName") as string;
-    const city = formData.get("city") as string;
-    const category = (formData.get("category") as string) || "Banquet Hall";
-    const validCategories = ["Banquet Hall","Farmhouse","Resort","Conference Room","Marriage Garden","Homestay","Rooftop","Lawn","Hotel","Other"];
-    const propertyType = (validCategories as readonly string[]).includes(category) ? category as VenueCategory : "Other";
-
-    // ownerUid must be a real users.id (FK): seed rows belong to the
-    // seeding admin until a real host claims them via adminResetVenueClaim.
+    // F-047: administrative seed records have no genuine host owner. ownerUid
+    // stays null and status stays "unclaimed" until a real claim is approved.
+    // ownerEmail is contact metadata only, not ownership evidence.
     await createVenue({
       propertyName,
-      ownerUid:   seeder.uid,
+      ownerUid:   null,
+      status:     "unclaimed",
       propertyType,
-      price:      Number(formData.get("price")) || 0,
+      price,
       city:       city || undefined,
       ownerEmail: (formData.get("ownerEmail") as string) || undefined,
       ownerPhone: (formData.get("ownerPhone") as string) || undefined,
     });
-  } catch (err: unknown) { console.error("[admin:quickAddVenue]", err); }
+  } catch (err: unknown) {
+    console.error("[admin:quickAddVenue]", err);
+    throw new Error("Could not add venue.");
+  }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function quickEditVenuePrice(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
+  const venueId = String(formData.get("venueId") ?? "");
+  const amount = Number(formData.get("price"));
+  if (!venueId || !Number.isFinite(amount) || amount < 0) {
+    throw new AdminInputError("Venue price must be a non-negative number.");
+  }
   try {
-    const venueId = formData.get("venueId") as string;
-    await updateVenue(venueId, { price: String(Number(formData.get("price"))) });
-  } catch (err: unknown) { console.error("[admin:quickEditVenuePrice]", err); }
-  revalidatePath("/admin");
+    await dbAtomic(async (tx) => {
+      const rows = await tx
+        .select({ id: venues.id, price: venues.price, deletedAt: venues.deletedAt })
+        .from(venues)
+        .where(eq(venues.id, venueId))
+        .limit(1)
+        .for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt) throw new AdminInputError("Venue not found.");
+      await tx
+        .update(venues)
+        .set({ price: String(amount), updatedAt: new Date() })
+        .where(eq(venues.id, venueId));
+      await auditTx(tx, {
+        actor: { uid: admin.uid, email: admin.email ?? undefined },
+        action: "venue.price",
+        target: { type: "venue", id: venueId },
+        metadata: { before: venue.price, after: String(amount) },
+      });
+    });
+  } catch (err: unknown) {
+    console.error("[admin:quickEditVenuePrice]", err);
+    if (err instanceof AdminInputError) throw err;
+    throw new Error("Could not update venue price.");
+  }
+  revalidatePath("/admin"); revalidatePath("/");
 }
 
 // FormData actions: this page is a SERVER component, so its controls must be
@@ -149,68 +201,158 @@ async function quickEditVenuePrice(formData: FormData) {
 const VENUE_STATUSES = ["pending", "published", "rejected", "inactive"] as const;
 
 async function setVenueStatus(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const venueId = String(formData.get("venueId") ?? "");
   const requested = String(formData.get("status") ?? "");
   if (!venueId || !(VENUE_STATUSES as readonly string[]).includes(requested)) return;
   const status = requested as (typeof VENUE_STATUSES)[number];
-  try { await updateVenue(venueId, { status }); } catch (err: unknown) { console.error("[admin:setVenueStatus]", err); }
+  const reason = String(formData.get("reason") ?? "").trim() || `Administrator set venue status to ${status}`;
+  try {
+    await dbAtomic(async (tx) => {
+      const rows = await tx
+        .select({ id: venues.id, status: venues.status, ownerUid: venues.ownerUid, deletedAt: venues.deletedAt })
+        .from(venues)
+        .where(eq(venues.id, venueId))
+        .limit(1)
+        .for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt) throw new AdminInputError("Venue not found.");
+      // F-047: publication requires a genuine host owner. An admin-owned seed
+      // cannot be published. Publication approval does not set verified.
+      if (status === "published" && (!venue.ownerUid || venue.ownerUid === admin.uid)) {
+        throw new AdminInputError("Venue cannot be published until a genuine host claim is approved.");
+      }
+      await tx.update(venues).set({ status, updatedAt: new Date() }).where(eq(venues.id, venueId));
+      await auditTx(tx, {
+        actor: { uid: admin.uid, email: admin.email ?? undefined },
+        action: "venue.status",
+        target: { type: "venue", id: venueId },
+        metadata: { before: venue.status, after: status, reason },
+      });
+    });
+  } catch (err: unknown) {
+    console.error("[admin:setVenueStatus]", err);
+    if (err instanceof AdminInputError) throw err;
+    throw new Error("Could not update venue status.");
+  }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function deleteVenue(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const venueId = String(formData.get("venueId") ?? "");
   if (!venueId) return;
-  try { await hardDeleteVenue(venueId); } catch (err: unknown) { console.error("[admin:deleteVenue]", err); }
+  try {
+    await hardDeleteVenue(venueId, {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason: "Deleted from admin dashboard",
+    });
+  } catch (err: unknown) {
+    console.error("[admin:deleteVenue]", err);
+    throw new Error("Could not delete venue.");
+  }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function toggleVenueFeatured(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const venueId = String(formData.get("venueId") ?? "");
   const featured = String(formData.get("featured") ?? "") === "true";
   if (!venueId) return;
-  try { await updateVenue(venueId, { featured }); } catch (err: unknown) { console.error("[admin:toggleVenueFeatured]", err); }
+  try {
+    await dbAtomic(async (tx) => {
+      const rows = await tx
+        .select({ id: venues.id, featured: venues.featured, deletedAt: venues.deletedAt })
+        .from(venues)
+        .where(eq(venues.id, venueId))
+        .limit(1)
+        .for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt) throw new AdminInputError("Venue not found.");
+      await tx.update(venues).set({ featured, updatedAt: new Date() }).where(eq(venues.id, venueId));
+      await auditTx(tx, {
+        actor: { uid: admin.uid, email: admin.email ?? undefined },
+        action: "venue.featured",
+        target: { type: "venue", id: venueId },
+        metadata: { before: venue.featured, after: featured },
+      });
+    });
+  } catch (err: unknown) {
+    console.error("[admin:toggleVenueFeatured]", err);
+    if (err instanceof AdminInputError) throw err;
+    throw new Error("Could not update featured flag.");
+  }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function setVenueVerified(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const venueId = String(formData.get("venueId") ?? "");
   const verified = String(formData.get("verified") ?? "") === "true";
+  const reason = String(formData.get("reason") ?? "").trim();
   if (!venueId) return;
-  try { await updateVenue(venueId, { verified }); } catch (err: unknown) { console.error("[admin:setVenueVerified]", err); }
+  if (reason.length < 8) {
+    throw new AdminInputError("A verification reason with evidence is required.");
+  }
+  try {
+    await dbAtomic(async (tx) => {
+      const rows = await tx
+        .select({ id: venues.id, verified: venues.verified, ownerUid: venues.ownerUid, deletedAt: venues.deletedAt })
+        .from(venues)
+        .where(eq(venues.id, venueId))
+        .limit(1)
+        .for("update");
+      const venue = rows[0];
+      if (!venue || venue.deletedAt) throw new AdminInputError("Venue not found.");
+      // F-047: the verified badge requires a genuine, claimed host listing and
+      // an explicit evidence reason recorded in the audit log.
+      if (verified && (!venue.ownerUid || venue.ownerUid === admin.uid)) {
+        throw new AdminInputError("Verified status requires a genuine host-claimed venue.");
+      }
+      await tx.update(venues).set({ verified, updatedAt: new Date() }).where(eq(venues.id, venueId));
+      await auditTx(tx, {
+        actor: { uid: admin.uid, email: admin.email ?? undefined },
+        action: "venue.verified",
+        target: { type: "venue", id: venueId },
+        metadata: { before: venue.verified, after: verified, reason },
+      });
+    });
+  } catch (err: unknown) {
+    console.error("[admin:setVenueVerified]", err);
+    if (err instanceof AdminInputError) throw err;
+    throw new Error("Could not update verified flag.");
+  }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function publishBlog(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   try {
-    const _t = (formData.get("title") as string) || "";
-    const _b = (formData.get("content") as string) || "";
-    if ((_b || "").trim().length < 1000) throw new Error("Article too short for direct publish (min 1000 chars) — use /blog/write for drafts.");
-    const _hay = `${_t} ${_b}`.toLowerCase();
+    const title = String(formData.get("title") ?? "").trim();
+    const body = String(formData.get("content") ?? "").trim();
+    if (title.length < 3) throw new Error("Article title is too short.");
+    if (body.length < 1000) throw new Error("Article too short for direct publish (min 1000 chars) — use /blog/write for drafts.");
+    const _hay = `${title} ${body}`.toLowerCase();
     if (!["venue", "banquet", "farmhouse", "wedding", "event", "resort", "marriage", "rooftop", "conference", "homestay", "lawn", "hotel"].some((w) => _hay.includes(w))) {
       throw new Error("Off-vertical for the journal — venue/event topics only.");
     }
-    const title       = formData.get("title") as string;
-    const categoryRaw = formData.get("category") as string;
+    const categoryRaw = String(formData.get("category") ?? "");
     const validCategories = ["Venue Guide","Wedding Tips","Corporate Events","Travel & Stays","Host Guide","Platform Updates","City Spotlights"] as const;
     const category    = (validCategories as readonly string[]).includes(categoryRaw) ? categoryRaw as BlogCategory : "Platform Updates";
-    const coverFile   = formData.get("coverImage") as File;
+    const coverFile   = formData.get("coverImage") as File | null;
     const coverImage  = coverFile && coverFile.size > 0
       ? (await processAndUploadFile(coverFile, "blogs")) ?? undefined
       : undefined;
 
     await createBlog({
       title,
-      excerpt: (formData.get("excerpt") as string) ?? undefined,
-      body:    (formData.get("content") as string) ?? "",
+      excerpt: (String(formData.get("excerpt") ?? "").trim()) || undefined,
+      body,
       coverImage: coverImage || undefined,
       category,
-      authorName: (formData.get("authorName") as string) ?? "Citiviser Editorial",
-      authorUid:  "admin",
+      authorName: (String(formData.get("authorName") ?? "").trim()) || "Citiviser Editorial",
+      // Must be a real users.id (FK on blogs.author_uid).
+      authorUid:  admin.uid,
       status:     "published",
     });
   } catch (err: unknown) {
@@ -220,41 +362,59 @@ async function publishBlog(formData: FormData) {
     if (err instanceof Error) throw err;
     throw new Error("Blog publication failed.");
   }
-  revalidatePath("/admin"); revalidatePath("/blog");
+  revalidatePath("/admin"); revalidatePath("/blog"); revalidatePath("/");
 }
 
 async function deleteBlog(formData: FormData) {
   "use server"; await verifySuperAdmin();
   const blogId = String(formData.get("blogId") ?? "");
   if (!blogId) return;
-  try { await hardDeleteBlog(blogId); } catch (err: unknown) { console.error("[admin:deleteBlog]", err); }
-  revalidatePath("/admin"); revalidatePath("/blog");
+  try { await hardDeleteBlog(blogId); } catch (err: unknown) {
+    console.error("[admin:deleteBlog]", err);
+    throw new Error("Could not delete blog post.");
+  }
+  revalidatePath("/admin"); revalidatePath("/blog"); revalidatePath("/");
 }
 
 const BOOKING_STATUSES = ["slot_locked", "utr_submitted", "confirmed", "completed", "cancelled", "refunded"] as const;
 
 async function setBookingStatus(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const bookingId = String(formData.get("bookingId") ?? "");
   const requested = String(formData.get("status") ?? "");
   if (!bookingId || !(BOOKING_STATUSES as readonly string[]).includes(requested)) return;
+  const reason = String(formData.get("reason") ?? "").trim();
   try {
-    await updateBookingStatus(bookingId, requested as (typeof BOOKING_STATUSES)[number]);
-  } catch (err: unknown) { console.error("[admin:setBookingStatus]", err); }
+    await updateBookingStatus(bookingId, requested as (typeof BOOKING_STATUSES)[number], {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason,
+    });
+  } catch (err: unknown) {
+    console.error("[admin:setBookingStatus]", err);
+    if (err instanceof BookingPolicyError) throw err;
+    throw new Error("Could not update booking status.");
+  }
   revalidatePath("/admin");
   revalidatePath("/");
 }
 
 async function updateBookingValue(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const bookingId = String(formData.get("bookingId") ?? "");
   const amount = Number(formData.get("totalAmount"));
-  if (!bookingId || !Number.isFinite(amount) || amount < 0) return;
+  if (!bookingId) throw new AdminInputError("Missing booking.");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new AdminInputError("Booking amount must be a positive number.");
+  }
+  const reason = String(formData.get("reason") ?? "").trim();
   try {
-    await updateBookingAmount(bookingId, amount);
+    await updateBookingAmount(bookingId, amount, {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason,
+    });
   } catch (err: unknown) {
     console.error("[admin:updateBookingValue]", err);
-    if (err instanceof Error) throw err;
+    if (err instanceof BookingPolicyError) throw err;
     throw new Error("Booking value update failed.");
   }
   revalidatePath("/admin");
@@ -262,12 +422,16 @@ async function updateBookingValue(formData: FormData) {
 }
 
 async function deleteBooking(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin();
   const bookingId = String(formData.get("bookingId") ?? "");
   if (!bookingId) return;
-  try { await hardDeleteBooking(bookingId); } catch (err: unknown) {
+  try {
+    await hardDeleteBooking(bookingId, {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason: "Deleted from admin dashboard",
+    });
+  } catch (err: unknown) {
     console.error("[admin:deleteBooking]", err);
-    if (err instanceof Error) throw err;
     throw new Error("Booking deletion failed.");
   }
   revalidatePath("/admin");
@@ -388,9 +552,10 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                       <input type="hidden" name="featured" value={v.featured ? "false" : "true"} />
                       <button type="submit" className="text-xs text-purple-600">{v.featured ? "Unfeature" : "Feature"}</button>
                     </form>
-                    <form action={setVenueVerified} className="inline">
+                    <form action={setVenueVerified} className="inline-flex items-center gap-1">
                       <input type="hidden" name="venueId" value={v.id} />
                       <input type="hidden" name="verified" value={v.verified ? "false" : "true"} />
+                      <input name="reason" required minLength={8} placeholder="Verification evidence" aria-label={`Verification evidence for ${v.propertyName}`} className="w-32 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-indigo-600">{v.verified ? "Unverify" : "Verify"}</button>
                     </form>
                     <form action={deleteVenue} className="inline">
@@ -428,11 +593,13 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                           <option key={status} value={status}>{status}</option>
                         ))}
                       </select>
+                      <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Status change reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-blue-600">Save status</button>
                     </form>
                     <form action={updateBookingValue} className="inline flex items-center gap-1">
                       <input type="hidden" name="bookingId" value={b.id} />
-                      <input type="number" name="totalAmount" defaultValue={Number(b.totalAmount)} className="w-24 border rounded p-1 text-xs" />
+                      <input type="number" name="totalAmount" defaultValue={Number(b.totalAmount)} step="0.01" min="0.01" className="w-24 border rounded p-1 text-xs" />
+                      <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Amount change reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-emerald-700">Save value</button>
                     </form>
                     <form action={deleteBooking} className="inline">

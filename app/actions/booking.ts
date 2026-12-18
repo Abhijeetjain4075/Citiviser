@@ -22,7 +22,7 @@ import { generateId } from "@/lib/id";
 import { isValidUTR, canonicalUtr } from "@/lib/utils";
 import { requireAuth } from "@/lib/auth";
 import type { ActionResult } from "@/types";
-import { audit } from "@/lib/audit";
+import { auditTx } from "@/lib/audit";
 import {
   indiaLocalDateTimeToEpoch,
   guestCancellationRefundAmount,
@@ -233,6 +233,14 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       // H. Lock the UTR in the ledger
       await tx.insert(utrLedger).values({ utr, bookingId, leadId, guestUid: caller.uid, submittedAt: now });
 
+      // Mandatory audit row commits with the booking + ledger (F-048).
+      await auditTx(tx, {
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "booking.utr_submit",
+        target: { type: "booking", id: bookingId },
+        metadata: { leadId, venueId },
+      });
+
       return {
         expired: false as const,
         bookingId,
@@ -269,7 +277,6 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       ]);
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.utr_submit", target: { type: "booking", id: result.bookingId } });
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
     return { success: true };
@@ -291,6 +298,9 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
   } catch (err: unknown) {
     return { success: false, error: toActionError(err, "Please sign in.", "booking.auth") };
   }
+  if (caller.role !== "host" || !caller.isHost || !caller.emailVerified) {
+    return { success: false, error: "Verified host access is required." };
+  }
 
   const bookingId = formData.get("bookingId")?.toString() || "";
   const reason    = (formData.get("reason")?.toString() || "Host rejected the UTR").slice(0, 300);
@@ -298,9 +308,46 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
 
   try {
     const result = await dbAtomic(async (tx) => {
-      const rows = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1).for("update");
+      // Read the immutable parent pointers without locking, then apply the
+      // global lock order shared with UTR submission and quote processing:
+      // venue -> lead (when present) -> booking.
+      const pointerRows = await tx
+        .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1);
+      if (pointerRows.length === 0) throw new ActionError("Booking not found.");
+      const pointer = pointerRows[0];
+
+      const venueRows = await tx
+        .select({ id: venues.id })
+        .from(venues)
+        .where(eq(venues.id, pointer.venueId))
+        .limit(1)
+        .for("update");
+      if (venueRows.length === 0) throw new ActionError("Booking venue not found.");
+
+      if (pointer.leadId) {
+        const leadLockRows = await tx
+          .select({ id: leads.id })
+          .from(leads)
+          .where(eq(leads.id, pointer.leadId))
+          .limit(1)
+          .for("update");
+        if (leadLockRows.length === 0) throw new ActionError("Booking inquiry not found.");
+      }
+
+      const rows = await tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1)
+        .for("update");
       if (rows.length === 0) throw new ActionError("Booking not found.");
       const booking = rows[0];
+      if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+        throw new ActionError("Booking changed during this request. Please retry.");
+      }
 
       if (booking.ownerUid !== caller.uid) {
         throw new ActionError("Unauthorized. You do not own this venue's booking.");
@@ -339,6 +386,13 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
         }).where(eq(leads.id, booking.leadId));
       }
 
+      await auditTx(tx, {
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "booking.reject",
+        target: { type: "booking", id: bookingId },
+        metadata: { reason },
+      });
+
       return {
         ownerUid:   booking.ownerUid,
         guestUid:   booking.guestUid,
@@ -358,7 +412,6 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       });
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.reject", target: { type: "booking", id: bookingId }, metadata: { reason } });
     revalidatePath("/host/bookings");
     revalidatePath("/guest");
     return { success: true };
@@ -383,9 +436,46 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
 
   try {
     const result = await dbAtomic(async (tx) => {
-      const rows = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1).for("update");
+      // Read the immutable parent pointers without locking, then apply the
+      // global lock order shared with UTR submission and quote processing:
+      // venue -> lead (when present) -> booking.
+      const pointerRows = await tx
+        .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1);
+      if (pointerRows.length === 0) throw new ActionError("Booking not found.");
+      const pointer = pointerRows[0];
+
+      const venueRows = await tx
+        .select({ id: venues.id })
+        .from(venues)
+        .where(eq(venues.id, pointer.venueId))
+        .limit(1)
+        .for("update");
+      if (venueRows.length === 0) throw new ActionError("Booking venue not found.");
+
+      if (pointer.leadId) {
+        const leadLockRows = await tx
+          .select({ id: leads.id })
+          .from(leads)
+          .where(eq(leads.id, pointer.leadId))
+          .limit(1)
+          .for("update");
+        if (leadLockRows.length === 0) throw new ActionError("Booking inquiry not found.");
+      }
+
+      const rows = await tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1)
+        .for("update");
       if (rows.length === 0) throw new ActionError("Booking not found.");
       const booking = rows[0];
+      if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+        throw new ActionError("Booking changed during this request. Please retry.");
+      }
 
       if (booking.guestUid !== caller.uid) throw new ActionError("Unauthorised action.");
       if (["completed", "cancelled", "refunded"].includes(booking.status)) {
@@ -427,6 +517,13 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
         }).where(eq(leads.id, booking.leadId));
       }
 
+      await auditTx(tx, {
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "booking.cancel",
+        target: { type: "booking", id: bookingId },
+        metadata: { reason, paymentVerified, refundAmount },
+      });
+
       return { ...booking, refundAmount, paymentVerified };
     });
 
@@ -449,7 +546,6 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
       ]);
     } catch (err: unknown) { console.error("Notification failed:", err); }
 
-    await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.cancel", target: { type: "booking", id: bookingId } });
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
     return { success: true, data: { refundAmount: result.refundAmount, paymentVerified: result.paymentVerified, payee: result.hostPhone, note: "Any policy refund is settled off-platform by the host. Citiviser does not send or verify the refund." } };
@@ -469,15 +565,55 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
   } catch (err: unknown) {
     return { success: false, error: toActionError(err, "Please sign in.", "booking.auth") };
   }
+  if (caller.role !== "host" || !caller.isHost || !caller.emailVerified) {
+    return { success: false, error: "Verified host access is required." };
+  }
 
   const bookingId = formData.get("bookingId")?.toString() || "";
   if (!bookingId) return { success: false, error: "Missing required security parameters." };
 
   try {
     const result = await dbAtomic(async (tx) => {
-      const rows = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1).for("update");
+      // Read the immutable parent pointers without locking, then apply the
+      // global lock order shared with UTR submission and quote processing:
+      // venue -> lead (when present) -> booking.
+      const pointerRows = await tx
+        .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1);
+      if (pointerRows.length === 0) throw new ActionError("Booking not found.");
+      const pointer = pointerRows[0];
+
+      const venueRows = await tx
+        .select({ id: venues.id })
+        .from(venues)
+        .where(eq(venues.id, pointer.venueId))
+        .limit(1)
+        .for("update");
+      if (venueRows.length === 0) throw new ActionError("Booking venue not found.");
+
+      if (pointer.leadId) {
+        const leadLockRows = await tx
+          .select({ id: leads.id })
+          .from(leads)
+          .where(eq(leads.id, pointer.leadId))
+          .limit(1)
+          .for("update");
+        if (leadLockRows.length === 0) throw new ActionError("Booking inquiry not found.");
+      }
+
+      const rows = await tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1)
+        .for("update");
       if (rows.length === 0) throw new ActionError("Booking not found.");
       const booking = rows[0];
+      if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+        throw new ActionError("Booking changed during this request. Please retry.");
+      }
 
       if (booking.ownerUid !== caller.uid) {
         throw new ActionError("Unauthorized. You do not own this venue's booking.");
@@ -501,7 +637,13 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
         }).where(eq(leads.id, booking.leadId));
       }
 
-      await audit({ actor: { uid: caller.uid, email: caller.email ?? undefined }, action: "booking.confirm", target: { type: "booking", id: bookingId } });
+      // Ledger status is a UTR burn state (held/rejected), not payment
+      // verification. Host receipt verification lives on the booking row.
+      await auditTx(tx, {
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "booking.confirm",
+        target: { type: "booking", id: bookingId },
+      });
       return booking;
     });
 
@@ -598,6 +740,9 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
   } catch {
     return { success: false, error: "Please sign in to submit a quote." };
   }
+  if (caller.role !== "host" || !caller.isHost || !caller.emailVerified) {
+    return { success: false, error: "Verified host access is required." };
+  }
 
   const parsed = QuoteSchema.safeParse({
     leadId: formData.get("leadId")?.toString() ?? "",
@@ -663,7 +808,7 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
         updatedAt: now,
       }).where(eq(leads.id, data.leadId));
 
-      await audit({
+      await auditTx(tx, {
         actor: { uid: caller.uid, email: caller.email ?? undefined },
         action: "lead.quote",
         target: { type: "lead", id: data.leadId },

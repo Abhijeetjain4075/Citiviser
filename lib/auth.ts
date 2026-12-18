@@ -6,7 +6,7 @@
 
 import "server-only";
 import { ensureUserRow } from "@/lib/supabase/mirror";
-import { getServerClaims } from "@/lib/supabase/server";
+import { getServerClaims, getServerUser } from "@/lib/supabase/server";
 import { isBootstrapAdmin, getBootstrapAdminEmail } from "@/lib/authCookies";
 
 export interface Caller {
@@ -39,10 +39,19 @@ async function verify(): Promise<Caller> {
   const uid = payload.sub;
   if (!uid) throw new AuthError("Token missing subject", "INVALID_TOKEN");
 
+  // Supabase access tokens do not guarantee email_verified. Read the
+  // authoritative Auth user record instead of trusting JWT or user_metadata.
+  const authUser = await getServerUser();
+  if (!authUser || authUser.id !== uid) {
+    throw new AuthError("Missing or invalid authentication token", "UNAUTHENTICATED");
+  }
   const emailVerified =
-    payload.email_verified === true ||
-    (payload.user_metadata as { email_verified?: unknown } | undefined)?.email_verified === true;
-  const isAdmin = payload.app_metadata?.role === "admin" || isBootstrapAdmin(payload.email);
+    authUser.email_confirmed_at != null || authUser.confirmed_at != null;
+  // Bootstrap/admin by email requires a confirmed email on the authoritative
+  // Auth user record. Role claims from app_metadata are issued by Supabase Auth.
+  const isAdmin =
+    payload.app_metadata?.role === "admin" ||
+    (emailVerified && isBootstrapAdmin(payload.email));
   const isHost = isAdmin || payload.app_metadata?.role === "host";
 
   const caller: Caller = {

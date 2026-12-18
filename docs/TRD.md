@@ -246,6 +246,7 @@ To prevent a new guest inquiry/payment from racing an ownership transfer, workfl
 - UTR submission: read the lead's venue pointer without locking; lock venue; lock lead; revalidate both; then insert booking and ledger events.
 - Claim request/approval: lock venue before checking dependent active bookings/leads and before ownership changes.
 - Admin ownership recovery: lock venue, then active bookings and leads; require a reason and append a privileged audit record in the same transaction.
+- Admin booking status/amount/archive mutations: read the booking's venue and lead pointers without locking; lock venue; lock lead (when present); lock booking; lock `utr_ledger`; then revalidate the pointers and apply the change. Lead reconciliation runs only when no other active booking remains for that lead.
 
 Any new workflow that creates or transitions a lead/booking must preserve this order. Row locks must not be treated as substitutes for database constraints; the active-booking uniqueness invariant remains independently enforced at the database layer.
 

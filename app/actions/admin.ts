@@ -29,6 +29,7 @@ import { dbAtomic } from "@/db/client";
 import { auditLog, bookings, leads, venues } from "@/db/schema";
 import { eq, and, inArray, isNull } from "drizzle-orm";
 import { generateId } from "@/lib/id";
+import { auditTx } from "@/lib/audit";
 import { sanitizeUserHtml } from "@/lib/sanitizeServer";
 import type { ActionResult, VenueCategory } from "@/types";
 
@@ -473,6 +474,9 @@ export async function adminCreateVenue(formData: FormData): Promise<ActionResult
       const existing = await tx.select({ id: venues.id }).from(venues).where(eq(venues.slug, slug)).limit(1);
       const finalSlug = existing.length > 0 || attempts > 1 ? `${slug}-${id.slice(-6)}` : slug;
 
+      // F-047: an administrator-created record is an unclaimed seed, not a
+      // host-owned listing. It must never be published or verified until a
+      // genuine claim is reviewed and approved (separate workflow).
       await tx.insert(venues).values({
         id,
         slug:         finalSlug,
@@ -483,14 +487,20 @@ export async function adminCreateVenue(formData: FormData): Promise<ActionResult
         city:         data.city,
         country:      "India",
         price:        String(data.price),
-        ownerUid:     admin.uid,
+        ownerUid:     null,
         ownerEmail:   data.ownerEmail || null,
         ownerPhone:   data.ownerPhone || null,
-        status:       "published",
-        verified:     true,
+        status:       "unclaimed",
+        verified:     false,
         listingType:  "Venue",
         images:       [],
         amenities:    [],
+      });
+      await auditTx(tx, {
+        actor: { uid: admin.uid, email: admin.email ?? undefined },
+        action: "venue.admin.create",
+        target: { type: "venue", id },
+        metadata: { ownerUid: null, status: "unclaimed", verified: false },
       });
       return id;
         });

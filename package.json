@@ -70,12 +70,12 @@
     "esbuild": "0.28.1",
     "eslint": "^9.25.0",
     "eslint-config-next": "16.4.2",
-    "postcss": "^8.5.3",
+    "postcss": "^8.5.32",
     "postgres": "^3.4.9",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.23.1",
     "typescript": "^5.8.3",
-    "vite": "^8.3.5",
+    "vite": "^8.3.7",
     "vitest": "^5.0.5"
   },
   "overrides": {
@@ -86,6 +86,25 @@
     "follow-redirects": "1.16.2",
     "@sentry/bundler-plugins": {
       "glob": "14.0.7"
+    },
+    "css-what": "8.1.0",
+    "@babel/core": {
+      "semver": "6.3.2"
+    },
+    "@babel/helper-compilation-targets": {
+      "semver": "6.3.2"
+    },
+    "eslint-plugin-import": {
+      "semver": "6.3.2"
+    },
+    "node-exports-info": {
+      "semver": "6.3.2"
+    },
+    "is-bun-module": {
+      "semver": "7.8.6"
+    },
+    "sharp": {
+      "semver": "7.8.6"
     }
   }
 }

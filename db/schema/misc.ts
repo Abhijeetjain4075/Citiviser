@@ -9,6 +9,7 @@ import {
   jsonb,
   index,
   pgEnum,
+  check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { users } from "./users";
@@ -133,6 +134,30 @@ export const rateLimits = pgTable("rate_limits", {
   resetAt:   timestamp("reset_at", { withTimezone: true }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Owner-managed client allowlist used by the Supabase Custom Access Token Hook.
+ * Only enabled OAuth clients receive the Citiviser MCP resource audience.
+ * Keep this table inaccessible to browser roles and the Edge service role.
+ */
+export const citiviserMcpOauthResourceClients = pgTable(
+  "citiviser_mcp_oauth_resource_clients",
+  {
+    clientId: text("client_id").primaryKey(),
+    enabled: boolean("enabled").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    clientIdValid: check(
+      "citiviser_mcp_oauth_resource_client_id_valid",
+      sql`${t.clientId} = btrim(${t.clientId})
+        AND char_length(${t.clientId}) BETWEEN 1 AND 2048
+        AND ${t.clientId} !~ '[[:cntrl:]]'`,
+    ),
+  }),
+);
+
 
 export const pipelineSaves = pgTable(
   "pipeline_saves",

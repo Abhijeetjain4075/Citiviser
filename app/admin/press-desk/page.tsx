@@ -15,16 +15,9 @@ import React, { useState, useEffect } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { publishAnnouncement } from "@/app/actions/admin";
 import { toast } from "@/components/Toast";
+import { uploadToCloudinarySigned } from "@/lib/cloudinaryClient";
 import { ShieldAlert, Send, Image as ImageIcon, Loader2, CheckCircle2 } from "lucide-react";
 
-// ── 1. SECURE CONFIGURATION (Pulls from Vercel ENVs) ─────────────────────────
-// FIX (found during login-bug investigation): removed a hardcoded
-// ADMIN_EMAILS = ["therealabhijeetjain@gmail.com"] array that bypassed the
-// multi-admin custom-claims system entirely -- the same class of bug just
-// fixed in app/admin/leads/page.tsx. useAuth()'s isAdmin is the single
-// correct source of truth (bootstrap email OR real custom claim).
-const CLOUDINARY_CLOUD_NAME = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME; 
-const CLOUDINARY_UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
 
 export default function PressDesk() {
   const { user, isAdmin, loading: authLoading } = useAuth();
@@ -50,35 +43,14 @@ export default function PressDesk() {
 
   // ── 4. CLOUDINARY UPLOAD ENGINE ────────────────────────────────────────────
   const uploadToCloudinary = async (file: File): Promise<string> => {
-    if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_UPLOAD_PRESET) {
-      toast.error("Missing Cloudinary environment variables — uploads are disabled on this deployment.");
-      return "";
-    }
-
     setUploadingImage(true);
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-
     try {
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, {
-        method: "POST",
-        body: formData,
-      });
-      
-      const data = await res.json();
-
-      if (!res.ok) {
-        toast.error(`Image upload failed: ${data.error?.message || "Unknown error"}. Please try again.`);
-        setUploadingImage(false);
-        return "";
-      }
-
+      const { secureUrl } = await uploadToCloudinarySigned(file, "citiviser/announcements");
       setUploadingImage(false);
-      return data.secure_url;
-    } catch {
+      return secureUrl;
+    } catch (err) {
       setUploadingImage(false);
-      toast.error("Network error while uploading the image. Check your connection.");
+      toast.error(err instanceof Error ? err.message : "Image upload failed. Please try again.");
       return "";
     }
   };

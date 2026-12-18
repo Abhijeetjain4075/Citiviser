@@ -85,6 +85,48 @@
       "when": 1796256000000,
       "tag": "0011_public_directory_index",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0012_mcp_rate_limit_and_actions",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797524989932,
+      "tag": "0013_mcp_numeric_auth_and_lock_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797528009507,
+      "tag": "0014_mcp_venue_claim_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797568453216,
+      "tag": "0015_mcp_inquiry_verified_gate",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797580000000,
+      "tag": "0016_mcp_inquiry_verified_owner_gate",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797585000000,
+      "tag": "0017_mcp_resource_audience_access_token_hook",
+      "breakpoints": true
     }
   ]
 }

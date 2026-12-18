@@ -1,11 +1,20 @@
 // db/repo/bookings.ts — Bookings + leads data access
-import { and, desc, eq, isNull, sql, inArray, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, sql, inArray, type SQL } from "drizzle-orm";
 import type { BookingStatus, LeadStatus } from "@/types";
-import { getDb } from "../client";
+import { getDb, dbAtomic } from "../client";
 import { bookings, leads, venues, pipelineSaves, utrLedger } from "../schema";
 import { generateId } from "@/lib/id";
 import { calcBookingAmounts } from "@/lib/utils";
 import { PLATFORM_ADVANCE_PERCENTAGE } from "@/lib/bookingPolicy";
+import {
+  assertAdminBookingTransition,
+  canEditBookingAmount,
+  BookingPolicyError,
+} from "@/lib/bookingStateMachine";
+import { auditTx, type AuditActor } from "@/lib/audit";
+
+// Active statuses used by conflict checks and parent-first workflows.
+const ACTIVE_BOOKING_STATUSES = ["slot_locked", "utr_submitted", "confirmed"] as const;
 
 // ────────────────────────────────────────────────────────────────────────
 // Leads
@@ -171,13 +180,21 @@ export async function checkVenueDateConflict(venueId: string, eventDate: string)
       and(
         eq(bookings.venueId, venueId),
         eq(bookings.eventDate, eventDate),
-        inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"])
+        inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
+        isNull(bookings.deletedAt)
       )
     )
     .limit(1);
   return rows[0] ?? null;
 }
 
+/**
+ * @deprecated Legacy helper with no production callers. It updates the
+ * bookings.utr column without a utr_ledger row and therefore violates the
+ * ledger invariant. New flows must use submitUTR (app/actions/booking.ts),
+ * which writes the booking and the ledger row in one transaction. Kept only
+ * for backward-compatible imports; do not add callers.
+ */
 export async function updateBookingUTR(bookingId: string, utr: string) {
   const db = getDb();
   await db
@@ -191,16 +208,128 @@ export async function updateBookingUTR(bookingId: string, utr: string) {
     .where(eq(bookings.id, bookingId));
 }
 
-export async function updateBookingStatus(bookingId: string, status: "slot_locked" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded", extra: Partial<{ utrVerified: boolean; utrVerifiedAt: Date; utrRejectedReason: string }> = {}) {
-  const db = getDb();
-  await db
-    .update(bookings)
-    .set({
-      status,
-      ...extra,
-      updatedAt: new Date(),
-    })
-    .where(eq(bookings.id, bookingId));
+/**
+ * Administrator booking status change. Uses the centralized state machine
+ * (lib/bookingStateMachine.ts): an administrator may only cancel an active
+ * booking, with a recorded reason and mandatory audit row in the same
+ * transaction. Lock order: venue -> lead (when present) -> booking ->
+ * utr_ledger, matching the host and guest booking workflows.
+ */
+export async function updateBookingStatus(
+  bookingId: string,
+  status: BookingStatus,
+  options: { actor?: AuditActor; reason?: string } = {},
+) {
+  const reason = String(options.reason ?? "").trim();
+  if (reason.length < 3) {
+    throw new BookingPolicyError("A reason is required to change a booking status.");
+  }
+  return dbAtomic(async (tx) => {
+    // Read the immutable parent pointers without locking, then apply the
+    // global parent-first lock order shared with host UTR/quote flows:
+    // venue -> lead (when present) -> booking -> utr_ledger.
+    const pointerRows = await tx
+      .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+    if (pointerRows.length === 0) {
+      throw new BookingPolicyError("Booking not found.");
+    }
+    const pointer = pointerRows[0];
+
+    const venueRows = await tx
+      .select({ id: venues.id })
+      .from(venues)
+      .where(eq(venues.id, pointer.venueId))
+      .limit(1)
+      .for("update");
+    if (venueRows.length === 0) {
+      throw new BookingPolicyError("Booking venue not found.");
+    }
+
+    if (pointer.leadId) {
+      const leadLockRows = await tx
+        .select({ id: leads.id })
+        .from(leads)
+        .where(eq(leads.id, pointer.leadId))
+        .limit(1)
+        .for("update");
+      if (leadLockRows.length === 0) {
+        throw new BookingPolicyError("Booking inquiry not found.");
+      }
+    }
+
+    const rows = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1)
+      .for("update");
+    const booking = rows[0];
+    if (!booking || booking.deletedAt) {
+      throw new BookingPolicyError("Booking not found.");
+    }
+    if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+      throw new BookingPolicyError("Booking changed during this request. Please retry.");
+    }
+
+    assertAdminBookingTransition(booking.status, status);
+
+    const now = new Date();
+    await tx.update(bookings).set({ status, updatedAt: now }).where(eq(bookings.id, bookingId));
+
+    // A cancellation burns an unverified held UTR. Verified/confirmed payment
+    // evidence and terminal states are never rewritten by an admin action.
+    let ledgerStatus: "rejected" | null = null;
+    if (status === "cancelled" && booking.utrVerified !== true) {
+      const ledgerRows = await tx
+        .select({ utr: utrLedger.utr })
+        .from(utrLedger)
+        .where(eq(utrLedger.bookingId, bookingId))
+        .limit(1)
+        .for("update");
+      if (ledgerRows.length > 0) {
+        await tx
+          .update(utrLedger)
+          .set({ status: "rejected", updatedAt: now })
+          .where(eq(utrLedger.bookingId, bookingId));
+        ledgerStatus = "rejected";
+      }
+    }
+
+    if (booking.leadId) {
+      // Reconcile the lead only when no other active booking remains.
+      const otherActiveRows = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(and(
+          eq(bookings.leadId, booking.leadId),
+          ne(bookings.id, bookingId),
+          inArray(bookings.status, [...ACTIVE_BOOKING_STATUSES]),
+          isNull(bookings.deletedAt),
+        ))
+        .limit(1);
+      if (otherActiveRows.length === 0) {
+        await tx
+          .update(leads)
+          .set({ status: "cancelled", updatedAt: now })
+          .where(eq(leads.id, booking.leadId));
+      }
+    }
+
+    await auditTx(tx, {
+      actor: options.actor ?? {},
+      action: "booking.admin.status",
+      target: { type: "booking", id: bookingId },
+      metadata: {
+        before: booking.status,
+        after: status,
+        reason,
+        ledgerStatus,
+      },
+    });
+  });
 }
 
 // NOTE: bulk re-own removed — non-atomic 3-write path superseded by atomic linkAnonLeadToRealUser (app/actions/booking.ts).
@@ -263,28 +392,280 @@ export async function getLeadById(id: string) {
 
 // ── Admin helpers ────────────────────────────────────────────────────────
 
-export async function updateBookingAmount(bookingId: string, totalAmount: number) {
-  const db = getDb();
-  const { advanceAmount, balanceAmount } = calcBookingAmounts(totalAmount);
-  await db
-    .update(bookings)
-    .set({
-      totalAmount: String(totalAmount),
-      advanceAmount: String(advanceAmount),
-      balanceAmount: String(balanceAmount),
-      updatedAt: new Date(),
-    })
-    .where(eq(bookings.id, bookingId));
+/**
+ * Administrator booking value edit. Financial terms are immutable once any
+ * payment evidence exists (UTR submitted, ledger row, verified receipt) or
+ * once the booking left the initial slot_locked state (F-046).
+ * Lock order: venue -> lead (when present) -> booking -> utr_ledger, matching
+ * the host and guest booking workflows. Mandatory audit in the same
+ * transaction.
+ */
+export async function updateBookingAmount(
+  bookingId: string,
+  totalAmount: number,
+  options: { actor?: AuditActor; reason?: string } = {},
+) {
+  if (!Number.isFinite(totalAmount) || totalAmount <= 0 || totalAmount > 1_000_000_000) {
+    throw new BookingPolicyError("Booking amount must be a positive number within the allowed range.");
+  }
+  if (Math.abs(totalAmount * 100 - Math.round(totalAmount * 100)) > 1e-6) {
+    throw new BookingPolicyError("Booking amount can have at most two decimal places.");
+  }
+  const reason = String(options.reason ?? "").trim();
+  if (reason.length < 3) {
+    throw new BookingPolicyError("A reason is required to change a booking amount.");
+  }
+
+  return dbAtomic(async (tx) => {
+    // Read the immutable parent pointers without locking, then apply the
+    // global parent-first lock order shared with host UTR/quote flows:
+    // venue -> lead (when present) -> booking -> utr_ledger.
+    const pointerRows = await tx
+      .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+    if (pointerRows.length === 0) {
+      throw new BookingPolicyError("Booking not found.");
+    }
+    const pointer = pointerRows[0];
+
+    const venueRows = await tx
+      .select({ id: venues.id })
+      .from(venues)
+      .where(eq(venues.id, pointer.venueId))
+      .limit(1)
+      .for("update");
+    if (venueRows.length === 0) {
+      throw new BookingPolicyError("Booking venue not found.");
+    }
+
+    if (pointer.leadId) {
+      const leadLockRows = await tx
+        .select({ id: leads.id })
+        .from(leads)
+        .where(eq(leads.id, pointer.leadId))
+        .limit(1)
+        .for("update");
+      if (leadLockRows.length === 0) {
+        throw new BookingPolicyError("Booking inquiry not found.");
+      }
+    }
+
+    const rows = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1)
+      .for("update");
+    const booking = rows[0];
+    if (!booking) throw new BookingPolicyError("Booking not found.");
+    if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+      throw new BookingPolicyError("Booking changed during this request. Please retry.");
+    }
+    if (!canEditBookingAmount(booking)) {
+      throw new BookingPolicyError(
+        "Booking amount can only be edited before any payment evidence is submitted.",
+      );
+    }
+    const ledgerRows = await tx
+      .select({ utr: utrLedger.utr })
+      .from(utrLedger)
+      .where(eq(utrLedger.bookingId, bookingId))
+      .limit(1)
+      .for("update");
+    if (ledgerRows.length > 0) {
+      throw new BookingPolicyError(
+        "Booking amount can only be edited before any payment evidence is submitted.",
+      );
+    }
+
+    const { advanceAmount, balanceAmount } = calcBookingAmounts(totalAmount);
+    const now = new Date();
+    await tx
+      .update(bookings)
+      .set({
+        totalAmount: String(totalAmount),
+        advanceAmount: String(advanceAmount),
+        balanceAmount: String(balanceAmount),
+        updatedAt: now,
+      })
+      .where(eq(bookings.id, bookingId));
+
+    await auditTx(tx, {
+      actor: options.actor ?? {},
+      action: "booking.admin.amount",
+      target: { type: "booking", id: bookingId },
+      metadata: {
+        reason,
+        before: {
+          totalAmount: booking.totalAmount,
+          advanceAmount: booking.advanceAmount,
+          balanceAmount: booking.balanceAmount,
+        },
+        after: {
+          totalAmount: String(totalAmount),
+          advanceAmount: String(advanceAmount),
+          balanceAmount: String(balanceAmount),
+        },
+      },
+    });
+  });
 }
 
-export async function hardDeleteBooking(id: string) {
-  const db = getDb();
-  // utr_ledger.booking_id is ON DELETE RESTRICT, so a booking that has a
-  // submitted UTR cannot be removed until its ledger row is gone. Remove
-  // dependent ledger rows first; notifications.booking_id is ON DELETE SET
-  // NULL and is handled by the database.
-  await db.delete(utrLedger).where(eq(utrLedger.bookingId, id));
-  await db.delete(bookings).where(eq(bookings.id, id));
+/**
+ * Admin deletion is archival-first.
+ *
+ * - Any booking with payment history (ledger row OR legacy utr field OR
+ *   verification fields) or a terminal/confirmed state is soft-deleted only:
+ *   its status, verification fields and utr_ledger rows are left unchanged.
+ *   Deletion must never fabricate a cancellation or payment rejection (F-044).
+ * - Only a pristine slot_locked booking with no UTR evidence is physically
+ *   deleted.
+ * - An associated lead is reconciled in the same transaction so an archived
+ *   booking never leaves a lead stuck in pending_utr (F-045). The lead is
+ *   reconciled only when no other active booking remains for that lead.
+ * - Lock order: venue -> lead (when present) -> booking -> utr_ledger,
+ *   matching host reject/cancel/confirm.
+ */
+export async function hardDeleteBooking(
+  id: string,
+  options: { actor?: AuditActor; reason?: string } = {},
+) {
+  return dbAtomic(async (tx) => {
+    // Read the immutable parent pointers without locking, then apply the
+    // global parent-first lock order shared with host UTR/quote flows:
+    // venue -> lead (when present) -> booking -> utr_ledger.
+    const pointerRows = await tx
+      .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+      .from(bookings)
+      .where(eq(bookings.id, id))
+      .limit(1);
+    if (pointerRows.length === 0) return;
+    const pointer = pointerRows[0];
+
+    const venueRows = await tx
+      .select({ id: venues.id })
+      .from(venues)
+      .where(eq(venues.id, pointer.venueId))
+      .limit(1)
+      .for("update");
+    if (venueRows.length === 0) {
+      throw new BookingPolicyError("Booking venue not found.");
+    }
+
+    if (pointer.leadId) {
+      const leadLockRows = await tx
+        .select({ id: leads.id })
+        .from(leads)
+        .where(eq(leads.id, pointer.leadId))
+        .limit(1)
+        .for("update");
+      if (leadLockRows.length === 0) {
+        throw new BookingPolicyError("Booking inquiry not found.");
+      }
+    }
+
+    const bookingRows = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, id))
+      .limit(1)
+      .for("update");
+    const booking = bookingRows[0];
+    if (!booking || booking.deletedAt) return;
+    if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+      throw new BookingPolicyError("Booking changed during this request. Please retry.");
+    }
+
+    const ledgerRows = await tx
+      .select({ utr: utrLedger.utr })
+      .from(utrLedger)
+      .where(eq(utrLedger.bookingId, id))
+      .for("update");
+
+    const hasPaymentHistory =
+      ledgerRows.length > 0 ||
+      booking.utr != null ||
+      booking.utrSubmittedAt != null ||
+      booking.utrVerified === true;
+    // Physical deletion is allowed only for a pristine slot_locked booking with
+    // no payment evidence. Every other status, including unknown/legacy ones,
+    // is archived instead.
+    const preserveHistory =
+      hasPaymentHistory || booking.status !== "slot_locked";
+    const now = new Date();
+
+    if (preserveHistory) {
+      await tx
+        .update(bookings)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(eq(bookings.id, id));
+      if (booking.leadId) {
+        // Reconcile the lead only when no other active booking remains.
+        const otherActiveRows = await tx
+          .select({ id: bookings.id })
+          .from(bookings)
+          .where(and(
+            eq(bookings.leadId, booking.leadId),
+            ne(bookings.id, id),
+            inArray(bookings.status, [...ACTIVE_BOOKING_STATUSES]),
+            isNull(bookings.deletedAt),
+          ))
+          .limit(1);
+        if (otherActiveRows.length === 0) {
+          await tx
+            .update(leads)
+            .set({ status: "archived", updatedAt: now })
+            .where(eq(leads.id, booking.leadId));
+        }
+      }
+      await auditTx(tx, {
+        actor: options.actor ?? {},
+        action: "booking.admin.archive",
+        target: { type: "booking", id },
+        metadata: {
+          reason: options.reason ?? "Archived by administrator",
+          paymentHistoryPreserved: hasPaymentHistory,
+          statusPreserved: booking.status,
+          ledgerRowsPreserved: ledgerRows.length,
+        },
+      });
+      return;
+    }
+
+    // Pristine booking: safe to remove. notifications.booking_id is
+    // ON DELETE SET NULL and is handled by the database.
+    await tx.delete(bookings).where(eq(bookings.id, id));
+    if (booking.leadId) {
+      // Reconcile the lead only when no other active booking remains.
+      const otherActiveRows = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(and(
+          eq(bookings.leadId, booking.leadId),
+          ne(bookings.id, id),
+          inArray(bookings.status, [...ACTIVE_BOOKING_STATUSES]),
+          isNull(bookings.deletedAt),
+        ))
+        .limit(1);
+      if (otherActiveRows.length === 0) {
+        await tx
+          .update(leads)
+          .set({ status: "quoted", updatedAt: now })
+          .where(and(eq(leads.id, booking.leadId), eq(leads.status, "pending_utr")));
+      }
+    }
+    await auditTx(tx, {
+      actor: options.actor ?? {},
+      action: "booking.admin.delete",
+      target: { type: "booking", id },
+      metadata: {
+        reason: options.reason ?? "Deleted by administrator",
+        paymentHistoryPreserved: false,
+      },
+    });
+  });
 }
 
 export async function hardDeleteLead(id: string) {

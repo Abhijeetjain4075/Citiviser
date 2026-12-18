@@ -1,9 +1,10 @@
 // db/repo/venues.ts — Venues data access
 import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
-import { getDb } from "../client";
-import { venues, venueReviews } from "../schema";
+import { getDb, dbAtomic } from "../client";
+import { venues, venueReviews, leads, bookings } from "../schema";
 import { generateId } from "@/lib/id";
 import slugify from "slugify";
+import { auditTx, type AuditActor } from "@/lib/audit";
 
 export interface VenueListFilter {
   city?:         string;
@@ -195,7 +196,10 @@ export async function getOwnerVenues(uid: string) {
 }
 
 export interface CreateVenueInput {
-  ownerUid:    string;
+  /** null for administrative seed records that have no genuine host owner yet. */
+  ownerUid:    string | null;
+  /** Defaults to "pending". Admin seed records use "unclaimed". */
+  status?:     "pending" | "unclaimed";
   propertyName: string;
   propertyType: "Banquet Hall" | "Farmhouse" | "Resort" | "Conference Room"
               | "Marriage Garden" | "Homestay" | "Rooftop" | "Lawn" | "Hotel" | "Other";
@@ -250,32 +254,78 @@ export async function createVenue(input: CreateVenueInput) {
     ownerPhone:   input.ownerPhone ?? null,
     ownerEmail:   input.ownerEmail ?? null,
     hostUpiId:    input.hostUpiId ?? null,
-    status:       "pending",
+    status:       input.status ?? "pending",
+    verified:     false,
   });
   return id;
 }
 
-export async function updateVenueStatus(id: string, status: "draft" | "pending" | "published" | "rejected" | "inactive" | "deleted") {
-  const db = getDb();
-  await db
-    .update(venues)
-    .set({ status, updatedAt: new Date() })
-    .where(eq(venues.id, id));
-}
+/**
+ * Archive-first venue deletion (F-042). A venue with any lead, booking or
+ * review history is soft-deleted so leads/reviews/payment evidence are never
+ * cascade-erased. Only a pristine venue with no dependent history is removed
+ * physically (inside one transaction, with reviews deleted in the same tx).
+ * Mandatory audit row is written in the same transaction.
+ */
+export async function hardDeleteVenue(
+  id: string,
+  options: { actor?: AuditActor; reason?: string } = {},
+) {
+  return dbAtomic(async (tx) => {
+    const venueRows = await tx
+      .select({ id: venues.id })
+      .from(venues)
+      .where(eq(venues.id, id))
+      .limit(1)
+      .for("update");
+    if (venueRows.length === 0) return;
 
-export async function softDeleteVenue(id: string) {
-  const db = getDb();
-  await db
-    .update(venues)
-    .set({ deletedAt: new Date(), status: "deleted" })
-    .where(eq(venues.id, id));
-}
+    const leadRows = await tx
+      .select({ id: leads.id })
+      .from(leads)
+      .where(eq(leads.venueId, id))
+      .limit(1);
+    const bookingRows = await tx
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(eq(bookings.venueId, id))
+      .limit(1);
+    const reviewRows = await tx
+      .select({ id: venueReviews.id })
+      .from(venueReviews)
+      .where(eq(venueReviews.venueId, id))
+      .limit(1);
 
-export async function hardDeleteVenue(id: string) {
-  const db = getDb();
-  // Remove dependent reviews first, then the venue row itself.
-  await db.delete(venueReviews).where(eq(venueReviews.venueId, id));
-  await db.delete(venues).where(eq(venues.id, id));
+    const hasHistory = leadRows.length > 0 || bookingRows.length > 0 || reviewRows.length > 0;
+    const now = new Date();
+    if (hasHistory) {
+      await tx
+        .update(venues)
+        .set({ deletedAt: now, status: "deleted", verified: false, updatedAt: now })
+        .where(eq(venues.id, id));
+      await auditTx(tx, {
+        actor: options.actor ?? {},
+        action: "venue.admin.archive",
+        target: { type: "venue", id },
+        metadata: {
+          reason: options.reason ?? "Archived by administrator",
+          hasLeads: leadRows.length > 0,
+          hasBookings: bookingRows.length > 0,
+          hasReviews: reviewRows.length > 0,
+        },
+      });
+      return;
+    }
+
+    await tx.delete(venueReviews).where(eq(venueReviews.venueId, id));
+    await tx.delete(venues).where(eq(venues.id, id));
+    await auditTx(tx, {
+      actor: options.actor ?? {},
+      action: "venue.admin.delete",
+      target: { type: "venue", id },
+      metadata: { reason: options.reason ?? "Deleted by administrator" },
+    });
+  });
 }
 
 export async function countVenuesByStatus() {
@@ -325,11 +375,3 @@ export interface UpdateVenueInput {
   featured?: boolean;
 }
 
-export async function updateVenue(id: string, patch: UpdateVenueInput): Promise<void> {
-  const db = getDb();
-  const { eq } = await import("drizzle-orm");
-  await db
-    .update(venues)
-    .set({ ...patch, updatedAt: new Date() } as Partial<typeof venues.$inferInsert>)
-    .where(eq(venues.id, id));
-}

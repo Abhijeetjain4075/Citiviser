@@ -3,7 +3,11 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # The corrective R-06.1 branch runs the same workflow directly so the
+    # exact corrective commit gets independent CI evidence without creating a
+    # PR/preview deployment before Preview isolation is fully approved.
+    branches: [main, r06.1-corrective-2026-12-16, feat/chatgpt-mcp-guest-host-2026-12-17]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -86,6 +90,38 @@ jobs:
             dependency-audit-summary.json
           if-no-files-found: warn
           retention-days: 14
+  mcp-edge-validation:
+    name: MCP Edge validation (Deno)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: supabase/functions/mcp
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: "2.9.8"
+          cache: true
+
+      - name: Verify the frozen dependency graph
+        run: deno cache --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+
+      - name: Verify formatting
+        run: deno fmt --check index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+
+      - name: Lint
+        run: deno lint index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+
+      - name: Type check
+        run: deno check --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+
+      - name: Unit tests
+        run: deno test --frozen domain_test.ts media_test.ts protocol_test.ts
+
   migration-contract:
     name: Migration contract (PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-latest
@@ -205,13 +241,13 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM drizzle.__drizzle_migrations
-          " | grep -qx '12' || { echo "::error::Expected 12 applied migrations."; exit 1; }
+          " | grep -qx '18' || { echo "::error::Expected 18 applied migrations."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM information_schema.tables
              WHERE table_schema = 'public'
-               AND table_name IN ('users','venues','venue_reviews','bookings','leads','blogs','notifications','error_logs','pipeline_runs','pipeline_saves','rate_limits','audit_log','moderation_logs','utr_ledger')
-          " | grep -qx '14' || { echo "::error::Replay did not create every expected table."; exit 1; }
+               AND table_name IN ('users','venues','venue_reviews','bookings','leads','blogs','notifications','error_logs','pipeline_runs','pipeline_saves','rate_limits','audit_log','moderation_logs','utr_ledger','citiviser_mcp_oauth_resource_clients')
+          " | grep -qx '15' || { echo "::error::Replay did not create every expected table."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM pg_class
@@ -244,11 +280,27 @@ jobs:
               done
             done
           done
-          echo "Schema replay complete: 12 migrations, 14 tables, RLS enabled, no direct data-API grants, directory index present."
+          echo "Schema replay complete: 18 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present."
       - name: Database-backed schema invariants
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
         run: npm test -- db/schema.integration.test.ts
+      - name: Exercise the MCP venue-claim request-only RPC
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0014_mcp_venue_claim_request_behavior.sql
+      - name: Exercise the MCP canonical inquiry owner gate
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0016_mcp_inquiry_verified_owner_behavior.sql
+      - name: Exercise the MCP resource-audience token hook
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0017_mcp_oauth_resource_audience_behavior.sql
+      - name: Booking and venue concurrency experiments
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: npm test -- db/concurrency.integration.test.ts
   # The whole browser suite gates every push. It runs against a seeded
   # PostgreSQL database and the local Supabase Auth stub, because the smoke,
   # accessibility and device suites assert seeded inventory states, and the

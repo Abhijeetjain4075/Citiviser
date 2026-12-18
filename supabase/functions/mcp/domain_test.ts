@@ -1,12 +1,20 @@
 import {
   ACTIVE_EVENT_BOOKING_STATUSES,
+  hasExactMcpResourceAudience,
   hasOAuthClientIdClaim,
+  isAllowedOAuthClientId,
   isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
   isValidDateOnly,
+  isVerifiedHostOwnerProfile,
+  isVerifiedHostProfile,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
   type OwnInquiryRow,
+  parseMcpAmount,
+  parseOAuthClientIdAllowlist,
+  safeMcpText,
+  sha256Hex,
   toMcpInquiries,
   toPublicVenue,
   toPublicVenueSearchResult,
@@ -112,8 +120,53 @@ Deno.test("OAuth MCP authorization requires a bounded client_id claim", () => {
   assertFalse(hasOAuthClientIdClaim({}));
   assertFalse(hasOAuthClientIdClaim({ client_id: "" }));
   assertFalse(hasOAuthClientIdClaim({ client_id: "   " }));
+  assertFalse(hasOAuthClientIdClaim({ client_id: "x\u0000y" }));
   assertFalse(hasOAuthClientIdClaim({ client_id: 123 }));
-  assertFalse(hasOAuthClientIdClaim({ client_id: "x".repeat(256) }));
+  assertFalse(hasOAuthClientIdClaim({ client_id: "x".repeat(2049) }));
+});
+
+Deno.test("OAuth client allowlist fails closed on absent or malformed JSON", () => {
+  assertEquals(parseOAuthClientIdAllowlist(undefined).size, 0);
+  assertEquals(parseOAuthClientIdAllowlist("").size, 0);
+  assertEquals(parseOAuthClientIdAllowlist("not-json").size, 0);
+  assertEquals(parseOAuthClientIdAllowlist("[]").size, 0);
+  assertEquals(parseOAuthClientIdAllowlist('["good","bad\\n"]').size, 0);
+  const allowlist = parseOAuthClientIdAllowlist(
+    '["chatgpt-client-123","https://chatgpt.com/client.json"]',
+  );
+  assertEquals(allowlist.size, 2);
+  assert(
+    isAllowedOAuthClientId({ client_id: "chatgpt-client-123" }, allowlist),
+  );
+  assertFalse(isAllowedOAuthClientId({ client_id: "other-client" }, allowlist));
+  assertFalse(
+    isAllowedOAuthClientId(
+      { client_id: "chatgpt-client-123" },
+      new Set<string>(),
+    ),
+  );
+});
+
+Deno.test("exact MCP resource audience rejects generic and multi-audience tokens", () => {
+  const resource = "https://example.supabase.co/functions/v1/mcp";
+  assert(hasExactMcpResourceAudience({ aud: resource }, resource));
+  assert(hasExactMcpResourceAudience({ aud: [resource] }, resource));
+  assertFalse(hasExactMcpResourceAudience({ aud: "authenticated" }, resource));
+  assertFalse(
+    hasExactMcpResourceAudience({ aud: [resource, resource] }, resource),
+  );
+  assertFalse(
+    hasExactMcpResourceAudience({ aud: [resource, "authenticated"] }, resource),
+  );
+  assertFalse(hasExactMcpResourceAudience({}, resource));
+  assertFalse(hasExactMcpResourceAudience(null, resource));
+});
+
+Deno.test("SHA-256 limiter keys use lowercase hex and a known vector", async () => {
+  assertEquals(
+    await sha256Hex("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
 });
 
 function priceUnitFixture(listingType: string, priceUnit: string | null) {
@@ -270,4 +323,103 @@ Deno.test("MCP inquiry projection normalizes invalid quote and guest count safel
   assertEquals(result.inquiries[0]?.quoteAmountINR, null);
   assertEquals(result.inquiries[0]?.eventType, "Wedding");
   assertEquals(result.inquiries[0]?.status, "quotedforged");
+});
+
+Deno.test("verified host projection requires canonical identity and all host trust flags", () => {
+  const authUid = "auth-host-123";
+  const base = {
+    id: authUid,
+    supabase_uid: authUid,
+    deleted_at: null,
+    role: "host",
+    is_host: true,
+    email_verified: true,
+  };
+  assert(isVerifiedHostProfile([base], authUid));
+  assertFalse(isVerifiedHostProfile([{ ...base, role: "customer" }], authUid));
+  assertFalse(isVerifiedHostProfile([{ ...base, is_host: false }], authUid));
+  assertFalse(
+    isVerifiedHostProfile([{ ...base, email_verified: false }], authUid),
+  );
+  assertFalse(
+    isVerifiedHostProfile(
+      [{ ...base, deleted_at: "2026-12-17T00:00:00Z" }],
+      authUid,
+    ),
+  );
+  assertFalse(
+    isVerifiedHostProfile([{ ...base, supabase_uid: "other" }], authUid),
+  );
+  assertFalse(isVerifiedHostProfile([base, base], authUid));
+});
+
+Deno.test("public listing owner gate requires a canonical active verified host profile", () => {
+  const ownerUid = "auth-owner-123";
+  const validOwner = {
+    id: ownerUid,
+    supabase_uid: ownerUid,
+    deleted_at: null,
+    role: "host",
+    is_host: true,
+    email_verified: true,
+  };
+
+  assert(isVerifiedHostOwnerProfile(validOwner, ownerUid));
+  assertFalse(isVerifiedHostOwnerProfile(null, ownerUid));
+  assertFalse(isVerifiedHostOwnerProfile(validOwner, "different-owner"));
+  assertFalse(
+    isVerifiedHostOwnerProfile(
+      { ...validOwner, supabase_uid: "other" },
+      ownerUid,
+    ),
+  );
+  assertFalse(
+    isVerifiedHostOwnerProfile({ ...validOwner, role: "admin" }, ownerUid),
+  );
+  assertFalse(
+    isVerifiedHostOwnerProfile({ ...validOwner, is_host: false }, ownerUid),
+  );
+  assertFalse(
+    isVerifiedHostOwnerProfile(
+      { ...validOwner, email_verified: false },
+      ownerUid,
+    ),
+  );
+  assertFalse(
+    isVerifiedHostOwnerProfile(
+      { ...validOwner, deleted_at: "2026-12-18T00:00:00Z" },
+      ownerUid,
+    ),
+  );
+});
+
+Deno.test("MCP amount parser accepts bounded INR values without locale coercion", () => {
+  assertEquals(parseMcpAmount("500"), 500);
+  assertEquals(parseMcpAmount("500.25"), 500.25);
+  assertEquals(parseMcpAmount("10000000.00"), 10000000);
+  assertEquals(parseMcpAmount(" 1250.5 "), 1250.5);
+  for (
+    const value of [
+      "",
+      "0",
+      "-1",
+      "1,000",
+      "1e3",
+      "1.001",
+      "10000000.01",
+      "100000000",
+      "NaN",
+      "Infinity",
+    ]
+  ) {
+    assertEquals(parseMcpAmount(value), null, value);
+  }
+  assertEquals(parseMcpAmount(null), null);
+  assertEquals(parseMcpAmount(Number.NaN), null);
+});
+
+Deno.test("MCP display text removes control and bidi override characters and bounds output", () => {
+  assertEquals(safeMcpText("Host\u0000\u202EName\n", 40), "HostName");
+  assertEquals(safeMcpText("x".repeat(300), 80).length, 80);
+  assertEquals(safeMcpText(null), "");
 });
