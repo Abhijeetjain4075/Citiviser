@@ -46,6 +46,7 @@ SET search_path = ''
 AS $function$
 DECLARE
   v_claims jsonb;
+  v_authentication_method text;
   v_client_id text;
   v_allowlisted boolean := false;
 BEGIN
@@ -58,6 +59,18 @@ BEGIN
   -- Supabase OAuth access tokens carry client_id. Refresh-token issuance keeps
   -- that client_id, so this exact allowlist works for initial and refreshed
   -- access tokens without depending on the authentication_method string.
+  -- Rewrite the audience only for OAuth issuance or refresh. A password,
+  -- OTP, anonymous, or other authentication method must retain its original
+  -- audience even if a client_id claim is unexpectedly present.
+  v_authentication_method := event ->> 'authentication_method';
+  IF v_authentication_method IS NULL OR v_authentication_method NOT IN (
+    'oauth',
+    'oauth_provider/authorization_code',
+    'token_refresh'
+  ) THEN
+    RETURN jsonb_build_object('claims', v_claims);
+  END IF;
+
   v_client_id := v_claims ->> 'client_id';
 
   IF v_client_id IS NOT NULL
