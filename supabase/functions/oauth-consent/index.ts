@@ -82,7 +82,7 @@ export function createConsentPageResponse(
   const denyButton = document.getElementById("deny");
   const decisionError = document.getElementById("decision-error");
   const loginButton = document.getElementById("login-button");
-  const logoutButton = document.getElementById("logout-button");
+  const logoutButton = document.getElementById("logout");
 
   let accessToken = "";
   let currentUserId = "";
