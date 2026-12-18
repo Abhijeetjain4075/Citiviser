@@ -2,7 +2,7 @@
 
 This archive is a **source deployment package**, not an installable ChatGPT plugin zip. ChatGPT connects to a remote MCP server URL over OAuth.
 
-**18 December 2026 status:** Supabase Edge Function `mcp` version 13 (21 tools, `verify_jwt=false`, import map enabled) is deployed; migrations `0013_mcp_numeric_auth_and_lock_order`, `0014_mcp_venue_claim_requests`, and `0015_mcp_inquiry_verified_gate` are applied to Production and recorded in migration history; the live read-only smoke passes with 0 failures and 3 OAuth-discovery warnings. Still required before ChatGPT can connect: a reviewed OAuth client/DCR path, `MCP_ALLOWED_OAUTH_CLIENT_IDS`, and deploying the app routes `/oauth/consent` and `/settings/connections` to Production (they return 200 on the branch preview deployment only).
+**18 December 2026 status:** Supabase Edge Function `mcp` version 13 (21 tools, `verify_jwt=false`, import map enabled) is deployed; Production migrations 0013–0015 are recorded. Branch migrations 0016 (canonical verified inquiry-owner gate) and 0017 (client-scoped Custom Access Token Hook) are CI-tested but not applied to Production. Migration 0017 is needed to bind a reviewed OAuth client to the exact MCP resource audience without accepting generic `aud=authenticated` tokens. ChatGPT is not connected: no reviewed OAuth client is registered, `MCP_ALLOWED_OAUTH_CLIENT_IDS` is not configured, the Custom Access Token Hook is not enabled, and the Production consent routes return 404. Branch previews are behind Vercel SSO and are not publicly reachable.
 
 ## Endpoint
 
@@ -15,6 +15,9 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 - `db/migrations/0013_mcp_numeric_auth_and_lock_order.sql` — bounded numeric parsing, verified-host SQL gates and venue → lead → booking lock-order hardening.
 - `db/migrations/0014_mcp_venue_claim_requests.sql` — request-only legal-owner venue claim workflow; administrator evidence review remains separate.
 - `db/migrations/0015_mcp_inquiry_verified_gate.sql` — idempotent verified-listing gate on `mcp_create_inquiry`.
+- `db/migrations/0016_mcp_inquiry_verified_owner_gate.sql` — canonical active and email-verified host-owner gate for `mcp_create_inquiry`; branch-only.
+- `db/migrations/0017_mcp_resource_audience_access_token_hook.sql` — exact OAuth client allowlist and Supabase Custom Access Token Hook that changes only the `aud` claim for explicitly enabled MCP clients; branch-only and disabled by default.
+- `tests/migrations/0016_mcp_inquiry_verified_owner_behavior.sql` and `tests/migrations/0017_mcp_oauth_resource_audience_behavior.sql` — PostgreSQL behavior tests for the verified-owner gate and client-scoped resource audience hook.
 - `db/migrations/0012_mcp_rate_limit_and_actions.test.ts`, `0013_mcp_numeric_auth_and_lock_order.test.ts`, `0014_mcp_venue_claim_requests.test.ts`, and `0015_mcp_inquiry_verified_gate.test.ts` — migration contract tests.
 - `tests/migrations/0014_mcp_venue_claim_request_behavior.sql` — PostgreSQL test proving a request does not transfer ownership or allow a duplicate pending claim.
 - `db/migrations/meta/_journal.json` — migration registrations 0012 through 0015.
@@ -49,13 +52,13 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 ## Required owner configuration
 
 - Secret `MCP_ALLOWED_OAUTH_CLIENT_IDS` = JSON array of exact reviewed OAuth client IDs (required; fail closed when absent or malformed).
-- Audience: exact MCP resource audience by default. Set `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true` only as a temporary documented exception if Supabase-issued tokens are observed to use `aud=authenticated`.
+- Audience: keep exact MCP resource audience enforcement. Do not set `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true`. After staging migration 0017, enable the Custom Access Token Hook and add the same exact reviewed OAuth client ID to `citiviser_mcp_oauth_resource_clients` (enabled=true) and the Edge secret JSON array `MCP_ALLOWED_OAUTH_CLIENT_IDS`.
 - Deploy `/oauth/consent` and `/settings/connections`, configure the ChatGPT-compatible OAuth client/redirect URI, reconcile identity crosswalk and migration history, and complete backups/restore before applying migration 0012.
 
 
 ## Branch verification status (17 December 2026)
 
-The source additions are committed on feat/chatgpt-mcp-guest-host-2026-12-17 (merged with the remote 21-tool candidate at commit `858cd20`). The Edge Function and migrations 0013–0015 were deployed to Supabase on 18 December 2026; OAuth approval remains disabled. Earlier source-workspace test counts are historical; use the current branch CI run and live smoke as release evidence.
+The source additions are committed on feat/chatgpt-mcp-guest-host-2026-12-17 (merged with the remote 21-tool candidate at commit `858cd20`). The Edge Function and migrations 0013–0015 were deployed to Supabase on 18 December 2026; migrations 0016–0017 remain branch-only; OAuth approval remains disabled. Earlier source-workspace test counts are historical; use the current branch CI run and live smoke as release evidence.
 
 
 ## 21-tool branch update — 17 December 2026
