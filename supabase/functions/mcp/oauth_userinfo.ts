@@ -125,9 +125,7 @@ export async function fetchOAuthUserInfo(args: {
       return { ok: false, kind: "unauthorized" };
     }
 
-    const email = typeof payload.email === "string"
-      ? payload.email.trim()
-      : "";
+    const email = typeof payload.email === "string" ? payload.email.trim() : "";
     if (email.length > 254) return { ok: false, kind: "unauthorized" };
 
     return {
