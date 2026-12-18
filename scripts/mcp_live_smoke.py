@@ -33,6 +33,9 @@ BASE = {
     "accept": "application/json, text/event-stream",
     "mcp-protocol-version": PROTO,
 }
+EXPECTED_RESOURCE_METADATA_CHALLENGE = (
+    f'resource_metadata="{MCP_URL}/oauth-protected-resource"'
+)
 failures = 0
 warnings = 0
 
@@ -281,14 +284,14 @@ def main():
                 denied = (
                     status == 200 and result.get("isError") is True
                     and isinstance(challenge, list) and len(challenge) == 1
-                    and f'resource_metadata="{MCP_URL}/oauth-protected-resource"' in challenge[0]
+                    and EXPECTED_RESOURCE_METADATA_CHALLENGE in challenge[0]
                     and not result.get("structuredContent")
                 )
                 check(
                     "Anonymous denial: " + name, denied,
                     f"HTTP {status}; isError={result.get('isError')}; "
                     f"challenge-count={len(challenge) if isinstance(challenge, list) else 0}; "
-                    f"metadata-url-matches={bool(challenge and f'resource_metadata=\"{MCP_URL}/oauth-protected-resource\"' in challenge[0])}; "
+                    f"metadata-url-matches={bool(challenge and EXPECTED_RESOURCE_METADATA_CHALLENGE in challenge[0])}; "
                     f"structured-data={bool(result.get('structuredContent'))}",
                 )
             except Exception as error:
