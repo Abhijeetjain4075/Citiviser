@@ -77,7 +77,9 @@ jobs:
           retention-days: 14
 
   live-smoke:
-    if: github.event_name == 'pull_request' || ((github.ref == 'refs/heads/main' || github.event_name == 'schedule') && vars.CITIVISER_MCP_PRODUCTION_SMOKE_ENABLED == 'true')
+    # Production is an external trust boundary: only trusted main/scheduled
+    # source may execute the live smoke against the Production endpoint.
+    if: (github.ref == 'refs/heads/main' || github.event_name == 'schedule') && vars.CITIVISER_MCP_PRODUCTION_SMOKE_ENABLED == 'true'
     name: Read-only Production MCP contract smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5
