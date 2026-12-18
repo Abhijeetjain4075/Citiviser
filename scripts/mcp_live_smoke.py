@@ -243,29 +243,52 @@ def main():
             response = parse(headers, body)
             descriptors = response.get("result", {}).get("tools", []) if response else []
             names = {tool.get("name") for tool in descriptors if isinstance(tool, dict)}
-            ok = (
-                status == 200 and names == EXPECTED_TOOLS
-                and len(descriptors) == len(EXPECTED_TOOLS)
-                and all(
-                    isinstance(tool.get("securitySchemes"), list)
-                    and any(
-                        isinstance(scheme, dict)
-                        and scheme.get("type") == "oauth2"
-                        and {"openid", "offline_access"}.issubset(set(scheme.get("scopes", [])))
-                        and (
-                            tool.get("name") not in EMAIL_SCOPE_TOOLS
-                            or "email" in set(scheme.get("scopes", []))
-                        )
-                        for scheme in tool["securitySchemes"]
-                    )
-                    and tool.get("annotations", {}).get("readOnlyHint")
-                        is (tool.get("name") in READ_ONLY_TOOLS)
-                    and tool.get("annotations", {}).get("destructiveHint")
-                        is (tool.get("name") in DESTRUCTIVE_TOOLS)
-                    for tool in descriptors
+            descriptor_errors = []
+            if names != EXPECTED_TOOLS:
+                descriptor_errors.append(
+                    f"tool-name mismatch: missing={sorted(EXPECTED_TOOLS - names)}, "
+                    f"unexpected={sorted(names - EXPECTED_TOOLS)}"
                 )
+            if len(descriptors) != len(EXPECTED_TOOLS):
+                descriptor_errors.append(
+                    f"descriptor count={len(descriptors)} expected={len(EXPECTED_TOOLS)}"
+                )
+            for tool in descriptors:
+                if not isinstance(tool, dict):
+                    descriptor_errors.append("non-object tool descriptor")
+                    continue
+                name = tool.get("name")
+                schemes = tool.get("securitySchemes")
+                oauth_schemes = [
+                    scheme for scheme in schemes
+                    if isinstance(scheme, dict) and scheme.get("type") == "oauth2"
+                ] if isinstance(schemes, list) else []
+                if not oauth_schemes:
+                    descriptor_errors.append(f"{name}: missing top-level OAuth2 security scheme")
+                elif not any(
+                    {"openid", "offline_access"}.issubset(set(scheme.get("scopes", [])))
+                    and (
+                        name not in EMAIL_SCOPE_TOOLS
+                        or "email" in set(scheme.get("scopes", []))
+                    )
+                    for scheme in oauth_schemes
+                ):
+                    descriptor_errors.append(
+                        f"{name}: scopes do not satisfy "
+                        f"{sorted({'openid', 'offline_access'} | ({'email'} if name in EMAIL_SCOPE_TOOLS else set()))}"
+                    )
+                annotations = tool.get("annotations", {})
+                if annotations.get("readOnlyHint") is not (name in READ_ONLY_TOOLS):
+                    descriptor_errors.append(f"{name}: readOnlyHint mismatch")
+                if annotations.get("destructiveHint") is not (name in DESTRUCTIVE_TOOLS):
+                    descriptor_errors.append(f"{name}: destructiveHint mismatch")
+            ok = status == 200 and not descriptor_errors
+            check(
+                "Tool descriptors",
+                ok,
+                f"HTTP {status}; tools={sorted(str(x) for x in names)}; "
+                f"errors={descriptor_errors}",
             )
-            check("Tool descriptors", ok, f"HTTP {status}; tools={sorted(str(x) for x in names)}")
         except Exception as error:
             report("FAIL", "Tool descriptors", f"{type(error).__name__}: {error}")
 
