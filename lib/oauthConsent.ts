@@ -207,13 +207,41 @@ export function isOAuthRedirectResponseForRegisteredUri(
     const actual = new URL(redirectUrl);
     const registered = new URL(registeredRedirectUri);
 
-    return (
-      actual.origin === registered.origin &&
-      actual.pathname === registered.pathname &&
-      actual.hash.length === 0 &&
-      registered.search.length === 0 &&
-      registered.hash.length === 0
-    );
+    if (
+      actual.origin !== registered.origin ||
+      actual.pathname !== registered.pathname ||
+      actual.hash.length !== 0 ||
+      registered.search.length !== 0 ||
+      registered.hash.length !== 0
+    ) {
+      return false;
+    }
+
+    // A consent redirect must carry exactly one OAuth result: either a
+    // non-empty authorization code or a non-empty error. Duplicate query
+    // keys are ambiguous and can be interpreted differently by clients.
+    const seen = new Set<string>();
+    for (const [key, value] of actual.searchParams) {
+      if (!key || seen.has(key) || value.length > 2048) return false;
+      seen.add(key);
+    }
+
+    const code = actual.searchParams.get("code");
+    const error = actual.searchParams.get("error");
+    if ((code === null) === (error === null)) return false;
+    if (code !== null && !code.trim()) return false;
+    if (error !== null && (!error.trim() || error.length > 128)) return false;
+    if (
+      actual.searchParams.has("error_description") && error === null
+    ) {
+      return false;
+    }
+    if (actual.searchParams.has("error_uri") && error === null) return false;
+
+    const state = actual.searchParams.get("state");
+    if (state !== null && !state.trim()) return false;
+
+    return true;
   } catch {
     return false;
   }
