@@ -14,7 +14,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Let a full PR validation finish; newer commits replace only the queued run.
+  # Trusted push/dispatch runs may still cancel superseded work.
+  cancel-in-progress: ${{ github.event_name != 'pull_request' }}
 
 jobs:
   validate:
