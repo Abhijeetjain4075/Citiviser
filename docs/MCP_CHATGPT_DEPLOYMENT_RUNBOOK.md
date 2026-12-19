@@ -132,3 +132,44 @@ Rollback order: disable the specific OAuth client/approval flag; disable the Aut
 - Human security review, independent penetration test, load/soak test and incident-recovery exercise.
 
 **Release status:** Production MCP infrastructure is deployed, but the ChatGPT integration is not yet accepted as production-ready. Do not claim OAuth activation or authenticated booking workflows are complete until the evidence above exists.
+
+
+## 10. ChatGPT distribution: custom MCP connection vs public plugin
+
+**Current plugin state:** The Production MCP server exists, but no installable Citiviser plugin package is present in the repository. Root `plugin.json`, `mcp.json` and `.mcp.json` were not found. The owned personal-plugin inventory contains no Citiviser plugin, and a public plugin-directory search for “Citiviser” returned no result. The dated `MCP_CHATGPT_PACKAGE_MANIFEST_2026-12-17.md` is a source/deployment manifest, not an installable plugin ZIP.
+
+### Path A — private custom MCP connection in ChatGPT
+
+OpenAI currently supports custom remote MCP connections on ChatGPT web for Business and Enterprise/Edu workspaces; mobile connection setup is not supported. The current Free/Android account cannot create this custom connection. Do not upgrade solely to bypass this gate unless the owner separately chooses that route.
+
+For an eligible workspace, an admin/owner or authorized developer should:
+
+1. Open ChatGPT on the web and go to **Plugins → + → Add custom MCP server**.
+2. Set the server name to **Citiviser** and endpoint to `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`.
+3. Configure OAuth using the exact Production Supabase authorization server metadata. Do not invent a client ID, callback, registration endpoint or client secret.
+4. Review the risk warning and create the plugin.
+5. Scan the 21 discovered tools. Start with read-only tools; keep all write tools disabled until their scopes, annotations and confirmation behavior have been reviewed.
+6. Test only after the Auth hook, exact client allowlist, consent page and recovery gates have been approved.
+
+Official instructions: https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
+
+### Path B — public Plugin Directory submission
+
+OpenAI's Plugin Directory accepts ZIP packages that include an MCP configuration and can publish approved plugins for ChatGPT and Codex. This is a separate developer publication workflow; it is not the same as creating a private custom MCP connection. Availability to end users still depends on their plan, region and app policies.
+
+1. Prepare the plugin root with `plugin.json`, `mcp.json`, icon assets, privacy/terms links, accurate tool descriptions and reviewer test cases. The current repository does not yet contain these package files.
+2. Complete developer identity/organization verification in the OpenAI Plugins portal. The organization owner must submit; required workspace roles and review details must be satisfied.
+3. Configure one remote MCP server in `mcp.json` using `type: "streamable-http"`, the exact Production MCP URL and `auth.type: "oauth"`.
+4. Use DCR only after Production Supabase OAuth metadata advertises a real `registration_endpoint`. Supabase supports DCR when enabled in **Authentication → OAuth Server**; the documented registration route is under `/auth/v1/oauth/clients/register`, but the package must use the exact live discovery value. Enabling DCR allows compatible clients to register, so review and monitor registered clients. The MCP allowlist still rejects every unapproved `client_id`.
+5. Minimize scopes. Supabase advertises the standard OIDC scopes including `phone`; Citiviser intentionally rejects `phone` because it is not required for venue/stay booking. OpenAI's package format supports `oidcScopesSupported`, `baseScopes` and `defaultScopes`. Test a manifest that advertises only `openid`, `email` and (if needed) `profile`, explicitly requests `offline_access` for refresh, and does not request `phone`. Confirm the actual authorization request before enabling consent; never silently broaden the consent policy.
+6. Upload the ZIP, connect the MCP server, complete the exact domain-verification challenge shown by the portal, scan tools, resolve automated findings, provide five positive reviewer cases plus dedicated test credentials and a walkthrough, and submit for review. Publish only after approval.
+7. Confirm whether the portal's challenge URL can be served on the Supabase project hostname or an eligible parent domain. Do not assume that a Vercel URL is sufficient for a Supabase-hosted MCP hostname. If a custom domain/reverse proxy is required, treat it as a separate architecture change because the RFC 8707 resource audience must match the MCP resource exactly.
+
+Official references:
+- Package format and OAuth fields: https://developers.openai.com/plugins/build/plugins
+- Authentication and MCP OAuth: https://developers.openai.com/plugins/build/auth
+- Upload, connect, domain verification and review: https://developers.openai.com/plugins/deploy/submission
+- Supabase OAuth 2.1 server: https://supabase.com/docs/guides/auth/oauth-server
+- Supabase MCP authentication: https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication
+
+**Current blocker:** Do not create or publish a partial plugin package yet. The exact DCR/CIMD capability has not been freshly verified, Production has no allowlisted client, no authenticated OAuth flow has passed, no reviewer-ready host/venue/booking fixture exists, and the public-directory domain challenge has not been tested. The connected Plugin Creator can create a private plugin from a complete ZIP, but it does not replace OpenAI's public review and publication process.
