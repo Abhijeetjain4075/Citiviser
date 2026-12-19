@@ -207,7 +207,7 @@ export function createConsentPageResponse(
     return user;
   }
 
-  function showLogin(message = "Sign in with the staging Citiviser account you intend to connect.") {
+  function showLogin(message = "Sign in with the Citiviser account you intend to connect.") {
     loginPanel.hidden = false;
     detailsPanel.hidden = true;
     setStatus(message);
@@ -334,7 +334,7 @@ export function createConsentPageResponse(
         typeof payload.access_token !== "string" ||
         !payload.user || typeof payload.user.id !== "string"
       ) {
-        throw new Error("Sign-in failed. Check the staging account details and try again.");
+        throw new Error("Sign-in failed. Check the Citiviser account details and try again.");
       }
       accessToken = payload.access_token;
       currentUserId = payload.user.id;
@@ -414,9 +414,9 @@ export function createConsentPageResponse(
   if (!config.approvalEnabled) {
     loginPanel.hidden = true;
     detailsPanel.hidden = true;
-    setStatus("OAuth connections are paused. This page will not fetch authorization details or approve any application until staging release gates are completed.", "warning");
+    setStatus("OAuth connections are paused. This page will not fetch authorization details or approve any application until an operator enables approvals.", "warning");
   } else if (!config.apiKey) {
-    setStatus("The staging authentication client is not configured. No consent request was fetched.", "error");
+    setStatus("The Citiviser authentication client is not configured. No consent request was fetched.", "error");
   } else if (
     !config.authorizationId || config.authorizationId.length > 128
   ) {
@@ -467,7 +467,7 @@ ul{padding-left:20px}li{margin:12px 0}li strong,li span{display:block}li span{fo
   <div id="status" class="status" role="status" aria-live="polite" hidden></div>
   <section id="login-panel" hidden>
     <h2>Sign in to Citiviser</h2>
-    <p>Use the staging account that owns this authorization request. This page does not create accounts.</p>
+    <p>Use the Citiviser account that owns this authorization request. This page does not create accounts.</p>
     <form id="login-form">
       <label for="email">Email address</label>
       <input id="email" name="email" type="email" autocomplete="username" maxlength="254" required>
