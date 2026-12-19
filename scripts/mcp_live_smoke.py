@@ -32,7 +32,7 @@ EMAIL_SCOPE_TOOLS = {
     "request_venue_claim", "get_host_inquiries", "submit_quote",
     "get_host_bookings", "confirm_booking", "reject_utr", "get_host_listings",
 }
-DESTRUCTIVE_TOOLS = {"submit_utr", "cancel_booking", "reject_utr"}
+DESTRUCTIVE_TOOLS = {"submit_utr", "cancel_booking", "confirm_booking", "reject_utr"}
 BASE = {
     "accept": "application/json, text/event-stream",
     "mcp-protocol-version": PROTO,
