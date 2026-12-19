@@ -1,8 +1,8 @@
 import { createConsentPageResponse, handleConsentRequest } from "./index.ts";
 
 const validConfig = {
-  projectUrl: "https://rbvwlvvnznndtrmlrxeb.supabase.co",
-  apiKey: "sb_publishable_staging_key",
+  projectUrl: "https://ckdcdelruphylesnmwjv.supabase.co",
+  apiKey: "sb_publishable_test_key",
   approvalEnabled: false,
   authorizationId: "test-authorization-id",
 };
@@ -76,7 +76,7 @@ Deno.test(
 
 Deno.test(
   "consent page rejects non-Supabase and insecure project origins",
-  async () => {
+  () => {
     const invalidOrigins = [
       "http://rbvwlvvnznndtrmlrxeb.supabase.co",
       "https://attacker.example",
@@ -123,7 +123,7 @@ Deno.test(
 
 Deno.test(
   "consent handler accepts only GET on the function root",
-  async () => {
+  () => {
     const env = {
       SUPABASE_URL: validConfig.projectUrl,
       SUPABASE_ANON_KEY: validConfig.apiKey,
@@ -168,7 +168,7 @@ Deno.test(
     });
     const body = await response.text();
 
-    if (!body.includes("The staging authentication client is not configured")) {
+    if (!body.includes("The Citiviser authentication client is not configured")) {
       throw new Error("missing key must show a configuration error");
     }
     if (body.includes('const apiKey = "')) {
