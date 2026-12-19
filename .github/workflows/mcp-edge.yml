@@ -45,19 +45,19 @@ jobs:
           cache: true
 
       - name: Verify the committed, exact Deno dependency graph
-        run: deno cache --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+        run: deno cache --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts oauth_userinfo.ts oauth_userinfo_test.ts protocol.ts protocol_test.ts
 
       - name: Verify committed formatting without mutating the checkout
-        run: deno fmt --check index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+        run: deno fmt --check index.ts domain.ts domain_test.ts media.ts media_test.ts oauth_userinfo.ts oauth_userinfo_test.ts protocol.ts protocol_test.ts
 
       - name: Lint
-        run: deno lint index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+        run: deno lint index.ts domain.ts domain_test.ts media.ts media_test.ts oauth_userinfo.ts oauth_userinfo_test.ts protocol.ts protocol_test.ts
 
       - name: Type check
-        run: deno check --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts protocol.ts protocol_test.ts
+        run: deno check --frozen index.ts domain.ts domain_test.ts media.ts media_test.ts oauth_userinfo.ts oauth_userinfo_test.ts protocol.ts protocol_test.ts
 
       - name: Unit tests
-        run: deno test --frozen domain_test.ts media_test.ts protocol_test.ts
+        run: deno test --frozen domain_test.ts media_test.ts oauth_userinfo_test.ts protocol_test.ts
 
       - name: Upload committed Deno lockfile as build evidence
         if: always()
@@ -71,21 +71,121 @@ jobs:
             supabase/functions/mcp/domain_test.ts
             supabase/functions/mcp/media.ts
             supabase/functions/mcp/media_test.ts
+            supabase/functions/mcp/oauth_userinfo.ts
+            supabase/functions/mcp/oauth_userinfo_test.ts
             supabase/functions/mcp/protocol.ts
             supabase/functions/mcp/protocol_test.ts
           if-no-files-found: warn
           retention-days: 14
 
   live-smoke:
+    # Production is an external trust boundary: only trusted main/scheduled
+    # source may execute the live smoke against the Production endpoint.
     if: (github.ref == 'refs/heads/main' || github.event_name == 'schedule') && vars.CITIVISER_MCP_PRODUCTION_SMOKE_ENABLED == 'true'
     name: Read-only Production MCP contract smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Production OIDC signing key is asymmetric
+        run: |
+          python3 - <<'PY'
+          import json
+          import urllib.request
+
+          project_ref = "ckdcdelruphylesnmwjv"
+          url = f"https://{project_ref}.supabase.co/auth/v1/.well-known/jwks.json"
+          request = urllib.request.Request(
+              url,
+              headers={"Accept": "application/json", "User-Agent": "Citiviser-MCP-JWKS-Audit"},
+          )
+          with urllib.request.urlopen(request, timeout=15) as response:
+              payload = json.load(response)
+          keys = payload.get("keys", []) if isinstance(payload, dict) else []
+          algorithms = sorted({
+              key.get("alg")
+              for key in keys
+              if isinstance(key, dict)
+              and key.get("use", "sig") == "sig"
+              and isinstance(key.get("alg"), str)
+          })
+          asymmetric = sorted(set(algorithms) & {"RS256", "ES256"})
+          print(
+              f"{project_ref}: signing_algorithms={algorithms}; "
+              f"signing_key_count={len(keys)}; asymmetric_oidc_ready={bool(asymmetric)}"
+          )
+          if not asymmetric:
+              raise SystemExit("Production requires an RS256 or ES256 key for openid ID tokens.")
+          PY
+
+      - name: Verify public OAuth and MCP protocol contract
+        env:
+          CITIVISER_MCP_URL: https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp
+          CITIVISER_MCP_ALLOW_PRE_REGISTERED_CLIENT: "true"
+        run: python3 scripts/mcp_live_smoke.py
+
+  staging-smoke:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'fix/mcp-env-bound-resource-2026-12-18'
+    name: Read-only Free staging MCP protocol smoke
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Verify public OAuth and MCP protocol contract
+      - name: Inspect Production and staging JWT signing algorithms (public keys only)
         env:
-          CITIVISER_MCP_URL: https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp
+          CITIVISER_PRODUCTION_PROJECT_REF: ckdcdelruphylesnmwjv
+          CITIVISER_STAGING_PROJECT_REF: rbvwlvvnznndtrmlrxeb
+        run: |
+          python3 - <<'PY'
+          import json
+          import urllib.request
+
+          failures = []
+          for project_ref in (
+              "ckdcdelruphylesnmwjv",
+              "rbvwlvvnznndtrmlrxeb",
+          ):
+              url = f"https://{project_ref}.supabase.co/auth/v1/.well-known/jwks.json"
+              request = urllib.request.Request(
+                  url,
+                  headers={"Accept": "application/json", "User-Agent": "Citiviser-MCP-JWKS-Audit"},
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      status = response.status
+                      payload = json.load(response)
+                  keys = payload.get("keys", []) if isinstance(payload, dict) else []
+                  algorithms = sorted({
+                      key.get("alg")
+                      for key in keys
+                      if isinstance(key, dict)
+                      and key.get("use", "sig") == "sig"
+                      and isinstance(key.get("alg"), str)
+                  })
+                  asymmetric = sorted(set(algorithms) & {"RS256", "ES256"})
+                  print(
+                      f"{project_ref}: HTTP {status}; signing_algorithms={algorithms}; "
+                      f"signing_key_count={len(keys)}; asymmetric_oidc_ready={bool(asymmetric)}"
+                  )
+                  if not asymmetric:
+                      failures.append(
+                          f"{project_ref} has no published RS256/ES256 signing key; "
+                          "Supabase requires asymmetric signing for openid ID tokens."
+                      )
+              except Exception as error:
+                  failures.append(
+                      f"{project_ref} JWKS inspection failed: {type(error).__name__}"
+                  )
+
+          for failure in failures:
+              print(f"::error:: {failure}")
+          if failures:
+              raise SystemExit(1)
+          PY
+
+      - name: Verify staging OAuth discovery, protocol, tool schemas and anonymous denials
+        env:
+          CITIVISER_MCP_URL: https://rbvwlvvnznndtrmlrxeb.supabase.co/functions/v1/mcp
+          CITIVISER_MCP_EXPECT_OAUTH_SERVER_DISABLED: "true"
         run: python3 scripts/mcp_live_smoke.py

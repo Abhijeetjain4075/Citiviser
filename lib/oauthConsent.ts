@@ -159,13 +159,31 @@ export function isAllowedMcpOAuthScopeRequest(value: unknown): boolean {
     hasOnlySupportedMcpOAuthScopes(requested);
 }
 
+function isSafeRegisteredOAuthRedirectUri(
+  value: unknown,
+  allowLocalhostHttp = false,
+): value is string {
+  if (!isSafeOAuthRedirectUrl(value, allowLocalhostHttp)) return false;
+
+  try {
+    const url = new URL(value);
+    // The consent response validator expects Supabase to append only OAuth
+    // response parameters to the registered base URI. Reject query/hash
+    // components before approval so the UI cannot approve a URI that it later
+    // refuses to follow.
+    return url.search.length === 0 && url.hash.length === 0;
+  } catch {
+    return false;
+  }
+}
+
 export function isAllowedOAuthConsentApproval(
   scopeValue: unknown,
   redirectUri: unknown,
   allowLocalhostHttp = false,
 ): boolean {
   return isAllowedMcpOAuthScopeRequest(scopeValue) &&
-    isSafeOAuthRedirectUrl(redirectUri, allowLocalhostHttp);
+    isSafeRegisteredOAuthRedirectUri(redirectUri, allowLocalhostHttp);
 }
 
 /**

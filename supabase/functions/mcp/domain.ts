@@ -1,8 +1,55 @@
 export const CITIVISER_BASE_URL = "https://citiviser.vercel.app";
 
-/** Canonical RFC 8707 resource identifier for the MCP endpoint. */
-export const CITIVISER_MCP_RESOURCE_URI =
-  "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp";
+/**
+ * Derive the OAuth issuer and RFC 8707 resource identifier from the active
+ * Supabase project. This prevents preview/staging deployments from validating
+ * production-issued tokens or advertising the production MCP resource.
+ */
+export function resolveSupabaseMcpEndpoints(
+  supabaseUrl: string | null | undefined,
+): { issuer: string; resourceUri: string } {
+  if (typeof supabaseUrl !== "string" || !supabaseUrl.trim()) {
+    throw new Error("SUPABASE_URL is required for the MCP resource server.");
+  }
+
+  let base: URL;
+  try {
+    base = new URL(supabaseUrl.trim());
+  } catch {
+    throw new Error("SUPABASE_URL must be an absolute URL.");
+  }
+
+  const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
+  // Supabase-hosted projects use one project-ref label under supabase.co.
+  // Do not let a misconfigured SUPABASE_URL silently turn the resource server
+  // into an issuer validator for an arbitrary HTTPS origin. Custom domains
+  // require an explicit, separately reviewed allowlist design.
+  const managedSupabaseHost = /^[a-z0-9-]+[.]supabase[.]co$/.test(
+    base.hostname,
+  );
+  const secureProtocol = base.protocol === "https:" ||
+    (localHost && base.protocol === "http:");
+
+  if (
+    !secureProtocol ||
+    (!localHost && !managedSupabaseHost) ||
+    base.username.length > 0 ||
+    base.password.length > 0 ||
+    (base.pathname !== "" && base.pathname !== "/") ||
+    base.search.length > 0 ||
+    base.hash.length > 0 ||
+    (!localHost && base.port.length > 0)
+  ) {
+    throw new Error(
+      "SUPABASE_URL must be an HTTPS project origin (HTTP is allowed only for local development).",
+    );
+  }
+
+  return {
+    issuer: `${base.origin}/auth/v1`,
+    resourceUri: `${base.origin}/functions/v1/mcp`,
+  };
+}
 
 export const ACTIVE_EVENT_BOOKING_STATUSES = [
   "slot_locked",

@@ -13,6 +13,7 @@ import {
   type OwnInquiryRow,
   parseMcpAmount,
   parseOAuthClientIdAllowlist,
+  resolveSupabaseMcpEndpoints,
   safeMcpText,
   sha256Hex,
   toMcpInquiries,
@@ -422,4 +423,52 @@ Deno.test("MCP display text removes control and bidi override characters and bou
   assertEquals(safeMcpText("Host\u0000\u202EName\n", 40), "HostName");
   assertEquals(safeMcpText("x".repeat(300), 80).length, 80);
   assertEquals(safeMcpText(null), "");
+});
+
+Deno.test("MCP OAuth issuer and resource URI derive from the deployed Supabase project", () => {
+  assertEquals(
+    resolveSupabaseMcpEndpoints("https://staging-ref.supabase.co/"),
+    {
+      issuer: "https://staging-ref.supabase.co/auth/v1",
+      resourceUri: "https://staging-ref.supabase.co/functions/v1/mcp",
+    },
+  );
+});
+
+Deno.test("MCP endpoint resolver permits local HTTP only for loopback development", () => {
+  assertEquals(
+    resolveSupabaseMcpEndpoints("http://127.0.0.1:54321"),
+    {
+      issuer: "http://127.0.0.1:54321/auth/v1",
+      resourceUri: "http://127.0.0.1:54321/functions/v1/mcp",
+    },
+  );
+});
+
+Deno.test("MCP endpoint resolver fails closed on invalid, insecure, or path-bearing project URLs", () => {
+  const invalidValues: Array<string | null | undefined> = [
+    undefined,
+    null,
+    "",
+    "not-a-url",
+    "http://attacker.example",
+    "https://attacker.example",
+    "https://nested.project.supabase.co",
+    "https://supabase.co",
+    "https://user:pass@project.supabase.co",
+    "https://project.supabase.co/other",
+    "https://project.supabase.co?override=1",
+    "https://project.supabase.co#fragment",
+    "https://project.supabase.co:8443",
+  ];
+
+  for (const value of invalidValues) {
+    let rejected = false;
+    try {
+      resolveSupabaseMcpEndpoints(value);
+    } catch {
+      rejected = true;
+    }
+    assert(rejected, String(value));
+  }
 });

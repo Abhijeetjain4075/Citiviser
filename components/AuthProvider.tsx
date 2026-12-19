@@ -99,11 +99,14 @@ function callbackUrl(next?: string): string {
   // window.location.origin here is unsafe for Vercel preview/deployment
   // hostnames because the browser can then establish the session on a
   // different hostname and lose it when redirected to production.
-  // resolveAuthOrigin rejects generated deployment hosts and keeps loopback
-  // HTTP for local development only; safeNextPath keeps "next" internal.
+  // resolveAuthOrigin rejects generated hosts by default. Only an explicit
+  // branch-scoped Preview flag permits this isolated staging callback origin;
+  // Production continues to use the canonical domain. safeNextPath keeps
+  // "next" internal and loopback HTTP is limited to local development.
   return buildAuthCallbackUrl(
     resolveAuthOrigin(
       process.env.NEXT_PUBLIC_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL,
+      process.env.NEXT_PUBLIC_VERCEL_ENV === "preview",
     ),
     next,
   );

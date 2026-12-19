@@ -9,6 +9,7 @@ type SiteEnvironment = {
   NEXT_PUBLIC_APP_URL?: string;
   VERCEL_PROJECT_PRODUCTION_URL?: string;
   NODE_ENV?: string;
+  VERCEL_ENV?: string;
 };
 
 function canonicalOrigin(): string {
@@ -33,8 +34,11 @@ function normalizeOrigin(value: string, label: string, production: boolean): str
   if (!["https:", "http:"].includes(parsed.protocol)) {
     throw new Error("[site] " + label + " must use HTTPS (HTTP is allowed only for local development).");
   }
-  if (production && parsed.protocol !== "https:") {
-    throw new Error("[site] " + label + " must use HTTPS in production.");
+  const loopbackHost = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(
+    parsed.hostname.toLowerCase(),
+  );
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && !production && loopbackHost)) {
+    throw new Error("[site] " + label + " must use HTTPS (HTTP is allowed only for local development).");
   }
   if (!parsed.hostname || parsed.username || parsed.password) {
     throw new Error("[site] " + label + " must not contain credentials and must include a hostname.");
@@ -56,7 +60,13 @@ function normalizeOrigin(value: string, label: string, production: boolean): str
 }
 
 export function getBaseUrl(env: SiteEnvironment = process.env): string {
-  const production = env.NODE_ENV === "production";
+  // Next.js sets NODE_ENV=production for both production and Preview builds.
+  // Use Vercel's deployment environment to distinguish them so a branch-scoped
+  // Preview origin can receive its own PKCE/OAuth callback without weakening
+  // the canonical Production-origin guard.
+  const production = env.VERCEL_ENV
+    ? env.VERCEL_ENV === "production"
+    : env.NODE_ENV === "production";
   const configured =
     env.NEXT_PUBLIC_BASE_URL?.trim() ||
     env.NEXT_PUBLIC_SITE_URL?.trim() ||
@@ -69,7 +79,7 @@ export function getBaseUrl(env: SiteEnvironment = process.env): string {
     return normalizeOrigin(
       env.VERCEL_PROJECT_PRODUCTION_URL,
       "VERCEL_PROJECT_PRODUCTION_URL",
-      true,
+      production,
     );
   }
 
