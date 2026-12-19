@@ -70,11 +70,11 @@ Review tool annotations and side effects before enabling the connector. Producti
 - PR #132: https://github.com/AbhijeetJain4075/Citiviser/pull/132
 - Main branch production baseline: `9ed410296f697d8681e8d9ed9501485a65ba5534`.
 - PR #132 is a draft and remains unmerged. Do not merge it merely because Production currently runs selected files from its branch.
-- Full CI run 50498399638 passed all six jobs on its tested revision: schema replay, PG16/17 migration contracts, app validation, Deno MCP validation, and seeded PostgreSQL/auth-stub browser E2E.
-- MCP workflow run 50498399572 passed Deno formatting, lint, type-check and unit tests, but its old staging smoke failed because the Staging project had been paused. The staging job has now been removed; PR checks must not require or contact Staging.
+- Parent-revision full CI run 50498399638 passed all six jobs. Current PR-head CI run 50499759768 is still in progress; do not mark the current head fully green until its build, schema replay and seeded browser E2E jobs complete.
+- Current PR-head MCP workflow run 50499759810 passed the exact Deno dependency, format, lint, type-check and unit-test gates. Its read-only Production smoke was skipped intentionally on PR source. The former Staging-dependent job has been removed.
 - The old standalone OAuth Consent Edge Function workflow has been removed along with the duplicate HTML-serving Edge Function; the existing Next.js consent route is the supported implementation. The old failed run is historical evidence only.
 - Production smoke is intentionally restricted to trusted `main`/scheduled source. A PR must not execute its own mutable script against Production.
-- Vercel Production alias `https://citiviser.vercel.app` is READY on main commit `9ed410296f697d8681e8d9ed9501485a65ba5534`. The latest inspected Preview for PR #132 was READY on commit `81d93992929cef086c73dce16e01d96530e89da5`; later branch changes need their own deployment evidence. Preview SSO remains enabled; never disable it globally or expose a bypass token.
+- Vercel Production alias `https://citiviser.vercel.app` is READY on main commit `9ed410296f697d8681e8d9ed9501485a65ba5534`. The latest inspected PR Preview is building for branch commit `bdcdac9553ae6547700fee7579f05dc42b545a66`; an earlier Preview at `8fd34746417480bd65c95e1bd49221acf3ae72e2` was READY. Preview SSO remains enabled; never disable it globally or expose a bypass token.
 
 ## 5. OAuth and ChatGPT compatibility
 
