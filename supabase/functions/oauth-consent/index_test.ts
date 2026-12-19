@@ -168,7 +168,11 @@ Deno.test(
     });
     const body = await response.text();
 
-    if (!body.includes("The Citiviser authentication client is not configured")) {
+    if (
+      !body.includes(
+        "The Citiviser authentication client is not configured",
+      )
+    ) {
       throw new Error("missing key must show a configuration error");
     }
     if (body.includes('const apiKey = "')) {
