@@ -367,6 +367,25 @@ describe("isOAuthRedirectResponseForRegisteredUri", () => {
     )).toBe(false);
   });
 
+  it("rejects missing, empty, duplicate, or ambiguous OAuth response parameters", () => {
+    const invalidRedirects = [
+      "https://chatgpt.com/connector/callback",
+      "https://chatgpt.com/connector/callback?code=",
+      "https://chatgpt.com/connector/callback?code=first&code=second",
+      "https://chatgpt.com/connector/callback?code=abc&error=access_denied",
+      "https://chatgpt.com/connector/callback?error=",
+      "https://chatgpt.com/connector/callback?error=access_denied&error=server_error",
+      "https://chatgpt.com/connector/callback?error_description=denied",
+      "https://chatgpt.com/connector/callback?code=abc&state=one&state=two",
+      "https://chatgpt.com/connector/callback?code=abc&state=",
+    ];
+
+    for (const redirect of invalidRedirects) {
+      expect(isOAuthRedirectResponseForRegisteredUri(redirect, registered))
+        .toBe(false);
+    }
+  });
+
   it("rejects fragments and redirects that downgrade registered HTTPS", () => {
     expect(isOAuthRedirectResponseForRegisteredUri(
       "https://chatgpt.com/connector/callback#access_token=secret",
