@@ -2,7 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { fetchOAuthUserInfo } from "./oauth_userinfo.ts";
 
 const baseArgs = {
-  issuer: "https://rbvwlvvnznndtrmlrxeb.supabase.co/auth/v1",
+  issuer: "https://test-project.supabase.co/auth/v1",
   apiKey: "sb_publishable_test",
   accessToken: "test-access-token",
   expectedSub: "11111111-2222-4333-8444-555555555555",
@@ -30,7 +30,7 @@ Deno.test("OAuth UserInfo uses the OAuth-client endpoint and validates the subje
 
   assertEquals(
     requestedUrl,
-    "https://rbvwlvvnznndtrmlrxeb.supabase.co/auth/v1/oauth/userinfo",
+    "https://test-project.supabase.co/auth/v1/oauth/userinfo",
   );
   assertEquals(
     requestedHeaders[0]?.get("authorization"),
