@@ -543,7 +543,12 @@ export function handleConsentRequest(
   }
 
   const requestUrl = new URL(request.url);
-  if (requestUrl.pathname !== "/") {
+  // Supabase Edge Functions receive the deployed function path, while local
+  // direct invocation may use /. Accept only these two exact paths.
+  if (
+    requestUrl.pathname !== "/" &&
+    requestUrl.pathname !== "/functions/v1/oauth-consent"
+  ) {
     return new Response("Not found.", {
       status: 404,
       headers: {
