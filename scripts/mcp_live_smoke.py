@@ -177,7 +177,7 @@ def main():
             report(
                 "WARN",
                 "OAuth discovery baseline",
-                "HTTP 404; expected until the staging OAuth 2.1 Server is enabled in the Supabase dashboard.",
+                "HTTP 404; the Production OAuth 2.1 Server is disabled or unavailable.",
             )
         else:
             check(
@@ -190,6 +190,12 @@ def main():
         # still be JSON (for example, a gateway error object). Do not interpret
         # that body as authorization-server metadata or fail registration checks.
         if discovery is not None and not expected_disabled:
+            if "phone" in scopes:
+                report(
+                    "WARN",
+                    "OIDC phone scope",
+                    "The issuer advertises phone. ChatGPT may request advertised OIDC scopes by default; keep Citiviser consent rejecting phone and explicitly narrow oidcScopesSupported in the plugin manifest, then verify the actual authorization request.",
+                )
             if not registration_endpoint and not cimd_supported:
                 if allow_pre_registered_client:
                     report("WARN", "Client registration", "Neither DCR nor CIMD is advertised; a predefined public OAuth client must be configured manually in ChatGPT.")
