@@ -23,25 +23,29 @@ Deno.test(
       throw new Error("default-off state must be visible");
     }
     if (!body.includes("will not fetch authorization details")) {
-      throw new Error("default-off state must explain that no request is fetched");
+      throw new Error(
+        "default-off state must explain that no request is fetched",
+      );
     }
-    for (const id of [
-      "status",
-      "login-panel",
-      "login-form",
-      "email",
-      "password",
-      "details-panel",
-      "client-name",
-      "redirect-uri",
-      "scope-list",
-      "raw-scope",
-      "approve",
-      "deny",
-      "decision-error",
-      "login-button",
-      "logout",
-    ]) {
+    for (
+      const id of [
+        "status",
+        "login-panel",
+        "login-form",
+        "email",
+        "password",
+        "details-panel",
+        "client-name",
+        "redirect-uri",
+        "scope-list",
+        "raw-scope",
+        "approve",
+        "deny",
+        "decision-error",
+        "login-button",
+        "logout",
+      ]
+    ) {
       if (!body.includes(`id="${id}"`)) {
         throw new Error(`consent page is missing required control: ${id}`);
       }
@@ -60,9 +64,10 @@ Deno.test(
     if (!nonce || !body.includes(`<script nonce="${nonce}">`)) {
       throw new Error("CSP nonce must match the only inline script");
     }
-    const scriptDirective = csp.split(";").find((directive) =>
-      directive.trim().startsWith("script-src")
-    ) ?? "";
+    const scriptDirective =
+      csp.split(";").find((directive) =>
+        directive.trim().startsWith("script-src")
+      ) ?? "";
     if (scriptDirective.includes("unsafe-inline")) {
       throw new Error("inline script execution must not be enabled");
     }
