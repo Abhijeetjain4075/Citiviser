@@ -1,7 +1,7 @@
 -- Migration 0017+0018 behavior test for the Supabase Custom Access Token Hook.
 -- Only enabled, exact MCP OAuth clients are bound to the resource derived from
--- their signed Supabase issuer. Staging/production isolation and non-OAuth
--- preservation are tested. The entire test rolls back.
+-- their signed Supabase issuer. Cross-project isolation and non-OAuth
+-- preservation are tested with synthetic issuers. The entire test rolls back.
 
 BEGIN;
 
@@ -22,12 +22,12 @@ DECLARE
   v_password_with_client jsonb;
   v_production jsonb;
   v_bad_issuer_rejected boolean := false;
-  v_staging_issuer text :=
-    'https://rbvwlvvnznndtrmlrxeb.supabase.co/auth/v1';
+  v_other_project_issuer text :=
+    'https://other-project.supabase.co/auth/v1';
   v_production_issuer text :=
     'https://ckdcdelruphylesnmwjv.supabase.co/auth/v1';
   v_resource text :=
-    'https://rbvwlvvnznndtrmlrxeb.supabase.co/functions/v1/mcp';
+    'https://other-project.supabase.co/functions/v1/mcp';
 BEGIN
   v_enabled := public.citiviser_mcp_access_token_hook(
     jsonb_build_object(
@@ -35,7 +35,7 @@ BEGIN
       'user_id', '00000000-0000-0000-0000-000000000001',
       'claims', jsonb_build_object(
         'aud', 'authenticated',
-        'iss', v_staging_issuer,
+        'iss', v_other_project_issuer,
         'sub', '00000000-0000-0000-0000-000000000001',
         'role', 'authenticated',
         'client_id', 'citiviser-test-mcp-client-enabled',
@@ -63,7 +63,7 @@ BEGIN
       'user_id', '00000000-0000-0000-0000-000000000001',
       'claims', jsonb_build_object(
         'aud', 'authenticated',
-        'iss', v_staging_issuer,
+        'iss', v_other_project_issuer,
         'sub', '00000000-0000-0000-0000-000000000001',
         'role', 'authenticated',
         'client_id', 'citiviser-test-mcp-client-enabled'
@@ -76,7 +76,7 @@ BEGIN
 
 
   -- The exact same client in Production receives the Production resource,
-  -- not the staging audience. The signed issuer is the environment boundary.
+  -- not the other-project audience. The signed issuer is the environment boundary.
   v_production := public.citiviser_mcp_access_token_hook(
     jsonb_build_object(
       'authentication_method', 'oauth',
