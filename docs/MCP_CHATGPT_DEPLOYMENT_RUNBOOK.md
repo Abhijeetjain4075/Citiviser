@@ -63,7 +63,7 @@ The server derives the actor from the verified token and Supabase OAuth UserInfo
 
 Public catalogue projections must not disclose owner UID, phone, email, UPI or verification evidence. Guest payment instructions are available only to the guest owning a live, unexpired quoted inquiry. Host tools must be scoped to a canonical verified host and that host's own listings. The server does not process payments or refunds. Stay date-range availability is not implemented; event availability is a snapshot.
 
-Review the tool annotations and side effects before enabling the connector. `confirm_booking` changes booking state and must be treated as a consequential write even if its annotation does not currently mark it destructive. `submit_utr`, `cancel_booking` and `reject_utr` are also consequential actions. Do not enable write tools until the OAuth client, identity crosswalk, approval policy and test plan are accepted.
+Review tool annotations and side effects before enabling the connector. Production MCP v15 currently advertises `confirm_booking` with `destructiveHint=false`; PR #132 corrects the source to `true` and updates the read-only smoke contract. Do not treat that correction as live until a later deployment and post-deploy smoke verify it. `submit_utr`, `cancel_booking` and `reject_utr` are also consequential actions. Do not enable write tools until the OAuth client, identity crosswalk, approval policy and test plan are accepted.
 
 ## 4. GitHub and deployment evidence
 
@@ -72,7 +72,7 @@ Review the tool annotations and side effects before enabling the connector. `con
 - PR #132 is a draft and remains unmerged. Do not merge it merely because Production currently runs selected files from its branch.
 - Full CI run 50498399638 passed all six jobs on its tested revision: schema replay, PG16/17 migration contracts, app validation, Deno MCP validation, and seeded PostgreSQL/auth-stub browser E2E.
 - MCP workflow run 50498399572 passed Deno formatting, lint, type-check and unit tests, but its old staging smoke failed because the Staging project had been paused. The staging job has now been removed; PR checks must not require or contact Staging.
-- OAuth Consent workflow run 50498399600 passed formatting but failed Deno lint on two `require-await` violations. The test callbacks have been corrected; verify the new workflow run before calling the workflow green.
+- The old standalone OAuth Consent Edge Function workflow has been removed along with the duplicate HTML-serving Edge Function; the existing Next.js consent route is the supported implementation. The old failed run is historical evidence only.
 - Production smoke is intentionally restricted to trusted `main`/scheduled source. A PR must not execute its own mutable script against Production.
 - Vercel Production alias `https://citiviser.vercel.app` is READY on main commit `9ed410296f697d8681e8d9ed9501485a65ba5534`. The latest inspected Preview for PR #132 was READY on commit `81d93992929cef086c73dce16e01d96530e89da5`; later branch changes need their own deployment evidence. Preview SSO remains enabled; never disable it globally or expose a bypass token.
 
