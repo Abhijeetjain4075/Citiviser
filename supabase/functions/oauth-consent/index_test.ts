@@ -78,11 +78,11 @@ Deno.test(
   "consent page rejects non-Supabase and insecure project origins",
   () => {
     const invalidOrigins = [
-      "http://rbvwlvvnznndtrmlrxeb.supabase.co",
+      "http://test-project.supabase.co",
       "https://attacker.example",
-      "https://nested.rbvwlvvnznndtrmlrxeb.supabase.co",
-      "https://rbvwlvvnznndtrmlrxeb.supabase.co/auth/v1",
-      "https://user:pass@rbvwlvvnznndtrmlrxeb.supabase.co",
+      "https://nested.test-project.supabase.co",
+      "https://test-project.supabase.co/auth/v1",
+      "https://user:pass@test-project.supabase.co",
     ];
     for (const projectUrl of invalidOrigins) {
       const response = createConsentPageResponse({
