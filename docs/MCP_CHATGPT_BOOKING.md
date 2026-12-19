@@ -13,7 +13,7 @@
 
 The remainder of this RFC contains original design requirements and historical implementation notes. Where it conflicts with the current status block above or the deployment runbook, the current deployment evidence and runbook take precedence.
 **Tracking:** [GitHub issue #92](https://github.com/Abhijeetjain4075/Citiviser/issues/92)  
-**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (Production serves Supabase Edge Function version 14, the 21-tool release with OAuth client allowlist and exact audience gates; authenticated ChatGPT use remains blocked by missing OAuth client configuration and Production consent routes)
+**Target endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp` (Production serves Supabase Edge Function version 15, the 21-tool release with OAuth client allowlist and exact audience gates; authenticated ChatGPT use remains blocked by missing OAuth client configuration and Production consent routes)
 
 ## Product contract
 
@@ -28,7 +28,7 @@ A successful `create_inquiry` is **not a reservation or payment**. The existing 
 5. Guest submits the UTR on Citiviser.
 6. Host verifies the transfer against the host's bank statement and confirms the booking.
 
-The current candidate supports inquiry creation, request-only venue-claim submission, quote submission, guest UTR submission, eligible cancellation and host confirmation/rejection after manual bank-statement review. It never initiates, holds, transfers or independently verifies money, and it does not perform automated refunds. Production Edge Function version 14 currently registers all 21 MCP tools, but ChatGPT has not completed OAuth authorization and no authenticated operation has been executed.
+The current candidate supports inquiry creation, request-only venue-claim submission, quote submission, guest UTR submission, eligible cancellation and host confirmation/rejection after manual bank-statement review. It never initiates, holds, transfers or independently verifies money, and it does not perform automated refunds. Production Edge Function version 15 currently registers all 21 MCP tools, but ChatGPT has not completed OAuth authorization and no authenticated operation has been executed.
 
 ## Runtime architecture
 
