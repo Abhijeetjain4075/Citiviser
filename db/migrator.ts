@@ -113,6 +113,33 @@ export async function applyMigrations(
   let lastApplied: number | null =
     newestApplied === null || newestApplied === undefined ? null : Number(newestApplied);
 
+  // The skip rule below is timestamp-based, exactly like drizzle-orm. That makes
+  // a late-added or re-dated migration silently invisible: its `when` is older
+  // than the newest applied row, so the loop skips it and reports success.
+  // Fail loudly instead when a pending file would be skipped while its hash is
+  // not in the ledger. Historical databases keep working: a recorded hash is
+  // proof the file already ran.
+  if (lastApplied !== null) {
+    const recorded = new Set(
+      (
+        (await client`
+          SELECT hash FROM drizzle.__drizzle_migrations
+        `) as unknown as Array<{ hash: string }>
+      ).map((row) => row.hash),
+    );
+    const stranded = migrations.filter(
+      (migration) => migration.when <= lastApplied! && !recorded.has(migration.hash),
+    );
+    if (stranded.length > 0) {
+      throw new Error(
+        `Migration(s) would be silently skipped: ${stranded
+          .map((migration) => `${migration.tag} (when=${migration.when})`)
+          .join(", ")}. ` +
+          `The newest applied row has created_at=${lastApplied}. Give the new migration a later journal \`when\`.`,
+      );
+    }
+  }
+
   const report: MigrationReport = { applied: [], skipped: [] };
 
   for (const migration of migrations) {
