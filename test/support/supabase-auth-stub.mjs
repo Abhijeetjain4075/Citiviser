@@ -70,7 +70,10 @@ const server = createServer((req, res) => {
         id: claims.sub,
         aud: claims.aud ?? "authenticated",
         role: claims.role ?? "authenticated",
-        email: claims.email ?? null,
+        // A test can model an email change after a token was issued: the token
+        // keeps its old `email`, while the authoritative Auth record returns
+        // `stub_user_email`. Production reads the Auth record, not the token.
+        email: claims.stub_user_email ?? claims.email ?? null,
         email_confirmed_at: claims.email_verified ? new Date(0).toISOString() : null,
         app_metadata: claims.app_metadata ?? {},
         user_metadata: claims.user_metadata ?? {},

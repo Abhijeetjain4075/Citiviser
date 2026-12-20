@@ -23,6 +23,16 @@ export interface SessionSubject {
   name?: string;
 }
 
+/** Claim-level overrides used to model hostile or stale tokens. */
+export interface TokenOverrides {
+  iss?: string;
+  aud?: string;
+  /** Omit or blank the `sub` claim to model a verified token with no subject. */
+  sub?: string;
+  /** Authoritative Auth record email; differs from `email` after a change. */
+  userEmail?: string;
+}
+
 const MAX_CHUNK_SIZE = 3180;
 
 export function loadStubKeys(path: string): StubKeys {
@@ -38,15 +48,17 @@ export function signAccessToken(
   keys: StubKeys,
   subject: SessionSubject,
   ttlSeconds = 3600,
+  overrides: TokenOverrides = {},
 ): string {
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: "RS256", typ: "JWT", kid: keys.kid };
   const payload = {
-    iss: "citiviser-e2e",
-    sub: subject.sub,
-    aud: "authenticated",
+    iss: overrides.iss ?? "citiviser-e2e",
+    sub: overrides.sub ?? subject.sub,
+    aud: overrides.aud ?? "authenticated",
     role: "authenticated",
     email: subject.email,
+    ...(overrides.userEmail ? { stub_user_email: overrides.userEmail } : {}),
     email_verified: subject.emailVerified ?? true,
     app_metadata: { provider: "email", role: subject.role ?? "customer" },
     user_metadata: { name: subject.name ?? "E2E User", full_name: subject.name ?? "E2E User" },
