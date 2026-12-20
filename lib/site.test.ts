@@ -17,6 +17,34 @@ describe("getBaseUrl", () => {
     })).toBe("https://citiviser.vercel.app");
   });
 
+  it("rejects remote HTTP origins in Vercel Preview and Production", () => {
+    expect(() => getBaseUrl({
+      NODE_ENV: "production",
+      VERCEL_ENV: "preview",
+      NEXT_PUBLIC_BASE_URL: "http://citiviser-preview.example.com",
+    })).toThrow(/HTTP is allowed only for local development/);
+
+    expect(() => getBaseUrl({
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      NEXT_PUBLIC_BASE_URL: "http://citiviser.example.com",
+    })).toThrow(/HTTP is allowed only for local development/);
+  });
+
+  it("accepts an explicitly configured generated HTTPS origin only in Vercel Preview", () => {
+    expect(getBaseUrl({
+      NODE_ENV: "production",
+      VERCEL_ENV: "preview",
+      NEXT_PUBLIC_BASE_URL: "https://citiviser-git-fix-mcp-e-0ac549-abhijeet-jains-projects-6ef9200f.vercel.app",
+    })).toBe("https://citiviser-git-fix-mcp-e-0ac549-abhijeet-jains-projects-6ef9200f.vercel.app");
+
+    expect(getBaseUrl({
+      NODE_ENV: "production",
+      VERCEL_ENV: "production",
+      NEXT_PUBLIC_BASE_URL: "https://citiviser-git-fix-mcp-e-0ac549-abhijeet-jains-projects-6ef9200f.vercel.app",
+    })).toBe("https://citiviser.vercel.app");
+  });
+
   it("uses localhost outside production when no URL is configured", () => {
     expect(getBaseUrl({ NODE_ENV: "development" })).toBe("http://localhost:3000");
   });
@@ -52,7 +80,7 @@ describe("getBaseUrl", () => {
     expect(() => getBaseUrl({
       NODE_ENV: "production",
       NEXT_PUBLIC_SITE_URL: "http://example.test",
-    })).toThrow(/HTTPS in production/);
+    })).toThrow(/HTTPS.*local development/);
   });
 
   it.each([

@@ -2,7 +2,7 @@
 
 This archive is a **source deployment package**, not an installable ChatGPT plugin zip. ChatGPT connects to a remote MCP server URL over OAuth.
 
-**18 December 2026 status:** Supabase Edge Function `mcp` version 13 (21 tools, `verify_jwt=false`, import map enabled) is deployed; Production migrations 0013–0015 are recorded. Branch migrations 0016 (canonical verified inquiry-owner gate) and 0017 (client-scoped Custom Access Token Hook) are CI-tested but not applied to Production. Migration 0017 is needed to bind a reviewed OAuth client to the exact MCP resource audience without accepting generic `aud=authenticated` tokens. ChatGPT is not connected: no reviewed OAuth client is registered, `MCP_ALLOWED_OAUTH_CLIENT_IDS` is not configured, the Custom Access Token Hook is not enabled, and the Production consent routes return 404. Branch previews are behind Vercel SSO and are not publicly reachable.
+**Current Production status (verified 19 December 2026):** Supabase project `Citiviser` (`ckdcdelruphylesnmwjv`, Seoul, PostgreSQL 17.6.1) is `ACTIVE_HEALTHY`. Production migration 0018 (`20261219141934 / mcp_project_bound_oauth_resource_audience`) is present in Supabase migration history. Edge Function `mcp` version 15 is `ACTIVE`, exposes 21 tools, uses `verify_jwt=false` with import map enabled, and has deployment fingerprint `5c4ff6c37b26c9bc6ae68fd3aea41e81f9d6612f3cba8912cbf414d79c47e593`. The Custom Access Token Hook function exists with restricted grants, but Auth dashboard enablement is not confirmed and must remain off. The Production OAuth client allowlist has 0 rows / 0 enabled clients; actual Edge secret values cannot be inspected through the connected tools. No authenticated OAuth/PKCE, UserInfo, refresh, revocation, consent or authenticated MCP tool flow has been completed. Production has 13 application profiles, 0 venues, 0 leads and 0 bookings. No encrypted off-site Production backup or successful isolated restore has been evidenced. The former `Citiviser-Free-Staging` project (`rbvwlvvnznndtrmlrxeb`) is paused (`INACTIVE`) and is not a current test target.
 
 ## Endpoint
 
@@ -37,31 +37,31 @@ This archive is a **source deployment package**, not an installable ChatGPT plug
 - Deno format, lint, type check, and tests: 38 passed, 0 failed.
 - Vitest migration + OAuth consent tests: 37 passed, 0 failed.
 - `npm run type-check`: exit 0.
-- PGlite execution of migrations `0000`–`0009` + `0012`: applied and passed workflow checks for inquiry, quote, UTR submission, duplicate-UTR blocking, host confirmation, host rejection, cancellation refund, preferences, and rate limiting. Migrations `0010` and `0011` were skipped in PGlite because their Supabase-specific verification blocks are outside the local harness; they must be validated in staging.
+- PGlite execution of migrations `0000`–`0009` + `0012`: applied and passed workflow checks for inquiry, quote, UTR submission, duplicate-UTR blocking, host confirmation, host rejection, cancellation refund, preferences, and rate limiting. Migrations `0010` and `0011` were skipped in PGlite because their Supabase-specific verification blocks are outside the local harness. This is a historical local-test limitation, not a reason to resume the paused Staging project.
 
-## Deployed on 18 December 2026
+## Historical deployment snapshot — 18 December 2026 (superseded by the Production v15 status above)
 
 - Edge Function `mcp` version 13 is ACTIVE with 21 tools; public discovery, initialize, tools/list, anonymous OAuth challenges, and transport rejection checks pass.
 - Production migrations 0013, 0014, and 0015 are applied; all MCP RPCs are verified as `SECURITY INVOKER`, service-role-only, with the expected amount/host/lock-order/verified-listing gates.
 - The branch preview contains `/oauth/consent` and `/settings/connections`, but unauthenticated checks redirect to Vercel SSO/login; public preview availability is not established. Production routes still return HTTP 404.
 
-## Still not done
+## Current release gates still not done
 
 - No reviewed OAuth client or dynamic client registration is configured; `MCP_ALLOWED_OAUTH_CLIENT_IDS` is not set.
 - `/oauth/consent` and `/settings/connections` are still 404 on the main Production app (`https://citiviser.vercel.app`); Supabase `site_url` points at the preview-root host that redirects to Production.
 - No live ChatGPT OAuth connect or authenticated tool call has been executed.
 - Consent approval remains disabled by default (`CITIVISER_MCP_OAUTH_APPROVALS_ENABLED` unset/false).
 
-## Required owner configuration
+## Required owner configuration — Production only
 
 - Secret `MCP_ALLOWED_OAUTH_CLIENT_IDS` = JSON array of exact reviewed OAuth client IDs (required; fail closed when absent or malformed).
-- Audience: keep exact MCP resource audience enforcement. Do not set `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true`. After staging migration 0017, enable the Custom Access Token Hook and add the same exact reviewed OAuth client ID to `citiviser_mcp_oauth_resource_clients` (enabled=true) and the Edge secret JSON array `MCP_ALLOWED_OAUTH_CLIENT_IDS`.
+- Audience: keep exact MCP resource audience enforcement. Do not set `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE=true`. Production migration 0018 is already applied, but do not enable the Custom Access Token Hook or add a row to `citiviser_mcp_oauth_resource_clients` until an eligible ChatGPT connector provides the exact reviewed OAuth client ID and callback, the Production backup/restore gate passes, and real PKCE/refresh/revocation/consent tests pass. Then the same exact client ID must be added to the database allowlist and the Edge secret JSON array `MCP_ALLOWED_OAUTH_CLIENT_IDS`.
 - Deploy `/oauth/consent` and `/settings/connections`, configure the ChatGPT-compatible OAuth client/redirect URI, reconcile identity crosswalk and migration history, and complete backups/restore before applying migration 0012.
 
 
 ## Branch verification status (17 December 2026)
 
-The source additions are committed on feat/chatgpt-mcp-guest-host-2026-12-17 (merged with the remote 21-tool candidate at commit `858cd20`). The Edge Function and migrations 0013–0015 were deployed to Supabase on 18 December 2026; migrations 0016–0017 remain branch-only; OAuth approval remains disabled. Earlier source-workspace test counts are historical; use the current branch CI run and live smoke as release evidence.
+The source additions are committed on feat/chatgpt-mcp-guest-host-2026-12-17 (merged with the remote 21-tool candidate at commit `858cd20`). The Edge Function v15 and migration 0018 are deployed to Production on 19 December 2026; OAuth approval remains disabled and the client allowlist remains empty. Earlier source-workspace test counts are historical; use the current branch CI run and live smoke as release evidence.
 
 
 ## 21-tool branch update — 17 December 2026

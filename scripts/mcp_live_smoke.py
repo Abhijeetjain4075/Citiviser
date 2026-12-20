@@ -4,13 +4,16 @@ import json
 import os
 import sys
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 MCP_URL = os.environ.get(
     "CITIVISER_MCP_URL",
     "https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp",
 ).rstrip("/")
-ISSUER = "https://ckdcdelruphylesnmwjv.supabase.co/auth/v1"
+MCP_ORIGIN = f"{urlsplit(MCP_URL).scheme}://{urlsplit(MCP_URL).netloc}"
+ISSUER = f"{MCP_ORIGIN}/auth/v1"
+DISCOVERY_URL = f"{MCP_ORIGIN}/.well-known/oauth-authorization-server/auth/v1"
 PROTO = "2025-11-25"
 EXPECTED_TOOLS = {
     "search_venues", "get_venue_details", "get_venue_media", "get_guest_payment_instructions", "check_availability", "get_my_inquiries",
@@ -25,11 +28,20 @@ READ_ONLY_TOOLS = {
     "get_my_bookings", "get_my_preferences", "get_my_notifications",
     "get_host_inquiries", "get_host_bookings", "get_host_listings",
 }
-DESTRUCTIVE_TOOLS = {"submit_utr", "cancel_booking", "reject_utr"}
+EMAIL_SCOPE_TOOLS = {
+    "request_venue_claim", "get_host_inquiries", "submit_quote",
+    "get_host_bookings", "confirm_booking", "reject_utr", "get_host_listings",
+}
+DESTRUCTIVE_TOOLS = {"submit_utr", "cancel_booking", "confirm_booking", "reject_utr"}
 BASE = {
     "accept": "application/json, text/event-stream",
     "mcp-protocol-version": PROTO,
 }
+# Supabase middleware advertises this function-local suffix route in WWW-Authenticate.
+# Verify the challenge target itself, not only a separately hard-coded metadata URL.
+EXPECTED_RESOURCE_METADATA_CHALLENGE = (
+    f'resource_metadata="{MCP_URL}/oauth-protected-resource"'
+)
 failures = 0
 warnings = 0
 
@@ -125,14 +137,23 @@ def main():
 
     try:
         discovery_url = (
-            "https://ckdcdelruphylesnmwjv.supabase.co/"
-            ".well-known/oauth-authorization-server/auth/v1"
+            DISCOVERY_URL
         )
         status, headers, body = http(discovery_url)
         discovery = parse(headers, body)
         grants = discovery.get("grant_types_supported", []) if discovery else []
         pkce = discovery.get("code_challenge_methods_supported", []) if discovery else []
         scopes = discovery.get("scopes_supported", []) if discovery else []
+        registration_endpoint = discovery.get("registration_endpoint") if discovery else None
+        cimd_supported = discovery.get("client_id_metadata_document_supported") is True if discovery else False
+        token_auth_methods = discovery.get("token_endpoint_auth_methods_supported", []) if discovery else []
+        allow_pre_registered_client = os.environ.get(
+            "CITIVISER_MCP_ALLOW_PRE_REGISTERED_CLIENT"
+        ) == "true"
+        client_registration_supported = (
+            bool(registration_endpoint) or cimd_supported or allow_pre_registered_client
+        )
+        public_client_auth_supported = "none" in token_auth_methods
         ok = (
             status == 200 and discovery is not None
             and discovery.get("issuer") == ISSUER
@@ -142,14 +163,50 @@ def main():
             and "authorization_code" in grants
             and "refresh_token" in grants
             and "offline_access" in scopes
+            and "email" in scopes
+            and discovery.get("userinfo_endpoint") == f"{ISSUER}/oauth/userinfo"
             and "S256" in pkce
+            and client_registration_supported
+            and public_client_auth_supported
         )
-        check("OAuth discovery baseline", ok, f"HTTP {status}; grants={grants}; PKCE={pkce}")
-        if discovery is not None:
-            if not discovery.get("registration_endpoint"):
-                report("WARN", "DCR", "No registration_endpoint is advertised.")
-            if discovery.get("client_id_metadata_document_supported") is not True:
-                report("WARN", "CIMD", "Client ID Metadata Documents are not advertised.")
+        expected_disabled = (
+            status == 404
+            and os.environ.get("CITIVISER_MCP_EXPECT_OAUTH_SERVER_DISABLED") == "true"
+        )
+        if expected_disabled:
+            report(
+                "WARN",
+                "OAuth discovery baseline",
+                "HTTP 404; the Production OAuth 2.1 Server is disabled or unavailable.",
+            )
+        else:
+            check(
+                "OAuth discovery baseline", ok,
+                f"HTTP {status}; grants={grants}; PKCE={pkce}; "
+                f"registration_endpoint={bool(registration_endpoint)}; "
+                f"CIMD={cimd_supported}; token_auth_methods={token_auth_methods}",
+            )
+        # When OAuth is explicitly expected to be disabled, the 404 body may
+        # still be JSON (for example, a gateway error object). Do not interpret
+        # that body as authorization-server metadata or fail registration checks.
+        if discovery is not None and not expected_disabled:
+            if "phone" in scopes:
+                report(
+                    "WARN",
+                    "OIDC phone scope",
+                    "The issuer advertises phone. ChatGPT may request advertised OIDC scopes by default; keep Citiviser consent rejecting phone and explicitly narrow oidcScopesSupported in the plugin manifest, then verify the actual authorization request.",
+                )
+            if not registration_endpoint and not cimd_supported:
+                if allow_pre_registered_client:
+                    report("WARN", "Client registration", "Neither DCR nor CIMD is advertised; a predefined public OAuth client must be configured manually in ChatGPT.")
+                else:
+                    report("FAIL", "Client registration", "Neither DCR nor CIMD is advertised; enable DCR or configure a predefined client explicitly.")
+            elif not registration_endpoint:
+                report("WARN", "DCR", "No registration_endpoint is advertised; CIMD is available.")
+            elif not cimd_supported:
+                report("WARN", "CIMD", "CIMD is unavailable; ChatGPT will use DCR.")
+            if not public_client_auth_supported:
+                report("FAIL", "Public OAuth client", "token_endpoint_auth_methods_supported does not include none.")
             if "plain" in pkce:
                 report("WARN", "PKCE policy", "Issuer also advertises plain; clients must use S256.")
     except Exception as error:
@@ -192,25 +249,52 @@ def main():
             response = parse(headers, body)
             descriptors = response.get("result", {}).get("tools", []) if response else []
             names = {tool.get("name") for tool in descriptors if isinstance(tool, dict)}
-            ok = (
-                status == 200 and names == EXPECTED_TOOLS
-                and len(descriptors) == len(EXPECTED_TOOLS)
-                and all(
-                    isinstance(tool.get("securitySchemes"), list)
-                    and any(
-                        isinstance(scheme, dict)
-                        and scheme.get("type") == "oauth2"
-                        and {"openid", "offline_access"}.issubset(set(scheme.get("scopes", [])))
-                        for scheme in tool["securitySchemes"]
-                    )
-                    and tool.get("annotations", {}).get("readOnlyHint")
-                        is (tool.get("name") in READ_ONLY_TOOLS)
-                    and tool.get("annotations", {}).get("destructiveHint")
-                        is (tool.get("name") in DESTRUCTIVE_TOOLS)
-                    for tool in descriptors
+            descriptor_errors = []
+            if names != EXPECTED_TOOLS:
+                descriptor_errors.append(
+                    f"tool-name mismatch: missing={sorted(EXPECTED_TOOLS - names)}, "
+                    f"unexpected={sorted(names - EXPECTED_TOOLS)}"
                 )
+            if len(descriptors) != len(EXPECTED_TOOLS):
+                descriptor_errors.append(
+                    f"descriptor count={len(descriptors)} expected={len(EXPECTED_TOOLS)}"
+                )
+            for tool in descriptors:
+                if not isinstance(tool, dict):
+                    descriptor_errors.append("non-object tool descriptor")
+                    continue
+                name = tool.get("name")
+                schemes = tool.get("securitySchemes")
+                oauth_schemes = [
+                    scheme for scheme in schemes
+                    if isinstance(scheme, dict) and scheme.get("type") == "oauth2"
+                ] if isinstance(schemes, list) else []
+                if not oauth_schemes:
+                    descriptor_errors.append(f"{name}: missing top-level OAuth2 security scheme")
+                elif not any(
+                    {"openid", "offline_access"}.issubset(set(scheme.get("scopes", [])))
+                    and (
+                        name not in EMAIL_SCOPE_TOOLS
+                        or "email" in set(scheme.get("scopes", []))
+                    )
+                    for scheme in oauth_schemes
+                ):
+                    descriptor_errors.append(
+                        f"{name}: scopes do not satisfy "
+                        f"{sorted({'openid', 'offline_access'} | ({'email'} if name in EMAIL_SCOPE_TOOLS else set()))}"
+                    )
+                annotations = tool.get("annotations", {})
+                if annotations.get("readOnlyHint") is not (name in READ_ONLY_TOOLS):
+                    descriptor_errors.append(f"{name}: readOnlyHint mismatch")
+                if annotations.get("destructiveHint") is not (name in DESTRUCTIVE_TOOLS):
+                    descriptor_errors.append(f"{name}: destructiveHint mismatch")
+            ok = status == 200 and not descriptor_errors
+            check(
+                "Tool descriptors",
+                ok,
+                f"HTTP {status}; tools={sorted(str(x) for x in names)}; "
+                f"errors={descriptor_errors}",
             )
-            check("Tool descriptors", ok, f"HTTP {status}; tools={sorted(str(x) for x in names)}")
         except Exception as error:
             report("FAIL", "Tool descriptors", f"{type(error).__name__}: {error}")
 
@@ -268,13 +352,14 @@ def main():
                 denied = (
                     status == 200 and result.get("isError") is True
                     and isinstance(challenge, list) and len(challenge) == 1
-                    and "resource_metadata=" in challenge[0]
+                    and EXPECTED_RESOURCE_METADATA_CHALLENGE in challenge[0]
                     and not result.get("structuredContent")
                 )
                 check(
                     "Anonymous denial: " + name, denied,
                     f"HTTP {status}; isError={result.get('isError')}; "
                     f"challenge-count={len(challenge) if isinstance(challenge, list) else 0}; "
+                    f"metadata-url-matches={bool(challenge and EXPECTED_RESOURCE_METADATA_CHALLENGE in challenge[0])}; "
                     f"structured-data={bool(result.get('structuredContent'))}",
                 )
             except Exception as error:
