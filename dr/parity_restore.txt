@@ -1,0 +1,12 @@
+columns|220|64f38a2c3be4c5e8e54a0ffe76b6e94c
+constraints|35|8429faa085b2bf060293a39130797980
+enums|64|32d6c0e8a858d246c0908df4da372bd2
+extensions|1|162cd5127ca13bcbae6146022d049305
+function_grants|22|7345f10f70c6719ab74d7d72b1b49b4a
+functions|11|74dfb99fcb03570985ab222d968fa77e
+indexes|62|d9f9bee09691d27d198b42aeaebd58ce
+policies|34|4934ef8fe4b1016b2c6960abb0f42cde
+rls_flags|15|f73fd50f3f63bd0851a68eab98c08701
+sequences|0|
+table_grants|233|2e34afe974a4e9c03646cff642c55fc0
+triggers|0|
