@@ -1,6 +1,6 @@
 # Citiviser MCP and ChatGPT integration — Production runbook
 
-**Last verified:** 19 December 2026 (IST)  
+**Last verified:** 20 December 2026 (IST)  
 **Canonical Supabase project:** `Citiviser` — `ckdcdelruphylesnmwjv` — Seoul (`ap-northeast-2`)  
 **Production MCP endpoint:** `https://ckdcdelruphylesnmwjv.supabase.co/functions/v1/mcp`  
 **Repository:** https://github.com/AbhijeetJain4075/Citiviser  
@@ -12,12 +12,16 @@
 - Production project `Citiviser` is `ACTIVE_HEALTHY`, PostgreSQL 17.6.
 - Production migration history includes migration 0018, `mcp_project_bound_oauth_resource_audience`.
 - The Drizzle migration ledger has 19 rows and 19 distinct hashes. Its latest journal timestamp is `1797591619052`.
-- Production Edge Function `mcp` is `ACTIVE`, version 15, `verify_jwt=false`, import map enabled. The handler performs its own OAuth/resource validation. Deployment fingerprint: `5c4ff6c37b26c9bc6ae68fd3aea41e81f9d6612f3cba8912cbf414d79c47e593`.
+- Production Edge Function `mcp` is `ACTIVE`, version 16, `verify_jwt=false`, import map enabled. The handler performs its own OAuth/resource validation. Deployment fingerprint: `5c4ff6c37b26c9bc6ae68fd3aea41e81f9d6612f3cba8912cbf414d79c47e593`.
 - The deployed handler contains 21 MCP tools and imports project-specific endpoint resolution and OAuth UserInfo validation.
 - The Custom Access Token Hook SQL function exists. It is `SECURITY INVOKER`, has an empty fixed search path, grants EXECUTE only to `supabase_auth_admin`, and denies EXECUTE to `anon`, `authenticated`, and `service_role`.
-- The hook is **not confirmed enabled in Supabase Auth**. Treat it as disabled until the owner verifies Authentication → Hooks in the Production dashboard.
-- The Production OAuth resource-client table currently has 0 rows and 0 enabled clients. Do not enable approvals or add a client until the exact ChatGPT OAuth client ID and callback URI are known and reviewed.
-- The Edge secret values `MCP_ALLOWED_OAUTH_CLIENT_IDS` and `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` cannot be read through the connected Supabase tools. Verify them in the dashboard without copying their values into chat or GitHub.
+- The owner reports that the Custom Access Token Hook is enabled in Production Authentication → Hooks. The connected database tools cannot independently read the Auth dashboard toggle, so record this as owner-confirmed rather than independently verified. The function definition, `SECURITY INVOKER`, empty `search_path`, schema usage, table SELECT grant, RLS policy and function EXECUTE grants were independently checked.
+- The exact Supabase OAuth client is registered and active as a manual confidential client, with `client_secret_basic`, authorization-code/refresh grants and the exact ChatGPT callback `https://chatgpt.com/connector/oauth/6jEESmnicvLs`. Its matching row exists in `public.citiviser_mcp_oauth_resource_clients` but is `enabled=false`; there are 0 enabled resource clients. Do not enable it until the remaining authorization, backup and identity gates pass.
+- The owner reports adding the Edge Function secret `MCP_ALLOWED_OAUTH_CLIENT_IDS` for the registered client. Its presence/value cannot be independently inspected through the connected Supabase tools. The value of `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` is also not independently verified; keep that fallback unset or `false`. Never paste secret values into chat or GitHub.
+- The Vercel Production environment variable `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED` was independently read as `false`. Therefore the deployed Next.js consent UI is deliberately fail-closed and cannot approve OAuth requests yet.
+- Fresh OAuth discovery returned authorization-code and refresh-token grants, `client_secret_basic`, `S256` and `plain` PKCE, and the `phone` scope. No DCR registration endpoint or CIMD support is advertised. This is compatible with the already registered manual client; clients must use `S256` and the consent policy must reject `phone`.
+- The RFC 9728 protected-resource metadata endpoint `/functions/v1/mcp/oauth-protected-resource` returns HTTP 200 with the exact Production MCP resource and Supabase Auth issuer. The JWKS endpoint publishes an ES256 asymmetric signing key.
+- Trusted Production smoke run 50583266490 passed CORS, protected-resource metadata, OAuth discovery baseline, MCP initialize, all 21 tool descriptors, anonymous denial for all 21 tools, GET rejection, malformed JSON and invalid JSON-RPC checks. It reported 3 warnings (no DCR, no CIMD, and `plain` also advertised); authenticated OAuth and booking writes were explicitly not tested.
 - Production data inventory: 13 active application profiles, 5 Auth users, 2 canonical profiles where `id = supabase_uid`, 11 noncanonical profiles, 0 canonical verified host profiles, 0 venues, 0 leads, 0 bookings and 9 notifications.
 - Security Advisor currently reports one warning: leaked-password protection is disabled. See https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection.
 - No encrypted Production backup, Auth export, Storage export or successful restore rehearsal has been evidenced. Do not claim one exists.
@@ -63,22 +67,22 @@ The server derives the actor from the verified token and Supabase OAuth UserInfo
 
 Public catalogue projections must not disclose owner UID, phone, email, UPI or verification evidence. Guest payment instructions are available only to the guest owning a live, unexpired quoted inquiry. Host tools must be scoped to a canonical verified host and that host's own listings. The server does not process payments or refunds. Stay date-range availability is not implemented; event availability is a snapshot.
 
-Review tool annotations and side effects before enabling the connector. Production MCP v15 currently advertises `confirm_booking` with `destructiveHint=false`; PR #132 corrects the source to `true` and updates the read-only smoke contract. Do not treat that correction as live until a later deployment and post-deploy smoke verify it. `submit_utr`, `cancel_booking` and `reject_utr` are also consequential actions. Do not enable write tools until the OAuth client, identity crosswalk, approval policy and test plan are accepted.
+Review tool annotations and side effects before enabling the connector. Production MCP v16 still advertises `confirm_booking` with `destructiveHint=false`; PR #132 corrects the source to `true` and updates the read-only smoke contract. Do not treat that correction as live until a later deployment and post-deploy smoke verify it. `submit_utr`, `cancel_booking` and `reject_utr` are also consequential actions. Do not enable write tools until the OAuth client, identity crosswalk, approval policy and test plan are accepted.
 
 ## 4. GitHub and deployment evidence
 
 - PR #132: https://github.com/AbhijeetJain4075/Citiviser/pull/132
 - Main branch production baseline: `9ed410296f697d8681e8d9ed9501485a65ba5534`.
 - PR #132 is a draft and remains unmerged. Do not merge it merely because Production currently runs selected files from its branch.
-- Parent-revision full CI run 50498399638 passed all six jobs. The latest full CI run 50500001103 was cancelled before jobs completed during rapid branch updates; no complete current-head CI pass is available. After the branch is stable, use GitHub Actions → CI → Run workflow on this branch and wait for every job to pass.
-- Latest MCP workflow run 50500001089 passed the exact Deno dependency, format, lint, type-check and unit-test gates. Its read-only Production smoke was skipped intentionally on PR source. The former Staging-dependent job has been removed.
+- Current PR-head CI run 50500218984 passed all six jobs: dependency audits, unit tests, lint, type-check, production build, PostgreSQL 16/17 migration contracts, full PostgreSQL 16 schema replay, MCP database invariants, and seeded browser end-to-end suite. The seeded E2E suite reported 119 passed and 1 skipped.
+- Current PR-head MCP Edge workflow 50500218978 passed frozen Deno dependency verification, formatting, lint, type-check and unit tests. PRs still do not run mutable PR code against Production.
 - The old standalone OAuth Consent Edge Function workflow has been removed along with the duplicate HTML-serving Edge Function; the existing Next.js consent route is the supported implementation. The old failed run is historical evidence only.
 - Production smoke is intentionally restricted to trusted `main`/scheduled source. A PR must not execute its own mutable script against Production.
-- Vercel Production alias `https://citiviser.vercel.app` is READY on main commit `9ed410296f697d8681e8d9ed9501485a65ba5534`. The latest inspected PR Preview is READY for branch commit `0e1b115b2f8ba484e8e7fa9ce4d23aea3b77a502`. Preview SSO remains enabled; never disable it globally or expose a bypass token.
+- The latest Vercel Production deployment is READY on main commit `9ed410296f697d8681e8d9ed9501485a65ba5534`. PR #132 remains a draft and unmerged, so its consent-validation and tool-annotation corrections are not yet live.
 
 ## 5. OAuth and ChatGPT compatibility
 
-Supabase OAuth Server discovery was previously observed returning HTTP 200 for Production, with authorization-code and refresh grants, `offline_access`, S256 PKCE and public-client authentication. A fresh direct metadata fetch was not completed during the latest audit, so recheck it before registration.
+Fresh Production OAuth discovery returns authorization-code and refresh-token grants, `client_secret_basic`, `none`, and PKCE `S256` plus `plain`. `phone` is advertised by the issuer but is not an approved Citiviser MCP scope. No DCR registration endpoint or CIMD support is advertised; use the already registered manual OAuth client, not a fabricated dynamic-registration flow.
 
 Relevant official documentation:
 - Supabase OAuth 2.1 Server: https://supabase.com/docs/guides/auth/oauth-server
@@ -89,7 +93,7 @@ Relevant official documentation:
 
 The current ChatGPT account is Free and the user is on Android. OpenAI's current documentation says custom remote MCP connections are available on Business and Enterprise/Edu workspaces on ChatGPT web, and not on mobile. Do not tell the user to connect this custom MCP from the current Free/Android surface. An eligible workspace and web session would be required.
 
-Do not invent a client ID or redirect URI. The exact callback must come from the actual ChatGPT custom MCP setup flow in an eligible workspace. Supabase OAuth redirect URIs require exact full-URL matches; no wildcard or guessed callback is acceptable. Use a public client if the selected ChatGPT client requires public-client token exchange; never put a client secret in the repository or ChatGPT prompt.
+The manual Production OAuth client is already registered with the exact callback `https://chatgpt.com/connector/oauth/6jEESmnicvLs`, type `confidential`, and `client_secret_basic`. Do not re-register it or invent another callback. The OAuth secret must stay in the approved client configuration and must never be pasted into chat or committed to GitHub.
 
 ## 6. Production activation sequence — owner actions
 
@@ -98,10 +102,10 @@ Do not activate OAuth or enable write tools until every preceding gate is comple
 1. **Back up Production.** On a trusted private machine, install the Supabase CLI and `age`. Take a database schema/data/roles backup and separately inventory Auth, Storage objects, Auth configuration, Edge Function configuration and secrets. Encrypt artifacts immediately, record SHA-256 hashes and sizes, and keep keys outside the repository and chat. Supabase CLI database dumps do not automatically include every managed Auth/Storage/control-plane asset.
 2. **Restore locally.** Restore into a disposable local PostgreSQL 17 environment isolated from the network. Compare public table counts, schemas, indexes, constraints, policies, grants, functions, sequences and migration ledgers. Document excluded Auth/Storage/control-plane elements and how each is recovered. A dump without a successful restore is not accepted backup evidence.
 3. **Resolve identity safely.** Do not rewrite the 11 noncanonical profile mappings by guessing. Produce an owner-reviewed crosswalk from the 13 application profiles to the 5 Auth users. Only the owner can identify which test accounts should be retained, relinked or retired. Do not promote any profile to host without explicit owner approval and verified ownership evidence.
-4. **Create the OAuth client.** In Supabase Dashboard → Authentication → OAuth Apps, register the exact ChatGPT client name, exact callback URI and correct client type after obtaining the callback from the eligible ChatGPT web connector. Keep dynamic registration off unless a separately reviewed decision enables it.
-5. **Configure the exact allowlist.** Insert only the approved client ID into `public.citiviser_mcp_oauth_resource_clients` with `enabled=true`, and set the matching JSON client ID list in the Production Edge secret `MCP_ALLOWED_OAUTH_CLIENT_IDS`. Do not send the secret value in chat. Keep `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` unset/false.
-6. **Verify the token hook.** In Supabase Dashboard → Authentication → Hooks, confirm the Custom Access Token Hook points to `pg-functions://postgres/public/citiviser_mcp_access_token_hook`. Enable only after reviewing migration 0018, grants and rollback. Confirm non-MCP tokens remain unchanged and the exact allowlisted OAuth client receives only the exact Production MCP resource audience.
-7. **Validate the existing Next.js consent surface.** Use `app/oauth/consent` on the Citiviser Vercel deployment as the browser UI and `app/settings/connections` for grant review/revocation. Do not create a duplicate HTML-serving Supabase Edge Function: Supabase Edge Functions rewrite HTML responses to `text/plain`. Keep `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED=false` until the exact client/callback, scope policy, redirect validation and end-to-end consent tests are accepted.
+4. **OAuth client registration — completed.** The existing manual confidential client and exact callback are verified in `auth.oauth_clients`. Keep dynamic registration off; the issuer does not advertise DCR or CIMD.
+5. **Complete the exact allowlist gate.** The resource-client row already exists but remains `enabled=false`. The owner reports the matching JSON-array Edge secret was added; its presence/value has not been independently verified. Keep the database row disabled until the OAuth consent, identity, backup and token-claim tests are accepted. Keep `MCP_ALLOW_GENERIC_AUTHENTICATED_AUDIENCE` unset/false.
+6. **Verify token-hook behavior.** The owner reports the Custom Access Token Hook is enabled and configured for `pg-functions://postgres/public/citiviser_mcp_access_token_hook`. Its SQL definition and least-privilege grants were checked. The remaining proof is a controlled token-issuance test showing non-MCP tokens remain unchanged and only this enabled, exact OAuth client receives the Production MCP audience. Do not enable the database allowlist merely to test prematurely.
+7. **Validate the existing Next.js consent surface.** Use `app/oauth/consent` as the browser UI and `app/settings/connections` for grant review/revocation. Do not create a duplicate HTML-serving Supabase Edge Function. The Production Vercel gate `CITIVISER_MCP_OAUTH_APPROVALS_ENABLED` is currently `false`; keep it off until the hardened PR #132 code is deployed and the exact callback, scope, consent and redirect tests pass.
 8. **Run OAuth tests with owner-controlled test accounts.** Verify authorization-code + PKCE S256, state/nonce, exact redirect matching, token exchange, UserInfo subject matching, refresh rotation, revocation, expired/invalid token denial, consent approval, consent denial, unsupported scopes (especially `phone`), duplicate/malformed callback parameters, and cross-project token rejection.
 9. **Prepare business fixtures only with explicit owner approval.** Create or nominate a dedicated test guest, dedicated verified host and one published verified host-owned test venue. Verify all identity mappings first. Then test inquiry → quote → guest payment instructions → UTR submission → host confirm/reject → cancellation. Verify ownership isolation and audit rows after every operation. Do not use real UTRs, real payments or customer accounts.
 10. **Enable connector tools deliberately.** Start with read-only tools. Enable write tools only after review of tool annotations, scope, user confirmation behavior and auditability. Keep a rollback path to disable the OAuth client/approval flag and revert the Edge Function.
@@ -124,8 +128,8 @@ Rollback order: disable the specific OAuth client/approval flag; disable the Aut
 
 - Real ChatGPT connector creation/installation on an eligible Business or Enterprise/Edu web workspace.
 - Real OAuth authorization, token exchange, refresh, revocation and consent approve/deny.
-- Production Auth Hook enabled state and actual Edge secret values.
-- Fresh post-v15 Production protocol smoke.
+- Independent dashboard verification of the owner-reported Auth Hook toggle and Edge secret presence/value; real token-claim behavior is not yet tested.
+- Authenticated OAuth authorization-code/PKCE, token exchange, UserInfo, refresh, revocation and consent approve/deny remain untested despite the passing anonymous protocol smoke.
 - Authenticated guest/host tool flows and cross-account isolation.
 - A verified encrypted backup and successful local restore.
 - Publicly accessible consent callback behavior with SSO protections intact.
@@ -172,4 +176,4 @@ Official references:
 - Supabase OAuth 2.1 server: https://supabase.com/docs/guides/auth/oauth-server
 - Supabase MCP authentication: https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication
 
-**Current blocker:** Do not create or publish a partial plugin package yet. The exact DCR/CIMD capability has not been freshly verified, Production has no allowlisted client, no authenticated OAuth flow has passed, no reviewer-ready host/venue/booking fixture exists, and the public-directory domain challenge has not been tested. The connected Plugin Creator can create a private plugin from a complete ZIP, but it does not replace OpenAI's public review and publication process.
+**Current blocker:** Do not create or publish a partial plugin package yet. The issuer has no DCR/CIMD metadata; the registered client exists but its resource allowlist row is disabled, consent approvals are off, no authenticated OAuth flow has passed, no reviewer-ready host/venue/booking fixture exists, and the public-directory domain challenge has not been tested. The connected Plugin Creator can create a private plugin from a complete ZIP, but it does not replace OpenAI's public review and publication process.
