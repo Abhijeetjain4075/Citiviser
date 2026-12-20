@@ -53,3 +53,89 @@ The script is now deliberately disabled. Running npm run auth:invite:supabase mu
 ## Current release gate
 
 The production audit previously observed duplicate supabase_uid values and multiple Auth users without a canonical profile. This gate remains blocked until a reviewed crosswalk has reconciled the production records and the aggregate audit returns zero identity blockers.
+
+## Application failure modes
+
+lib/auth.ts returns these codes. None of them creates a session or a profile.
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `IDENTITY_REVIEW_REQUIRED` | 409 | The verified UID is attached to another profile, to two profiles, or the profile stores a different UID. |
+| `ACCOUNT_DELETED` | 403 | The canonical profile is soft-deleted. Sign-in does not restore it. |
+| `PROFILE_SYNC_UNAVAILABLE` | 503 | A transient database failure. Retry later; do not change identity data. |
+| `UNAUTHENTICATED` / `INVALID_TOKEN` | 401 | Bad, expired, wrong-issuer, wrong-audience or forged token. |
+
+## Operator-only reconciliation procedure
+
+This procedure is for the project owner or a named operator. Do not delegate it to a bulk script, and do not run any step against production without the approval and backup gates in this document.
+
+### Step 0 - confirm the failure class
+
+Read-only. Aggregate counts only:
+
+```sql
+SELECT count(*) AS profiles, count(*) FILTER (WHERE id = supabase_uid) AS canonical
+FROM public.users;
+
+SELECT btrim(supabase_uid) AS uid, count(*)
+FROM public.users WHERE supabase_uid IS NOT NULL
+GROUP BY 1 HAVING count(*) > 1;
+
+SELECT lower(btrim(email)) AS normalized_email, count(*)
+FROM public.users WHERE email IS NOT NULL
+GROUP BY 1 HAVING count(*) > 1;
+```
+
+### Step 1 - resolve one identity at a time
+
+Read-only, by the reported Auth UID (redact any email in tickets):
+
+```sql
+SELECT id, supabase_uid, deleted_at, role, is_admin, is_host, email_verified,
+       email IS NOT NULL AS has_email
+FROM public.users
+WHERE id = '<auth_uid>' OR btrim(supabase_uid) = '<auth_uid>';
+```
+
+Decide with evidence, not with email equality:
+
+1. One canonical row, correct UID, not deleted: no action. Re-check the token
+   issuer and audience.
+2. Canonical row plus a legacy row with the same UID: collect proof that the
+   legacy row belongs to the same person (KYC, claim case, support ticket). The
+   approved action is to clear the UID from the legacy row only, keeping its
+   `firebase_uid` and all dependent records. Do not delete the row.
+3. Canonical row stores another UID: treat as data corruption. Restore from the
+   approved backup or correct it under a reviewed transaction with before/after
+   exports.
+4. Soft-deleted canonical row: the account stays deleted. Restoring access is a
+   separate owner decision, made in Supabase Auth, and must not be done by
+   clearing `deleted_at` alone.
+5. Two profiles share a normalized email: one may keep it. The other must be
+   detached (`email = NULL`) only after proof of ownership, because the email is
+   a unique contact field and a possible login identifier.
+
+### Step 2 - record and execute under approval
+
+- Write the decision into the crosswalk record (legacy UID, Auth UID, evidence,
+  reviewer, approval timestamp, batch ID).
+- Take an encrypted backup and prove a restore first.
+- Run the change in one transaction with a stable batch ID, after a rehearsal on
+  a restored clone.
+- Re-run `npm run audit:identity` and require zero identity blockers.
+- Test sign-in as the affected account and confirm ownership, booking and
+  notification visibility.
+
+### Step 3 - apply the schema gate
+
+After the data is clean, apply migration `0019_identity_mapping_uniqueness`. Its
+preflight aborts on duplicate UID or email claims before creating the two unique
+indexes. An abort means the data is still ambiguous; it is not a migration bug.
+
+### Never do these things to clear a blocker
+
+- Never delete or drop the unique indexes to make the migration pass.
+- Never clear `deleted_at` to restore access.
+- Never pick a winning profile with `ON CONFLICT DO UPDATE`.
+- Never copy a UID into legacy rows with a bulk email join.
+- Never reuse a UID from a deleted profile for a new account.
