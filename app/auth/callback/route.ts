@@ -11,7 +11,7 @@
 // establishes the cookie.
 
 import { NextRequest, NextResponse } from "next/server";
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
 import { getBaseUrl } from "@/lib/site";
 import { safeNextPath } from "@/lib/authRedirect";
@@ -38,8 +38,10 @@ export async function GET(request: NextRequest) {
 
   // Supabase reports a cancelled or refused consent as query parameters, not
   // as a code. Show the visitor a message instead of a silent empty landing.
+  // A provider error must win over any code in the same request. Exchanging a
+  // code that arrived with an error would complete a sign-in the user refused.
   const providerError = url.searchParams.get("error");
-  if (!code && providerError) {
+  if (providerError) {
     return failure(
       origin,
       providerError === "access_denied"
@@ -57,8 +59,8 @@ export async function GET(request: NextRequest) {
         cookieOptions: AUTH_COOKIE_OPTIONS,
         cookies: {
           getAll() { return request.cookies.getAll(); },
-          setAll(toSet) {
-            toSet.forEach(({ name, value, options }: any) => {
+          setAll(toSet: Array<{ name: string; value: string; options?: CookieOptions }>) {
+            toSet.forEach(({ name, value, options }) => {
               response.cookies.set(name, value, options);
             });
           },
