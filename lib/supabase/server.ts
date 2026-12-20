@@ -13,6 +13,7 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
+import { acceptsSessionClaims } from "@/lib/supabase/claims";
 import { cookies } from "next/headers";
 
 let _server: SupabaseClient | null = null;
@@ -139,6 +140,12 @@ export async function getServerClaims() {
 
   const { data, error } = await supabase.auth.getClaims();
   if (error) return null;
+  // getClaims checks the signature and expiry. The issuer and audience must
+  // also match this project and this application, or a token from another
+  // Supabase project (or a resource-scoped OAuth token) would pass.
+  if (!acceptsSessionClaims(data?.claims, requireEnv("NEXT_PUBLIC_SUPABASE_URL"))) {
+    return null;
+  }
   return data?.claims ?? null;
 }
 

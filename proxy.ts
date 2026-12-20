@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { AUTH_COOKIE_OPTIONS, isBootstrapAdmin } from "@/lib/authCookies";
+import { acceptsSessionClaims } from "@/lib/supabase/claims";
 import { isKnownCityRouteSlug } from "@/lib/cityRouteAllowlist";
 import { getBaseUrl } from "@/lib/site";
 
@@ -91,6 +92,10 @@ async function getVerifiedClaims(req: NextRequest, response: NextResponse): Prom
   const { data, error } = await supabase.auth.getClaims();
   if (error || !data?.claims) return null;
   const claims = data.claims as Record<string, unknown>;
+  // Signature and expiry are not enough: the issuer must be this project and
+  // the audience must be this application. A subject is required to identify
+  // anyone, so an empty one fails closed.
+  if (!acceptsSessionClaims(claims, SUPABASE_URL)) return null;
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData?.user || userData.user.id !== claims.sub) return null;
   // Authoritative email-verification state comes from Supabase Auth, not JWT
