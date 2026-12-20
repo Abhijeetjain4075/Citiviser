@@ -25,8 +25,8 @@ Recommended alert rules (Sentry, configure in the project UI — they are not co
 |---|---|
 | `validate` | `npm audit` gates, unit tests **with coverage thresholds**, lint, type-check, production build. |
 | `migration-contract` | Migrations 0007–0010 behave correctly on PostgreSQL **16 and 17** (idempotent replay, orphan preflight abort, grant revocation). |
-| `schema-replay` | All 11 migrations replay on a disposable PG16 twice, then the schema is asserted: 14 tables, RLS on `users`/`venues`, restrictive deny policies, zero `anon`/`authenticated` grants, `service_role` preserved. Then runs the database-backed invariant suite. |
-| `e2e` | The **entire** Playwright suite (currently 37 tests) against a bootstrapped, migrated and **seeded** PostgreSQL plus the local Supabase-Auth stub: smoke and 404/redirect contracts, axe-core accessibility, device matrix, real JWT verification (customer vs admin, forged and expired tokens, `public.users` mirror), anonymous lead submission, and the quoted-lead → UTR booking write. It gates every push to `main` and every pull request. |
+| `schema-replay` | Every committed migration replays on a disposable PG16 twice, then the schema is asserted: 18 ledger rows, 15 tables, RLS on `users`/`venues`, restrictive deny policies, zero `anon`/`authenticated` grants, `service_role` preserved. Then runs the database-backed invariant suite. |
+| `e2e` | The **entire** Playwright suite (7 spec files) against a bootstrapped, migrated and **seeded** PostgreSQL plus the local Supabase-Auth stub: smoke and 404/redirect contracts, axe-core accessibility, device matrix, real JWT verification (customer vs admin, forged and expired tokens, `public.users` mirror), anonymous lead submission, and the quoted-lead → UTR booking write. It gates every push to `main` and every pull request. |
 
 Coverage is a ratchet, not an aspiration: `vitest.config.ts` fails the build below
 43% statements / 39% branches / 38% functions / 45% lines (measured baseline

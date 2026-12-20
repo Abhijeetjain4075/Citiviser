@@ -131,7 +131,7 @@ citiviser/
 ├── db/
 │   ├── schema/              # Drizzle schema (users, venues, leads, bookings, blogs, notifications…)
 │   ├── repo/                # Data access layer
-│   ├── migrations/          # SQL migrations (0000–0003)
+│   ├── migrations/          # SQL migrations (0000–0018)
 │   ├── client.ts            # postgres-js connection (pooler-safe)
 │   └── transaction.ts       # dbAtomic() — real BEGIN/COMMIT transactions
 ├── automation/              # Venue discovery, contact extraction (SSRF-guarded), Sheets export

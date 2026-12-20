@@ -67,18 +67,18 @@ The server derives the actor from the verified token and Supabase OAuth UserInfo
 
 Public catalogue projections must not disclose owner UID, phone, email, UPI or verification evidence. Guest payment instructions are available only to the guest owning a live, unexpired quoted inquiry. Host tools must be scoped to a canonical verified host and that host's own listings. The server does not process payments or refunds. Stay date-range availability is not implemented; event availability is a snapshot.
 
-Review tool annotations and side effects before enabling the connector. Production MCP v16 still advertises `confirm_booking` with `destructiveHint=false`; PR #132 corrects the source to `true` and updates the read-only smoke contract. Do not treat that correction as live until a later deployment and post-deploy smoke verify it. `submit_utr`, `cancel_booking` and `reject_utr` are also consequential actions. Do not enable write tools until the OAuth client, identity crosswalk, approval policy and test plan are accepted.
+Review tool annotations and side effects before enabling the connector. PR #132 merged into `main` and sets `confirm_booking` to `destructiveHint=true`; the read-only smoke contract on `02222d3` checks that annotation and passed (0 failures). `submit_utr`, `cancel_booking` and `reject_utr` are also consequential actions. Do not enable write tools until the OAuth client allowlist row is enabled, the identity crosswalk is resolved, the approval policy and test plan are accepted, and an authenticated token test passes.
 
 ## 4. GitHub and deployment evidence
 
 - PR #132: https://github.com/AbhijeetJain4075/Citiviser/pull/132
-- Main branch production baseline: `9ed410296f697d8681e8d9ed9501485a65ba5534`.
-- PR #132 is a draft and remains unmerged. Do not merge it merely because Production currently runs selected files from its branch.
-- Current PR-head CI run 50500218984 passed all six jobs: dependency audits, unit tests, lint, type-check, production build, PostgreSQL 16/17 migration contracts, full PostgreSQL 16 schema replay, MCP database invariants, and seeded browser end-to-end suite. The seeded E2E suite reported 119 passed and 1 skipped.
-- Current PR-head MCP Edge workflow 50500218978 passed frozen Deno dependency verification, formatting, lint, type-check and unit tests. PRs still do not run mutable PR code against Production.
+- Main branch production baseline: `02222d3567039279a4782f50a058aea24fc11fe3` (PR #133 merge, 20 December 2026).
+- PRs #131, #132 and #133 are merged. PR #133 fixed the Production smoke job by adding a checkout step before `scripts/mcp_live_smoke.py`.
+- Main CI run 50593032995 passed: dependency audits, unit tests, lint, type-check, production build, PostgreSQL 16/17 migration contracts, full PostgreSQL 16 schema replay, MCP database invariants, and the seeded browser end-to-end suite.
+- Main MCP Edge workflow run 50593033002 passed frozen Deno dependency verification, formatting, lint, type-check and unit tests. PRs still do not run mutable PR code against Production.
 - The old standalone OAuth Consent Edge Function workflow has been removed along with the duplicate HTML-serving Edge Function; the existing Next.js consent route is the supported implementation. The old failed run is historical evidence only.
 - Production smoke is intentionally restricted to trusted `main`/scheduled source. A PR must not execute its own mutable script against Production.
-- The latest Vercel Production deployment is READY on main commit `9ed410296f697d8681e8d9ed9501485a65ba5534`. PR #132 remains a draft and unmerged, so its consent-validation and tool-annotation corrections are not yet live.
+- The latest Vercel Production deployment (`dpl_C3Fqm7X8bWeCC4Z5BCGjMv1gsvwc`) is READY on main commit `02222d3`, so the PR #132 consent-validation and tool-annotation corrections are live.
 
 ## 5. OAuth and ChatGPT compatibility
 
