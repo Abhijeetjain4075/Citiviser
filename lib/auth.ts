@@ -5,7 +5,11 @@
 // current asymmetric signing-key system, including signing-key rotation.
 
 import "server-only";
-import { ensureUserRow } from "@/lib/supabase/mirror";
+import {
+  AccountDeletedError,
+  IdentityMappingConflictError,
+  ensureUserRow,
+} from "@/lib/supabase/mirror";
 import { getServerClaims, getServerUser } from "@/lib/supabase/server";
 import { isBootstrapAdmin, getBootstrapAdminEmail } from "@/lib/authCookies";
 
@@ -36,10 +40,11 @@ async function verify(): Promise<Caller> {
   const payload = (await getServerClaims()) as SupabaseClaims | null;
   if (!payload) throw new AuthError("Missing or invalid authentication token", "UNAUTHENTICATED");
 
-  const uid = payload.sub;
+  const uid = typeof payload.sub === "string" ? payload.sub.trim() : "";
   if (!uid) throw new AuthError("Token missing subject", "INVALID_TOKEN");
 
-  // Supabase access tokens do not guarantee email_verified. Read the
+  // Supabase access tokens do not guarantee email_verified, and their email can
+  // lag behind an email change until the token refreshes. Read the
   // authoritative Auth user record instead of trusting JWT or user_metadata.
   const authUser = await getServerUser();
   if (!authUser || authUser.id !== uid) {
@@ -47,16 +52,20 @@ async function verify(): Promise<Caller> {
   }
   const emailVerified =
     authUser.email_confirmed_at != null || authUser.confirmed_at != null;
+  // Identity fields come from the Auth record, never from client-supplied
+  // values: a token issued before an email change must not carry the old email
+  // into authorization decisions.
+  const email = typeof authUser.email === "string" ? authUser.email : null;
   // Bootstrap/admin by email requires a confirmed email on the authoritative
   // Auth user record. Role claims from app_metadata are issued by Supabase Auth.
   const isAdmin =
     payload.app_metadata?.role === "admin" ||
-    (emailVerified && isBootstrapAdmin(payload.email));
+    (emailVerified && isBootstrapAdmin(email));
   const isHost = isAdmin || payload.app_metadata?.role === "host";
 
   const caller: Caller = {
     uid,
-    email: payload.email ?? null,
+    email,
     emailVerified,
     isAdmin,
     isHost,
@@ -80,9 +89,25 @@ async function verify(): Promise<Caller> {
   } catch (err) {
     // Profile creation is a prerequisite for operations backed by public.users
     // and its foreign keys. Never return an authenticated Caller when the
-    // canonical profile mirror is absent or inconsistent. Avoid logging the
-    // raw database error: drivers may include SQL, bind values, email, phone,
-    // identifiers, hosts and connection details.
+    // canonical profile mirror is absent or inconsistent. Ambiguous or deleted
+    // identities route to reconciliation; they are not retryable outages.
+    // Avoid logging the raw database error: drivers may include SQL, bind
+    // values, email, phone, identifiers, hosts and connection details.
+    if (err instanceof AccountDeletedError) {
+      console.warn("[auth] deleted account denied.");
+      throw new AuthError(
+        "This account was deleted. Contact Citiviser support if you need it reviewed.",
+        "ACCOUNT_DELETED",
+      );
+    }
+    if (err instanceof IdentityMappingConflictError) {
+      console.error("[auth] identity mapping conflict; request requires manual review.");
+      throw new AuthError(
+        "Your account needs a manual identity review before access can be restored. Please contact Citiviser support.",
+        "IDENTITY_REVIEW_REQUIRED",
+      );
+    }
+
     const candidate = err as { code?: unknown; cause?: { code?: unknown } };
     const rawCode = candidate?.code ?? candidate?.cause?.code;
     const code = typeof rawCode === "string" && /^[0-9A-Z_]{1,16}$/.test(rawCode)
@@ -134,6 +159,34 @@ export async function getOptionalCaller(): Promise<Caller | null> {
 export async function requireApiAuth(_request: Request): Promise<Caller | Response> {
   try { return await verify(); }
   catch (err) {
+    if (err instanceof AuthError && err.code === "IDENTITY_REVIEW_REQUIRED") {
+      return new Response(JSON.stringify({
+        ok: false,
+        error: err.message,
+        code: err.code,
+      }), {
+        status: 409,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    if (err instanceof AuthError && err.code === "ACCOUNT_DELETED") {
+      return new Response(JSON.stringify({
+        ok: false,
+        error: err.message,
+        code: err.code,
+      }), {
+        status: 403,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
     if (err instanceof AuthError && err.code === "PROFILE_SYNC_UNAVAILABLE") {
       return new Response(JSON.stringify({
         ok: false,

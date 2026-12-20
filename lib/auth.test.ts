@@ -9,9 +9,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/supabase/mirror", () => ({
-  ensureUserRow: mocks.ensureUserRow,
-}));
+vi.mock("@/lib/supabase/mirror", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/supabase/mirror")>();
+  return {
+    ...actual,
+    ensureUserRow: mocks.ensureUserRow,
+  };
+});
 vi.mock("@/lib/supabase/server", () => ({
   getServerClaims: mocks.getServerClaims,
   getServerUser: mocks.getServerUser,
@@ -22,6 +26,10 @@ vi.mock("@/lib/authCookies", () => ({
 }));
 
 import { AuthError, requireAdmin, requireApiAuth, requireAuth } from "./auth";
+import {
+  AccountDeletedError,
+  IdentityMappingConflictError,
+} from "@/lib/supabase/mirror";
 
 const claims = {
   sub: "supabase-user-123",
@@ -91,6 +99,78 @@ describe("canonical profile synchronization", () => {
     expect(JSON.stringify(body)).not.toContain("private profile value");
     expect(logSpy.mock.calls.flat().join(" ")).not.toContain("private profile value");
     logSpy.mockRestore();
+  });
+
+  it("uses the authoritative Auth email, not a stale JWT email", async () => {
+    mocks.getServerClaims.mockResolvedValue({ ...claims, email: "old@example.test" });
+    mocks.getServerUser.mockResolvedValue({
+      id: claims.sub,
+      email: "new@example.test",
+      email_confirmed_at: "2026-01-01T00:00:00.000Z",
+      confirmed_at: "2026-01-01T00:00:00.000Z",
+    });
+
+    const caller = await requireAuth();
+    expect(caller.email).toBe("new@example.test");
+    expect(mocks.ensureUserRow).toHaveBeenCalledWith(expect.objectContaining({
+      email: "new@example.test",
+    }));
+  });
+
+  it("drops email verification when the Auth record no longer confirms the email", async () => {
+    mocks.getServerUser.mockResolvedValue({
+      id: claims.sub,
+      email: claims.email,
+      email_confirmed_at: null,
+      confirmed_at: null,
+    });
+
+    const caller = await requireAuth();
+    expect(caller.emailVerified).toBe(false);
+    expect(mocks.ensureUserRow).toHaveBeenCalledWith(expect.objectContaining({
+      emailVerified: false,
+    }));
+  });
+
+  it("returns a non-retryable manual-review error for an ambiguous identity mapping", async () => {
+    mocks.ensureUserRow.mockRejectedValue(new IdentityMappingConflictError("ambiguous_uid"));
+    const logSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(requireAuth()).rejects.toMatchObject({
+      name: "AuthError",
+      code: "IDENTITY_REVIEW_REQUIRED",
+    });
+    expect(logSpy.mock.calls.flat().join(" ")).not.toContain(claims.sub);
+    logSpy.mockRestore();
+  });
+
+  it("maps an identity conflict to a 409, not a retryable 503", async () => {
+    mocks.ensureUserRow.mockRejectedValue(new IdentityMappingConflictError("canonical_mismatch"));
+    const logSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await requireApiAuth(new Request("https://citiviser.test/api/private"));
+    const apiResponse = response as Response;
+    expect(apiResponse.status).toBe(409);
+    expect(apiResponse.headers.get("Retry-After")).toBeNull();
+    await expect(apiResponse.json()).resolves.toMatchObject({
+      ok: false,
+      code: "IDENTITY_REVIEW_REQUIRED",
+    });
+    logSpy.mockRestore();
+  });
+
+  it("denies a deleted account with 403 and never returns a caller", async () => {
+    mocks.ensureUserRow.mockRejectedValue(new AccountDeletedError());
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const response = await requireApiAuth(new Request("https://citiviser.test/api/private"));
+    const apiResponse = response as Response;
+    expect(apiResponse.status).toBe(403);
+    await expect(apiResponse.json()).resolves.toMatchObject({
+      ok: false,
+      code: "ACCOUNT_DELETED",
+    });
+    await expect(requireAuth()).rejects.toMatchObject({ code: "ACCOUNT_DELETED" });
   });
 
   it("keeps invalid sessions as 401 responses", async () => {
