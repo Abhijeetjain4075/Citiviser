@@ -8,6 +8,7 @@ import {
   boolean,
   jsonb,
   index,
+  uniqueIndex,
   pgEnum,
   check,
 } from "drizzle-orm/pg-core";
@@ -71,6 +72,11 @@ export const blogs = pgTable(
   },
   (t) => ({
     slugIdx:     index("blogs_slug_idx").on(t.slug).where(sql`${t.deletedAt} IS NULL`),
+    // Enforces one live article per slug. Created by 0004_security_hardening;
+    // declared here so `drizzle-kit generate` never proposes dropping it.
+    slugUniqueActiveIdx: uniqueIndex("blogs_slug_unique_active")
+      .on(t.slug)
+      .where(sql`${t.deletedAt} IS NULL`),
     statusIdx:   index("blogs_status_idx").on(t.status, t.publishedAt.desc()),
     categoryIdx: index("blogs_category_idx").on(t.category, t.publishedAt.desc()),
     verifiedByIdx: index("blogs_verified_by_idx").on(t.verifiedBy),
@@ -128,12 +134,22 @@ export const errorLogs = pgTable(
   })
 );
 
-export const rateLimits = pgTable("rate_limits", {
-  key:       text("key").primaryKey(),
-  count:     integer("count").notNull().default(0),
-  resetAt:   timestamp("reset_at", { withTimezone: true }).notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key:       text("key").primaryKey(),
+    count:     integer("count").notNull().default(0),
+    resetAt:   timestamp("reset_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    // Partial expiry index for the MCP bucket sweep (0012). Declared so the
+    // generator cannot propose dropping it.
+    mcpExpiryIdx: index("rate_limits_mcp_expiry_idx")
+      .on(t.resetAt)
+      .where(sql`${t.key} like 'mcp:v1:%'`),
+  }),
+);
 
 /**
  * Owner-managed client allowlist used by the Supabase Custom Access Token Hook.
@@ -202,6 +218,8 @@ export const utrLedger = pgTable("utr_ledger", {
   bookingIdx: index("utr_ledger_booking_id_idx").on(t.bookingId),
   leadIdx: index("utr_ledger_lead_id_idx").on(t.leadId),
   guestIdx: index("utr_ledger_guest_uid_idx").on(t.guestUid),
+  // Lifecycle filter index created by 0003; keep it declared.
+  statusIdx: index("utr_ledger_status_idx").on(t.status),
 }));
 
 // Moderation logs — append-only audit trail for blog/venue/review decisions
@@ -238,6 +256,9 @@ export const auditLog = pgTable(
     actorIdx:   index("audit_log_actor_idx").on(t.actorUid, t.createdAt.desc()),
     actionIdx:  index("audit_log_action_idx").on(t.action, t.createdAt.desc()),
     targetIdx:  index("audit_log_target_idx").on(t.targetType, t.targetId),
+    // Retention scans by time only (0004). Plain DESC, matching the SQL
+    // migration exactly, so a future generate does not rewrite it.
+    createdIdx: index("audit_log_created_idx").on(sql`${t.createdAt} desc`),
   })
 );
 
