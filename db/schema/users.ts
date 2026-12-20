@@ -59,11 +59,22 @@ export const users = pgTable(
     preferences:  jsonb("preferences"),
   },
   (t) => ({
+    // Legacy raw-case unique index kept for deployed history. The normalized
+    // unique index above is the enforced invariant for new writes.
     emailIdx:     uniqueIndex("users_email_idx").on(t.email).where(sql`${t.email} IS NOT NULL`),
     phoneIdx:     uniqueIndex("users_phone_idx").on(t.phone).where(sql`${t.phone} IS NOT NULL`),
     roleIdx:      index("users_role_idx").on(t.role),
     createdAtIdx: index("users_created_at_idx").on(t.createdAt),
     supabaseIdx:  index("users_supabase_uid_idx").on(t.supabaseUid),
+    // Exactly one profile may claim a Supabase UID or a normalized email.
+    // Partial and expression indexes because both columns are optional and
+    // legacy values may carry surrounding whitespace or letter case.
+    supabaseUniqueIdx: uniqueIndex("users_supabase_uid_unique_idx")
+      .on(sql`btrim(${t.supabaseUid})`)
+      .where(sql`${t.supabaseUid} IS NOT NULL AND btrim(${t.supabaseUid}) <> ''`),
+    emailNormalizedIdx: uniqueIndex("users_email_normalized_unique_idx")
+      .on(sql`lower(btrim(${t.email}))`)
+      .where(sql`${t.email} IS NOT NULL AND btrim(${t.email}) <> ''`),
     firebaseIdx:  index("users_firebase_uid_idx").on(t.firebaseUid),
   })
 );
