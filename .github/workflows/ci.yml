@@ -243,7 +243,7 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM drizzle.__drizzle_migrations
-          " | grep -qx '19' || { echo "::error::Expected 19 applied migrations."; exit 1; }
+          " | grep -qx '20' || { echo "::error::Expected 20 applied migrations."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM information_schema.tables
@@ -282,11 +282,16 @@ jobs:
               done
             done
           done
-          echo "Schema replay complete: 19 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present."
+          echo "Schema replay complete: 20 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present."
       - name: Database-backed schema invariants
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
         run: npm test -- db/schema.integration.test.ts
+      - name: Identity mapping uniqueness and concurrency
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+          IDENTITY_DB_TESTS: "1"
+        run: npx vitest run lib/supabase/identity.integration.test.ts
       - name: Exercise the MCP venue-claim request-only RPC
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
