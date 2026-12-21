@@ -3,10 +3,10 @@ name: CI
 on:
   pull_request:
   push:
-    # The corrective R-06.1 branch runs the same workflow directly so the
-    # exact corrective commit gets independent CI evidence without creating a
-    # PR/preview deployment before Preview isolation is fully approved.
-    branches: [main, r06.1-corrective-2026-12-16, feat/chatgpt-mcp-guest-host-2026-12-17]
+    # Every branch gets the same workflow. A branch-only allowlist left the
+    # identity remediation branch with no CI evidence at all, so its results
+    # existed only as agent claims.
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
