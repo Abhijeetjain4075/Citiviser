@@ -14,6 +14,7 @@ import {
   type OwnInquiryRow,
   parseMcpAmount,
   parseOAuthClientIdAllowlist,
+  type PublicVenueRow,
   resolveSupabaseMcpEndpoints,
   safeMcpText,
   sha256Hex,
@@ -437,7 +438,7 @@ Deno.test("MCP OAuth issuer and resource URI derive from the deployed Supabase p
 });
 
 Deno.test("MCP venue eligibility matches the website public predicate", () => {
-  const base = {
+  const base: PublicVenueRow = {
     id: "venue-1",
     slug: "venue-1",
     property_name: "Verified venue",
@@ -456,7 +457,7 @@ Deno.test("MCP venue eligibility matches the website public predicate", () => {
     short_desc: null,
     cancellation_policy: "Moderate",
     owner_uid: "host-1",
-  } as const;
+  };
 
   assert(isPublicVenueRowEligible(base));
   assertFalse(isPublicVenueRowEligible({ ...base, listing_type: "Other" }));
@@ -464,9 +465,15 @@ Deno.test("MCP venue eligibility matches the website public predicate", () => {
   // Quote-led: an unknown price or unit stays discoverable, with null fields.
   assert(isPublicVenueRowEligible({ ...base, price: null }));
   assert(isPublicVenueRowEligible({ ...base, price_unit: null }));
+  // A non-positive or missing amount is null; the stored unit is reported
+  // verbatim and never inferred or rewritten.
   assertEquals(toPublicVenue({ ...base, price: "0" }).priceINR, null);
   assertEquals(toPublicVenue({ ...base, price: null }).priceINR, null);
-  assertEquals(toPublicVenue({ ...base, price_unit: "month" }).priceUnit, null);
+  assertEquals(toPublicVenue({ ...base, price_unit: null }).priceUnit, null);
+  assertEquals(
+    toPublicVenue({ ...base, price_unit: "month" }).priceUnit,
+    "month",
+  );
 });
 
 Deno.test("MCP endpoint resolver permits local HTTP only for loopback development", () => {

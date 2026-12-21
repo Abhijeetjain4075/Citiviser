@@ -210,24 +210,6 @@ export function hasExactMcpResourceAudience(
     audience[0] === expectedResource;
 }
 
-const PUBLIC_PRICE_UNIT_LABELS: Readonly<Record<string, string>> = {
-  day: "day",
-  per_day: "day",
-  night: "night",
-  per_night: "night",
-  event: "event",
-  per_event: "event",
-  hour: "hour",
-  per_hour: "hour",
-};
-
-export function normalizePublicPriceUnit(
-  value: unknown,
-): string | null {
-  if (typeof value !== "string") return null;
-  return PUBLIC_PRICE_UNIT_LABELS[value.trim().toLowerCase()] ?? null;
-}
-
 /**
  * The MCP projection of the canonical public predicate. The database query
  * already filters status, verification, owner and deletion; this adds the
@@ -402,8 +384,9 @@ export function toPublicVenue(row: PublicVenueRow): PublicVenue {
     city: safeText(row.city, 80) || null,
     state: safeText(row.state, 80) || null,
     priceINR: Number.isFinite(price) && price > 0 ? price : null,
-    // Unknown or unsupported units stay null; never infer "per day".
-    priceUnit: normalizePublicPriceUnit(row.price_unit),
+    // The host-supplied unit is reported as stored. It is never rewritten to
+    // "per day" and never inferred when the row has none.
+    priceUnit: safeText(row.price_unit, 30) || null,
     minGuestCapacity: Number.isInteger(row.min_guest_capacity) &&
         (row.min_guest_capacity ?? 0) >= 0
       ? row.min_guest_capacity
