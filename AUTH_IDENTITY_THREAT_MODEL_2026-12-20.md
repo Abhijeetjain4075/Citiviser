@@ -36,8 +36,10 @@ released code.
    return the same `id`; its `email` and `email_confirmed_at` override the token.
 3. `public.users.id` must equal the verified `sub`, and `public.users.supabase_uid`
    must be null or equal to it. One UID maps to at most one profile.
-4. `role`, `is_admin` and `is_host` come from server-controlled `app_metadata`
-   or the bootstrap-admin policy with a confirmed email. `user_metadata` is never
+4. `role`, `is_admin` and `is_host` come from one function, `resolveRoles()` in
+   `lib/authPolicy.ts`, using server-controlled `app_metadata` or the
+   bootstrap-admin policy with a confirmed email. Every call site uses it, so the
+   mirror cannot reach a different decision from the caller. `user_metadata` is never
    read for authorization.
 5. A matching email or phone never merges identities. The mirror detaches a
    colliding contact field and keeps the verified flag closed.
@@ -103,7 +105,7 @@ Applied in `lib/supabase/server.ts` (`getServerClaims`) and `proxy.ts`.
   - `IdentityMappingConflictError` → `IDENTITY_REVIEW_REQUIRED` (API 409)
   - `AccountDeletedError` → `ACCOUNT_DELETED` (API 403)
   - other mirror failures → `PROFILE_SYNC_UNAVAILABLE` (503, unchanged)
-- Logs contain no UID, email, phone or SQL.
+- Logs contain no UID, email, phone or SQL. When two lines must be correlated, use `correlationId()` from `lib/logPrivacy.ts` (a stable, non-reversible digest). `lib/supabase/mirror.test.ts` asserts that the raw UID never reaches a warning line.
 
 ### 4.3 `lib/supabase/mirror.ts`
 

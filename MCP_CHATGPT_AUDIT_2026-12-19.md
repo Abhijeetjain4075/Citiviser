@@ -1,3 +1,9 @@
+> **SUPERSEDED — historical snapshot (19 December 2026).** This file records the
+> state before PR #132 merged and before a reviewed OAuth client was registered.
+> For current state read `EXTERNAL_SUPABASE_LIVE_AUDIT_2026-12-21.md` and
+> `docs/audit/MCP_OAUTH_VERIFICATION.md`. Do not use it to decide whether OAuth
+> works.
+
 # Citiviser MCP / ChatGPT audit — 19 December 2026
 
 **Scope:** Citiviser MCP Edge Function, ChatGPT connection path, OAuth server, migrations, consent UI, live Production state.
