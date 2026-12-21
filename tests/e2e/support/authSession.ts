@@ -100,7 +100,11 @@ export function sessionCookies(
       aud: "authenticated",
       role: "authenticated",
       email: subject.email,
-      email_confirmed_at: new Date(0).toISOString(),
+      // Mirror the Auth contract: an unverified subject has no confirmation
+      // timestamp in the cached session either. A fixture that always set one
+      // made the client believe an unverified email was confirmed.
+      email_confirmed_at:
+        subject.emailVerified === false ? null : new Date(0).toISOString(),
       app_metadata: { provider: "email", role: subject.role ?? "customer" },
       user_metadata: { name: subject.name ?? "E2E User" },
       created_at: new Date(0).toISOString(),

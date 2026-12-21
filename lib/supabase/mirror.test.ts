@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getDb: vi.fn(),
@@ -343,5 +343,77 @@ describe("ensureUserRow", () => {
       "A valid Supabase Auth UID is required",
     );
     expect(db.select).not.toHaveBeenCalled();
+  });
+});
+
+describe("ensureUserRow authorization and log privacy", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("does not mirror admin or host for an unverified bootstrap email", async () => {
+    vi.stubEnv("ADMIN_EMAIL", claims.email);
+    const db = setup([
+      [],
+      [],
+      [],
+      [],
+      [{ id: claims.uid, supabaseUid: claims.uid, deletedAt: null }],
+    ]);
+
+    await ensureUserRow({
+      ...claims,
+      emailVerified: false,
+      isAdmin: false,
+      isHost: false,
+    });
+
+    expect(db.insertValues[0]).toMatchObject({
+      isAdmin: false,
+      isHost: false,
+      role: "customer",
+    });
+  });
+
+  it("mirrors admin only when the bootstrap email is verified", async () => {
+    vi.stubEnv("ADMIN_EMAIL", claims.email);
+    const db = setup([
+      [],
+      [],
+      [],
+      [],
+      [{ id: claims.uid, supabaseUid: claims.uid, deletedAt: null }],
+    ]);
+
+    await ensureUserRow({ ...claims, emailVerified: true });
+
+    expect(db.insertValues[0]).toMatchObject({
+      isAdmin: true,
+      isHost: true,
+      role: "admin",
+    });
+  });
+
+  it("never writes a raw UID to the warning log", async () => {
+    vi.stubEnv("ADMIN_EMAIL", "");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    setup([
+      [],
+      [],
+      [{ id: "legacy-owner" }],
+      [],
+      [{ id: claims.uid, supabaseUid: claims.uid, deletedAt: null }],
+    ]);
+
+    await ensureUserRow(claims);
+
+    // Serialise the whole payload so a nested field cannot hide the raw UID.
+    const text = JSON.stringify(warn.mock.calls);
+    expect(text).not.toContain(claims.uid);
+    expect(text).toContain("id_");
+    warn.mockRestore();
   });
 });

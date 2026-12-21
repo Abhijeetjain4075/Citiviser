@@ -438,3 +438,45 @@ test.describe("authentication boundary (real JWT verification)", () => {
     }
   });
 });
+
+test.describe("OAuth callback provider-error precedence through the proxy", () => {
+  test.skip(
+    !enabled,
+    "Set E2E_AUTH_STUB=1, E2E_AUTH_STUB_KEYS and NEXT_PUBLIC_SUPABASE_URL with the auth stub running.",
+  );
+
+  test("the proxy forwards the provider error with the code it forwards", async () => {
+    const ctx = await anon();
+    try {
+      // A page other than /auth/callback receives both a code and an error.
+      // The proxy rewrites this to the callback; it must carry the error too,
+      // or the callback would exchange a sign-in the user refused.
+      const response = await ctx.get("/guest?error=access_denied&code=forged-code", {
+        maxRedirects: 0,
+      });
+      expect([307, 308]).toContain(response.status());
+      const location = new URL(response.headers()["location"]!);
+      expect(location.pathname).toBe("/auth/callback");
+      expect(location.searchParams.get("code")).toBe("forged-code");
+      expect(location.searchParams.get("error")).toBe("access_denied");
+    } finally {
+      await ctx.dispose();
+    }
+  });
+
+  test("the callback refuses the code and reports the cancelled sign-in", async () => {
+    const ctx = await anon();
+    try {
+      const response = await ctx.get(
+        "/auth/callback?code=forged-code&error=access_denied",
+        { maxRedirects: 0 },
+      );
+      expect([302, 307, 308]).toContain(response.status());
+      const location = new URL(response.headers()["location"]!);
+      expect(location.searchParams.get("auth_error")).toBe("Sign-in was cancelled");
+      expect(location.pathname).not.toBe("/auth/complete");
+    } finally {
+      await ctx.dispose();
+    }
+  });
+});
