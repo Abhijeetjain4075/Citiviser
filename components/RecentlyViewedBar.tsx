@@ -11,6 +11,7 @@ import Link                    from "next/link";
 import Image                   from "next/image";
 import { useRecentlyViewed }   from "@/hooks/useRecentlyViewed";
 import { formatINR }           from "@/lib/utils";
+import { getPriceUnitLabel }   from "@/lib/pricing";
 import { Clock, X }            from "lucide-react";
 import type { RecentVenue }    from "@/types";
 
@@ -54,7 +55,9 @@ function RecentCard({
           </p>
           <p className="text-micro text-slate-500 mt-0.5">{venue.city}</p>
           <p className="text-[0.7rem] font-black text-blue mt-1">
-            {formatINR(venue.price)}<span className="font-normal text-slate-500">/day</span>
+            {typeof venue.price === "number" && venue.price > 0 && getPriceUnitLabel(venue.priceUnit)
+              ? <>{formatINR(venue.price)}<span className="font-normal text-slate-500"> / {getPriceUnitLabel(venue.priceUnit)}</span></>
+              : <span className="font-semibold text-slate-500">Price on request</span>}
           </p>
         </div>
       </Link>

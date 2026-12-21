@@ -210,6 +210,37 @@ export function hasExactMcpResourceAudience(
     audience[0] === expectedResource;
 }
 
+const PUBLIC_PRICE_UNIT_LABELS: Readonly<Record<string, string>> = {
+  day: "day",
+  per_day: "day",
+  night: "night",
+  per_night: "night",
+  event: "event",
+  per_event: "event",
+  hour: "hour",
+  per_hour: "hour",
+};
+
+export function normalizePublicPriceUnit(
+  value: unknown,
+): string | null {
+  if (typeof value !== "string") return null;
+  return PUBLIC_PRICE_UNIT_LABELS[value.trim().toLowerCase()] ?? null;
+}
+
+/**
+ * The MCP projection of the canonical public predicate. The database query
+ * already filters status, verification, owner and deletion; this adds the
+ * listing-type fact so MCP cannot expose a listing the website suppresses.
+ *
+ * Price and unit are not eligibility facts: Citiviser is quote-led, so a
+ * listing with an unknown rate stays discoverable and reports priceINR null.
+ * Price filters use isWithinMaxPriceINR and exclude an unknown price.
+ */
+export function isPublicVenueRowEligible(row: PublicVenueRow): boolean {
+  return row.listing_type === "Venue" || row.listing_type === "Stay";
+}
+
 export async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
@@ -371,7 +402,8 @@ export function toPublicVenue(row: PublicVenueRow): PublicVenue {
     city: safeText(row.city, 80) || null,
     state: safeText(row.state, 80) || null,
     priceINR: Number.isFinite(price) && price > 0 ? price : null,
-    priceUnit: safeText(row.price_unit, 30) || null,
+    // Unknown or unsupported units stay null; never infer "per day".
+    priceUnit: normalizePublicPriceUnit(row.price_unit),
     minGuestCapacity: Number.isInteger(row.min_guest_capacity) &&
         (row.min_guest_capacity ?? 0) >= 0
       ? row.min_guest_capacity

@@ -15,7 +15,8 @@ type PublicRecentVenue = {
   images?: readonly string[];
   category: string;
   city: string;
-  price: number;
+  price: number | null;
+  priceUnit?: string | null;
 };
 
 export default function RecentlyViewedTracker({ venue }: { venue: PublicRecentVenue }) {
@@ -34,6 +35,7 @@ export default function RecentlyViewedTracker({ venue }: { venue: PublicRecentVe
         category: venue.category,
         city: venue.city,
         price: venue.price,
+        priceUnit: venue.priceUnit ?? null,
       });
       hasLogged.current = true;
     }

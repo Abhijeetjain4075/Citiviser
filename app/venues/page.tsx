@@ -4,7 +4,7 @@
 import type { Metadata, Viewport } from "next";
 import { getBaseUrl } from "@/lib/site";
 import { headers } from "next/headers";
-import { listPublicDirectoryVenues, type PublicDirectoryVenue } from "@/db/repo/venues";
+import { listPublicVenues, type PublicVenue } from "@/db/repo/venues";
 import type { Venue } from "@/types";
 import VenuesClient from "./VenuesClient";
 import SchemaBuilder from "@/components/SchemaBuilder";
@@ -81,12 +81,12 @@ type VenueInventoryState = "available" | "empty" | "unavailable";
  * Map a guest-safe directory row onto the UI venue shape.
  *
  * The row deliberately carries no host contact or payment columns
- * (PUBLIC_DIRECTORY_COLUMNS); this is the only place the UI names
+ * (PUBLIC_VENUE_COLUMNS); this is the only place the UI names
  * (`category`, `capacity`, numeric `price`) are derived from database names.
  * The previous `as unknown as Venue` cast left `category` undefined, which is
  * why the property-type badge never rendered on a real listing.
  */
-function toDirectoryVenue(row: PublicDirectoryVenue): Venue {
+function toDirectoryVenue(row: PublicVenue): Venue {
   return {
     id:             row.id,
     slug:           row.slug ?? undefined,
@@ -97,10 +97,9 @@ function toDirectoryVenue(row: PublicDirectoryVenue): Venue {
     listingType:    row.listingType === "Stay" || row.listingType === "Venue" ? row.listingType : undefined,
     city:           row.city ?? "",
     state:          row.state ?? undefined,
-    price:          Number(row.price),
-    priceUnit:      row.priceUnit === "day" || row.priceUnit === "night" || row.priceUnit === "event" || row.priceUnit === "hour"
-                      ? row.priceUnit
-                      : undefined,
+    // Unknown price stays null and renders as "Price on request".
+    price:          row.price,
+    priceUnit:      row.priceUnit ?? undefined,
     capacity:       row.maxGuestCapacity ?? undefined,
     minGuestCapacity: row.minGuestCapacity ?? undefined,
     maxGuestCapacity: row.maxGuestCapacity ?? undefined,
@@ -122,11 +121,11 @@ interface InitialVenueInventory {
 
 async function getInitialVenues(): Promise<InitialVenueInventory> {
   try {
-    // Public directory: published host-claimed listings only. Unclaimed or
-    // scraped rows are intentionally excluded from bookable public inventory.
-    // The projection is what keeps host contact and payment columns out of the
-    // anonymous client payload — see PUBLIC_DIRECTORY_COLUMNS.
-    const active = await listPublicDirectoryVenues(100);
+    // Public directory: the canonical eligibility predicate only. Unclaimed,
+    // unverified, incomplete or deleted rows are excluded from public
+    // inventory. The projection keeps host contact and payment columns out of
+    // the anonymous client payload.
+    const active = await listPublicVenues({ limit: 100 });
     const rawVenues = active.map(toDirectoryVenue);
     const venues = (compressPayload(rawVenues) as Venue[]) || [];
     return { venues, state: venues.length > 0 ? "available" : "empty" };

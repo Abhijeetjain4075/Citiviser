@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getBaseUrl } from '@/lib/site';
 import { listPublishedBlogs } from '@/db/repo/blogs';
-import { listVenues } from '@/db/repo/venues';
+import { listPublicVenues } from '@/db/repo/venues';
 
 // ISR: polled by machines, so one build per 10 minutes serves every poller.
 // `force-dynamic` made every poll run the database queries in full.
@@ -85,7 +85,7 @@ export async function GET() {
   try {
     const [blogs, venues] = await Promise.all([
       listPublishedBlogs({ limit: 100 }),
-      listVenues({ status: 'published', limit: 200 }),
+      listPublicVenues({ limit: 100 }),
     ]);
 
     blogs.forEach((blog) => {
@@ -128,7 +128,7 @@ export async function GET() {
         updatedAt,
         author: 'Citiviser',
         category: type,
-        summary: ('Request a quote for ' + name + ', a ' + type + ' in ' + city + '. Confirm availability, details, and terms directly with the host. ' + (venue.description || '')).slice(0, 500),
+        summary: ('Request a quote for ' + name + ', a ' + type + ' in ' + city + '. Confirm availability, details, and terms directly with the host. ' + (venue.shortDesc || '')).slice(0, 500),
       });
     });
   } catch (error) {

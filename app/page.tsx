@@ -21,7 +21,7 @@
 import { Suspense, cache } from "react";
 import type { Metadata, Viewport } from "next";
 import Link                from "next/link";
-import { listVenues } from "@/db/repo/venues";
+import { countPublicVenues, listPublicVenues } from "@/db/repo/venues";
 import { listPublishedBlogs } from "@/db/repo/blogs";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
@@ -102,12 +102,17 @@ const fetchHomeData = cache(async (): Promise<{
   // hide successfully loaded editorial content, and must not be represented
   // to guests as an empty or actively onboarding market.
   const [venuesResult, blogsResult] = await Promise.allSettled([
-    listVenues({ status: "published" as const, limit: 16 }),
+    listPublicVenues({ limit: 16 }),
     listPublishedBlogs({ limit: 3 }),
   ]);
 
   const venues = venuesResult.status === "fulfilled"
-    ? (venuesResult.value as any[]).map((v) => ({ ...v, id: v.id } as Venue))
+    ? (venuesResult.value as any[]).map((v) => ({
+        ...v,
+        id: v.id,
+        // Unknown price stays null and renders as "Price on request".
+        price: v.price,
+      } as Venue))
     : [];
   const blogs = blogsResult.status === "fulfilled"
     ? (blogsResult.value as any[]).map((b) => ({ ...b, id: b.id } as Blog))
@@ -141,31 +146,18 @@ const fetchHomeData = cache(async (): Promise<{
 });
 
 const getLiveStats = cache(async () => {
-  try {
-    const [vSnap, bSnap] = await Promise.all([
-      // Approximate count via listVenues
-      (async () => {
-        try {
-          const db = getDb();
-          const r = await db.execute(sql`SELECT count(*)::int AS c FROM venues WHERE status = 'published' AND deleted_at IS NULL AND owner_uid IS NOT NULL`);
-          return { data: () => ({ count: Number((r as any)[0]?.c ?? 0) }) };
-        } catch { return { data: () => ({ count: 0 }) }; }
-      })(),
-      (async () => {
-        try {
-          const db = getDb();
-          const r = await db.execute(sql`SELECT count(*)::int AS c FROM bookings WHERE status = 'confirmed' AND deleted_at IS NULL`);
-          return { data: () => ({ count: Number((r as any)[0]?.c ?? 0) }) };
-        } catch { return { data: () => ({ count: 0 }) }; }
-      })(),
-    ]);
-    return {
-      venueCount:   vSnap.data().count   ?? 0,
-      bookingCount: bSnap.data().count   ?? 0,
-    };
-  } catch {
-    return { venueCount: 0, bookingCount: 0 };
-  }
+  const [venueCount, bookingCount] = await Promise.all([
+    // The same canonical predicate as the grid, not a looser count.
+    countPublicVenues().catch(() => 0),
+    (async () => {
+      try {
+        const db = getDb();
+        const r = await db.execute(sql`SELECT count(*)::int AS c FROM bookings WHERE status = 'confirmed' AND deleted_at IS NULL`);
+        return Number((r as any)[0]?.c ?? 0);
+      } catch { return 0; }
+    })(),
+  ]);
+  return { venueCount, bookingCount };
 });
 
 // ── 3. DYNAMIC VENUE GRID ─────────────────────────────────────────────────────

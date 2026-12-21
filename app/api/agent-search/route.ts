@@ -37,9 +37,8 @@ export async function POST(req: NextRequest) {
     const plan = await agentPlanSearch(query);
 
     // ── Step 2: Postgres query (was Firestore) ─────────────────────
-    const { listVenues } = await import("@/db/repo/venues");
-    let venues: Awaited<ReturnType<typeof listVenues>> = await listVenues({
-      status:       "published",
+    const { listPublicVenues } = await import("@/db/repo/venues");
+    let venues: Awaited<ReturnType<typeof listPublicVenues>> = await listPublicVenues({
       city:         plan.city ?? undefined,
       propertyType: plan.category ?? undefined,
       limit:        30,
@@ -48,7 +47,7 @@ export async function POST(req: NextRequest) {
     // SMART FALLBACK: if too strict, drop the category
     if (venues.length === 0 && plan.city && plan.category) {
       console.warn(`[Agent Search] 0 results for ${plan.category} in ${plan.city}. Running fallback query...`);
-      venues = await listVenues({ status: "published", city: plan.city, limit: 30 });
+      venues = await listPublicVenues({ city: plan.city, limit: 30 });
       plan.category = "";
     }
 
@@ -79,17 +78,19 @@ export async function POST(req: NextRequest) {
       propertyName:     String(v.propertyName || "Unnamed Venue"),
       category:         String(v.propertyType || "Venue Space"),
       city:             String(v.city || "Location not provided"),
-      price:            Number(v.price || 0),
+      price:            v.price,
+      priceUnit:        v.priceUnit,
 
-      minGuestCapacity: Number(v.minGuestCapacity ?? 0),
-      maxGuestCapacity: Number(v.maxGuestCapacity ?? 0),
+      // Missing capacity is unknown, never zero guests.
+      minGuestCapacity: v.minGuestCapacity ?? null,
+      maxGuestCapacity: v.maxGuestCapacity ?? null,
 
       amenities:        Array.isArray(v.amenities) ? v.amenities : [],
-      description:      String(v.description || "A published venue listing; confirm details with the host."),
-      // No review/booking counters exist on public.venues; these stay neutral
-      // rather than inventing an aggregate the ranking model would trust.
-      rating:           0,
-      bookingCount:     0,
+      description:      String(v.shortDesc || "A published venue listing; confirm details with the host."),
+      // No review/booking counters exist on public.venues; null means
+      // unknown, never a zero score the ranking model would trust.
+      rating:           null,
+      bookingCount:     null,
       slug:             String(v.slug || v.id),
     }));
 

@@ -2,6 +2,7 @@ import Link  from "next/link";
 import Image from "next/image";
 import type { Venue } from "@/types";
 import { AMENITY_ICONS } from "@/lib/utils";
+import { getPriceUnitLabel } from "@/lib/pricing";
 import { MapPin, Users, Star, Calendar, ShieldCheck, Lock } from "lucide-react";
 
 interface Props {
@@ -104,8 +105,10 @@ export default function VenueCard({ venue, priority = false }: Props) {
               <span className="text-[15px] font-black text-gray-900">Price on request</span>
             ) : (
               <p className="text-[15px] font-black text-gray-900 leading-tight">
-                {Number.isFinite(numericPrice) ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on request"}
-                <span className="text-xs font-bold text-gray-500"> / day</span>
+                {Number.isFinite(numericPrice) && numericPrice > 0 ? `₹${numericPrice.toLocaleString("en-IN")}` : "Price on request"}
+                {getPriceUnitLabel(venue.priceUnit) ? (
+                  <span className="text-xs font-bold text-gray-500"> / {getPriceUnitLabel(venue.priceUnit)}</span>
+                ) : null}
                 <span className="block text-micro font-bold text-emerald-700">₹0 Citiviser fee</span>
               </p>
             )}

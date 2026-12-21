@@ -9,9 +9,10 @@ import { getBaseUrl } from "@/lib/site";
 import Image        from "next/image";
 import Link         from "next/link";
 import { notFound } from "next/navigation";
-import { listVenues } from "@/db/repo/venues";
+import { listPublicVenues } from "@/db/repo/venues";
 import type { Venue } from "@/types";
 import { formatINR }  from "@/lib/utils";
+import { getPriceUnitLabel } from "@/lib/pricing";
 import { MapPin, Star, ShieldCheck, Building2, ArrowRight, CheckCircle2, TrendingUp, HelpCircle } from "lucide-react";
 
 // 🌟 FULL RANK ENGINE INTEGRATION
@@ -43,8 +44,8 @@ export const revalidate = 300;
 export async function generateStaticParams() {
   const slugs = new Set<string>(TARGET_CITIES.map((city) => slugifyCityRoute(city)));
   try {
-    const { listPublishedVenueCities } = await import("@/db/repo/venues");
-    for (const city of await listPublishedVenueCities()) slugs.add(slugifyCityRoute(city));
+    const { listPublicVenueCities } = await import("@/db/repo/venues");
+    for (const city of await listPublicVenueCities()) slugs.add(slugifyCityRoute(city));
   } catch {
     // Keep the target list; the rest warm on demand.
   }
@@ -63,8 +64,14 @@ function formatCityName(slug: string) {
 // ── SECURE DATA FETCHING (Memoized Edge Resolution) ───────────────────────────
 const getCityVenues = cache(async (cityName: string): Promise<Venue[]> => {
   try {
-    const rows = await listVenues({ city: cityName, status: "published", limit: 100 });
-    return rows.map((v) => ({ ...v, id: v.id, status: v.status as Venue["status"] } as unknown as Venue));
+    const rows = await listPublicVenues({ city: cityName, limit: 100 });
+    return rows.map((v) => ({
+      ...v,
+      id: v.id,
+      price: v.price,
+      description: v.shortDesc ?? "",
+      status: v.status as Venue["status"],
+    } as unknown as Venue));
   } catch (error: unknown) {
     console.error(`[City Hub] Server Fetch Error for ${cityName}:`, error);
     return [];
@@ -268,7 +275,9 @@ export default async function CityHubPage({ params }: { params: Promise<{ city: 
                     <div>
                       <p className="text-micro font-bold text-blue-600 uppercase tracking-widest mb-1">Zero Commission</p>
                       <p className="font-bold text-slate-900 text-xl tracking-tight">
-                        {formatINR(venue.price)} <span className="text-xs font-semibold text-slate-500 ml-0.5">/{venue.priceUnit || 'day'}</span>
+                        {typeof venue.price === "number" && venue.price > 0 && getPriceUnitLabel(venue.priceUnit)
+                          ? <>{formatINR(venue.price)} <span className="text-xs font-semibold text-slate-500 ml-0.5">/{getPriceUnitLabel(venue.priceUnit)}</span></>
+                          : <span className="text-base font-semibold text-slate-500">Price on request</span>}
                       </p>
                     </div>
                     <div className="w-10 h-10 rounded-full bg-slate-50 group-hover:bg-blue-600 flex items-center justify-center transition-colors shrink-0 border border-slate-200 group-hover:border-blue-600">

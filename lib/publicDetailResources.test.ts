@@ -6,7 +6,6 @@ import {
 
 type BlogLookup = NonNullable<Parameters<typeof getPublicBlogBySlug>[1]>;
 type VenueLookup = NonNullable<Parameters<typeof getPublicVenueBySlug>[1]>;
-
 type BlogRow = NonNullable<Awaited<ReturnType<BlogLookup>>>;
 type VenueRow = NonNullable<Awaited<ReturnType<VenueLookup>>>;
 
@@ -17,66 +16,79 @@ function blogRow(
   return { status, deletedAt } as unknown as BlogRow;
 }
 
-function venueRow(
-  status: VenueRow["status"] = "published",
-  deletedAt: VenueRow["deletedAt"] = null,
-): VenueRow {
-  return { status, deletedAt } as unknown as VenueRow;
+function venueRow(overrides: Partial<Record<string, unknown>> = {}): VenueRow {
+  return {
+    status: "published",
+    listingType: "Venue",
+    verified: true,
+    isClaimed: true,
+    price: 25000,
+    priceUnit: "event",
+    ...overrides,
+  } as unknown as VenueRow;
+}
+
+function lookupFor(row: VenueRow | null): VenueLookup {
+  return async () => row;
 }
 
 describe("public detail resource visibility", () => {
   it("returns published blogs", async () => {
     const row = blogRow();
-    const lookup: BlogLookup = async () => row;
-
-    await expect(getPublicBlogBySlug("published-article", lookup)).resolves.toBe(row);
+    await expect(getPublicBlogBySlug("published-article", async () => row)).resolves.toBe(row);
   });
 
   it("hides missing, unpublished, and soft-deleted blogs", async () => {
-    const missing: BlogLookup = async () => null;
-    const draft: BlogLookup = async () => blogRow("draft");
-    const deleted: BlogLookup = async () => blogRow("published", new Date());
-
-    await expect(getPublicBlogBySlug("missing", missing)).resolves.toBeNull();
-    await expect(getPublicBlogBySlug("draft", draft)).resolves.toBeNull();
-    await expect(getPublicBlogBySlug("deleted", deleted)).resolves.toBeNull();
+    await expect(getPublicBlogBySlug("missing", async () => null)).resolves.toBeNull();
+    await expect(getPublicBlogBySlug("draft", async () => blogRow("draft"))).resolves.toBeNull();
+    await expect(
+      getPublicBlogBySlug("deleted", async () => blogRow("published", new Date())),
+    ).resolves.toBeNull();
   });
 
   it("propagates blog database failures instead of disguising them as 404s", async () => {
     const failure = new Error("database unavailable");
-    const lookup: BlogLookup = async () => {
-      throw failure;
-    };
-
-    await expect(getPublicBlogBySlug("article", lookup)).rejects.toBe(failure);
+    await expect(getPublicBlogBySlug("article", async () => { throw failure; })).rejects.toBe(failure);
   });
 
-  it("allows published and unclaimed venues, without making unclaimed rows bookable", async () => {
-    const published = venueRow("published");
-    const unclaimed = venueRow("unclaimed");
-    const publishedLookup: VenueLookup = async () => published;
-    const unclaimedLookup: VenueLookup = async () => unclaimed;
-
-    await expect(getPublicVenueBySlug("published-venue", publishedLookup)).resolves.toBe(published);
-    await expect(getPublicVenueBySlug("unclaimed-venue", unclaimedLookup)).resolves.toBe(unclaimed);
+  it("returns an eligible public venue", async () => {
+    const row = venueRow();
+    await expect(getPublicVenueBySlug("verified-venue", lookupFor(row))).resolves.toBe(row);
   });
 
-  it("hides missing, non-public, and soft-deleted venues", async () => {
-    const missing: VenueLookup = async () => null;
-    const pending: VenueLookup = async () => venueRow("pending");
-    const deleted: VenueLookup = async () => venueRow("published", new Date());
-
-    await expect(getPublicVenueBySlug("missing", missing)).resolves.toBeNull();
-    await expect(getPublicVenueBySlug("pending", pending)).resolves.toBeNull();
-    await expect(getPublicVenueBySlug("deleted", deleted)).resolves.toBeNull();
+  it("keeps an ownerless legacy row only as a non-bookable claim page", async () => {
+    const row = venueRow({ isClaimed: false, verified: false, price: null, priceUnit: null });
+    await expect(getPublicVenueBySlug("legacy-venue", lookupFor(row))).resolves.toBe(row);
   });
 
-  it("propagates venue database failures instead of disguising them as 404s", async () => {
+  it.each([
+    ["unverified", { verified: false }],
+    ["missing verification", { verified: undefined }],
+    ["wrong listing type", { listingType: "Other" }],
+    ["pending", { status: "pending" }],
+    ["rejected", { status: "rejected" }],
+    ["suspended", { status: "suspended" }],
+  ])("hides a claimed venue that is %s", async (_name, overrides) => {
+    const row = venueRow(overrides);
+    await expect(getPublicVenueBySlug("venue", lookupFor(row))).resolves.toBeNull();
+  });
+
+  it.each([
+    ["missing price", { price: null }],
+    ["zero price", { price: 0 }],
+    ["missing unit", { priceUnit: null }],
+    ["unknown unit", { priceUnit: "month" }],
+  ])("keeps a claimed quote-led venue that is %s", async (_name, overrides) => {
+    const row = venueRow(overrides);
+    await expect(getPublicVenueBySlug("venue", lookupFor(row))).resolves.toBe(row);
+  });
+
+  it("hides missing venues and propagates failures (the repository excludes deleted rows)", async () => {
+    await expect(getPublicVenueBySlug("missing", async () => null)).resolves.toBeNull();
+
     const failure = new Error("database unavailable");
-    const lookup: VenueLookup = async () => {
-      throw failure;
-    };
-
-    await expect(getPublicVenueBySlug("venue", lookup)).rejects.toBe(failure);
+    await expect(
+      getPublicVenueBySlug("venue", async () => { throw failure; }),
+    ).rejects.toBe(failure);
   });
 });

@@ -13,6 +13,7 @@ import { createVenue } from "@/app/actions/venue";
 import { submitVenueClaimRequest } from "@/app/actions/venueClaims";
 import type { Venue } from "@/types";
 import { formatINR, VENUE_CATEGORIES, INDIAN_CITIES } from "@/lib/utils";
+import { getPriceUnitLabel } from "@/lib/pricing";
 import { TARGET_CITIES } from "@/lib/rankEngine";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import LoginModal from "@/components/LoginModal";
@@ -543,7 +544,11 @@ function HostAcquisitionPortal() {
                     <div className="flex items-end justify-between pt-4 border-t border-slate-100">
                       <div>
                         <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mb-1">Base Price</p>
-                        <p className="font-black text-xl text-slate-900">{formatINR(v.price)}<span className="text-sm text-slate-500 font-semibold">/{v.priceUnit || 'day'}</span></p>
+                        <p className="font-black text-xl text-slate-900">
+                          {typeof v.price === "number" && v.price > 0
+                            ? <>{formatINR(v.price)}{getPriceUnitLabel(v.priceUnit) && <span className="text-sm text-slate-500 font-semibold">/ {getPriceUnitLabel(v.priceUnit)}</span>}</>
+                            : <span className="text-sm font-semibold text-slate-500">Price on request</span>}
+                        </p>
                       </div>
                       <div className="text-right">
                         <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mb-1">Capacity</p>

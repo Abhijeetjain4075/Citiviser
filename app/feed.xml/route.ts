@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getBaseUrl } from "@/lib/site";
 import { listPublishedBlogs } from '@/db/repo/blogs';
-import { listVenues } from '@/db/repo/venues';
+import { listPublicVenues } from '@/db/repo/venues';
 import { resolveCover } from '@/lib/cover';
 
 // ISR: the feed is polled by feed readers and crawlers, not by people, so the
@@ -97,8 +97,9 @@ export async function GET() {
     // Fetch Blogs, Venues (Active + Unclaimed Scraped), and System Settings
     const [blogsSnap, venuesSnap] = await Promise.all([
       listPublishedBlogs({ limit: 100 }),
-      // Published + claimed only: unclaimed scrapes must not ship as feed items.
-      listVenues({ status: "published", limit: 200 }),
+      // Canonical public inventory only: unclaimed, unverified and incomplete
+      // records must not ship as feed items.
+      listPublicVenues({ limit: 100 }),
     ]);
 
     // ── 4. INJECT STATIC FOUNDATION PAGES ─────────────────────────────────────
@@ -159,7 +160,7 @@ export async function GET() {
         date: parseSafeDate(v.createdAt),
         author: 'Citiviser',
         category: type,
-        description: `Request a quote for ${v.propertyName || 'this listing'}, a ${type} in ${city}. Confirm details, availability, and terms with the host. ${(v.description || '').substring(0, 150)}...`,
+        description: `Request a quote for ${v.propertyName || 'this listing'}, a ${type} in ${city}. Confirm details, availability, and terms with the host. ${(v.shortDesc || '').substring(0, 150)}...`,
         image: v.images?.[0] || v.coverImage || `${baseUrl}/logo.png`
       });
     });

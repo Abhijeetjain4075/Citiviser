@@ -31,7 +31,14 @@ export async function revalidateVenueSurfaces(venueId: string): Promise<void> {
     if (typeof row?.city === "string" && row.city.length > 0) {
       revalidatePath(`/${slugifyCityRoute(row.city)}`);
     }
+    revalidatePath("/");
     revalidatePath("/venues");
+    // Discovery surfaces cache the canonical predicate for 10 minutes. A
+    // verify, publish, unpublish or price correction must not wait for the
+    // window, or a suppressed listing stays in a feed/sitemap after removal.
+    revalidatePath("/sitemap.xml");
+    revalidatePath("/feed.xml");
+    revalidatePath("/atom.xml");
   } catch (error) {
     console.error("[revalidateVenue] cache invalidation failed.", {
       venueId,

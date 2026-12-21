@@ -16,7 +16,7 @@
 import { NextResponse } from "next/server";
 import { getBaseUrl } from "@/lib/site";
 import { submitBulkIndexNow } from "@/lib/indexnow";
-import { listPublishedVenueSlugs, listPublishedVenueCities } from "@/db/repo/venues";
+import { listPublicVenueSlugs, listPublicVenueCities } from "@/db/repo/venues";
 import { listPublishedBlogSlugs } from "@/db/repo/blogs";
 import { checkCronAuth } from "@/lib/cronAuth";
 
@@ -52,9 +52,9 @@ export async function GET(req: Request) {
 
   try {
     const [venues, blogs, cities] = await Promise.all([
-      listPublishedVenueSlugs(MAX_DOCS_PER_COLLECTION),
+      listPublicVenueSlugs(MAX_DOCS_PER_COLLECTION),
       listPublishedBlogSlugs(MAX_DOCS_PER_COLLECTION),
-      listPublishedVenueCities(MAX_CITY_URLS),
+      listPublicVenueCities(MAX_CITY_URLS),
     ]);
 
     let dropped = 0;
