@@ -11,7 +11,8 @@ import {
   ensureUserRow,
 } from "@/lib/supabase/mirror";
 import { getServerClaims, getServerUser } from "@/lib/supabase/server";
-import { isBootstrapAdmin, getBootstrapAdminEmail } from "@/lib/authCookies";
+import { getBootstrapAdminEmail } from "@/lib/authCookies";
+import { resolveRoles } from "@/lib/authPolicy";
 
 export interface Caller {
   uid: string;
@@ -56,12 +57,14 @@ async function verify(): Promise<Caller> {
   // values: a token issued before an email change must not carry the old email
   // into authorization decisions.
   const email = typeof authUser.email === "string" ? authUser.email : null;
-  // Bootstrap/admin by email requires a confirmed email on the authoritative
-  // Auth user record. Role claims from app_metadata are issued by Supabase Auth.
-  const isAdmin =
-    payload.app_metadata?.role === "admin" ||
-    (emailVerified && isBootstrapAdmin(email));
-  const isHost = isAdmin || payload.app_metadata?.role === "host";
+  // One authorization contract for every code path (lib/authPolicy.ts).
+  // Bootstrap admin by email requires a confirmed email on the authoritative
+  // Auth record; app_metadata roles are issued by Supabase Auth.
+  const { isAdmin, isHost } = resolveRoles({
+    appMetadataRole: payload.app_metadata?.role ?? null,
+    email,
+    emailVerified,
+  });
 
   const caller: Caller = {
     uid,

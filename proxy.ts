@@ -7,7 +7,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { AUTH_COOKIE_OPTIONS, isBootstrapAdmin } from "@/lib/authCookies";
+import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
+import { resolveRoles } from "@/lib/authPolicy";
 import { acceptsSessionClaims } from "@/lib/supabase/claims";
 import { isKnownCityRouteSlug } from "@/lib/cityRouteAllowlist";
 import { getBaseUrl } from "@/lib/site";
@@ -123,9 +124,20 @@ export async function proxy(req: NextRequest) {
     callback.searchParams.set("code", authCode);
     const flowId = req.nextUrl.searchParams.get("sb_flow_id");
     if (flowId) callback.searchParams.set("sb_flow_id", flowId);
+    // Preserve the provider's failure signal. A request can carry both
+    // `error=access_denied` and a `code`; if the error is dropped here the
+    // callback sees only the code and exchanges it. The callback refuses that
+    // exchange, so the error must arrive with the code.
+    const providerErrorKeys = ["error", "error_code", "error_description"];
+    for (const key of providerErrorKeys) {
+      const value = req.nextUrl.searchParams.get(key);
+      if (value) callback.searchParams.set(key, value);
+    }
     const nextUrl = new URL(req.nextUrl.origin + pathname);
     req.nextUrl.searchParams.forEach((value, key) => {
-      if (key !== "code" && key !== "sb_flow_id") nextUrl.searchParams.set(key, value);
+      if (key !== "code" && key !== "sb_flow_id" && !providerErrorKeys.includes(key)) {
+        nextUrl.searchParams.set(key, value);
+      }
     });
     callback.searchParams.set("next", nextUrl.pathname + nextUrl.search);
     return applyTechnicalHeaders(NextResponse.redirect(callback, 307));
@@ -172,9 +184,12 @@ export async function proxy(req: NextRequest) {
   // app_metadata are issued by Supabase Auth itself.
   const claimEmailVerified =
     (claims as { email_verified?: unknown } | null)?.email_verified === true;
-  const isAdmin =
-    appMetadata?.role === "admin" ||
-    (claimEmailVerified && isBootstrapAdmin(claimEmail));
+  // Same authorization contract as the server: lib/authPolicy.ts.
+  const { isAdmin } = resolveRoles({
+    appMetadataRole: appMetadata?.role ?? null,
+    email: claimEmail,
+    emailVerified: claimEmailVerified,
+  });
 
   if (requiresAdmin && (!claims || !isAdmin)) return loginRedirect();
   if (requiresAuth && !claims) return loginRedirect();

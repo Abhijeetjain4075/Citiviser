@@ -24,6 +24,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { users } from "@/db/schema";
+import { resolveRoles } from "@/lib/authPolicy";
+import { correlationId } from "@/lib/logPrivacy";
 
 export interface MirrorClaims {
   uid: string;
@@ -154,7 +156,7 @@ async function refreshCanonicalProfile(
       // flag closed instead of keeping stale trust.
       emailVerified = false;
       console.warn("[auth-mirror] Verified email is owned by another profile; keeping it detached.", {
-        uid,
+        correlationId: correlationId(uid),
         emailMismatch: true,
       });
     } else {
@@ -181,7 +183,9 @@ async function refreshCanonicalProfile(
       .update(users)
       .set({ ...baseUpdate, emailVerified: false })
       .where(eq(users.id, uid));
-    console.warn("[auth-mirror] Email ownership race; verified flag dropped.", { uid });
+    console.warn("[auth-mirror] Email ownership race; verified flag dropped.", {
+      correlationId: correlationId(uid),
+    });
   }
 }
 
@@ -192,10 +196,15 @@ export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
   }
 
   const db = getDb();
-  const { isBootstrapAdmin } = await import("@/lib/authCookies");
-  const isAdmin =
-    claims.isAdmin === true ||
-    isBootstrapAdmin(claims.email);
+  // Authorization comes from the single policy. An email that matches the
+  // bootstrap address must also be verified on the Auth record, or a fresh
+  // unverified sign-up would be mirrored with is_admin/is_host = true.
+  const roles = resolveRoles({
+    appMetadataRole: claims.isAdmin === true ? "admin" : claims.role ?? null,
+    email: claims.email,
+    emailVerified: claims.emailVerified === true,
+  });
+  const isAdmin = roles.isAdmin;
 
   // 1. A UID attached to a different profile, or to several profiles, is an
   //    unresolved identity crosswalk. Check before any read of the canonical
@@ -245,9 +254,9 @@ export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
     phone: phoneConflict ? null : claims.phone,
     name: claims.name ?? null,
     photo: claims.picture ?? null,
-    role: claims.role ?? (isAdmin ? "admin" : "customer"),
+    role: roles.role,
     isAdmin,
-    isHost: isAdmin || claims.isHost === true || claims.role === "host",
+    isHost: roles.isHost || claims.isHost === true,
     emailVerified: emailConflict ? false : claims.emailVerified === true,
     lastSeenAt: new Date(),
     lastSignInAt: new Date(),
@@ -303,7 +312,7 @@ export async function ensureUserRow(claims: MirrorClaims): Promise<void> {
     // Avoid logging email, phone, or profile contents. The separate audit /
     // reconciliation workflow must resolve any legacy identity relationship.
     console.warn("[auth-mirror] Contact-field conflict; canonical UID profile created without conflicting contact fields.", {
-      uid,
+      correlationId: correlationId(uid),
       emailConflict,
       phoneConflict,
     });
