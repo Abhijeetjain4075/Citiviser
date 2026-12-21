@@ -149,38 +149,7 @@ export async function getServerClaims() {
   return data?.claims ?? null;
 }
 
-export async function getServerSession() {
-  const cookieStore = await cookies();
-  const supabase = createServerClient(
-    requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
-    getPublicKey(),
-    {
-      // Remember-device: 400d persistent cookies (not session cookies).
-      cookieOptions: AUTH_COOKIE_OPTIONS,
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(
-          toSet: {
-            name: string;
-            value: string;
-            options: Parameters<typeof cookieStore.set>[2];
-          }[]
-        ) {
-          try {
-            toSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
-            });
-          } catch {
-            // Called from a Server Component — cookies are read-only,
-            // and we just ignore the set attempt.
-          }
-        },
-      },
-    }
-  );
-  const { data, error } = await supabase.auth.getSession();
-  if (error) return null;
-  return data.session;
-}
+// There is deliberately no getServerSession() wrapper here. A `getSession()`
+// result comes from the cookie and does not verify the signature, issuer or
+// audience, so it must never be used as authorization evidence. Use
+// getServerClaims() (verified) or getServerUser() (Auth record).
