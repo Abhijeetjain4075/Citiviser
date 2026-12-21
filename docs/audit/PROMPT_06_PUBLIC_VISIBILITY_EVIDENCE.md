@@ -153,9 +153,10 @@ Assertions:
 
 A grep of the four 200 HTML/XML bodies for `ownerUid`, `owner_uid`, `ownerEmail`, `owner_email`, `ownerPhone`, `owner_phone`, `hostUpiId`, `host_upi_id`, `pincode`, `kyc` and `author_uid` returned **none**. This is a local empty-database check, not a production crawl.
 
+Deno MCP checks were executed locally after the review (Deno 2.9.8, same version as CI): `deno fmt --check`, `deno lint`, `deno check --frozen` and `deno test --frozen` all exit 0, **57 tests passed, 0 failed**. The deployed Edge Function was not changed.
+
 Not executed:
 
-- Deno MCP tests (`deno test supabase/functions/mcp`): Deno not installed.
 - Playwright E2E: no Chromium/staging.
 - Live HTML/RSC byte capture: no running production-equivalent database or browser.
 - Live database inventory query: no read-only `DATABASE_URL`.

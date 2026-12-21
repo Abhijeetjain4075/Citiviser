@@ -14,8 +14,8 @@ import {
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
-  isVerifiedHostOwnerProfile,
   isPublicVenueRowEligible,
+  isVerifiedHostOwnerProfile,
   isVerifiedHostProfile,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
@@ -686,7 +686,10 @@ const handleWithOAuthPipeline = pipeline(
               return toolError("Published listing not found.");
             }
             const internalVenue = data as unknown as PublicVenueRow;
-            if (!internalVenue.owner_uid || !isPublicVenueRowEligible(internalVenue)) {
+            if (
+              !internalVenue.owner_uid ||
+              !isPublicVenueRowEligible(internalVenue)
+            ) {
               return toolError("Published listing not found.");
             }
 
@@ -1075,7 +1078,9 @@ const handleWithOAuthPipeline = pipeline(
             // no direct SELECT grant on the venues table in the production Data API.
             const { data: venue, error: venueError } = await admin
               .from("venues")
-              .select("id, listing_type, owner_uid, price, price_unit, property_name, slug, property_type, city, state, min_guest_capacity, max_guest_capacity, cover_image, images, amenities, description, short_desc, cancellation_policy")
+              .select(
+                "id, listing_type, owner_uid, price, price_unit, property_name, slug, property_type, city, state, min_guest_capacity, max_guest_capacity, cover_image, images, amenities, description, short_desc, cancellation_policy",
+              )
               .eq("id", venueId)
               .eq("status", "published")
               .eq("verified", true)
