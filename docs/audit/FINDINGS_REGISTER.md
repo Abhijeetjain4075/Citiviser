@@ -141,6 +141,14 @@ Last updated: 21 December 2026.
 - **Disposition:** RESOLVED in source. The push trigger is now `["**"]`. The
   first real run still depends on the next push.
 
+### F-21 — CI end-to-end job fails on one browser navigation (open)
+
+- **Evidence:** run [50734939700](https://github.com/Abhijeetjain4075/Citiviser/actions/runs/50734939700) on `6e5e0f5`. Five jobs pass (`validate`, `MCP Edge validation`, `Migration contract` on 16 and 17, `Full schema replay`). The `End-to-end suite` job fails. Downloaded artifact `citiviser-e2e-evidence` shows exactly one failing test, retried twice: `lead-booking.spec.ts` → "a quoted inquiry becomes a booking when the guest submits a UTR", failing in `page.goto` with `net::ERR_NAME_NOT_RESOLVED at http://127.0.0.1:3000/booking/…`.
+- **Mechanism (confirmed locally):** any protected request without an accepted session returns `307` with `Location: https://citiviser.test/?auth=required&next=…`. `citiviser.test` does not resolve, so a browser that follows that redirect reports exactly `ERR_NAME_NOT_RESOLVED` and the app records no `/booking` request. The failure is therefore "the guest session was not accepted on that navigation", not a DNS fault on `127.0.0.1`.
+- **Not established:** why the session was not accepted in that one test. A raw-cookie probe from Node is not equivalent to the browser cookie jar (it is rejected for `/guest` too), so it cannot be used as evidence either way. The `auth-boundary` suite, which uses the same helper through a real cookie jar, passes locally 19/19.
+- **What is not established:** whether this is caused by a change in this branch or by the runner. The same spec passed on `main` at `02222d3`, but `main` has no auth-boundary suite or identity mirror changes. Local `auth-boundary` (19/19) and identity/concurrency tests pass; the browser suite cannot run in this sandbox (no Chromium), so it was not reproduced locally.
+- **Disposition:** CONFIRMED failure, UNKNOWN cause. Not resolved. Next step: re-run the job for a second data point, then, if it repeats, reproduce the `authenticated guest opens /booking/…` path locally with a request context and inspect the redirect target.
+
 ### F-14 — `main` has no readable protection
 
 - **Evidence:** branch-protection endpoint returned no protection data.

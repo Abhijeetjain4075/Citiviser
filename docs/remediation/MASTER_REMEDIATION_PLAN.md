@@ -48,6 +48,20 @@ ownership decision that only the owner can make.
 The `0019` collision needs a merge-order decision (options A/B/C in
 `docs/audit/MIGRATION_LINEAGE.md`). The guard test is in place.
 
+## CI evidence on this branch (21 December 2026)
+
+Run [50734939700](https://github.com/Abhijeetjain4075/Citiviser/actions/runs/50734939700) on `6e5e0f5`:
+
+| Job | Result |
+| --- | --- |
+| `validate` (unit, lint, type check, build, audits) | success |
+| `MCP Edge validation (Deno)` | success |
+| `Migration contract` PostgreSQL 16 / 17 | success |
+| `Full schema replay` (20 migrations, identity integration) | success |
+| `End-to-end suite` | **failure** — one `lead-booking` navigation, `ERR_NAME_NOT_RESOLVED`; see F-21 |
+
+Required checks are therefore **not** all green. Do not treat the branch as mergeable.
+
 ## Stage 5 — Unified integration — NOT STARTED
 
 One integration branch, full CI, final diff review. Depends on Stage 4.
