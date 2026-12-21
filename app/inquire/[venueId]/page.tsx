@@ -14,6 +14,7 @@ import Link from "next/link";
 import { Calendar, Users, ArrowRight, ShieldCheck, Loader2, MapPin, User, PartyPopper, Music, Wine, UtensilsCrossed, BadgeCheck } from "lucide-react";
 import { submitLead } from "@/app/actions/leads";
 import { formatINR, todayIST } from "@/lib/utils";
+import { getPriceUnitLabel } from "@/lib/pricing";
 
 interface VenueContext {
   id: string;
@@ -22,6 +23,7 @@ interface VenueContext {
   propertyType?: string;
   city?: string;
   price?: number | null;
+  priceUnit?: string | null;
   minGuestCapacity?: number | null;
   maxGuestCapacity?: number | null;
   coverImage?: string | null;
@@ -108,7 +110,8 @@ export default function InquiryPage() {
   };
 
   // ── 5. PRICE HINT (never shows a fake ₹0) ────────────────────────────────
-  const showPrice = !!venue?.price && venue.price > 0;
+  const priceUnit = getPriceUnitLabel(venue?.priceUnit);
+  const showPrice = !!venue?.price && venue.price > 0 && priceUnit !== null;
   const capHint = venue?.maxGuestCapacity ? `Up to ${venue.maxGuestCapacity.toLocaleString("en-IN")} guests` : null;
 
   // ── 6. RENDER ────────────────────────────────────────────────────────────
@@ -131,7 +134,7 @@ export default function InquiryPage() {
           </div>
           {(showPrice || capHint) && (
             <div className="flex items-center justify-center gap-3 mt-3 text-sm font-bold text-gray-500">
-              {showPrice && <span className="text-gray-900">{formatINR(venue!.price!)}<span className="text-gray-500 font-semibold"> / day</span></span>}
+              {showPrice && <span className="text-gray-900">{formatINR(venue!.price!)}{priceUnit && <span className="text-gray-500 font-semibold"> / {priceUnit}</span>}</span>}
               {capHint && <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{capHint}</span>}
             </div>
           )}

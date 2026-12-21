@@ -13,8 +13,9 @@ import { normalizeGuestCapacity } from "@/lib/venueCapacity";
 export type BookingCardVenue = {
   id: string;
   propertyName: string;
-  price: number | string;
-  priceUnit?: string;
+  // null means unknown: the card shows "Price on host quote" and never ₹0.
+  price: number | string | null;
+  priceUnit?: string | null;
   minGuestCapacity?: number | null;
   maxGuestCapacity?: number | null;
 };

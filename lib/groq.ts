@@ -458,14 +458,19 @@ export interface VenueContext {
   propertyName: string; 
   category: string; 
   city: string; 
-  price: number; 
+  // null means the host did not supply a usable value. Never a zero rate,
+  // zero capacity or a favourable default.
+  price: number | null;
   // 🛠️ FIX: Updated VenueContext to use God-Level min/max capacity
-  minGuestCapacity: number; 
-  maxGuestCapacity: number; 
+  minGuestCapacity: number | null;
+  maxGuestCapacity: number | null;
   amenities: string[]; 
   description: string; 
-  rating: number; 
-  bookingCount: number; 
+  // null means no trustworthy aggregate exists. It is never a zero-star
+  // rating or a zero-booking popularity signal.
+  priceUnit?: string | null;
+  rating: number | null;
+  bookingCount: number | null;
   slug: string;
 }
 
@@ -473,7 +478,7 @@ export async function venueRAGAnswer(params: { question: string; venues: VenueCo
   if (!params.venues.length) return { answer: "I couldn't find any venues matching those exact criteria.", suggestedVenues: [] };
 
   const context = params.venues.map((v, i) =>
-    `[${i + 1}] ${v.propertyName} (${v.category} in ${v.city || "location not provided"}) | Listed amount: ${v.price > 0 ? `₹${v.price} (unit not specified)` : "not provided"} | Capacity: ${v.minGuestCapacity > 0 || v.maxGuestCapacity > 0 ? `${v.minGuestCapacity || "not stated"}-${v.maxGuestCapacity || "not stated"} (listing-stated)` : "not provided"} | Rating: ${v.rating > 0 ? v.rating : "not provided"} | Amenities: ${v.amenities.join(", ")}`
+    `[${i + 1}] ${v.propertyName} (${v.category} in ${v.city || "location not provided"}) | Listed amount: ${v.price !== null && v.price > 0 ? `₹${v.price} per ${v.priceUnit ?? "unit not stated"}` : "not provided"} | Capacity: ${(v.minGuestCapacity !== null && v.minGuestCapacity > 0) || (v.maxGuestCapacity !== null && v.maxGuestCapacity > 0) ? `${v.minGuestCapacity ?? "not stated"}-${v.maxGuestCapacity ?? "not stated"} (listing-stated)` : "not provided"} | Rating: ${v.rating !== null && v.rating > 0 ? v.rating : "not provided"} | Amenities: ${v.amenities.join(", ")}`
   ).join("\n\n");
 
   // FIX: Use lazy getter
@@ -612,8 +617,8 @@ export interface AgentResult {
   nextStep: string;
 }
 
-function agentPriceNote(price: number): string {
-  return Number.isFinite(price) && price > 0
+function agentPriceNote(price: number | null): string {
+  return price !== null && Number.isFinite(price) && price > 0
     ? `Host-listed amount: ₹${price.toLocaleString("en-IN")}; confirm the pricing period, inclusions, and final quote with the host.`
     : "No price is listed; request a quote from the host.";
 }
@@ -636,7 +641,7 @@ export async function agentRankVenues(
   }
 
   const venueList = venues.map((v, i) =>
-    `[${i}] id:${v.id} slug:${v.slug} | ${v.propertyName} | ${v.category} in ${v.city || "location not provided"} | Listed amount: ${v.price > 0 ? `₹${v.price}` : "not provided"} | Capacity: ${v.maxGuestCapacity > 0 ? `${v.maxGuestCapacity} (listing-stated)` : "not provided"} | Rating: ${v.rating > 0 ? v.rating : "no rating provided"}`
+    `[${i}] id:${v.id} slug:${v.slug} | ${v.propertyName} | ${v.category} in ${v.city || "location not provided"} | Listed amount: ${v.price !== null && v.price > 0 ? `₹${v.price}` : "not provided"} | Capacity: ${v.maxGuestCapacity !== null && v.maxGuestCapacity > 0 ? `${v.maxGuestCapacity} (listing-stated)` : "not provided"} | Rating: ${v.rating !== null && v.rating > 0 ? v.rating : "no rating provided"}`
   ).join("\n");
 
   // FIX: Use lazy getter

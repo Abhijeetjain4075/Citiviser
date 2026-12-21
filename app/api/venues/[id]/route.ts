@@ -1,57 +1,48 @@
 // app/api/venues/[id]/route.ts — Public single-venue context endpoint.
 //
-// SECURITY: explicit column projection. The list endpoint historically
-// returned full Drizzle rows (ownerEmail, ownerPhone, hostUpiId, ownerUid)
-// — this endpoint must never leak host contact or payment details. Only
-// public, guest-safe fields are returned.
+// SECURITY: the canonical repository lookup returns a fixed guest-safe
+// projection and the same eligibility predicate as the pages, sitemap, feeds,
+// search and AI tools. A private, pending, unverified or incomplete listing is
+// a 404 here exactly as it is absent from every other public channel.
 
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/db/client";
-import { venues } from "@/db/schema";
-import { eq, isNull, and, sql } from "drizzle-orm";
+import { getPublicVenueById } from "@/db/repo/venues";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const PUBLIC_COLUMNS = {
-  id:             venues.id,
-  slug:           venues.slug,
-  propertyName:   venues.propertyName,
-  propertyType:   venues.propertyType,
-  listingType:    venues.listingType,
-  city:           venues.city,
-  state:          venues.state,
-  price:          venues.price,
-  minGuestCapacity: venues.minGuestCapacity,
-  maxGuestCapacity: venues.maxGuestCapacity,
-  coverImage:     venues.coverImage,
-  images:         venues.images,
-  amenities:      venues.amenities,
-  description:    venues.description,
-  status:         venues.status,
-};
-
 export async function GET(
   _req: NextRequest,
-  ctx: { params: Promise<{ id: string }> }
+  ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
   if (!id || id.length > 120) {
-    return NextResponse.json({ error: "Invalid venue id" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid venue id" },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
   }
   try {
-    const db = getDb();
-    const rows = await db
-      .select(PUBLIC_COLUMNS)
-      .from(venues)
-      .where(and(eq(venues.id, id), eq(venues.status, "published"), sql`${venues.ownerUid} IS NOT NULL`, isNull(venues.deletedAt)))
-      .limit(1);
-    const venue = rows[0];
+    const venue = await getPublicVenueById(id);
     if (!venue) {
-      return NextResponse.json({ error: "Venue not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Venue not found" },
+        { status: 404, headers: { "Cache-Control": "no-store" } },
+      );
     }
-    return NextResponse.json({ venue });
+    return NextResponse.json(
+      { venue },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=900",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
+    );
   } catch {
-    return NextResponse.json({ error: "Lookup failed" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Lookup failed" },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    );
   }
 }

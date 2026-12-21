@@ -15,6 +15,7 @@ import {
   isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
   isVerifiedHostOwnerProfile,
+  isPublicVenueRowEligible,
   isVerifiedHostProfile,
   isWithinMaxPriceINR,
   matchesGuestCapacity,
@@ -524,7 +525,9 @@ const handleWithOAuthPipeline = pipeline(
               offset += data.length;
               exhausted = data.length < PAGE_SIZE;
 
-              let rows = data as unknown as PublicVenueRow[];
+              let rows = (data as unknown as PublicVenueRow[]).filter(
+                isPublicVenueRowEligible,
+              );
               if (guestCount !== undefined) {
                 rows = rows.filter((row) =>
                   matchesGuestCapacity(row, guestCount)
@@ -683,7 +686,7 @@ const handleWithOAuthPipeline = pipeline(
               return toolError("Published listing not found.");
             }
             const internalVenue = data as unknown as PublicVenueRow;
-            if (!internalVenue.owner_uid) {
+            if (!internalVenue.owner_uid || !isPublicVenueRowEligible(internalVenue)) {
               return toolError("Published listing not found.");
             }
 
@@ -778,7 +781,7 @@ const handleWithOAuthPipeline = pipeline(
             const { data: venue, error: venueError } = await admin
               .from("venues")
               .select(
-                "id,property_name,cover_image,images,owner_uid,status,verified,deleted_at",
+                "id,property_name,cover_image,images,owner_uid,status,verified,deleted_at,listing_type,price,price_unit",
               )
               .eq("id", venueId)
               .eq("status", "published")
@@ -786,7 +789,10 @@ const handleWithOAuthPipeline = pipeline(
               .is("deleted_at", null)
               .not("owner_uid", "is", null)
               .maybeSingle();
-            if (venueError || !venue || !venue.owner_uid) {
+            if (
+              venueError || !venue || !venue.owner_uid ||
+              !isPublicVenueRowEligible(venue as unknown as PublicVenueRow)
+            ) {
               return toolError("Published listing not found.");
             }
 
@@ -1069,7 +1075,7 @@ const handleWithOAuthPipeline = pipeline(
             // no direct SELECT grant on the venues table in the production Data API.
             const { data: venue, error: venueError } = await admin
               .from("venues")
-              .select("id, listing_type, owner_uid")
+              .select("id, listing_type, owner_uid, price, price_unit, property_name, slug, property_type, city, state, min_guest_capacity, max_guest_capacity, cover_image, images, amenities, description, short_desc, cancellation_policy")
               .eq("id", venueId)
               .eq("status", "published")
               .eq("verified", true)
@@ -1077,10 +1083,10 @@ const handleWithOAuthPipeline = pipeline(
               .not("owner_uid", "is", null)
               .maybeSingle();
 
-            if (venueError || !venue) {
-              return toolError("Published listing not found.");
-            }
-            if (!venue.owner_uid) {
+            if (
+              venueError || !venue || !venue.owner_uid ||
+              !isPublicVenueRowEligible(venue as unknown as PublicVenueRow)
+            ) {
               return toolError("Published listing not found.");
             }
             const { data: owner, error: ownerError } = await admin

@@ -6,10 +6,15 @@ import { getBaseUrl } from "@/lib/site";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { listVenueReviews, listPublishedVenueSitemapEntries } from "@/db/repo/venues";
+import {
+  listPublicVenueReviews,
+  listPublicVenueSitemapEntries,
+  type PublicVenueDetail,
+} from "@/db/repo/venues";
 import { getPublicVenueBySlug } from "@/lib/publicDetailResources";
+import { isVerifiedHostOwnedPublicDetail } from "@/lib/venueVisibility";
 import { cache } from "react";
-import type { Venue, Review } from "@/types";
+import type { Review } from "@/types";
 import { AMENITY_ICONS, formatINR } from "@/lib/utils";
 import { MapPin, Users, Star, ShieldCheck, CheckCircle2, ChevronRight } from "lucide-react";
 import RecentlyViewedTracker from "@/components/RecentlyViewedTracker";
@@ -36,7 +41,7 @@ export const revalidate = 300;
  */
 export async function generateStaticParams() {
   try {
-    const rows = await listPublishedVenueSitemapEntries(200);
+    const rows = await listPublicVenueSitemapEntries(200);
     return rows
       .filter((row) => typeof row.slug === "string" && row.slug.length > 0)
       .map((row) => ({ slug: row.slug as string }));
@@ -54,24 +59,20 @@ export const viewport: Viewport = {
 };
 
 // ── 1. BULLETPROOF DATA ACQUISITION ─────────────────────────────────────────
-const getVenue = cache(async (slug: string): Promise<Venue | null> => {
+const getVenue = cache(async (slug: string): Promise<PublicVenueDetail | null> => {
   // Metadata and page rendering share this request-scoped lookup. Database
   // failures propagate; only genuinely unavailable/non-public rows return null.
-  const row = await getPublicVenueBySlug(slug);
-  return row ? (row as unknown as Venue) : null;
+  return getPublicVenueBySlug(slug);
 });
 
 async function getReviews(venueId: string): Promise<Review[]> {
   try {
-    const rows = await listVenueReviews(venueId, 10);
+    const rows = await listPublicVenueReviews(venueId, 10);
     // Map the real venue_reviews columns (`author_name`, `text`) onto the
-    // review view model. The previous cast read `reviewerName`/`body`, which
-    // do not exist on the table, so every rendered review had a blank author
-    // and empty body.
+    // review view model. No author account ID is selected or serialized.
     return rows.map((row) => ({
       id: row.id,
       venueId: row.venueId,
-      reviewerUid: row.authorUid ?? undefined,
       reviewerName: row.authorName ?? "Guest",
       rating: row.rating,
       body: row.text ?? "",
@@ -86,11 +87,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const venue = await getVenue(slug);
   
   if (!venue) return { title: "Venue Not Found | Citiviser", robots: { index: false, follow: false } };
-  const bookable =
-    venue.status === "published" &&
-    !!venue.ownerUid &&
-    Number(venue.price || 0) >= 500;
+  const bookable = isVerifiedHostOwnedPublicDetail(venue);
   if (!bookable) {
+    // A claim page is public but never a search result and never structured
+    // data. It has no price, no Offer and no verified badge.
     return { title: `${venue.propertyName} — Claim this venue | Citiviser`, robots: { index: false, follow: false } };
   }
 
@@ -114,14 +114,10 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
 
   const reviews      = await getReviews(venue.id);
   
-  // 🌟 PEAK LOGIC: The State Machine Trigger
-  // Price is a numeric string in Postgres ("0") — strict === 0 never matches.
-  // Bookable = published + real owner + real price. Everything else is a
-  // claim page (no booking widget, no Offer schema, noindex).
-  const canBook =
-    venue.status === "published" &&
-    !!venue.ownerUid &&
-    Number(venue.price || 0) >= 500;
+  // The single canonical gate: published + verified + owner-controlled + not
+  // deleted + Venue/Stay. Price is not required (quote-led): anything that
+  // fails the gate is a claim page (no booking widget, no Offer, noindex).
+  const canBook = isVerifiedHostOwnedPublicDetail(venue);
   const isUnclaimed = !canBook;
   // Only send the fields each client component actually needs. Never serialize
   // host UPI, private contacts, owner IDs, or moderation metadata to browsers.
@@ -132,13 +128,17 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     images: venue.images,
     category: venue.category,
     city: venue.city,
-    price: Number(venue.price) || 0,
+    price: venue.price,
+    priceUnit: venue.priceUnit,
   };
   const bookingVenue = {
     id: venue.id,
     propertyName: venue.propertyName,
-    price: Number(venue.price) || 0,
-    priceUnit: String(venue.priceUnit || ""),
+    // Quote-led listing: the booking card shows "Price on host quote" when
+    // the rate is unknown. The repository only returns a unit for a usable
+    // price, and never infers one.
+    price: venue.price,
+    priceUnit: venue.priceUnit ?? undefined,
     minGuestCapacity: venue.minGuestCapacity,
     maxGuestCapacity: venue.maxGuestCapacity,
   };
@@ -153,10 +153,8 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
         city: venue.city,
         state: venue.state,
         image: venue.coverImage || venue.images?.[0],
-        lat: venue.geoCoordinates?.latitude,
-        lng: venue.geoCoordinates?.longitude,
         amenities: venue.amenities ? [...venue.amenities] : undefined,
-        priceRange: Number(venue.price) > 0 ? String(venue.price) : undefined,
+        priceRange: venue.price !== null && venue.price > 0 ? String(venue.price) : undefined,
       }} />}
       {/* canonical rendered via metadata.alternates */}
       <RecentlyViewedTracker venue={recentVenue} />
@@ -200,7 +198,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                   <span className="bg-white/20 backdrop-blur-md text-white text-micro font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
                     {venue.verified && (
                     <span className="bg-green-500/90 backdrop-blur-md text-white text-micro font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
-                      <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
+                      <ShieldCheck className="w-3.5 h-3.5" /> Verification review recorded
                     </span>
                   )}
                 </div>
@@ -214,7 +212,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           <section className="relative w-full h-[45vh] md:h-[55vh] bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center overflow-hidden">
             <div className="relative z-10 text-center px-4 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white font-bold text-sm mb-6 shadow-xl">
-                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verified ? "Listing reviewed" : "Listing, not a certificate"}
+                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verified ? "Verification review recorded" : "Listing, not a certificate"}
               </div>
               <p className="text-2xl md:text-4xl font-black text-white tracking-tight mb-4 leading-tight">
                 {venue.category || "Event venue"}
@@ -237,7 +235,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             <span className="bg-[#0A4D92]/5 border border-[#0A4D92]/[0.15] text-[#0A4D92] text-micro font-black px-3 py-1.5 rounded-full uppercase tracking-widest">{venue.category}</span>
                 {venue.verified && (
                   <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-micro font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" /> Listing reviewed
+                <ShieldCheck className="w-3.5 h-3.5" /> Verification review recorded
               </span>
             )}
           </div>
@@ -280,7 +278,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                 {/* 🌟 ORIGINAL PRESERVED ACTIVE LOGIC */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   {[
-                    { label: "Capacity", value: `Up to ${venue.maxGuestCapacity || venue.capacity || "50+"}`, icon: <Users className="w-6 h-6 text-blue-600" /> },
+                    { label: "Capacity", value: venue.maxGuestCapacity ? `Up to ${venue.maxGuestCapacity}` : "Not listed", icon: <Users className="w-6 h-6 text-blue-600" /> },
                     { label: "Type", value: venue.listingType || "Entire Space", icon: <ShieldCheck className="w-6 h-6 text-blue-600" /> },
                     // FIX: previously showed venue.reviewCount || venue.bookingCount
                     // under a "Ratings" label -- a booking COUNT displayed as if

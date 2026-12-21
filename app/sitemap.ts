@@ -16,8 +16,8 @@
 import type { MetadataRoute } from "next";
 import { getBaseUrl } from "@/lib/site";
 import {
-  listPublishedVenueCities,
-  listPublishedVenueSitemapEntries,
+  listPublicVenueCities,
+  listPublicVenueSitemapEntries,
 } from "@/db/repo/venues";
 import { listPublishedBlogSitemapEntries } from "@/db/repo/blogs";
 import { dedupeSitemapEntries } from "@/lib/sitemapUtils";
@@ -69,7 +69,7 @@ async function getVenueEntries(): Promise<MetadataRoute.Sitemap> {
     // One bounded, two-column read. Previously this paged through full venue
     // rows 100 at a time (up to 50 round trips) and the city sweep below did
     // the same work a second time.
-    const rows = await listPublishedVenueSitemapEntries();
+    const rows = await listPublicVenueSitemapEntries();
     return rows
       .map((v) => {
         const slug = typeof v?.slug === "string" ? v.slug.trim() : "";
@@ -127,7 +127,7 @@ async function getProgrammaticSeoEntries(): Promise<MetadataRoute.Sitemap> {
     // DISTINCT city on the partial index: a handful of rows, not a full
     // 50-page sweep of every venue row with its text columns.
     citiesWithInventory = new Set(
-      (await listPublishedVenueCities()).map((city) => city.trim().toLowerCase())
+      (await listPublicVenueCities()).map((city) => city.trim().toLowerCase())
     );
   } catch (e) {
     console.error("[Sitemap] City inventory check failed:", e);

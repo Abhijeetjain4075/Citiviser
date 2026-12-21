@@ -65,8 +65,9 @@ export interface Venue {
   geoCoordinates?: { latitude: number; longitude: number; };
   landmark?:      string;           
 
-  // 💰 Transparent Pricing
-  price:          number;           
+  // 💰 Transparent Pricing. null means unknown (quote-led listing); it is
+  // never shown as ₹0 and never treated as a numeric rate.
+  price:          number | null;
   priceUnit?:     "day" | "night" | "event" | "hour";
   pricingBreakdown?: {              
     basePrice:       number;
@@ -403,7 +404,9 @@ export interface RecentVenue {
   coverImage:   string;
   category:     string;
   city:         string;
-  price:        number;
+  // null means unknown. A missing price is never shown as ₹0.
+  price:        number | null;
+  priceUnit?:   string | null;
   viewedAt?:    number; 
 }
 

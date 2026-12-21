@@ -1,22 +1,21 @@
-// db/repo/publicProjection.test.ts — the public directory may not ship PII.
+// db/repo/publicProjection.test.ts — public surfaces may not ship PII.
 //
-// app/venues/page.tsx passes the rows selected by PUBLIC_DIRECTORY_COLUMNS to a
-// client component, so every key here is serialised into the HTML/RSC payload
-// of an anonymous request. That is not a style preference: the page previously
-// selected whole rows, and a live response contained owner_email, owner_phone,
-// host_upi_id and owner_uid for 100 hosts — the exact disclosure the public API
-// routes (app/api/venues, app/api/venues/[id]) project away from.
-//
-// Two guards: the projection must stay exactly the set the UI renders (so a
-// new column is a deliberate, reviewed act), and it must never name a
-// host-identifying, payment or SEO column. Hermetic: importing the repository
-// does not open a pool (db/pool.ts creates it on first use).
+// listPublicVenues returns rows that are serialised into the HTML/RSC payload
+// of an anonymous request. Every key is a deliberate, reviewed act. The SQL
+// predicate is also checked here so it cannot drift from
+// lib/venueVisibility.isPublicVenueEligible.
 
 import { describe, expect, it } from "vitest";
-import { PUBLIC_DIRECTORY_COLUMNS } from "./venues";
+import { sql } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import {
+  PUBLIC_VENUE_COLUMNS,
+  PUBLIC_VENUE_DETAIL_COLUMNS,
+  publicVenueConditions,
+} from "./venues";
 
-/** Columns a venue card or the client filter engine actually reads. */
-const EXPECTED_COLUMNS = [
+
+const EXPECTED_PUBLIC_COLUMNS = [
   "amenities",
   "cancellationPolicy",
   "city",
@@ -36,19 +35,54 @@ const EXPECTED_COLUMNS = [
   "slug",
   "state",
   "status",
+  "updatedAt",
   "verified",
 ];
 
-/** Anything that identifies a host, moves money, or is search-engine metadata. */
-const FORBIDDEN = /owner|host|upi|phone|email|kyc|seo|rule|pincode|address|deleted/i;
+const FORBIDDEN = /owner|host|upi|phone|email|kyc|address|pincode|deleted/i;
 
-describe("public directory projection", () => {
-  it("selects exactly the columns the directory UI renders", () => {
-    expect(Object.keys(PUBLIC_DIRECTORY_COLUMNS).sort()).toEqual(EXPECTED_COLUMNS);
+describe("public venue projection", () => {
+  it("selects exactly the guest-safe columns the directory renders", () => {
+    expect(Object.keys(PUBLIC_VENUE_COLUMNS).sort()).toEqual(EXPECTED_PUBLIC_COLUMNS);
   });
 
-  it("never selects a host-identifying, payment or SEO column", () => {
-    const leaked = Object.keys(PUBLIC_DIRECTORY_COLUMNS).filter((key) => FORBIDDEN.test(key));
-    expect(leaked).toEqual([]);
+  it("never selects a host-identifying, payment or address column", () => {
+    expect(Object.keys(PUBLIC_VENUE_COLUMNS).filter((key) => FORBIDDEN.test(key))).toEqual([]);
+  });
+
+  it("detail adds only public copy and a derived claim marker", () => {
+    const keys = Object.keys(PUBLIC_VENUE_DETAIL_COLUMNS).sort();
+    expect(keys).toEqual([
+      ...EXPECTED_PUBLIC_COLUMNS,
+      "country",
+      "description",
+      "isClaimed",
+      "seoDescription",
+      "seoKeywords",
+      "seoTitle",
+    ].sort());
+    expect(keys.filter((key) => FORBIDDEN.test(key))).toEqual([]);
+  });
+});
+
+describe("canonical SQL predicate", () => {
+  it("requires exactly the public facts and no price condition", () => {
+    const compiled = new PgDialect().sqlToQuery(
+      sql.join(publicVenueConditions(), sql` AND `),
+    );
+    for (const column of [
+      "status",
+      "verified",
+      "deleted_at",
+      "owner_uid",
+      "listing_type",
+    ]) {
+      expect(compiled.sql).toContain(column);
+    }
+    expect(compiled.sql).toContain("'Venue', 'Stay'");
+    // Quote-led inventory: a missing or unknown price must not remove a listing
+    // from general discovery. Price applies only to price filters and sorting.
+    expect(compiled.sql).not.toContain("price");
+    expect(publicVenueConditions()).toHaveLength(5);
   });
 });

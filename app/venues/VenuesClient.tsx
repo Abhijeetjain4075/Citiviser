@@ -119,35 +119,38 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
       const vCap = v.maxGuestCapacity || v.capacity || 0;
       const passesCap  = vCap >= filters.minCap;
       
-      // 🌟 THE UNCLAIMED BUDGET TRAP FIX
-      // If a venue is unclaimed (scraped), its price is 0. 
-      const isUnclaimed = v.status === "unclaimed" || !v.price || v.price === 0;
-      
-      // If the slider is at max (500k), let unclaimed venues show up to capture leads.
-      // If the user actively slides the budget down, aggressively hide 0-price venues to protect trust.
-      const passesBudget = filters.maxBudget >= 500000 
-        ? true 
-        : (!isUnclaimed && (v.price || 0) <= filters.maxBudget);
+      // "Any Price" is not a price filter, so quote-led listings with an
+      // unknown rate stay visible. An active budget filter is a numeric
+      // comparison: an unknown or zero price never matches it.
+      const hasKnownPrice = typeof v.price === "number" &&
+        Number.isFinite(v.price) && v.price > 0;
+      const passesBudget = filters.maxBudget >= 500000
+        ? true
+        : (hasKnownPrice && v.price! <= filters.maxBudget);
 
-      // Strict toggle for active venues only
-      const passesVerified = !filters.verifiedOnly || v.status === "published";
+      // The toggle must read the real verification flag, not publication.
+      const passesVerified = !filters.verifiedOnly || v.verified === true;
 
       return passesSearch && passesCity && passesCat && passesCap && passesBudget && passesVerified;
     });
 
     // 🌟 THE SORTING SHIELD FIX
     filtered.sort((a, b) => {
-      const aUnclaimed = a.status === "unclaimed" || !a.price;
-      const bUnclaimed = b.status === "unclaimed" || !b.price;
+      // Price sorting is a numeric comparison. A quote-led listing with no
+      // known rate cannot be ranked by price, so it sorts last in both
+      // directions instead of scoring as ₹0.
+      const knownPrice = (v: Venue) =>
+        typeof v.price === "number" && Number.isFinite(v.price) && v.price > 0;
 
       if (filters.sort === "price_asc") {
-        // If sorting "Low to High", push scraped 0-price venues to the absolute bottom (Infinity)
-        const priceA = aUnclaimed ? Infinity : a.price;
-        const priceB = bUnclaimed ? Infinity : b.price;
+        const priceA = knownPrice(a) ? a.price! : Infinity;
+        const priceB = knownPrice(b) ? b.price! : Infinity;
         return priceA - priceB;
       }
       if (filters.sort === "price_desc") {
-        return (b.price || 0) - (a.price || 0);
+        const priceA = knownPrice(a) ? a.price! : -Infinity;
+        const priceB = knownPrice(b) ? b.price! : -Infinity;
+        return priceB - priceA;
       }
       if (filters.sort === "capacity_desc") {
         const capA = a.maxGuestCapacity || a.capacity || 0;
@@ -215,7 +218,7 @@ export default function VenuesClient({ initialVenues, inventoryState, serverCity
 
       <label className="flex items-center gap-3 p-4 border border-green-200 bg-green-50 rounded-xl cursor-pointer hover:bg-green-100 transition-colors">
         <input type="checkbox" checked={filters.verifiedOnly} onChange={(e) => handleFilterChange("verifiedOnly", e.target.checked)} className="w-5 h-5 text-green-600 rounded focus:ring-green-500" />
-        <span className="text-sm font-black text-green-800 flex items-center gap-1.5"><ShieldCheck className="w-4 h-4"/> Active listings only</span>
+        <span className="text-sm font-black text-green-800 flex items-center gap-1.5"><ShieldCheck className="w-4 h-4"/> Verification review recorded</span>
       </label>
     </div>
   );

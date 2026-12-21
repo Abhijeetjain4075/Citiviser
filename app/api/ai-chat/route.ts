@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 // No more adminDb. Data via Drizzle repos.
-import { listVenues, getVenueById, getVenuesByIds } from "@/db/repo/venues";
+import { listPublicVenues, getPublicVenueById, getPublicVenuesByIds } from "@/db/repo/venues";
 import { runAssistantTurn, venueRAGAnswer, suggestPrice } from "@/lib/groq";
 import type { ChatMessage, VenueContext, ToolName } from "@/lib/groq";
 import { calcBookingAmounts } from "@/lib/utils";
@@ -51,26 +51,27 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         const maxGuests = Number(args.maxGuests) || 0;
         const baseBudget = Number(args.maxBudget) || 999_999_999;
         const maxBudget  = baseBudget;
-        const rows = await listVenues({
+        const rows = await listPublicVenues({
           city: city || undefined,
           propertyType: category || undefined,
-          status: "published",
           limit: 15,
         });
         let venues = rows;
-        if (maxGuests > 0) venues = venues.filter((v) => Number(v.maxGuestCapacity || 0) >= maxGuests);
+        // Unknown capacity or price is not a favourable match and is excluded.
+        if (maxGuests > 0) venues = venues.filter((v) => (v.maxGuestCapacity ?? 0) >= maxGuests);
         if (maxBudget < 999_999_999) venues = venues.filter((v) => {
-          const listedPrice = Number(v.price);
-          return Number.isFinite(listedPrice) && listedPrice > 0 && listedPrice <= maxBudget;
+          const listedPrice = v.price;
+          return listedPrice !== null && listedPrice > 0 && listedPrice <= maxBudget;
         });
         if (!venues.length) return JSON.stringify({ found: 0, message: "No venues found matching those criteria." });
         return JSON.stringify({
           found: venues.length,
           venues: venues.slice(0, 5).map((v) => ({
             id: v.id, name: v.propertyName, slug: v.slug, category: v.propertyType,
-            city: v.city, price: Number(v.price) > 0 ? Number(v.price) : null,
-            minGuestCapacity: Number(v.minGuestCapacity) > 0 ? Number(v.minGuestCapacity) : null,
-            maxGuestCapacity: Number(v.maxGuestCapacity) > 0 ? Number(v.maxGuestCapacity) : null,
+            city: v.city, price: v.price,
+            minGuestCapacity: v.minGuestCapacity,
+            maxGuestCapacity: v.maxGuestCapacity,
+            priceUnit: v.priceUnit,
             url: `/venues/${v.slug}`,
           })),
         });
@@ -79,14 +80,15 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
     case "get_venue_details": {
       try {
         if (!args.venueId) return JSON.stringify({ error: "No venue ID." });
-        const v = await getVenueById(String(args.venueId));
-        if (!v || v.deletedAt || v.status !== "published" || !v.ownerUid) return JSON.stringify({ error: "Published venue not found." });
+        const v = await getPublicVenueById(String(args.venueId));
+        if (!v) return JSON.stringify({ error: "Published venue not found." });
         return JSON.stringify({
           name: v.propertyName, category: v.propertyType, city: v.city,
-          price: Number(v.price) > 0 ? Number(v.price) : null,
-          minGuestCapacity: Number(v.minGuestCapacity) > 0 ? Number(v.minGuestCapacity) : null,
-          maxGuestCapacity: Number(v.maxGuestCapacity) > 0 ? Number(v.maxGuestCapacity) : null,
-          amenities: v.amenities ?? [], description: v.description ?? "",
+          price: v.price,
+          priceUnit: v.priceUnit,
+          minGuestCapacity: v.minGuestCapacity,
+          maxGuestCapacity: v.maxGuestCapacity,
+          amenities: v.amenities, description: v.description,
           url: `/venues/${v.slug}`,
         });
       } catch { return JSON.stringify({ error: "Could not fetch venue details." }); }
@@ -96,8 +98,8 @@ async function executeTool(name: ExtendedToolName, args: Record<string, unknown>
         if (!args.venueId || !args.date) return JSON.stringify({ error: "Missing venue or date." });
         const date = String(args.date);
         if (indiaLocalDateTimeToEpoch(date, "00:00") === null) return JSON.stringify({ error: "Use a valid event date in YYYY-MM-DD format." });
-        const venue = await getVenueById(String(args.venueId));
-        if (!venue || venue.deletedAt || venue.status !== "published" || !venue.ownerUid) {
+        const venue = await getPublicVenueById(String(args.venueId));
+        if (!venue) {
           return JSON.stringify({ error: "Published venue not found." });
         }
         const { checkDateAvailability } = await import("@/db/repo/bookings");
@@ -227,19 +229,20 @@ ${platformData}`,
                 price?: unknown; slug?: unknown;
               }>;
               // Single IN-query instead of N per-hit lookups (was N+1).
-              const snaps = await getVenuesByIds(venueList.map((v) => String(v.id)).slice(0, 15)).catch(() => []);
+              const snaps = await getPublicVenuesByIds(venueList.map((v) => String(v.id)).slice(0, 15)).catch(() => []);
               const byId = new Map(snaps.map((s) => [s.id, s]));
               const venueContexts: VenueContext[] = venueList.slice(0, 15).map((v) => {
                   const d = byId.get(String(v.id));
                   return {
                     id: String(v.id), propertyName: String(d?.propertyName ?? v.name ?? "Venue"),
                     category: String(d?.propertyType ?? v.category ?? "Venue"), city: String(d?.city ?? v.city ?? ""),
-                    price: Number(d?.price ?? v.price ?? 0),
-                    minGuestCapacity: Number(d?.minGuestCapacity ?? 0),
-                    maxGuestCapacity: Number(d?.maxGuestCapacity ?? 0),
+                    price: d?.price ?? (typeof v.price === "number" ? v.price : null),
+                    priceUnit: d?.priceUnit ?? null,
+                    minGuestCapacity: d?.minGuestCapacity ?? null,
+                    maxGuestCapacity: d?.maxGuestCapacity ?? null,
                     amenities: d?.amenities ?? [],
                     description: String(d?.description ?? ""),
-                    rating: 0, bookingCount: 0,
+                    rating: null, bookingCount: null,
                     slug: String(d?.slug ?? v.slug ?? ""),
                   };
                 });

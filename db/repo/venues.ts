@@ -1,10 +1,11 @@
 // db/repo/venues.ts — Venues data access
-import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { getDb, dbAtomic } from "../client";
 import { venues, venueReviews, leads, bookings } from "../schema";
 import { generateId } from "@/lib/id";
 import slugify from "slugify";
 import { auditTx, type AuditActor } from "@/lib/audit";
+import { getPriceUnitLabel, parsePublicPrice } from "@/lib/pricing";
 
 export interface VenueListFilter {
   city?:         string;
@@ -43,17 +44,31 @@ export async function listVenues(filter: VenueListFilter = {}) {
 }
 
 /**
- * Guest-safe column projection for the public directory page.
+ * Canonical SQL predicate for public inventory.
  *
- * app/venues/page.tsx hands its rows to a client component, so every column
- * selected here is serialised into the HTML/RSC payload of an anonymous
- * request. Selecting whole rows (`select()`) shipped each host's email, phone,
- * UPI handle and uid to every visitor — 100 hosts per /venues load — which is
- * exactly the disclosure app/api/venues and app/api/venues/[id] project away
- * from. Anything a card or the filter engine does not need must not be added
- * to this object.
+ * Every public surface uses this list through the repository functions below.
+ * The rules are the same as lib/venueVisibility.isPublicVenueEligible:
+ * published, verified, non-empty owner, not deleted and Venue/Stay. A missing
+ * fact fails closed.
+ *
+ * Price and price unit are deliberately absent. Citiviser is quote-led, so a
+ * listing without a published rate stays discoverable and shows "Price on
+ * request". Price is enforced only where a numeric rate is needed: price
+ * filtering, price sorting and price comparison use
+ * `hasKnownPublicPrice` / `parsePublicPrice` in lib/pricing.ts.
  */
-export const PUBLIC_DIRECTORY_COLUMNS = {
+export function publicVenueConditions(): SQL[] {
+  return [
+    eq(venues.status, "published"),
+    eq(venues.verified, true),
+    isNull(venues.deletedAt),
+    sql`NULLIF(BTRIM(${venues.ownerUid}), '') IS NOT NULL`,
+    sql`${venues.listingType} IN ('Venue', 'Stay')`,
+  ];
+}
+
+/** Guest-safe projection shared by the directory, feeds and search. */
+export const PUBLIC_VENUE_COLUMNS = {
   id:                 venues.id,
   slug:               venues.slug,
   propertyName:       venues.propertyName,
@@ -74,97 +89,301 @@ export const PUBLIC_DIRECTORY_COLUMNS = {
   featured:           venues.featured,
   status:             venues.status,
   createdAt:          venues.createdAt,
+  updatedAt:          venues.updatedAt,
 } as const;
 
-/** Public directory rows: published, claimed, live, newest first. */
-export async function listPublicDirectoryVenues(limit = 100) {
-  const db = getDb();
-  const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 100, 100));
-  return db
-    .select(PUBLIC_DIRECTORY_COLUMNS)
-    .from(venues)
-    .where(and(
-      eq(venues.status, "published"),
-      isNull(venues.deletedAt),
-      sql`${venues.ownerUid} IS NOT NULL`,
-    ))
-    .orderBy(desc(venues.createdAt))
-    .limit(safeLimit);
+/** Detail projection adds only public SEO copy and a derived claim marker. */
+export const PUBLIC_VENUE_DETAIL_COLUMNS = {
+  ...PUBLIC_VENUE_COLUMNS,
+  country:        venues.country,
+  description:    venues.description,
+  seoTitle:       venues.seoTitle,
+  seoDescription: venues.seoDescription,
+  seoKeywords:    venues.seoKeywords,
+  isClaimed:      sql<boolean>`NULLIF(BTRIM(${venues.ownerUid}), '') IS NOT NULL`,
+} as const;
+
+export type PublicVenue = {
+  id: string;
+  slug: string;
+  propertyName: string;
+  propertyType: typeof venues.propertyType.enumValues[number];
+  category: typeof venues.propertyType.enumValues[number];
+  listingType: string | null;
+  city: string;
+  state: string | null;
+  price: number | null;
+  priceUnit: "day" | "night" | "event" | "hour" | null;
+  minGuestCapacity: number | null;
+  maxGuestCapacity: number | null;
+  coverImage: string | null;
+  images: string[];
+  amenities: string[];
+  shortDesc: string | null;
+  cancellationPolicy: typeof venues.cancellationPolicy.enumValues[number] | null;
+  verified: boolean;
+  featured: boolean;
+  status: typeof venues.status.enumValues[number];
+  createdAt: Date;
+  updatedAt: Date;
+  rating: null;
+};
+
+export type PublicVenueDetail = PublicVenue & {
+  country: string | null;
+  description: string;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  seoKeywords: string[];
+  isClaimed: boolean;
+  // Legacy display fields are intentionally absent from the projection. They
+  // are optional so the detail view can keep its optional blocks without a
+  // full-row read; none of them is ever serialized.
+  location?: string;
+  capacity?: number;
+  spatialVibe?: string;
+  pricingBreakdown?: { basePrice: number; securityDeposit: number; cleaningFee?: number };
+  houseRules?: readonly string[];
+  alcoholPolicy?: string;
+  djMusicPolicy?: string;
+  petPolicy?: string;
+  cateringPolicy?: string;
+  decorPolicy?: string;
+};
+
+function toPublicVenue(row: {
+  id: string;
+  slug: string;
+  propertyName: string;
+  propertyType: typeof venues.propertyType.enumValues[number];
+  listingType: string | null;
+  city: string | null;
+  state: string | null;
+  price: unknown;
+  priceUnit: string | null;
+  minGuestCapacity: number | null;
+  maxGuestCapacity: number | null;
+  coverImage: string | null;
+  images: string[] | null;
+  amenities: string[] | null;
+  shortDesc: string | null;
+  cancellationPolicy: typeof venues.cancellationPolicy.enumValues[number] | null;
+  verified: boolean;
+  featured: boolean;
+  status: typeof venues.status.enumValues[number];
+  createdAt: Date;
+  updatedAt: Date;
+}): PublicVenue {
+  return {
+    id: row.id,
+    slug: row.slug,
+    propertyName: row.propertyName,
+    propertyType: row.propertyType,
+    category: row.propertyType,
+    listingType: row.listingType === "Venue" || row.listingType === "Stay"
+      ? row.listingType
+      : null,
+    city: row.city ?? "",
+    state: row.state,
+    price: parsePublicPrice(row.price),
+    priceUnit: getPriceUnitLabel(row.priceUnit),
+    minGuestCapacity: row.minGuestCapacity,
+    maxGuestCapacity: row.maxGuestCapacity,
+    coverImage: row.coverImage,
+    images: row.images ?? [],
+    amenities: row.amenities ?? [],
+    shortDesc: row.shortDesc,
+    cancellationPolicy: row.cancellationPolicy,
+    verified: row.verified,
+    featured: row.featured,
+    status: row.status,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    // No trustworthy aggregate rating exists on this query. null means
+    // unknown, never a zero-star rating.
+    rating: null,
+  };
 }
 
-export type PublicDirectoryVenue = Awaited<ReturnType<typeof listPublicDirectoryVenues>>[number];
+export interface PublicVenueListFilter {
+  city?: string;
+  propertyType?: string;
+  limit?: number;
+  offset?: number;
+}
 
-/**
- * Slug-only projection for sitemap / IndexNow sweeps.
- *
- * `listVenues()` deliberately clamps to 100 rows for page rendering, which
- * silently capped SEO indexing at the newest 100 listings while
- * /api/seo/index-all advertised a 2,500-document cap. These purpose-built
- * projections carry their own bounded limit and select only what the consumer
- * needs, so a real sweep is possible without changing pagination semantics.
- */
-export async function listPublishedVenueSlugs(limit = 2500) {
+/** Canonical public inventory read. Every public channel calls this. */
+export async function listPublicVenues(filter: PublicVenueListFilter = {}) {
+  const db = getDb();
+  const conds = publicVenueConditions();
+  if (filter.city) conds.push(eq(venues.city, filter.city.slice(0, 80)));
+  // An AI plan or query string can carry an arbitrary category. Ignore an
+  // unknown value instead of sending it to the Postgres enum and failing 500.
+  const allowedPropertyTypes = new Set<string>(venues.propertyType.enumValues);
+  if (filter.propertyType && allowedPropertyTypes.has(filter.propertyType)) {
+    conds.push(eq(
+      venues.propertyType,
+      filter.propertyType as typeof venues.propertyType.enumValues[number],
+    ));
+  }
+  const requestedLimit = Number.isFinite(filter.limit) ? Math.floor(filter.limit!) : 50;
+  const requestedOffset = Number.isFinite(filter.offset) ? Math.floor(filter.offset!) : 0;
+  const safeLimit = Math.max(1, Math.min(requestedLimit, 100));
+  const safeOffset = Math.max(0, requestedOffset);
+  const rows = await db
+    .select(PUBLIC_VENUE_COLUMNS)
+    .from(venues)
+    .where(and(...conds))
+    .orderBy(desc(venues.createdAt))
+    .limit(safeLimit)
+    .offset(safeOffset);
+  return rows.map((row) => toPublicVenue(row));
+}
+
+/** Count for the homepage stats. Uses the same predicate as the grid. */
+export async function countPublicVenues(): Promise<number> {
+  const db = getDb();
+  const rows = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(venues)
+    .where(and(...publicVenueConditions()));
+  return Number(rows[0]?.count ?? 0);
+}
+
+/** Slug-only projection for sitemap / IndexNow sweeps. */
+export async function listPublicVenueSlugs(limit = 2500) {
   const db = getDb();
   const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 2500, 2500));
   return db
     .select({ slug: venues.slug })
     .from(venues)
-    .where(and(
-      eq(venues.status, "published"),
-      isNull(venues.deletedAt),
-      sql`${venues.ownerUid} IS NOT NULL`,
-    ))
+    .where(and(...publicVenueConditions()))
     .orderBy(desc(venues.createdAt))
     .limit(safeLimit);
 }
 
-/**
- * Slug + timestamp projection for the sitemap.
- *
- * The sitemap used to page through `listVenues()` — full rows including
- * description, images, amenities and rules — up to 50 pages of 100, then do
- * the same sweep again for the city list. Two full-table reads with all text
- * columns, on every crawler hit. This projection selects the two columns the
- * XML actually needs and reads the same partial index as the directory.
- */
-export async function listPublishedVenueSitemapEntries(limit = 50000) {
+/** Slug + timestamp projection for the sitemap. */
+export async function listPublicVenueSitemapEntries(limit = 50000) {
   const db = getDb();
   const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 50000, 50000));
   return db
     .select({ slug: venues.slug, updatedAt: venues.updatedAt })
     .from(venues)
-    .where(and(
-      eq(venues.status, "published"),
-      isNull(venues.deletedAt),
-      sql`${venues.ownerUid} IS NOT NULL`,
-    ))
+    .where(and(...publicVenueConditions()))
     .orderBy(desc(venues.updatedAt))
     .limit(safeLimit);
 }
 
-/**
- * Distinct cities that actually have published, claimed inventory.
- *
- * City landing pages were previously derived from an unfiltered venue sweep,
- * so cities whose only rows were unpublished or unclaimed produced sitemap and
- * IndexNow URLs for pages with no bookable inventory.
- */
-export async function listPublishedVenueCities(limit = 500) {
+/** Distinct cities that actually have public inventory. */
+export async function listPublicVenueCities(limit = 500) {
   const db = getDb();
   const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 500, 1000));
   const rows = await db
     .selectDistinct({ city: venues.city })
     .from(venues)
-    .where(and(
-      eq(venues.status, "published"),
-      isNull(venues.deletedAt),
-      sql`${venues.ownerUid} IS NOT NULL`,
-      sql`${venues.city} IS NOT NULL`,
-    ))
+    .where(and(...publicVenueConditions(), sql`${venues.city} IS NOT NULL`))
     .limit(safeLimit);
   return rows
     .map((r) => r.city)
     .filter((city): city is string => typeof city === "string" && city.length > 0);
+}
+
+/**
+ * Canonical public detail lookup.
+ *
+ * Returns either a quote-eligible public listing or an ownerless legacy claim
+ * page. Pending, rejected, deleted and incomplete listings return null. The
+ * row never carries the owner UID, host contact, payout, address or KYC data.
+ */
+export async function getPublicVenuePageBySlug(slug: string) {
+  if (!slug || slug.length > 160) return null;
+  const db = getDb();
+  const claimOnly = and(
+    sql`${venues.status} IN ('published', 'unclaimed')`,
+    sql`${venues.listingType} IN ('Venue', 'Stay')`,
+    sql`NULLIF(BTRIM(${venues.ownerUid}), '') IS NULL`,
+    isNull(venues.deletedAt),
+  );
+  const rows = await db
+    .select(PUBLIC_VENUE_DETAIL_COLUMNS)
+    .from(venues)
+    .where(and(
+      sql`(${venues.slug} = ${slug} OR ${venues.id} = ${slug})`,
+      sql`(${and(...publicVenueConditions())} OR ${claimOnly})`,
+    ))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    ...toPublicVenue(row),
+    country: row.country,
+    description: row.description ?? "",
+    seoTitle: row.seoTitle,
+    seoDescription: row.seoDescription,
+    seoKeywords: row.seoKeywords ?? [],
+    isClaimed: row.isClaimed === true,
+  } satisfies PublicVenueDetail;
+}
+
+/** Canonical public detail lookup for APIs and AI tools (never claim pages). */
+export async function getPublicVenueById(id: string) {
+  if (!id || id.length > 120) return null;
+  const db = getDb();
+  const rows = await db
+    .select(PUBLIC_VENUE_DETAIL_COLUMNS)
+    .from(venues)
+    .where(and(eq(venues.id, id), ...publicVenueConditions()))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    ...toPublicVenue(row),
+    country: row.country,
+    description: row.description ?? "",
+    seoTitle: row.seoTitle,
+    seoDescription: row.seoDescription,
+    seoKeywords: row.seoKeywords ?? [],
+    isClaimed: row.isClaimed === true,
+  } satisfies PublicVenueDetail;
+}
+
+/** Canonical projection for several IDs, used by AI retrieval-augmented answers. */
+export async function getPublicVenuesByIds(ids: string[]) {
+  const db = getDb();
+  const clean = [...new Set(ids.filter(Boolean))].slice(0, 20);
+  if (clean.length === 0) return [];
+  const rows = await db
+    .select(PUBLIC_VENUE_DETAIL_COLUMNS)
+    .from(venues)
+    .where(and(inArray(venues.id, clean), ...publicVenueConditions()));
+  return rows.map((row) => ({
+    ...toPublicVenue(row),
+    country: row.country,
+    description: row.description ?? "",
+    seoTitle: row.seoTitle,
+    seoDescription: row.seoDescription,
+    seoKeywords: row.seoKeywords ?? [],
+    isClaimed: row.isClaimed === true,
+  } satisfies PublicVenueDetail));
+}
+
+/** Guest-safe reviews: no author account identifier reaches a public page. */
+export async function listPublicVenueReviews(venueId: string, limit = 10) {
+  const db = getDb();
+  const safeLimit = Math.max(1, Math.min(Math.trunc(limit) || 10, 50));
+  return db
+    .select({
+      id: venueReviews.id,
+      venueId: venueReviews.venueId,
+      authorName: venueReviews.authorName,
+      rating: venueReviews.rating,
+      text: venueReviews.text,
+      createdAt: venueReviews.createdAt,
+    })
+    .from(venueReviews)
+    .where(and(eq(venueReviews.venueId, venueId), isNull(venueReviews.deletedAt)))
+    .orderBy(desc(venueReviews.createdAt))
+    .limit(safeLimit);
 }
 
 export async function getVenueById(id: string) {

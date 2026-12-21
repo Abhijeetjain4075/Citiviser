@@ -5,6 +5,7 @@ import {
   isAllowedOAuthClientId,
   isCanonicalAuthProfile,
   isFutureOrTodayInKolkata,
+  isPublicVenueRowEligible,
   isValidDateOnly,
   isVerifiedHostOwnerProfile,
   isVerifiedHostProfile,
@@ -433,6 +434,39 @@ Deno.test("MCP OAuth issuer and resource URI derive from the deployed Supabase p
       resourceUri: "https://staging-ref.supabase.co/functions/v1/mcp",
     },
   );
+});
+
+Deno.test("MCP venue eligibility matches the website public predicate", () => {
+  const base = {
+    id: "venue-1",
+    slug: "venue-1",
+    property_name: "Verified venue",
+    property_type: "Banquet Hall",
+    listing_type: "Venue",
+    city: "Jaipur",
+    state: "Rajasthan",
+    price: "25000.00",
+    price_unit: "per_event",
+    min_guest_capacity: 50,
+    max_guest_capacity: 500,
+    cover_image: null,
+    images: [],
+    amenities: [],
+    description: null,
+    short_desc: null,
+    cancellation_policy: "Moderate",
+    owner_uid: "host-1",
+  } as const;
+
+  assert(isPublicVenueRowEligible(base));
+  assertFalse(isPublicVenueRowEligible({ ...base, listing_type: "Other" }));
+  assertFalse(isPublicVenueRowEligible({ ...base, listing_type: null }));
+  // Quote-led: an unknown price or unit stays discoverable, with null fields.
+  assert(isPublicVenueRowEligible({ ...base, price: null }));
+  assert(isPublicVenueRowEligible({ ...base, price_unit: null }));
+  assertEquals(toPublicVenue({ ...base, price: "0" }).priceINR, null);
+  assertEquals(toPublicVenue({ ...base, price: null }).priceINR, null);
+  assertEquals(toPublicVenue({ ...base, price_unit: "month" }).priceUnit, null);
 });
 
 Deno.test("MCP endpoint resolver permits local HTTP only for loopback development", () => {
