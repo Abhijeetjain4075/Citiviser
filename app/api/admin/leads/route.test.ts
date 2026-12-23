@@ -10,7 +10,18 @@ const mocks = vi.hoisted(() => ({
   generateId: vi.fn(() => "audit_lead_123"),
 }));
 
-vi.mock("@/lib/auth", () => ({ requireAdmin: mocks.requireAdmin }));
+vi.mock("@/lib/adminAuthorization", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/adminAuthorization")>("@/lib/adminAuthorization");
+  return {
+    ...actual,
+    authorizeAdmin: async ({ risk }: { risk?: string } = {}) => ({
+      caller: await mocks.requireAdmin(),
+      risk: risk ?? "read",
+      assuranceLevel: "aal1",
+      mfaEnforced: false,
+    }),
+  };
+});
 vi.mock("@/db/client", () => ({
   getDb: mocks.getDb,
   dbAtomic: mocks.dbAtomic,
@@ -194,6 +205,22 @@ describe("PATCH /api/admin/leads", () => {
     const response = await PATCH(request({ id: "lead-123", status: "pinged", confirmedSent: true }));
 
     expect(response.status).toBe(401);
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("rejects a cross-origin call before authentication or any write (CSRF)", async () => {
+    const raw = JSON.stringify({ id: "lead-123", status: "pinged", confirmedSent: true });
+    const response = await PATCH(new NextRequest("https://citiviser.test/api/admin/leads", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://evil.example",
+      },
+      body: raw,
+    }));
+
+    expect(response.status).toBe(403);
+    expect(mocks.requireAdmin).not.toHaveBeenCalled();
     expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 

@@ -22,7 +22,9 @@ import { blogs, moderationLogs } from "@/db/schema";
 import { generateId } from "@/lib/id";
 import { verifyBlog } from "@/lib/groq";
 import { calcReadTime } from "@/lib/utils";
-import { requireAuth, requireAdmin } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth";
+import { authorizeAdmin } from "@/lib/adminAuthorization";
+import { auditMandatory } from "@/lib/audit";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { sanitizeUserHtml } from "@/lib/sanitizeServer";
 import { pingWebSubHub } from "@/lib/rankEngine";
@@ -242,13 +244,26 @@ export async function submitBlog(formData: FormData): Promise<ActionResult<{ slu
 }
 
 export async function deleteBlog(slugOrId: string): Promise<ActionResult> {
+  let admin;
   try {
-    await requireAdmin();
+    // High-risk: removes a published article from every public surface.
+    admin = (await authorizeAdmin({ risk: "high" })).caller;
   } catch (authErr: unknown) {
     return {
       success: false,
       error: toActionError(authErr, "Unauthorized operation.", "blog.delete"),
     };
+  }
+
+  const auditBase = {
+    actor: { uid: admin.uid, email: admin.email ?? undefined },
+    target: { type: "blog" as const, id: slugOrId },
+  };
+  // Mandatory intent record: an unlogged takedown must never start.
+  try {
+    await auditMandatory({ ...auditBase, action: "blog.admin.takedown.requested", metadata: { outcome: "requested" } });
+  } catch {
+    return { success: false, error: "The takedown could not be recorded. No change was made." };
   }
 
   try {
@@ -257,6 +272,12 @@ export async function deleteBlog(slugOrId: string): Promise<ActionResult> {
       .update(blogs)
       .set({ deletedAt: new Date(), status: "rejected" })
       .where(eq(blogs.slug, slugOrId));
+
+    try {
+      await auditMandatory({ ...auditBase, action: "blog.admin.takedown", metadata: { outcome: "applied" } });
+    } catch {
+      console.error("[Blog Engine] post-takedown audit failed.", { slugOrId });
+    }
 
     revalidatePath("/blog", "page");
     revalidatePath(`/blog/${slugOrId}`, "page");

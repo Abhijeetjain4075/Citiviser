@@ -9,7 +9,8 @@ import { venues } from "@/db/schema";
 import { createVenue as repoCreateVenue } from "@/db/repo/venues";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { enhanceVenueListing } from "@/lib/groq";
-import { requireAuth, requireAdmin } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth";
+import { authorizeAdmin } from "@/lib/adminAuthorization";
 // adminAuth is no longer used — Supabase Auth replaces it. See lib/auth.ts.
 import { pingWebSubHub } from "@/lib/rankEngine";
 import { auditTx } from "@/lib/audit";
@@ -269,7 +270,7 @@ export async function updateVenueStatus(
   status:   "published" | "pending" | "rejected" | "inactive"
 ): Promise<ActionResult> {
   try {
-    const caller = await requireAdmin();
+    const caller = (await authorizeAdmin({ risk: "moderate" })).caller;
     // F-047: publication requires a genuine host owner. An administrator-owned
     // seed record cannot be published or auto-verified. Publication approval is
     // separate from the evidence-based verified badge.

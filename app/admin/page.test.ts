@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   requireAdmin: vi.fn(),
+  authorizeAdmin: vi.fn(),
   getDb: vi.fn(),
   dbAtomic: vi.fn(),
   notFound: vi.fn(() => {
@@ -11,7 +12,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ requireAdmin: mocks.requireAdmin }));
+vi.mock("@/lib/adminAuthorization", () => ({ authorizeAdmin: mocks.authorizeAdmin }));
+vi.mock("@/lib/audit", () => ({ auditTx: vi.fn(), auditMandatory: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: mocks.getDb, dbAtomic: mocks.dbAtomic }));
 vi.mock("@/db/schema", () => ({
   venues: { createdAt: "venues.createdAt", deletedAt: "venues.deletedAt" },
@@ -29,16 +31,17 @@ describe("default admin dashboard authorization", () => {
   });
 
   it("hides the dashboard and reads no admin data for an unauthorized caller", async () => {
-    mocks.requireAdmin.mockRejectedValue(new Error("Admin access required"));
+    mocks.authorizeAdmin.mockRejectedValue(new Error("Admin access required"));
 
     await expect(AdminDashboard()).rejects.toThrow("NEXT_NOT_FOUND");
-    expect(mocks.requireAdmin).toHaveBeenCalledTimes(1);
+    expect(mocks.authorizeAdmin).toHaveBeenCalledTimes(1);
+    expect(mocks.authorizeAdmin).toHaveBeenCalledWith({ risk: "read" });
     expect(mocks.notFound).toHaveBeenCalledTimes(1);
     expect(mocks.getDb).not.toHaveBeenCalled();
   });
 
   it("does not silently render admin data when profile synchronization fails", async () => {
-    mocks.requireAdmin.mockRejectedValue(new Error("PROFILE_SYNC_UNAVAILABLE"));
+    mocks.authorizeAdmin.mockRejectedValue(new Error("PROFILE_SYNC_UNAVAILABLE"));
 
     await expect(AdminDashboard()).rejects.toThrow("NEXT_NOT_FOUND");
     expect(mocks.getDb).not.toHaveBeenCalled();
@@ -46,7 +49,12 @@ describe("default admin dashboard authorization", () => {
 
   it("reports a database failure instead of rendering empty arrays (F-049)", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.requireAdmin.mockResolvedValue({ uid: "admin-1", email: "admin@example.test" });
+    mocks.authorizeAdmin.mockResolvedValue({
+      caller: { uid: "admin-1", email: "admin@example.test" },
+      risk: "read",
+      assuranceLevel: "aal1",
+      mfaEnforced: false,
+    });
     mocks.getDb.mockImplementation(() => {
       throw new Error("database unavailable");
     });

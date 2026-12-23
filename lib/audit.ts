@@ -41,6 +41,10 @@ export interface AuditEntry {
   target:   AuditTarget;
   metadata?: Record<string, unknown>;
   request?: Request;            // optional — for IP + UA extraction
+  /** Explicit request IP when no Request object is available. */
+  ip?: string | null;
+  /** Explicit user agent when no Request object is available. */
+  userAgent?: string | null;
 }
 
 /** Minimal transactional executor contract needed to insert an audit row. */
@@ -51,8 +55,8 @@ export interface AuditTxExecutor {
 }
 
 function buildAuditRow(entry: AuditEntry): NewAuditLog {
-  const ip = entry.request ? getClientIP(entry.request) : null;
-  const ua = entry.request?.headers.get("user-agent") ?? null;
+  const ip = entry.ip ?? (entry.request ? getClientIP(entry.request) : null);
+  const ua = entry.userAgent ?? entry.request?.headers.get("user-agent") ?? null;
   return {
     id:         generateId("audit"),
     actorUid:   entry.actor.uid ?? null,
@@ -72,6 +76,18 @@ function buildAuditRow(entry: AuditEntry): NewAuditLog {
  */
 export async function auditTx(tx: AuditTxExecutor, entry: AuditEntry): Promise<void> {
   await tx.insert(auditLog).values(buildAuditRow(entry));
+}
+
+/**
+ * Mandatory audit write outside a database transaction.
+ *
+ * Use this when the privileged mutation happens in another system (for
+ * example Supabase Auth app_metadata). It THROWS on failure so the caller can
+ * compensate the external change. Never wrap it in a swallowing catch.
+ */
+export async function auditMandatory(entry: AuditEntry): Promise<void> {
+  const db = getDb();
+  await db.insert(auditLog).values(buildAuditRow(entry));
 }
 
 /** Best-effort audit for non-critical callers. */

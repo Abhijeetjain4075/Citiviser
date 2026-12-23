@@ -16,17 +16,17 @@ import {
   XCircle, Activity, Database, PlusCircle,
   Megaphone, MapPin, type LucideIcon
 } from "lucide-react";
-import { requireAdmin } from "@/lib/auth";
+import { authorizeAdmin, type AdminRisk } from "@/lib/adminAuthorization";
 import { eq, isNull, sql } from "drizzle-orm";
 import { getDb, dbAtomic } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
 import { createBlog, hardDeleteBlog } from "@/db/repo/blogs";
-import { createVenue, hardDeleteVenue } from "@/db/repo/venues";
+import { hardDeleteVenue } from "@/db/repo/venues";
 import { updateBookingStatus, updateBookingAmount, hardDeleteBooking } from "@/db/repo/bookings";
-import { auditTx } from "@/lib/audit";
+import { auditTx, auditMandatory } from "@/lib/audit";
 import { BookingPolicyError } from "@/lib/bookingStateMachine";
 import { uploadToCloudinarySignedServer } from "@/lib/cloudinaryServer";
-import type { VenueCategory, BlogCategory } from "@/types";
+import type { BlogCategory } from "@/types";
 
 /** Safe, user-facing validation error for privileged admin forms. */
 class AdminInputError extends Error {
@@ -48,11 +48,14 @@ export const metadata: Metadata = {
 };
 
 // ── 2. FAKE 404 SHIELD ─────────────────────────────────────────────────────
-async function verifySuperAdmin() {
-  let admin = null;
-  try { admin = await requireAdmin(); } catch {}
-  if (!admin) notFound();
-  return admin;
+// One authorization contract for the dashboard and every action on it.
+// `read` renders the page; `moderate` changes reversible state; `high`
+// covers irreversible or high-impact operations (MFA policy applies).
+async function verifySuperAdmin(risk: AdminRisk = "read") {
+  let authorization: Awaited<ReturnType<typeof authorizeAdmin>> | null = null;
+  try { authorization = await authorizeAdmin({ risk }); } catch { /* fail closed below */ }
+  if (!authorization) notFound();
+  return authorization.caller;
 }
 
 
@@ -126,41 +129,21 @@ async function processAndUploadFile(file: File, folder: string): Promise<string 
 
 
 async function quickAddVenue(formData: FormData) {
-  "use server"; await verifySuperAdmin();
-  const propertyName = String(formData.get("propertyName") ?? "").trim();
-  const city = String(formData.get("city") ?? "").trim();
-  const category = (formData.get("category") as string) || "Banquet Hall";
-  const validCategories = ["Banquet Hall","Farmhouse","Resort","Conference Room","Marriage Garden","Homestay","Rooftop","Lawn","Hotel","Other"];
-  const propertyType = (validCategories as readonly string[]).includes(category) ? category as VenueCategory : "Other";
-  const price = Number(formData.get("price"));
-  if (propertyName.length < 2 || propertyName.length > 120) {
-    throw new Error("Venue name must be between 2 and 120 characters.");
-  }
-  if (city.length > 80) throw new Error("City name is too long.");
-  if (!Number.isFinite(price) || price < 0) throw new Error("Venue price must be a non-negative number.");
-  try {
-    // F-047: administrative seed records have no genuine host owner. ownerUid
-    // stays null and status stays "unclaimed" until a real claim is approved.
-    // ownerEmail is contact metadata only, not ownership evidence.
-    await createVenue({
-      propertyName,
-      ownerUid:   null,
-      status:     "unclaimed",
-      propertyType,
-      price,
-      city:       city || undefined,
-      ownerEmail: (formData.get("ownerEmail") as string) || undefined,
-      ownerPhone: (formData.get("ownerPhone") as string) || undefined,
-    });
-  } catch (err: unknown) {
-    console.error("[admin:quickAddVenue]", err);
-    throw new Error("Could not add venue.");
+  "use server";
+  await verifySuperAdmin("high");
+  // Admin-created seeds are unclaimed and must carry a mandatory audit row.
+  // Use the shared action so validation, slug handling, status policy and the
+  // transactional audit trail stay in one place.
+  const { adminCreateVenue } = await import("@/app/actions/admin");
+  const result = await adminCreateVenue(formData);
+  if (!result.success) {
+    throw new Error(result.error || "Could not add venue.");
   }
   revalidatePath("/admin"); revalidatePath("/");
 }
 
 async function quickEditVenuePrice(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin("moderate");
   const venueId = String(formData.get("venueId") ?? "");
   const amount = Number(formData.get("price"));
   if (!venueId || !Number.isFinite(amount) || amount < 0) {
@@ -201,7 +184,7 @@ async function quickEditVenuePrice(formData: FormData) {
 const VENUE_STATUSES = ["pending", "published", "rejected", "inactive"] as const;
 
 async function setVenueStatus(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin("moderate");
   const venueId = String(formData.get("venueId") ?? "");
   const requested = String(formData.get("status") ?? "");
   if (!venueId || !(VENUE_STATUSES as readonly string[]).includes(requested)) return;
@@ -239,7 +222,7 @@ async function setVenueStatus(formData: FormData) {
 }
 
 async function deleteVenue(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin("high");
   const venueId = String(formData.get("venueId") ?? "");
   if (!venueId) return;
   try {
@@ -255,7 +238,7 @@ async function deleteVenue(formData: FormData) {
 }
 
 async function toggleVenueFeatured(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin("moderate");
   const venueId = String(formData.get("venueId") ?? "");
   const featured = String(formData.get("featured") ?? "") === "true";
   if (!venueId) return;
@@ -286,7 +269,7 @@ async function toggleVenueFeatured(formData: FormData) {
 }
 
 async function setVenueVerified(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin("high");
   const venueId = String(formData.get("venueId") ?? "");
   const verified = String(formData.get("verified") ?? "") === "true";
   const reason = String(formData.get("reason") ?? "").trim();
@@ -326,7 +309,7 @@ async function setVenueVerified(formData: FormData) {
 }
 
 async function publishBlog(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin("high");
   try {
     const title = String(formData.get("title") ?? "").trim();
     const body = String(formData.get("content") ?? "").trim();
@@ -344,7 +327,7 @@ async function publishBlog(formData: FormData) {
       ? (await processAndUploadFile(coverFile, "blogs")) ?? undefined
       : undefined;
 
-    await createBlog({
+    const blogId = await createBlog({
       title,
       excerpt: (String(formData.get("excerpt") ?? "").trim()) || undefined,
       body,
@@ -355,6 +338,24 @@ async function publishBlog(formData: FormData) {
       authorUid:  admin.uid,
       status:     "published",
     });
+
+    // Mandatory audit for a public, privileged publication. Roll the post back
+    // when the audit record cannot be written, so nothing publishes unlogged.
+    try {
+      await auditMandatory({
+        actor: { uid: admin.uid, email: admin.email ?? undefined },
+        action: "blog.admin.publish",
+        target: { type: "blog", id: blogId },
+        metadata: { category, outcome: "applied" },
+      });
+    } catch (auditError) {
+      try {
+        await hardDeleteBlog(blogId);
+      } catch {
+        console.error("[admin:publishBlog] audit rollback delete failed.", { blogId });
+      }
+      throw new Error("Blog was not published because its audit record could not be written.");
+    }
   } catch (err: unknown) {
     console.error("[admin:publishBlog] Failed:", err instanceof Error ? err.message : "UnknownError");
     // Never hide a failed publication attempt from the caller. Policy
@@ -366,12 +367,24 @@ async function publishBlog(formData: FormData) {
 }
 
 async function deleteBlog(formData: FormData) {
-  "use server"; await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin("high");
   const blogId = String(formData.get("blogId") ?? "");
   if (!blogId) return;
+  const auditBase = {
+    actor: { uid: admin.uid, email: admin.email ?? undefined },
+    target: { type: "blog" as const, id: blogId },
+  };
+  // The delete is irreversible. Write the intent record first so the action
+  // cannot start without an audit trail, and record the outcome afterwards.
+  await auditMandatory({ ...auditBase, action: "blog.admin.delete.requested", metadata: { outcome: "requested" } });
   try { await hardDeleteBlog(blogId); } catch (err: unknown) {
     console.error("[admin:deleteBlog]", err);
     throw new Error("Could not delete blog post.");
+  }
+  try {
+    await auditMandatory({ ...auditBase, action: "blog.admin.delete", metadata: { outcome: "applied" } });
+  } catch {
+    console.error("[admin:deleteBlog] outcome audit failed after delete.", { blogId });
   }
   revalidatePath("/admin"); revalidatePath("/blog"); revalidatePath("/");
 }
@@ -379,7 +392,7 @@ async function deleteBlog(formData: FormData) {
 const BOOKING_STATUSES = ["slot_locked", "utr_submitted", "confirmed", "completed", "cancelled", "refunded"] as const;
 
 async function setBookingStatus(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin("moderate");
   const bookingId = String(formData.get("bookingId") ?? "");
   const requested = String(formData.get("status") ?? "");
   if (!bookingId || !(BOOKING_STATUSES as readonly string[]).includes(requested)) return;
@@ -399,7 +412,7 @@ async function setBookingStatus(formData: FormData) {
 }
 
 async function updateBookingValue(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin("high");
   const bookingId = String(formData.get("bookingId") ?? "");
   const amount = Number(formData.get("totalAmount"));
   if (!bookingId) throw new AdminInputError("Missing booking.");
@@ -422,7 +435,7 @@ async function updateBookingValue(formData: FormData) {
 }
 
 async function deleteBooking(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin();
+  "use server"; const admin = await verifySuperAdmin("high");
   const bookingId = String(formData.get("bookingId") ?? "");
   if (!bookingId) return;
   try {

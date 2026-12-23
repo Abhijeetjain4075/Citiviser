@@ -3,11 +3,23 @@
 // Server authorization delegates token verification to Supabase Auth via
 // getClaims(). This is compatible with both legacy symmetric JWTs and the
 // current asymmetric signing-key system, including signing-key rotation.
+//
+// Authorization authority (do not weaken):
+//   • Role comes from the CURRENT Supabase Auth user record
+//     (`authUser.app_metadata.role`), not from the possibly stale JWT claim.
+//     A demotion therefore takes effect on the next request instead of after
+//     the access token expires.
+//   • Bootstrap-admin matching by email needs a confirmed Auth email.
+//   • `user_metadata`, cookies, headers and client fields are never authority.
+//   • MFA state is read from the verified JWT (`aal`, `amr`) and the Auth
+//     user's enrolled factors; callers decide the policy per risk level.
 
 import "server-only";
 import { ensureUserRow } from "@/lib/supabase/mirror";
 import { getServerClaims, getServerUser } from "@/lib/supabase/server";
 import { isBootstrapAdmin, getBootstrapAdminEmail } from "@/lib/authCookies";
+
+export type AssuranceLevel = "aal1" | "aal2" | "unknown";
 
 export interface Caller {
   uid: string;
@@ -18,6 +30,12 @@ export interface Caller {
   name?: string;
   photo?: string;
   role?: string;
+  /** Supabase authenticator assurance level from the verified token. */
+  assuranceLevel: AssuranceLevel;
+  /** Authenticator methods used for this session (JWT `amr`). */
+  amr: string[];
+  /** True when the Auth record has at least one verified MFA factor. */
+  mfaEnrolled: boolean;
 }
 
 interface SupabaseClaims {
@@ -28,8 +46,36 @@ interface SupabaseClaims {
   name?: string;
   picture?: string;
   role?: string;
+  aal?: string;
+  amr?: Array<{ method?: string } | string>;
   app_metadata?: { role?: string; provider?: string; [key: string]: unknown };
   user_metadata?: { name?: string; avatar_url?: string; full_name?: string; [key: string]: unknown };
+}
+
+function parseAssuranceLevel(value: unknown): AssuranceLevel {
+  return value === "aal2" ? "aal2" : value === "aal1" ? "aal1" : "unknown";
+}
+
+function parseAmr(value: SupabaseClaims["amr"]): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entry) => {
+      if (typeof entry === "string") return entry;
+      return typeof entry?.method === "string" ? entry.method : "";
+    })
+    .map((method) => method.trim().toLowerCase())
+    .filter((method) => method.length > 0)
+    .slice(0, 10);
+}
+
+/**
+ * The only role value that grants administrator access from Auth metadata.
+ * Anything else (unknown strings, numbers, arrays, objects) is not admin.
+ */
+function authoritativeRole(appMetadata: unknown): string | null {
+  if (!appMetadata || typeof appMetadata !== "object") return null;
+  const role = (appMetadata as { role?: unknown }).role;
+  return typeof role === "string" && role.trim().length > 0 ? role.trim() : null;
 }
 
 async function verify(): Promise<Caller> {
@@ -47,22 +93,34 @@ async function verify(): Promise<Caller> {
   }
   const emailVerified =
     authUser.email_confirmed_at != null || authUser.confirmed_at != null;
+
+  // Role authority is the live Auth record. A stale JWT keeps working only
+  // until this lookup, which happens on every privileged request.
+  const liveRole = authoritativeRole(authUser.app_metadata);
+  const mfaEnrolled = Array.isArray(authUser.factors)
+    ? authUser.factors.some((factor: { status?: string }) => factor?.status === "verified")
+    : false;
+
   // Bootstrap/admin by email requires a confirmed email on the authoritative
   // Auth user record. Role claims from app_metadata are issued by Supabase Auth.
+  const authEmail = typeof authUser.email === "string" ? authUser.email : payload.email ?? null;
   const isAdmin =
-    payload.app_metadata?.role === "admin" ||
-    (emailVerified && isBootstrapAdmin(payload.email));
-  const isHost = isAdmin || payload.app_metadata?.role === "host";
+    liveRole === "admin" ||
+    (emailVerified && isBootstrapAdmin(authEmail));
+  const isHost = isAdmin || liveRole === "host";
 
   const caller: Caller = {
     uid,
-    email: payload.email ?? null,
+    email: authEmail,
     emailVerified,
     isAdmin,
     isHost,
     name: payload.user_metadata?.full_name ?? payload.user_metadata?.name ?? payload.name,
     photo: payload.user_metadata?.avatar_url ?? payload.picture,
-    role: isAdmin ? "admin" : (isHost ? "host" : payload.app_metadata?.role ?? undefined),
+    role: isAdmin ? "admin" : (isHost ? "host" : liveRole ?? undefined),
+    assuranceLevel: parseAssuranceLevel((payload as { aal?: unknown }).aal),
+    amr: parseAmr(payload.amr),
+    mfaEnrolled,
   };
 
   try {
@@ -103,7 +161,14 @@ async function verify(): Promise<Caller> {
 
 export async function requireAuth(): Promise<Caller> { return verify(); }
 
-export async function requireAdmin(): Promise<Caller> {
+/**
+ * Require an administrator.
+ *
+ * `minAssurance: "aal2"` also requires a multi-factor authenticated session.
+ * Never pass it for read-only moderation; see lib/adminAuthorization.ts for
+ * the risk-based policy.
+ */
+export async function requireAdmin(options: { minAssurance?: "aal1" | "aal2" } = {}): Promise<Caller> {
   let c: Caller;
   try { c = await verify(); }
   catch (e) {
@@ -117,6 +182,12 @@ export async function requireAdmin(): Promise<Caller> {
       bootstrapConfigured: getBootstrapAdminEmail() !== "",
     });
     throw new AuthError("Admin access required", "FORBIDDEN");
+  }
+  if (options.minAssurance === "aal2" && c.assuranceLevel !== "aal2") {
+    console.warn("[auth] requireAdmin denied: multi-factor session required;", {
+      assuranceLevel: c.assuranceLevel,
+    });
+    throw new AuthError("Multi-factor authentication is required for this action.", "MFA_REQUIRED");
   }
   return c;
 }

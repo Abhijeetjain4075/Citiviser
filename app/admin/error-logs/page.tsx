@@ -12,7 +12,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Bug, Trash2 } from "lucide-react";
 
-import { requireAdmin } from "@/lib/auth";
+import { authorizeAdmin } from "@/lib/adminAuthorization";
+import { auditMandatory } from "@/lib/audit";
 import { formatDate } from "@/lib/utils";
 import { getDb } from "@/db/client";
 import { errorLogs } from "@/db/schema";
@@ -25,14 +26,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } }
 };
 
-async function verifySuperAdmin() {
-  let admin;
+async function verifySuperAdmin(risk: "read" | "high" = "read") {
+  let authorization: Awaited<ReturnType<typeof authorizeAdmin>> | null = null;
   try {
-    admin = await requireAdmin();
+    authorization = await authorizeAdmin({ risk });
   } catch {
     redirect("/?auth=required");
   }
-  return admin;
+  if (!authorization) redirect("/?auth=required");
+  return authorization.caller;
 }
 
 interface ErrorLog {
@@ -46,19 +48,37 @@ interface ErrorLog {
 
 async function handleDeleteLog(logId: string) {
   "use server";
-  await verifySuperAdmin();
+  const admin = await verifySuperAdmin("high");
+  const auditBase = {
+    actor: { uid: admin.uid, email: admin.email ?? undefined },
+    target: { type: "system" as const, id: logId },
+  };
+  // Destructive and irreversible: intent first, then the delete.
+  await auditMandatory({ ...auditBase, action: "error_logs.delete.requested", metadata: { outcome: "requested" } });
   try {
     const db = getDb();
     await db.delete(errorLogs).where(eq(errorLogs.id, logId));
   } catch (error: unknown) {
     console.error("Failed to delete log:", error);
+    throw new Error("Could not delete the log entry.");
+  }
+  try {
+    await auditMandatory({ ...auditBase, action: "error_logs.delete", metadata: { outcome: "applied" } });
+  } catch {
+    console.error("Outcome audit failed after deleting a log entry.", { logId });
   }
   revalidatePath("/admin/error-logs");
 }
 
 async function handleClearAll() {
   "use server";
-  await verifySuperAdmin();
+  const admin = await verifySuperAdmin("high");
+  const auditBase = {
+    actor: { uid: admin.uid, email: admin.email ?? undefined },
+    target: { type: "system" as const, id: "error_logs" },
+  };
+  await auditMandatory({ ...auditBase, action: "error_logs.clear.requested", metadata: { outcome: "requested" } });
+  let cleared = 0;
   try {
     const db = getDb();
     // Clear the 500 most-recent logs (anything older is already pruned by
@@ -70,9 +90,16 @@ async function handleClearAll() {
       .limit(500);
     for (const r of recent) {
       await db.delete(errorLogs).where(eq(errorLogs.id, r.id));
+      cleared += 1;
     }
   } catch (error: unknown) {
     console.error("Failed to clear logs:", error);
+    throw new Error("Could not clear the log entries.");
+  }
+  try {
+    await auditMandatory({ ...auditBase, action: "error_logs.clear", metadata: { outcome: "applied", cleared } });
+  } catch {
+    console.error("Outcome audit failed after clearing log entries.", { cleared });
   }
   revalidatePath("/admin/error-logs");
 }

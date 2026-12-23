@@ -7,7 +7,8 @@ import { dbAtomic, getDb } from "@/db/client";
 import { auditLog, bookings, leads, moderationLogs, users, venues } from "@/db/schema";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getUserById } from "@/db/repo/users";
-import { requireAdmin, requireAuth } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth";
+import { authorizeAdmin } from "@/lib/adminAuthorization";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { assertVerifiedAuthIdentity, promoteHostRole } from "@/lib/hostRole";
 import { generateId } from "@/lib/id";
@@ -298,9 +299,14 @@ export async function reviewVenueClaimRequest(
 ): Promise<ActionResult<{ venueId: string }>> {
   let admin;
   try {
-    admin = await requireAdmin();
-  } catch {
-    return { success: false, error: "Administrator access is required." };
+    // High-risk: approval transfers listing ownership. The MFA policy and the
+    // live role re-check come from the single admin contract.
+    admin = (await authorizeAdmin({ risk: "high" })).caller;
+  } catch (err) {
+    const message = err instanceof Error && /multi-factor/i.test(err.message)
+      ? err.message
+      : "Administrator access is required.";
+    return { success: false, error: message };
   }
 
   const parsed = ClaimReviewSchema.safeParse({

@@ -95,10 +95,15 @@ async function getVerifiedClaims(req: NextRequest, response: NextResponse): Prom
   if (userError || !userData?.user || userData.user.id !== claims.sub) return null;
   // Authoritative email-verification state comes from Supabase Auth, not JWT
   // or user-editable metadata.
-  claims.email_verified =
+    claims.email_verified =
     userData.user.email_confirmed_at != null ||
     userData.user.confirmed_at != null;
   if (typeof userData.user.email === "string") claims.email = userData.user.email;
+  // Role authority is the live Auth record, not the JWT claim, so a demoted
+  // administrator loses the routing gate on the next request.
+  if (userData.user.app_metadata && typeof userData.user.app_metadata === "object") {
+    claims.app_metadata = userData.user.app_metadata;
+  }
   return claims;
 }
 
@@ -161,14 +166,15 @@ export async function proxy(req: NextRequest) {
     return redirectWithCookies(url);
   }
 
-  const appMetadata = claims?.app_metadata as { role?: string } | undefined;
+  const appMetadata = claims?.app_metadata as { role?: unknown } | undefined;
+  const liveRole = typeof appMetadata?.role === "string" ? appMetadata.role : null;
   const claimEmail = typeof claims?.email === "string" ? claims.email : null;
   // Bootstrap-by-email requires a verified email claim; role claims from
   // app_metadata are issued by Supabase Auth itself.
   const claimEmailVerified =
     (claims as { email_verified?: unknown } | null)?.email_verified === true;
   const isAdmin =
-    appMetadata?.role === "admin" ||
+    liveRole === "admin" ||
     (claimEmailVerified && isBootstrapAdmin(claimEmail));
 
   if (requiresAdmin && (!claims || !isAdmin)) return loginRedirect();

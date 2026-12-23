@@ -12,7 +12,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowLeft, UploadCloud, Building2 } from "lucide-react";
 
-import { requireAdmin } from "@/lib/auth";
+import { authorizeAdmin } from "@/lib/adminAuthorization";
 
 export const dynamic = "force-dynamic";
 
@@ -28,14 +28,17 @@ export const metadata: Metadata = {
 // so anyone promoted via setAdminClaim() would be silently redirected to
 // /?error=unauthorized_god_mode. requireAdmin() now correctly handles both
 // the custom-claim path and the bootstrap email path.
+// Read-only render guard. The publish action itself is high-risk and is
+// authorized again inside adminCreateVenue (audit + MFA policy).
 async function verifySuperAdmin() {
-  let admin;
+  let authorization: Awaited<ReturnType<typeof authorizeAdmin>> | null = null;
   try {
-    admin = await requireAdmin();
+    authorization = await authorizeAdmin({ risk: "read" });
   } catch {
     redirect("/?auth=required");
   }
-  return admin;
+  if (!authorization) redirect("/?auth=required");
+  return authorization.caller;
 }
 
 // ── SERVER ACTION: FORCE PUBLISH VENUE (Postgres) ────────────────────────────

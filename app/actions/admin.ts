@@ -22,14 +22,15 @@
 import { z } from "zod";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/auth";
+import { AuthError, type Caller } from "@/lib/auth";
+import { authorizeAdmin, type AdminRisk } from "@/lib/adminAuthorization";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { createBlog } from "@/db/repo/blogs";
 import { dbAtomic } from "@/db/client";
 import { auditLog, bookings, leads, venues } from "@/db/schema";
 import { eq, and, inArray, isNull } from "drizzle-orm";
 import { generateId } from "@/lib/id";
-import { auditTx } from "@/lib/audit";
+import { auditTx, auditMandatory } from "@/lib/audit";
 import { sanitizeUserHtml } from "@/lib/sanitizeServer";
 import type { ActionResult, VenueCategory } from "@/types";
 
@@ -40,21 +41,180 @@ const VENUE_CATEGORIES: readonly string[] = [
 import { ActionError, toActionError } from "@/lib/actionErrors";
 
 async function syncUserRoleRow(uid: string, patch: { isAdmin?: boolean; isHost?: boolean; role?: "customer" | "host" | "admin" }): Promise<void> {
-  // Best-effort: public.users mirrors app_metadata for UI gating. A stale
-  // row here resurrected demoted admins (verified audit 2026-09-25), so
-  // every grant/revoke writes both stores. Never throws into the caller.
-  try {
-    const { getDb } = await import("@/db/client");
-    const { users } = await import("@/db/schema");
-    await getDb().update(users).set(patch).where(eq(users.id, uid));
-  } catch (err) {
-    console.error("[admin] users role sync failed:", err);
-  }
+  // public.users mirrors app_metadata for UI gating. A stale row here
+  // resurrected demoted admins (verified audit 2026-09-25), so every
+  // grant/revoke writes both stores and surfaces a failure to the caller.
+  // The caller compensates the Auth change when this throws.
+  const { getDb } = await import("@/db/client");
+  const { users } = await import("@/db/schema");
+  await getDb().update(users).set(patch).where(eq(users.id, uid));
 }
 
-const EmailSchema = z.object({
+const RoleChangeSchema = z.object({
   targetEmail: z.string().trim().email("Invalid email address").max(200),
+  reason: z
+    .string()
+    .trim()
+    .min(8, "A reason of at least 8 characters is required.")
+    .max(500),
 });
+
+/** Map an authorization/audit failure to a safe caller-facing message. */
+function roleActionError(error: unknown, fallback: string, context: string): string {
+  if (error instanceof AuthError) {
+    if (error.code === "MFA_REQUIRED") return error.message;
+    if (error.code === "FORBIDDEN") return "Administrator access is required.";
+    if (error.code === "UNAUTHENTICATED") return "Please sign in again.";
+  }
+  return toActionError(error, fallback, context);
+}
+
+/** Request metadata for the audit row (never logs secrets). */
+async function adminRequestMeta(): Promise<{ ip: string | null; userAgent: string | null }> {
+  const requestHeaders = await headers();
+  const ip = (
+    requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
+    requestHeaders.get("x-real-ip") ??
+    requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    null
+  )?.slice(0, 45) ?? null;
+  const userAgent = requestHeaders.get("user-agent")?.slice(0, 500) ?? null;
+  return { ip, userAgent };
+}
+
+type RoleValue = "admin" | "host" | null;
+
+function mirrorPatchFor(next: RoleValue, keepHost: boolean): {
+  isAdmin: boolean;
+  isHost: boolean;
+  role: "customer" | "host" | "admin";
+} {
+  if (next === "admin") return { isAdmin: true, isHost: true, role: "admin" };
+  if (next === "host") return { isAdmin: false, isHost: true, role: "host" };
+  return { isAdmin: false, isHost: keepHost, role: keepHost ? "host" : "customer" };
+}
+
+/**
+ * Change a user's role in Supabase Auth and the users mirror, with a
+ * mandatory append-only audit trail and an explicit compensating strategy.
+ *
+ * Sequence:
+ *   1. Re-read the live Auth record (defeats a stale lookup and a concurrent
+ *      revoke/step change).
+ *   2. Write a mandatory `*.requested` audit event. If audit storage fails,
+ *      nothing is changed.
+ *   3. Update app_metadata (the source of truth), then the users mirror.
+ *   4. Write the outcome audit event. If any step fails, revert app_metadata
+ *      and record a `*.failed` event, so no privilege change is left
+ *      unaudited or half-applied.
+ *
+ * The target email is never written to the audit row; the target UID is the
+ * durable identifier.
+ */
+async function changeUserRole(input: {
+  actor: Caller;
+  targetUid: string;
+  nextRole: RoleValue;
+  action: string;
+  reason: string;
+  risk: AdminRisk;
+  mfaEnforced: boolean;
+  assuranceLevel: Caller["assuranceLevel"];
+  keepHost?: boolean;
+  ip: string | null;
+  userAgent: string | null;
+}): Promise<"applied" | "unchanged"> {
+  const supabase = getSupabaseServer();
+  const { data, error } = await supabase.auth.admin.getUserById(input.targetUid);
+  if (error || !data?.user) throw new Error("Target account could not be re-read.");
+
+  const liveMetadata = (data.user.app_metadata as Record<string, unknown> | null) ?? {};
+  const rawRole = liveMetadata.role;
+  const previousRole: RoleValue =
+    rawRole === "admin" || rawRole === "host" ? rawRole : null;
+  if (previousRole === input.nextRole) return "unchanged";
+
+  const preserved = { ...liveMetadata };
+  delete preserved.role;
+
+  const auditBase = {
+    actor: { uid: input.actor.uid, email: input.actor.email ?? undefined },
+    target: { type: "user" as const, id: input.targetUid },
+    ip: input.ip,
+    userAgent: input.userAgent,
+  };
+
+  // 1. Intent record first: an unaudited privilege change must never start.
+  await auditMandatory({
+    ...auditBase,
+    action: `${input.action}.requested`,
+    metadata: {
+      reason: input.reason,
+      previousRole,
+      requestedRole: input.nextRole,
+      outcome: "requested",
+      risk: input.risk,
+      assuranceLevel: input.assuranceLevel,
+      mfaEnforced: input.mfaEnforced,
+    },
+  });
+
+  try {
+    await setAppMetadataRole(input.targetUid, input.nextRole, preserved);
+    await syncUserRoleRow(input.targetUid, mirrorPatchFor(input.nextRole, input.keepHost === true));
+
+    // 2. Outcome record. If this fails, the catch block reverts the grant.
+    await auditMandatory({
+      ...auditBase,
+      action: input.action,
+      metadata: {
+        reason: input.reason,
+        previousRole,
+        resultingRole: input.nextRole,
+        outcome: "applied",
+        risk: input.risk,
+        assuranceLevel: input.assuranceLevel,
+        mfaEnforced: input.mfaEnforced,
+      },
+    });
+    return "applied";
+  } catch (mutationError) {
+    let compensated = false;
+    try {
+      await setAppMetadataRole(input.targetUid, previousRole, preserved);
+      await syncUserRoleRow(
+        input.targetUid,
+        mirrorPatchFor(previousRole, input.keepHost === true),
+      );
+      compensated = true;
+    } catch (compensationError) {
+      // Last resort: leave a visible, safe diagnostic. The next request's
+      // ensureUserRow() repairs the mirror from app_metadata.
+      console.error("[admin] role-change compensation failed.", {
+        targetUid: input.targetUid,
+        errorName: compensationError instanceof Error ? compensationError.name : "UnknownError",
+      });
+    }
+    try {
+      await auditMandatory({
+        ...auditBase,
+        action: `${input.action}.failed`,
+        metadata: {
+          reason: input.reason,
+          previousRole,
+          requestedRole: input.nextRole,
+          outcome: "failed",
+          compensated,
+        },
+      });
+    } catch {
+      console.error("[admin] failed to record the failed role change.", {
+        targetUid: input.targetUid,
+      });
+    }
+    throw mutationError;
+  }
+}
 
 /** Look up a Supabase auth user by (lowercased) email via the service-role client. */
 async function findUserByEmail(email: string): Promise<{ id: string; email: string | null; role?: string } | null> {
@@ -88,19 +248,24 @@ async function setAppMetadataRole(userId: string, role: "admin" | "host" | null,
 }
 
 // ── Grant admin access to another user by email ──────────────────────────────
+// High-risk: grants the highest privilege. Requires a reason, an AAL2 session
+// when the actor has MFA enrolled (or ADMIN_REQUIRE_MFA=true), and a mandatory
+// append-only audit trail with compensation on failure.
 export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
+  let authorization;
   try {
-    await requireAdmin();
+    authorization = await authorizeAdmin({ risk: "high" });
   } catch (err: unknown) {
-    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
+    return { success: false, error: roleActionError(err, "Admin access required.", "admin.auth") };
   }
 
-  const parsed = EmailSchema.safeParse({
+  const parsed = RoleChangeSchema.safeParse({
     targetEmail: formData.get("targetEmail")?.toString() || "",
+    reason: formData.get("reason")?.toString() || "",
   });
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
 
-  const { targetEmail } = parsed.data;
+  const { targetEmail, reason } = parsed.data;
 
   try {
     const targetUser = await findUserByEmail(targetEmail);
@@ -108,70 +273,84 @@ export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
       return { success: false, error: `No account found for ${targetEmail}. They must have signed in at least once before being promoted.` };
     }
 
-    const existing = await getPreservedMetadata(targetUser.id);
-    await setAppMetadataRole(targetUser.id, "admin", existing);
-    await syncUserRoleRow(targetUser.id, { isAdmin: true, role: "admin" });
+    const meta = await adminRequestMeta();
+    await changeUserRole({
+      actor: authorization.caller,
+      targetUid: targetUser.id,
+      nextRole: "admin",
+      action: "admin.role.grant",
+      reason,
+      risk: authorization.risk,
+      mfaEnforced: authorization.mfaEnforced,
+      assuranceLevel: authorization.assuranceLevel,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
 
     return { success: true };
   } catch (e: unknown) {
     console.error("[setAdminClaim] Failed:", e instanceof Error ? e.name : typeof e);
-    return { success: false, error: toActionError(e, "Failed to grant admin access. Please try again.", "admin.setAdminClaim") };
+    return { success: false, error: roleActionError(e, "Failed to grant admin access. Please try again.", "admin.setAdminClaim") };
   }
 }
 
 // ── Grant host role (used by admin team/venue-ops tooling) ───────────────────
+// High-risk: host access can reach guest inquiries and payout settings.
 export async function setHostRole(formData: FormData): Promise<ActionResult> {
+  let authorization;
   try {
-    await requireAdmin();
+    authorization = await authorizeAdmin({ risk: "high" });
   } catch (err: unknown) {
-    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
+    return { success: false, error: roleActionError(err, "Admin access required.", "admin.auth") };
   }
 
-  const parsed = EmailSchema.safeParse({
+  const parsed = RoleChangeSchema.safeParse({
     targetEmail: formData.get("targetEmail")?.toString() || "",
+    reason: formData.get("reason")?.toString() || "",
   });
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
 
   try {
     const targetUser = await findUserByEmail(parsed.data.targetEmail);
     if (!targetUser) return { success: false, error: `No account found for ${parsed.data.targetEmail}.` };
-    const existing = await getPreservedMetadata(targetUser.id);
-    await setAppMetadataRole(targetUser.id, "host", existing);
-    await syncUserRoleRow(targetUser.id, { isHost: true, role: "host" });
+    const meta = await adminRequestMeta();
+    await changeUserRole({
+      actor: authorization.caller,
+      targetUid: targetUser.id,
+      nextRole: "host",
+      action: "admin.role.host_grant",
+      reason: parsed.data.reason,
+      risk: authorization.risk,
+      mfaEnforced: authorization.mfaEnforced,
+      assuranceLevel: authorization.assuranceLevel,
+      keepHost: true,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
     return { success: true };
   } catch (e: unknown) {
     console.error("[setHostRole] Failed:", e instanceof Error ? e.name : typeof e);
-    return { success: false, error: toActionError(e, "Failed to grant host role.", "admin.setHostRole") };
+    return { success: false, error: roleActionError(e, "Failed to grant host role.", "admin.setHostRole") };
   }
-}
-
-/** Read existing app_metadata so we preserve unrelated keys on update. */
-async function getPreservedMetadata(userId: string): Promise<Record<string, unknown>> {
-  const supabase = getSupabaseServer();
-  const { data, error } = await supabase.auth.admin.getUserById(userId);
-  if (error || !data?.user) return {};
-  const md = data.user.app_metadata as Record<string, unknown> | null;
-  // Never propagate a stale role — it is set explicitly by the caller.
-  const rest = { ...(md ?? {}) };
-  delete rest.role;
-  return rest;
 }
 
 // ── Revoke admin access from another user by email ────────────────────────────
 export async function removeAdminClaim(formData: FormData): Promise<ActionResult> {
-  let caller;
+  let authorization;
   try {
-    caller = await requireAdmin();
+    authorization = await authorizeAdmin({ risk: "high" });
   } catch (err: unknown) {
-    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
+    return { success: false, error: roleActionError(err, "Admin access required.", "admin.auth") };
   }
+  const caller = authorization.caller;
 
-  const parsed = EmailSchema.safeParse({
+  const parsed = RoleChangeSchema.safeParse({
     targetEmail: formData.get("targetEmail")?.toString() || "",
+    reason: formData.get("reason")?.toString() || "",
   });
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
 
-  const { targetEmail } = parsed.data;
+  const { targetEmail, reason } = parsed.data;
 
   // Safeguard: prevent self-lockout.
   if ((caller.email ?? "").toLowerCase() === targetEmail.toLowerCase()) {
@@ -192,31 +371,46 @@ export async function removeAdminClaim(formData: FormData): Promise<ActionResult
     const targetUser = await findUserByEmail(targetEmail);
     if (!targetUser) return { success: false, error: `No account found for ${targetEmail}.` };
 
-    const existing = await getPreservedMetadata(targetUser.id);
-    await setAppMetadataRole(targetUser.id, null, existing);
+    // Preserve an independent host grant when only admin is revoked.
+    let keepHost = false;
     try {
       const { getDb } = await import("@/db/client");
       const { users } = await import("@/db/schema");
       const rows = await getDb().select({ isHost: users.isHost }).from(users).where(eq(users.id, targetUser.id)).limit(1);
-      const keepHost = rows[0]?.isHost === true;
-      await syncUserRoleRow(targetUser.id, { isAdmin: false, role: keepHost ? "host" : "customer" });
-    } catch (err) {
-      console.error("[removeAdminClaim] users role sync failed:", err);
+      keepHost = rows[0]?.isHost === true;
+    } catch {
+      keepHost = false;
     }
+
+    const meta = await adminRequestMeta();
+    await changeUserRole({
+      actor: caller,
+      targetUid: targetUser.id,
+      nextRole: null,
+      action: "admin.role.revoke",
+      reason,
+      risk: authorization.risk,
+      mfaEnforced: authorization.mfaEnforced,
+      assuranceLevel: authorization.assuranceLevel,
+      keepHost,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
 
     return { success: true };
   } catch (e: unknown) {
     console.error("[removeAdminClaim] Failed:", e instanceof Error ? e.name : typeof e);
-    return { success: false, error: toActionError(e, "Failed to revoke admin access. Please try again.", "admin.removeAdminClaim") };
+    return { success: false, error: roleActionError(e, "Failed to revoke admin access. Please try again.", "admin.removeAdminClaim") };
   }
 }
 
 // ── Check a user's current admin status (for the management UI) ──────────────
+// Read-only moderation: no MFA step-up and no mutation.
 export async function checkAdminStatus(formData: FormData): Promise<ActionResult<{ isAdmin: boolean; uid: string }>> {
   try {
-    await requireAdmin();
+    await authorizeAdmin({ risk: "read" });
   } catch (err: unknown) {
-    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
+    return { success: false, error: roleActionError(err, "Admin access required.", "admin.auth") };
   }
 
   const targetEmail = formData.get("targetEmail")?.toString() || "";
@@ -230,7 +424,7 @@ export async function checkAdminStatus(formData: FormData): Promise<ActionResult
       data: { isAdmin: targetUser.role === "admin", uid: targetUser.id },
     };
   } catch (e: unknown) {
-    console.error("[checkAdminStatus] Failed:", e);
+    console.error("[checkAdminStatus] Failed:", e instanceof Error ? e.name : typeof e);
     return { success: false, error: "Lookup failed." };
   }
 }
@@ -264,9 +458,9 @@ const ResetClaimSchema = z.object({
 export async function adminResetVenueClaim(formData: FormData): Promise<ActionResult> {
   let admin;
   try {
-    admin = await requireAdmin();
-  } catch {
-    return { success: false, error: "Administrator access is required." };
+    admin = (await authorizeAdmin({ risk: "high" })).caller;
+  } catch (err) {
+    return { success: false, error: roleActionError(err, "Administrator access is required.", "admin.auth") };
   }
 
   const parsed = ResetClaimSchema.safeParse({
@@ -372,12 +566,13 @@ const AnnouncementSchema = z.object({
 });
 
 export async function publishAnnouncement(formData: FormData): Promise<ActionResult<{ slug: string }>> {
-  let caller;
+  let authorization;
   try {
-    caller = await requireAdmin();
+    authorization = await authorizeAdmin({ risk: "high" });
   } catch (err: unknown) {
-    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
+    return { success: false, error: roleActionError(err, "Admin access required.", "admin.auth") };
   }
+  const caller = authorization.caller;
 
   const parsed = AnnouncementSchema.safeParse({
     title:      formData.get("title")?.toString() || "",
@@ -415,6 +610,37 @@ export async function publishAnnouncement(formData: FormData): Promise<ActionRes
     });
     if (!id) throw new Error("Insert failed");
 
+    // A published announcement is a privileged, public mutation. The audit
+    // row is mandatory: if it cannot be written, remove the post again so no
+    // unaudited publication survives.
+    try {
+      const meta = await adminRequestMeta();
+      await auditMandatory({
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "blog.announcement.publish",
+        target: { type: "blog", id },
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        metadata: {
+          slug,
+          risk: authorization.risk,
+          assuranceLevel: authorization.assuranceLevel,
+          mfaEnforced: authorization.mfaEnforced,
+        },
+      });
+    } catch (auditError) {
+      const { hardDeleteBlog: rollbackBlog } = await import("@/db/repo/blogs");
+      try {
+        await rollbackBlog(id);
+      } catch {
+        console.error("[publishAnnouncement] audit rollback delete failed.", {
+          blogId: id,
+          errorName: auditError instanceof Error ? auditError.name : "UnknownError",
+        });
+      }
+      throw new Error("Announcement was not published because its audit record could not be written.");
+    }
+
     revalidatePath("/announcements");
     revalidatePath("/blog");
     revalidatePath("/", "layout");
@@ -441,9 +667,9 @@ const AdminVenueSchema = z.object({
 export async function adminCreateVenue(formData: FormData): Promise<ActionResult<{ venueId: string }>> {
   let admin;
   try {
-    admin = await requireAdmin();
+    admin = (await authorizeAdmin({ risk: "high" })).caller;
   } catch (err: unknown) {
-    return { success: false, error: toActionError(err, "Admin access required.", "admin.auth") };
+    return { success: false, error: roleActionError(err, "Admin access required.", "admin.auth") };
   }
 
   const parsed = AdminVenueSchema.safeParse({

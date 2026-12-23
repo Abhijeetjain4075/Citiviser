@@ -40,6 +40,8 @@ describe("canonical profile synchronization", () => {
       email: claims.email,
       email_confirmed_at: "2026-01-01T00:00:00.000Z",
       confirmed_at: "2026-01-01T00:00:00.000Z",
+      app_metadata: {},
+      factors: [],
     });
     mocks.ensureUserRow.mockResolvedValue(undefined);
     mocks.isBootstrapAdmin.mockReturnValue(false);
@@ -107,6 +109,14 @@ describe("canonical profile synchronization", () => {
       app_metadata: { role: "host" },
       user_metadata: { ...claims.user_metadata, role: "admin", isAdmin: true },
     });
+    mocks.getServerUser.mockResolvedValue({
+      id: claims.sub,
+      email: claims.email,
+      email_confirmed_at: "2026-01-01T00:00:00.000Z",
+      confirmed_at: "2026-01-01T00:00:00.000Z",
+      app_metadata: { role: "host" },
+      factors: [],
+    });
 
     await expect(requireAuth()).resolves.toMatchObject({
       isHost: true,
@@ -131,12 +141,91 @@ describe("canonical profile synchronization", () => {
     }));
   });
 
-  it("accepts a verified app_metadata admin claim", async () => {
+  it("accepts an admin role from the live Auth record", async () => {
     mocks.getServerClaims.mockResolvedValue({
       ...claims,
       app_metadata: { role: "admin" },
     });
+    mocks.getServerUser.mockResolvedValue({
+      id: claims.sub,
+      email: claims.email,
+      email_confirmed_at: "2026-01-01T00:00:00.000Z",
+      confirmed_at: "2026-01-01T00:00:00.000Z",
+      app_metadata: { role: "admin" },
+      factors: [],
+    });
     await expect(requireAdmin()).resolves.toMatchObject({ isAdmin: true, role: "admin" });
+  });
+
+  it("ignores a stale admin claim after the live role was revoked", async () => {
+    mocks.getServerClaims.mockResolvedValue({
+      ...claims,
+      app_metadata: { role: "admin" },
+    });
+    mocks.getServerUser.mockResolvedValue({
+      id: claims.sub,
+      email: claims.email,
+      email_confirmed_at: "2026-01-01T00:00:00.000Z",
+      confirmed_at: "2026-01-01T00:00:00.000Z",
+      app_metadata: { provider: "google" },
+      factors: [],
+    });
+    await expect(requireAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("treats a malformed role value as no role", async () => {
+    for (const role of ["ADMIN", "administrator", 1, ["admin"], { role: "admin" }] as unknown[]) {
+      mocks.getServerClaims.mockResolvedValue({ ...claims, app_metadata: { role } });
+      mocks.getServerUser.mockResolvedValue({
+        id: claims.sub,
+        email: claims.email,
+        email_confirmed_at: "2026-01-01T00:00:00.000Z",
+        confirmed_at: "2026-01-01T00:00:00.000Z",
+        app_metadata: { role },
+        factors: [],
+      });
+      await expect(requireAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+  });
+
+  it("requires AAL2 only when the caller asks for it", async () => {
+    mocks.getServerUser.mockResolvedValue({
+      id: claims.sub,
+      email: claims.email,
+      email_confirmed_at: "2026-01-01T00:00:00.000Z",
+      confirmed_at: "2026-01-01T00:00:00.000Z",
+      app_metadata: { role: "admin" },
+      factors: [{ id: "f1", status: "verified" }],
+    });
+    mocks.getServerClaims.mockResolvedValue({
+      ...claims,
+      aal: "aal1",
+      amr: [{ method: "password" }],
+      app_metadata: { role: "admin" },
+    });
+
+    await expect(requireAdmin()).resolves.toMatchObject({
+      assuranceLevel: "aal1",
+      amr: ["password"],
+      mfaEnrolled: true,
+    });
+    await expect(requireAdmin({ minAssurance: "aal2" })).rejects.toMatchObject({ code: "MFA_REQUIRED" });
+
+    mocks.getServerClaims.mockResolvedValue({
+      ...claims,
+      aal: "aal2",
+      amr: [{ method: "password" }, { method: "totp" }],
+      app_metadata: { role: "admin" },
+    });
+    await expect(requireAdmin({ minAssurance: "aal2" })).resolves.toMatchObject({
+      assuranceLevel: "aal2",
+      amr: ["password", "totp"],
+    });
+  });
+
+  it("fails closed when the profile is deleted during the request", async () => {
+    mocks.ensureUserRow.mockRejectedValue(new Error("profile row missing"));
+    await expect(requireAdmin()).rejects.toMatchObject({ code: "PROFILE_SYNC_UNAVAILABLE" });
   });
 
   it("rejects an ordinary verified customer from requireAdmin", async () => {

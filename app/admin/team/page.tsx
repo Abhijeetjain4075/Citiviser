@@ -14,6 +14,7 @@ export default function AdminTeamPage() {
   const { user, isAdmin, loading: authLoading } = useAuth();
 
   const [email,       setEmail]       = useState("");
+  const [reason,      setReason]      = useState("");
   const [status,      setStatus]      = useState<{ isAdmin: boolean; uid: string } | null>(null);
   const [loading,     setLoading]     = useState(false);
   const [message,     setMessage]     = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -38,11 +39,16 @@ export default function AdminTeamPage() {
   };
 
   const handleGrant = async () => {
+    if (reason.trim().length < 8) {
+      setMessage({ type: "error", text: "Enter a reason of at least 8 characters. It is recorded in the audit log." });
+      return;
+    }
     setLoading(true);
     setMessage(null);
     try {
       const fd = new FormData();
       fd.append("targetEmail", email.trim());
+      fd.append("reason", reason.trim());
       const result = await setAdminClaim(fd);
       if (result.success) {
         setMessage({
@@ -59,11 +65,16 @@ export default function AdminTeamPage() {
   };
 
   const handleRevoke = async () => {
+    if (reason.trim().length < 8) {
+      setMessage({ type: "error", text: "Enter a reason of at least 8 characters. It is recorded in the audit log." });
+      return;
+    }
     setLoading(true);
     setMessage(null);
     try {
       const fd = new FormData();
       fd.append("targetEmail", email.trim());
+      fd.append("reason", reason.trim());
       const result = await removeAdminClaim(fd);
       if (result.success) {
         setMessage({ type: "success", text: `Admin access revoked for ${email}.` });
@@ -123,6 +134,26 @@ export default function AdminTeamPage() {
             >
               <Search className="w-4 h-4" /> Look up
             </button>
+          </div>
+
+          <div className="mb-4">
+            <label htmlFor="role-change-reason" className="mb-1 block text-xs font-bold text-slate-700">
+              Reason for this role change
+            </label>
+            <textarea
+              id="role-change-reason"
+              value={reason}
+              onChange={e => setReason(e.target.value)}
+              required
+              minLength={8}
+              maxLength={500}
+              rows={2}
+              placeholder="e.g. Incident 2026-12-23: approved by security review"
+              className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Recorded with the actor, target and outcome in the append-only audit log.
+            </p>
           </div>
 
           {status && (

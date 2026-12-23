@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, getTableColumns, isNull, lt, or, sql } from "drizzle-orm";
 import { dbAtomic, getDb } from "@/db/client";
 import { auditLog, leads, venues } from "@/db/schema";
-import { requireAdmin } from "@/lib/auth";
+import { authorizeAdmin, isCrossOriginRequest } from "@/lib/adminAuthorization";
 import { readJsonWithinLimit } from "@/lib/requestBody";
 import { getClientIP } from "@/lib/rateLimit";
 import { generateId } from "@/lib/id";
@@ -75,7 +75,7 @@ function encodeCursor(lead: { cursorCreatedAt: string; id: string }): string {
 
 export async function GET(req: NextRequest) {
   try {
-    await requireAdmin();
+    await authorizeAdmin({ risk: "read" });
   } catch {
     return NextResponse.json(
       { error: "Administrator access required." },
@@ -146,9 +146,18 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  // Reject a cross-origin or wrong-origin call before authentication. Server
+  // Actions get this check from Next.js; route handlers must do it here.
+  if (isCrossOriginRequest(req)) {
+    return NextResponse.json(
+      { error: "Cross-origin administrator request rejected." },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   let admin;
   try {
-    admin = await requireAdmin();
+    admin = (await authorizeAdmin({ risk: "moderate" })).caller;
   } catch {
     return NextResponse.json(
       { error: "Administrator access required." },

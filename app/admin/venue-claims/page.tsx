@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { requireAdmin } from "@/lib/auth";
+import { authorizeAdmin } from "@/lib/adminAuthorization";
 import { buildClaimRequestEmailMap } from "@/lib/venueClaimAudit";
 import { getDb } from "@/db/client";
 import { auditLog, moderationLogs, users, venues } from "@/db/schema";
@@ -21,7 +21,7 @@ type ClaimRequestScores = {
 
 export default async function VenueClaimReviewsPage() {
   try {
-    await requireAdmin();
+    await authorizeAdmin({ risk: "read" });
   } catch {
     notFound();
   }
