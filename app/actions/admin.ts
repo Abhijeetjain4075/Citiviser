@@ -254,7 +254,7 @@ async function setAppMetadataRole(userId: string, role: "admin" | "host" | null,
 export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
   let authorization;
   try {
-    authorization = await authorizeAdmin({ risk: "high" });
+    authorization = await authorizeAdmin({ risk: "high", minAssurance: "aal2" });
   } catch (err: unknown) {
     return { success: false, error: roleActionError(err, "Admin access required.", "admin.auth") };
   }
@@ -299,7 +299,7 @@ export async function setAdminClaim(formData: FormData): Promise<ActionResult> {
 export async function setHostRole(formData: FormData): Promise<ActionResult> {
   let authorization;
   try {
-    authorization = await authorizeAdmin({ risk: "high" });
+    authorization = await authorizeAdmin({ risk: "high", minAssurance: "aal2" });
   } catch (err: unknown) {
     return { success: false, error: roleActionError(err, "Admin access required.", "admin.auth") };
   }
@@ -338,7 +338,7 @@ export async function setHostRole(formData: FormData): Promise<ActionResult> {
 export async function removeAdminClaim(formData: FormData): Promise<ActionResult> {
   let authorization;
   try {
-    authorization = await authorizeAdmin({ risk: "high" });
+    authorization = await authorizeAdmin({ risk: "high", minAssurance: "aal2" });
   } catch (err: unknown) {
     return { success: false, error: roleActionError(err, "Admin access required.", "admin.auth") };
   }

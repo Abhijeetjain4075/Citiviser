@@ -99,3 +99,37 @@ the account has no enrolled factor.
 - No live Supabase, database or browser session was available. The tests use mocks for Auth and the database.
 - Admin role changes and their audit rows were not exercised against a real deployment.
 - `/api/verify-blog` and `/api/enhance-listing` are authenticated-user AI endpoints with per-user and per-IP rate limits and no privileged writes; they are outside the admin surface and were left unchanged.
+
+## Break-Glass Recovery (Role Grant/Revoke Now Require AAL2 In Every Case)
+
+As of this change, `setAdminClaim`, `setHostRole` and `removeAdminClaim` call
+`authorizeAdmin({ risk: "high", minAssurance: "aal2" })`. A password-only
+(AAL1) session is rejected with `MFA_REQUIRED`, even when the account has no
+enrolled MFA factor. This closes the gap where high-risk role changes ran
+for password-only sessions.
+
+### Enrol MFA (normal path)
+1. Sign in to the admin account.
+2. Enrol a TOTP factor in Supabase Auth (Dashboard → Authentication → MFA).
+3. Complete one sign-in that reaches AAL2.
+4. Only then can role grants/revokes run.
+
+### Break-glass when no admin has AAL2
+1. Use the bootstrap `ADMIN_EMAIL` account. It is checked first in
+   `removeAdminClaim` and cannot be demoted via the API.
+2. If the bootstrap account also lacks MFA, promote a recovery account
+   directly in the Supabase Auth dashboard:
+   - Supabase Dashboard → Authentication → Users → select user →
+     App Metadata → set `{"role":"admin"}`.
+   - This write requires the service-role key / dashboard access, which is
+     the break-glass channel. Record the change in the audit log manually.
+3. Enrol MFA on the recovery account, sign in at AAL2, then use the normal
+   team UI to repair roles.
+4. After recovery, set `ADMIN_REQUIRE_MFA=true` and confirm every admin has
+   a verified factor. Remove any temporary dashboard edits.
+
+### Notes
+- Role changes are still audit-first (`*.requested`), then mutation, then
+  outcome row, with Auth revert + `*.failed` row on error.
+- The bootstrap admin email cannot be revoked via the API (by design).
+- No production admin assignments were changed by this code change.

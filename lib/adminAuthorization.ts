@@ -32,6 +32,12 @@ export interface MfaPolicyInput {
   mfaEnrolled: boolean;
   /** `ADMIN_REQUIRE_MFA` — "true" forces AAL2 for every high-risk action. */
   requireMfaEnv: string | undefined;
+  /**
+   * When true, the action requires AAL2 in every case, even when the
+   * account has no enrolled MFA factor. Used for role grant/revoke, which
+   * must never run for a password-only session.
+   */
+  forceAal2?: boolean;
 }
 
 export interface MfaPolicyDecision {
@@ -49,7 +55,10 @@ export interface MfaPolicyDecision {
  */
 export function evaluateAdminMfaPolicy(input: MfaPolicyInput): MfaPolicyDecision {
   if (input.risk !== "high") return { enforced: false, satisfied: true };
-  const enforced = input.requireMfaEnv === "true" || input.mfaEnrolled;
+  const enforced =
+    input.forceAal2 === true ||
+    input.requireMfaEnv === "true" ||
+    input.mfaEnrolled;
   return { enforced, satisfied: !enforced || input.assuranceLevel === "aal2" };
 }
 
@@ -61,15 +70,18 @@ export function evaluateAdminMfaPolicy(input: MfaPolicyInput): MfaPolicyDecision
  * decisions, hard deletes, money changes and publication.
  */
 export async function authorizeAdmin(
-  options: { risk?: AdminRisk } = {},
+  options: { risk?: AdminRisk; minAssurance?: "aal1" | "aal2" } = {},
 ): Promise<AdminAuthorization> {
   const risk = options.risk ?? "read";
-  const caller = await requireAdmin();
+  const caller = await requireAdmin(
+    options.minAssurance === "aal2" ? { minAssurance: "aal2" } : {},
+  );
   const decision = evaluateAdminMfaPolicy({
     risk,
     assuranceLevel: caller.assuranceLevel,
     mfaEnrolled: caller.mfaEnrolled,
     requireMfaEnv: process.env.ADMIN_REQUIRE_MFA,
+    forceAal2: options.minAssurance === "aal2",
   });
   if (!decision.satisfied) {
     console.warn("[adminAuth] denied high-risk action: multi-factor session required;", {

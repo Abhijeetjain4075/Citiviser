@@ -31,7 +31,6 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
     "axios": "^1.21.0",
-    "cheerio": "1.2.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "dotenv": "^17.4.2",
@@ -88,6 +87,7 @@
       "glob": "14.0.7"
     },
     "css-what": "8.1.0",
+    "parse5": "8.1.1",
     "@babel/core": {
       "semver": "6.3.2"
     },
