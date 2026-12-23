@@ -106,12 +106,12 @@ test.describe("lead submission and booking (seeded Postgres)", () => {
 
     await sql`
       INSERT INTO public.venues (
-        id, property_name, property_type, slug, city, state, country,
+        id, property_name, property_type, listing_type, slug, city, state, country,
         price, min_guest_capacity, max_guest_capacity,
         owner_uid, owner_name, owner_phone, owner_email, host_upi_id,
         status, verified
       ) VALUES (
-        ${VENUE_ID}, ${"E2E Riverside Banquet"}, ${"Banquet Hall"}, ${VENUE_SLUG},
+        ${VENUE_ID}, ${"E2E Riverside Banquet"}, ${"Banquet Hall"}, ${"Venue"}, ${VENUE_SLUG},
         ${"Pune"}, ${"Maharashtra"}, ${"India"},
         ${"150000"}, 50, 500,
         ${HOST.sub}, ${HOST.name ?? "E2E Host"}, ${"9876500001"}, ${HOST.email},
