@@ -3,6 +3,8 @@ import {
   eventEpochForRefund,
   guestCancellationRefundAmount,
   indiaLocalDateTimeToEpoch,
+  isUtrVerificationExpired,
+  UTR_VERIFICATION_WINDOW_HOURS,
 } from "@/lib/bookingPolicy";
 
 describe("India-local booking time policy", () => {
@@ -33,5 +35,26 @@ describe("India-local booking time policy", () => {
 
   it("returns null rather than inventing a refund for invalid stored dates", () => {
     expect(guestCancellationRefundAmount(1_000, "2026-02-30", "TBD", Date.now())).toBeNull();
+  });
+});
+
+describe("UTR verification window", () => {
+  const submitted = new Date("2026-12-01T00:00:00Z");
+  const windowMs = UTR_VERIFICATION_WINDOW_HOURS * 3_600_000;
+
+  it("expires exactly when the verification window ends", () => {
+    expect(isUtrVerificationExpired({ utrSubmittedAt: submitted, eventDate: "2099-01-01" }, submitted.getTime() + windowMs - 1)).toBe(false);
+    expect(isUtrVerificationExpired({ utrSubmittedAt: submitted, eventDate: "2099-01-01" }, submitted.getTime() + windowMs)).toBe(true);
+  });
+
+  it("expires when the event date has started in India time", () => {
+    const eventStart = indiaLocalDateTimeToEpoch("2026-12-02", "00:00")!;
+    expect(isUtrVerificationExpired({ utrSubmittedAt: submitted, eventDate: "2026-12-02" }, eventStart - 1)).toBe(false);
+    expect(isUtrVerificationExpired({ utrSubmittedAt: submitted, eventDate: "2026-12-02" }, eventStart)).toBe(true);
+  });
+
+  it("treats a missing or invalid submission time as expired, never as an eternal hold", () => {
+    expect(isUtrVerificationExpired({ utrSubmittedAt: null, eventDate: "2099-01-01" }, Date.now())).toBe(true);
+    expect(isUtrVerificationExpired({ utrSubmittedAt: "not-a-date", eventDate: "2099-01-01" }, Date.now())).toBe(true);
   });
 });

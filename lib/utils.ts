@@ -78,6 +78,15 @@ export function canonicalUtr(utr: string): string {
   return utr.trim().toUpperCase();
 }
 
+// Client-generated retry key for inquiry creation and guest cancellation.
+// The same key on a retry must return the original result, so it is stored on
+// the row and never derived from mutable business data.
+export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_.:-]{8,100}$/;
+
+export function isValidIdempotencyKey(value: string | null | undefined): value is string {
+  return typeof value === "string" && IDEMPOTENCY_KEY_PATTERN.test(value);
+}
+
 export function calcBookingAmounts(totalAmount: number) {
   // Single source of truth for the split (lib/bookingPolicy.ts) — the same
   // constant submitUTR stores, so the ledger and the helper cannot drift.

@@ -121,6 +121,56 @@ describe.skipIf(!hasDatabase)("schema invariants (real PostgreSQL)", () => {
     expect(code).toBe("23505");
   });
 
+  it("rejects a second active booking for the same venue and date with a different slot", async () => {
+    if (!sql) return;
+    let code: string | undefined;
+    try {
+      await sql`
+        INSERT INTO public.bookings (
+          id, venue_id, venue_name, owner_uid, owner_email, host_upi_id,
+          guest_uid, guest_name, guest_email, guest_phone,
+          event_date, time_slot, guest_count, event_type,
+          total_amount, advance_amount, balance_amount, status
+        ) VALUES (
+          ${BOOKING_2}, ${VENUE_ID}, 'Integration Venue', ${HOST_UID}, 'host@example.test', 'host@upi',
+          ${GUEST_UID}, 'Integration Guest', 'guest@example.test', '9999999999',
+          ${EVENT_DATE}, 'Dinner', 100, 'Wedding',
+          100000, 20000, 80000, 'slot_locked'
+        )
+      `;
+    } catch (err) {
+      code = sqlState(err);
+    }
+
+    expect(code).toBe("23505");
+  });
+
+  it("normalizes UTR case and surrounding spaces before the ledger primary key", async () => {
+    if (!sql) return;
+    const normalized = "ITUTR0000002";
+    await sql`
+      INSERT INTO public.utr_ledger (utr, booking_id, lead_id, guest_uid)
+      VALUES (${`  ${normalized.toLowerCase()}  `}, ${BOOKING_1}, ${LEAD_ID}, ${GUEST_UID})
+    `;
+
+    const stored = await sql<{ utr: string }[]>`
+      SELECT utr FROM public.utr_ledger WHERE utr = ${normalized}
+    `;
+    expect(stored[0]?.utr).toBe(normalized);
+
+    let code: string | undefined;
+    try {
+      await sql`
+        INSERT INTO public.utr_ledger (utr, booking_id, lead_id, guest_uid)
+        VALUES (${normalized}, ${BOOKING_1}, ${LEAD_ID}, ${GUEST_UID})
+      `;
+    } catch (err) {
+      code = sqlState(err);
+    }
+
+    expect(code).toBe("23505");
+  });
+
   it("allows the same slot once the first booking is cancelled", async () => {
     if (!sql) return;
     // The uniqueness index is partial on active statuses, so a cancelled row

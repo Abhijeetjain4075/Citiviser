@@ -13,6 +13,7 @@ import {
   boolean,
   numeric,
   index,
+  uniqueIndex,
   pgEnum,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -54,6 +55,8 @@ export const leads = pgTable(
     // Status
     status:      leadStatusEnum("status").notNull().default("new"),
     expiresAt:   timestamp("expires_at", { withTimezone: true }),
+    // Client retry key: a repeated inquiry submit returns the original lead.
+    idempotencyKey: text("idempotency_key"),
 
     // Audit
     createdAt:   timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -70,6 +73,10 @@ export const leads = pgTable(
     adminQueueIdx: index("leads_admin_queue_idx")
       .on(t.createdAt.desc(), t.id.desc())
       .where(sql`${t.deletedAt} IS NULL`),
+    // 0020: one inquiry per client retry key.
+    idempotencyKeyUnique: uniqueIndex("leads_idempotency_key_unique")
+      .on(t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} IS NOT NULL`),
   })
 );
 
@@ -128,6 +135,11 @@ export const bookings = pgTable(
 
     // Status
     status:     bookingStatusEnum("status").notNull().default("slot_locked"),
+    cancelledBy: text("cancelled_by"),            // host | guest | admin | system
+    cancelIdempotencyKey: text("cancel_idempotency_key"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    refundAmount: numeric("refund_amount", { precision: 12, scale: 2 }),
+    refundedAt:  timestamp("refunded_at", { withTimezone: true }),
 
     // Audit
     createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -140,6 +152,17 @@ export const bookings = pgTable(
     guestIdx:    index("bookings_guest_idx").on(t.guestUid, t.status, t.eventDate.desc()),
     conflictIdx: index("bookings_conflict_idx").on(t.venueId, t.eventDate, t.status),
     leadIdx:     index("bookings_lead_idx").on(t.leadId).where(sql`${t.leadId} IS NOT NULL`),
+    // 0019: one active booking per venue/date, and one active booking per lead.
+    activeDateUnique: uniqueIndex("bookings_active_date_unique")
+      .on(t.venueId, t.eventDate)
+      .where(sql`${t.status} IN ('slot_locked', 'utr_submitted', 'confirmed') AND ${t.deletedAt} IS NULL`),
+    activeLeadUnique: uniqueIndex("bookings_active_lead_unique")
+      .on(t.leadId)
+      .where(sql`${t.leadId} IS NOT NULL AND ${t.status} IN ('slot_locked', 'utr_submitted', 'confirmed') AND ${t.deletedAt} IS NULL`),
+    // 0020: candidate scan for the verification-timeout sweep.
+    unverifiedSweepIdx: index("bookings_unverified_sweep_idx")
+      .on(t.utrSubmittedAt)
+      .where(sql`${t.status} = 'utr_submitted' AND ${t.deletedAt} IS NULL`),
   })
 );
 

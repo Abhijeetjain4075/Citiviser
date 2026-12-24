@@ -8,7 +8,7 @@
 // to Postgres — no client auth required. Venue context is fetched from the
 // public /api/venues/[id] endpoint (safe projected fields only).
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Calendar, Users, ArrowRight, ShieldCheck, Loader2, MapPin, User, PartyPopper, Music, Wine, UtensilsCrossed, BadgeCheck } from "lucide-react";
@@ -43,6 +43,8 @@ export default function InquiryPage() {
   const [guestCount, setGuestCount] = useState<number | "">("");
   const [eventType, setEventType]   = useState("Wedding");
   const [message, setMessage]       = useState("");
+  // Stable per-attempt retry key: a double submit must not create two inquiries.
+  const idempotencyKeyRef = useRef<string | null>(null);
   const [djRequired, setDjRequired]           = useState(false);
   const [alcoholServed, setAlcoholServed]     = useState(false);
   const [outsideCatering, setOutsideCatering] = useState(false);
@@ -90,6 +92,7 @@ export default function InquiryPage() {
       outsideCatering && "Outside catering planned",
     ].filter(Boolean).join("; ");
 
+    idempotencyKeyRef.current ??= crypto.randomUUID();
     const result = await submitLead({
       venueId,
       guestName,
@@ -98,6 +101,7 @@ export default function InquiryPage() {
       guestCount: Number(guestCount),
       eventType,
       message: [extras, message].filter(Boolean).join(" — ") || undefined,
+      idempotencyKey: idempotencyKeyRef.current,
     });
 
     if (result.success) {

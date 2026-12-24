@@ -9,6 +9,12 @@
  */
 export const PLATFORM_ADVANCE_PERCENTAGE = 20;
 
+/** A host quote is payable for this long. Used by submitQuote and the sweep. */
+export const QUOTE_WINDOW_HOURS = 48;
+
+/** A host must confirm or reject a submitted UTR inside this window. */
+export const UTR_VERIFICATION_WINDOW_HOURS = 48;
+
 const INDIA_OFFSET_MINUTES = 5 * 60 + 30;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -40,6 +46,29 @@ export function indiaLocalDateTimeToEpoch(date: string, time = "00:00"): number 
 export function eventEpochForRefund(eventDate: string, timeSlot: string | null | undefined): number | null {
   const time = timeSlot && /^([01]\d|2[0-3]):([0-5]\d)$/.test(timeSlot) ? timeSlot : "23:59";
   return indiaLocalDateTimeToEpoch(eventDate, time);
+}
+
+/**
+ * True when a submitted UTR must no longer hold the venue date.
+ *
+ * Two clocks apply and the earlier one wins:
+ *   • the fixed verification window from submission, and
+ *   • the start of the event date in India time (a host cannot verify a
+ *     transfer for an event that already began).
+ * A missing or invalid submission time counts as expired: an unparseable row
+ * must not block a date forever.
+ */
+export function isUtrVerificationExpired(
+  input: { utrSubmittedAt: Date | string | null | undefined; eventDate: string },
+  nowMs: number,
+): boolean {
+  if (!Number.isFinite(nowMs)) return false;
+  const eventStartMs = indiaLocalDateTimeToEpoch(input.eventDate, "00:00");
+  if (eventStartMs !== null && nowMs >= eventStartMs) return true;
+  if (!input.utrSubmittedAt) return true;
+  const submittedMs = new Date(input.utrSubmittedAt).getTime();
+  if (!Number.isFinite(submittedMs)) return true;
+  return nowMs >= submittedMs + UTR_VERIFICATION_WINDOW_HOURS * HOUR_MS;
 }
 
 /**

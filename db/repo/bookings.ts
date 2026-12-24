@@ -5,7 +5,7 @@ import { getDb, dbAtomic } from "../client";
 import { bookings, leads, venues, pipelineSaves, utrLedger } from "../schema";
 import { generateId } from "@/lib/id";
 import { calcBookingAmounts } from "@/lib/utils";
-import { PLATFORM_ADVANCE_PERCENTAGE } from "@/lib/bookingPolicy";
+import { PLATFORM_ADVANCE_PERCENTAGE, eventEpochForRefund } from "@/lib/bookingPolicy";
 import {
   assertAdminBookingTransition,
   canEditBookingAmount,
@@ -671,4 +671,214 @@ export async function hardDeleteBooking(
 export async function hardDeleteLead(id: string) {
   const db = getDb();
   await db.delete(leads).where(eq(leads.id, id));
+}
+
+// ────────────────────────────────────────────────────────────────────────
+// Lifecycle completion (0020)
+// ────────────────────────────────────────────────────────────────────────
+
+type BookingTx = Parameters<Parameters<typeof dbAtomic>[0]>[0];
+
+/**
+ * Lock the booking graph in the project-wide parent-first order:
+ * venue → lead (when present) → booking. Every lifecycle write below uses it.
+ */
+async function lockBookingGraph(tx: BookingTx, bookingId: string) {
+  const pointerRows = await tx
+    .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+    .from(bookings)
+    .where(eq(bookings.id, bookingId))
+    .limit(1);
+  if (pointerRows.length === 0) throw new BookingPolicyError("Booking not found.");
+  const pointer = pointerRows[0];
+
+  const venueRows = await tx
+    .select()
+    .from(venues)
+    .where(eq(venues.id, pointer.venueId))
+    .limit(1)
+    .for("update");
+  if (venueRows.length === 0) throw new BookingPolicyError("Booking venue not found.");
+
+  if (pointer.leadId) {
+    const leadRows = await tx
+      .select({ id: leads.id })
+      .from(leads)
+      .where(eq(leads.id, pointer.leadId))
+      .limit(1)
+      .for("update");
+    if (leadRows.length === 0) throw new BookingPolicyError("Booking inquiry not found.");
+  }
+
+  const rows = await tx
+    .select()
+    .from(bookings)
+    .where(eq(bookings.id, bookingId))
+    .limit(1)
+    .for("update");
+  const booking = rows[0];
+  if (!booking || booking.deletedAt) throw new BookingPolicyError("Booking not found.");
+  if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+    throw new BookingPolicyError("Booking changed during this request. Please retry.");
+  }
+  return { booking, venue: venueRows[0] };
+}
+
+/**
+ * Mark a confirmed, host-verified booking as `completed` after the event has
+ * ended in India time. Repeating the call returns success without a second
+ * write, so a lost response is safe to retry. The date is released because
+ * `completed` is not in the active-booking uniqueness predicate.
+ */
+export async function completeBooking(
+  bookingId: string,
+  options: { actor?: AuditActor; reason?: string } = {},
+) {
+  return dbAtomic(async (tx) => {
+    const { booking } = await lockBookingGraph(tx, bookingId);
+    if (booking.status === "completed") return { booking, idempotent: true as const };
+    if (booking.status !== "confirmed") {
+      throw new BookingPolicyError("Only a confirmed booking can be completed.");
+    }
+    if (booking.utrVerified !== true) {
+      throw new BookingPolicyError("A booking can be completed only after the host verified the payment.");
+    }
+    const eventEndMs = eventEpochForRefund(booking.eventDate, booking.timeSlot);
+    if (eventEndMs === null) {
+      throw new BookingPolicyError("The event date could not be validated.");
+    }
+    const now = new Date();
+    if (now.getTime() < eventEndMs) {
+      throw new BookingPolicyError("The event has not ended yet.");
+    }
+
+    await tx.update(bookings)
+      .set({ status: "completed", completedAt: now, updatedAt: now })
+      .where(eq(bookings.id, bookingId));
+
+    await auditTx(tx, {
+      actor: options.actor ?? {},
+      action: "booking.complete",
+      target: { type: "booking", id: bookingId },
+      metadata: { reason: options.reason ?? "Event ended", eventDate: booking.eventDate },
+    });
+
+    return { booking, idempotent: false as const };
+  });
+}
+
+/**
+ * Record an off-platform refund on a booking the guest cancelled after the host
+ * verified the payment. Citiviser does not move money; this is the auditable
+ * record that the host settled the refund. A retry with the same amount is a
+ * no-op success.
+ */
+export async function recordBookingRefund(
+  bookingId: string,
+  amount: number,
+  options: { actor?: AuditActor; reason?: string } = {},
+) {
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new BookingPolicyError("Refund amount must be zero or a positive number.");
+  }
+  if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) {
+    throw new BookingPolicyError("Refund amount can have at most two decimal places.");
+  }
+  const reason = String(options.reason ?? "").trim();
+  if (reason.length < 3) {
+    throw new BookingPolicyError("A reason is required to record a refund.");
+  }
+
+  return dbAtomic(async (tx) => {
+    const { booking } = await lockBookingGraph(tx, bookingId);
+    if (booking.status === "refunded") {
+      if (Number(booking.refundAmount) === amount) return { booking, idempotent: true as const };
+      throw new BookingPolicyError("A different refund amount is already recorded for this booking.");
+    }
+    if (booking.status !== "cancelled") {
+      throw new BookingPolicyError("Only a cancelled booking can be marked refunded.");
+    }
+    if (booking.utrVerified !== true) {
+      throw new BookingPolicyError("A refund can only be recorded after the host verified the payment.");
+    }
+    if (amount > Number(booking.totalAmount) + 0.005) {
+      throw new BookingPolicyError("A refund cannot exceed the booking total.");
+    }
+
+    const now = new Date();
+    await tx.update(bookings)
+      .set({ status: "refunded", refundAmount: amount.toFixed(2), refundedAt: now, updatedAt: now })
+      .where(eq(bookings.id, bookingId));
+
+    await auditTx(tx, {
+      actor: options.actor ?? {},
+      action: "booking.admin.refund",
+      target: { type: "booking", id: bookingId },
+      metadata: { reason, amount, previousRefundAmount: booking.refundAmount },
+    });
+
+    return { booking, idempotent: false as const };
+  });
+}
+
+/**
+ * Transfer an active booking to the venue's current owner after a claim changed
+ * `venues.owner_uid`. Confirmation and rejection fail closed on that mismatch,
+ * so support needs one auditable action: it copies the live owner and UPI
+ * destination onto the booking and moves the inquiry owner with it.
+ */
+export async function reassignBookingOwner(
+  bookingId: string,
+  options: { actor?: AuditActor; reason?: string } = {},
+) {
+  const reason = String(options.reason ?? "").trim();
+  if (reason.length < 3) {
+    throw new BookingPolicyError("A reason is required to reassign a booking.");
+  }
+
+  return dbAtomic(async (tx) => {
+    const { booking, venue } = await lockBookingGraph(tx, bookingId);
+    if (!["utr_submitted", "confirmed"].includes(booking.status)) {
+      throw new BookingPolicyError("Only an active booking with submitted payment can be reassigned.");
+    }
+    if (!venue.ownerUid) {
+      throw new BookingPolicyError("The venue has no verified owner to reassign this booking to.");
+    }
+    if (venue.ownerUid === booking.ownerUid) {
+      throw new BookingPolicyError("The venue owner has not changed.");
+    }
+    if (!venue.hostUpiId) {
+      throw new BookingPolicyError("The current venue owner has no UPI destination on file.");
+    }
+
+    const now = new Date();
+    await tx.update(bookings)
+      .set({
+        ownerUid: venue.ownerUid,
+        ownerEmail: venue.ownerEmail ?? "",
+        hostName: venue.ownerName,
+        hostPhone: venue.ownerPhone,
+        hostUpiId: venue.hostUpiId,
+        updatedAt: now,
+      })
+      .where(eq(bookings.id, bookingId));
+
+    if (booking.leadId) {
+      await tx.update(leads).set({ ownerUid: venue.ownerUid, updatedAt: now }).where(eq(leads.id, booking.leadId));
+    }
+
+    await auditTx(tx, {
+      actor: options.actor ?? {},
+      action: "booking.admin.reassign_owner",
+      target: { type: "booking", id: bookingId },
+      metadata: {
+        reason,
+        previousOwnerUid: booking.ownerUid,
+        newOwnerUid: venue.ownerUid,
+        paymentEvidenceKept: booking.utrVerified === true,
+      },
+    });
+
+    return { booking, idempotent: false as const };
+  });
 }

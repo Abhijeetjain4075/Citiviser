@@ -109,6 +109,39 @@ describe("submitQuote approved ownership gate and lock ordering", () => {
     expect(tx.update).not.toHaveBeenCalled();
   });
 
+  it("returns success for a duplicate retry with identical quote terms", async () => {
+    const { tx } = setup(venue, {
+      ...lead,
+      status: "quoted",
+      hostQuoteAmount: "50000.00",
+      hostQuote: "Package includes hall and seating.",
+      timeSlot: null,
+    });
+
+    const result = await submitQuote(makeForm());
+
+    expect(result).toEqual({ success: true });
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(mocks.auditTx).not.toHaveBeenCalled();
+    expect(mocks.dispatchNotification).not.toHaveBeenCalled();
+  });
+
+  it("rejects a changed quote while the guest can still pay the original", async () => {
+    const { tx } = setup(venue, {
+      ...lead,
+      status: "quoted",
+      hostQuoteAmount: "50000.00",
+      hostQuote: "Old terms",
+      timeSlot: null,
+    });
+
+    const result = await submitQuote(makeForm());
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/already been sent/i);
+    expect(tx.update).not.toHaveBeenCalled();
+  });
+
   it("rejects a lead whose venue pointer changes after the preview read", async () => {
     const { tx } = setup(venue, { ...lead, venueId: "another-venue" });
 

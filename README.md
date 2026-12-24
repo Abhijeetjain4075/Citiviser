@@ -316,7 +316,7 @@ Copy `.env.example` to `.env.local` and fill in the values.
 1. **One source of truth**: Supabase Postgres owns all application data; Supabase Auth owns identity. There is no second database.
 2. **Identity is never client-authoritative**: every privileged operation derives the actor from the verified session (`requireAuth()` → verified HS256 JWT). Client-supplied UIDs are treated as untrusted data at most.
 3. **Server-side authorization**: ownership and role checks run server-side on every mutation; page-level gating is UX only.
-4. **Database-enforced invariants**: double-booking is prevented by a partial unique index (`bookings_active_slot_unique`), not just app checks; UTR ledger rows are immutable — a submitted UTR is burned forever.
+4. **Database-enforced invariants**: double-booking is prevented by a partial unique index (`bookings_active_date_unique`), not just app checks; one active booking is allowed per lead; UTR ledger rows are immutable and normalized to upper case — a submitted UTR is burned forever. A daily sweep expires stale quotes and releases a date when the host misses the 48-hour verification window; guest cancellation and inquiry creation accept a retry key, so a lost response is safe to repeat.
 5. **Zero commission, always**: `platformFee = 0` in every booking row; guests pay hosts directly via UPI; the host manually verifies each payment.
 
 ---

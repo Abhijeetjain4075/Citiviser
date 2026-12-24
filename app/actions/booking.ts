@@ -15,11 +15,12 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { dbAtomic } from "@/db/client";
+import { dbAtomic, getDb } from "@/db/client";
 import { venues, leads, bookings, utrLedger } from "@/db/schema";
+import { completeBooking as completeBookingRecord } from "@/db/repo/bookings";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { generateId } from "@/lib/id";
-import { isValidUTR, canonicalUtr } from "@/lib/utils";
+import { isValidUTR, canonicalUtr, IDEMPOTENCY_KEY_PATTERN } from "@/lib/utils";
 import { requireAuth } from "@/lib/auth";
 import type { ActionResult } from "@/types";
 import { auditTx } from "@/lib/audit";
@@ -27,8 +28,10 @@ import {
   indiaLocalDateTimeToEpoch,
   guestCancellationRefundAmount,
   PLATFORM_ADVANCE_PERCENTAGE,
+  QUOTE_WINDOW_HOURS,
 } from "@/lib/bookingPolicy";
 import { ActionError, toActionError } from "@/lib/actionErrors";
+import { BookingPolicyError } from "@/lib/bookingStateMachine";
 
 // ── 1. SCHEMA VALIDATION ─────────────────────────────────────────────────────
 // BookingSchema was the direct-create booking contract; the direct-create
@@ -125,7 +128,28 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         throw new ActionError("Venue does not match this inquiry.");
       }
       if (lead.guestUid !== caller.uid) throw new ActionError("Unauthorised action.");
-      if (!["quoted"].includes(lead.status)) {
+
+      // Idempotent retry: a lost response must not make a committed payment
+      // submission look failed, and it must not create a second booking. The
+      // lead lock serialises retries for the same inquiry; the UTR ledger is
+      // still the global replay guard for every other inquiry.
+      if (lead.status !== "quoted") {
+        if (["pending_utr", "accepted", "paid"].includes(lead.status)) {
+          const existingRows = await tx
+            .select()
+            .from(bookings)
+            .where(and(
+              eq(bookings.leadId, leadId),
+              eq(bookings.guestUid, caller.uid),
+              eq(bookings.utr, utr),
+              isNull(bookings.deletedAt),
+            ))
+            .limit(1);
+          const existing = existingRows[0];
+          if (existing && ["utr_submitted", "confirmed", "completed"].includes(existing.status)) {
+            return { expired: false as const, idempotent: true as const };
+          }
+        }
         throw new ActionError("This inquiry is no longer accepting payments. Please raise a new request.");
       }
       if (!lead.hostQuoteAmount || Number(lead.hostQuoteAmount) <= 0) {
@@ -243,6 +267,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
 
       return {
         expired: false as const,
+        idempotent: false as const,
         bookingId,
         ownerUid:  venue.ownerUid ?? "",
         guestUid:  caller.uid,
@@ -255,6 +280,14 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
 
     if (result.expired) {
       return { success: false, error: "This inquiry has expired. Please submit a new request." };
+    }
+
+    // A retry that found the committed booking returns the same success result
+    // without sending a second notification.
+    if (result.idempotent) {
+      revalidatePath("/guest");
+      revalidatePath("/host/bookings");
+      return { success: true };
     }
 
     // H. Notify both parties (post-commit, best-effort)
@@ -281,6 +314,13 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
     revalidatePath("/host/bookings");
     return { success: true };
   } catch (e: unknown) {
+    const code = (e as { code?: unknown; cause?: { code?: unknown } } | null)?.code
+      ?? (e as { cause?: { code?: unknown } } | null)?.cause?.code;
+    if (code === "23505") {
+      // A concurrent winner committed first. Do not expose the constraint
+      // name, but tell the guest what to do next.
+      return { success: false, error: "This slot or UTR was already used. Refresh the page and try again." };
+    }
     return { success: false, error: toActionError(e, "UTR submission failed.", "booking.submitUTR") };
   }
 }
@@ -320,12 +360,13 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       const pointer = pointerRows[0];
 
       const venueRows = await tx
-        .select({ id: venues.id })
+        .select({ id: venues.id, ownerUid: venues.ownerUid })
         .from(venues)
         .where(eq(venues.id, pointer.venueId))
         .limit(1)
         .for("update");
       if (venueRows.length === 0) throw new ActionError("Booking venue not found.");
+      const venue = venueRows[0];
 
       if (pointer.leadId) {
         const leadLockRows = await tx
@@ -352,6 +393,16 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       if (booking.ownerUid !== caller.uid) {
         throw new ActionError("Unauthorized. You do not own this venue's booking.");
       }
+      if (venue.ownerUid !== booking.ownerUid) {
+        throw new ActionError("Venue ownership changed after payment was submitted. Contact support before rejecting.");
+      }
+      if (
+        booking.status === "cancelled"
+        && booking.cancelledBy === "host"
+        && booking.utrRejectedReason === `Host rejected: ${reason}`
+      ) {
+        return { idempotent: true as const };
+      }
       if (booking.status !== "utr_submitted") {
         throw new ActionError(`Cannot reject a booking in "${booking.status}" state.`);
       }
@@ -359,6 +410,7 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       const now = new Date();
       await tx.update(bookings).set({
         status:            "cancelled",
+        cancelledBy:       "host",
         utrRejectedReason: `Host rejected: ${reason}`,
         utrVerified:       false,
         updatedAt:         now,
@@ -378,10 +430,12 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       }
 
       if (booking.leadId) {
-        // Rejected UTR returns lead to quoted (guest resubmits UTR on same quote),
-        // not new (which would lose the price and confuse the tracker).
+        // Rejected UTR returns the lead to quoted so the guest can submit a new
+        // reference. The old expiry may have elapsed during host review, so the
+        // quote gets a fresh window; otherwise the guest could never pay again.
         await tx.update(leads).set({
           status:    "quoted",
+          expiresAt: new Date(now.getTime() + QUOTE_WINDOW_HOURS * 60 * 60 * 1000),
           updatedAt: now,
         }).where(eq(leads.id, booking.leadId));
       }
@@ -394,6 +448,7 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       });
 
       return {
+        idempotent: false as const,
         ownerUid:   booking.ownerUid,
         guestUid:   booking.guestUid,
         venueName:  booking.venueName,
@@ -401,6 +456,12 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
         eventDate:  booking.eventDate,
       };
     });
+
+    if (result.idempotent) {
+      revalidatePath("/host/bookings");
+      revalidatePath("/guest");
+      return { success: true };
+    }
 
     try {
       await dispatchNotification({
@@ -422,6 +483,14 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
 }
 
 // ── 6. CANCEL BOOKING (guest side) ───────────────────────────────────────────
+const CancelSchema = z.object({
+  bookingId: z.string().trim().min(1, "Booking ID is required"),
+  reason: z.string().trim().max(300).optional(),
+  // Client-generated retry key: the same key replays the original result
+  // instead of failing with "already cancelled" after a lost response.
+  idempotencyKey: z.string().trim().regex(IDEMPOTENCY_KEY_PATTERN, "Missing or invalid cancellation key."),
+});
+
 export async function cancelBooking(formData: FormData): Promise<ActionResult<{ refundAmount: number; paymentVerified: boolean; payee: string | null; note: string }>> {
   let caller;
   try {
@@ -430,9 +499,15 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
     return { success: false, error: toActionError(err, "Please sign in.", "booking.auth") };
   }
 
-  const bookingId = formData.get("bookingId")?.toString() || "";
-  const reason    = (formData.get("reason")?.toString() || "Cancelled by guest").slice(0, 300);
-  if (!bookingId) return { success: false, error: "Missing required fields." };
+  const parsed = CancelSchema.safeParse({
+    bookingId: formData.get("bookingId")?.toString() ?? "",
+    reason: formData.get("reason")?.toString() || undefined,
+    idempotencyKey: formData.get("idempotencyKey")?.toString() ?? "",
+  });
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+  const bookingId = parsed.data.bookingId;
+  const reason = parsed.data.reason || "Cancelled by guest";
+  const idempotencyKey = parsed.data.idempotencyKey;
 
   try {
     const result = await dbAtomic(async (tx) => {
@@ -478,7 +553,19 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
       }
 
       if (booking.guestUid !== caller.uid) throw new ActionError("Unauthorised action.");
-      if (["completed", "cancelled", "refunded"].includes(booking.status)) {
+
+      // Idempotent replay: the first call committed the cancellation and its
+      // refund quote. A retry with the same key must return that result, not
+      // fail. A different key on a dead booking is a genuine second action.
+      if (booking.status === "cancelled" || booking.status === "refunded") {
+        if (booking.cancelledBy === "guest" && booking.cancelIdempotencyKey === idempotencyKey) {
+          return {
+            idempotent: true as const,
+            booking,
+            refundAmount: Number(booking.refundAmount ?? 0),
+            paymentVerified: booking.utrVerified === true,
+          };
+        }
         throw new ActionError("Cannot cancel a booking in this state.");
       }
 
@@ -494,9 +581,12 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
 
       const now = new Date();
       await tx.update(bookings).set({
-        status:            "cancelled",
-        utrRejectedReason: reason, // reuse field for cancellation reason
-        updatedAt:         now,
+        status:               "cancelled",
+        cancelledBy:          "guest",
+        cancelIdempotencyKey: idempotencyKey,
+        refundAmount:         refundAmount.toFixed(2),
+        utrRejectedReason:    reason, // reuse field for cancellation reason
+        updatedAt:            now,
       }).where(eq(bookings.id, bookingId));
 
       // Burn any submitted UTR — the booking is dead, the UTR must not be
@@ -524,23 +614,41 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
         metadata: { reason, paymentVerified, refundAmount },
       });
 
-      return { ...booking, refundAmount, paymentVerified };
+      return {
+        idempotent: false as const,
+        booking,
+        refundAmount,
+        paymentVerified,
+      };
     });
+
+    const data = {
+      refundAmount: result.refundAmount,
+      paymentVerified: result.paymentVerified,
+      payee: result.booking.hostPhone,
+      note: "Any policy refund is settled off-platform by the host. Citiviser does not send or verify the refund.",
+    };
+
+    if (result.idempotent) {
+      revalidatePath("/guest");
+      revalidatePath("/host/bookings");
+      return { success: true, data };
+    }
 
     try {
       await Promise.all([
         dispatchNotification({
-          uid:     result.ownerUid,
+          uid:     result.booking.ownerUid,
           type:    "booking_cancelled",
           title:   "Booking cancelled",
-          message: `${result.guestName} cancelled their booking at ${result.venueName}.`,
+          message: `${result.booking.guestName} cancelled their booking at ${result.booking.venueName}.`,
           link:    "/host/bookings",
         }),
         dispatchNotification({
-          uid:     result.guestUid,
+          uid:     result.booking.guestUid,
           type:    "booking_cancelled",
           title:   "Booking cancelled",
-          message: `Your booking at ${result.venueName} was cancelled successfully.`,
+          message: `Your booking at ${result.booking.venueName} was cancelled successfully.`,
           link:    "/guest",
         }),
       ]);
@@ -548,7 +656,7 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
 
     revalidatePath("/guest");
     revalidatePath("/host/bookings");
-    return { success: true, data: { refundAmount: result.refundAmount, paymentVerified: result.paymentVerified, payee: result.hostPhone, note: "Any policy refund is settled off-platform by the host. Citiviser does not send or verify the refund." } };
+    return { success: true, data };
   } catch (e: unknown) {
     return { success: false, error: toActionError(e, "Cancellation failed.", "booking.cancel") };
   }
@@ -586,12 +694,13 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
       const pointer = pointerRows[0];
 
       const venueRows = await tx
-        .select({ id: venues.id })
+        .select({ id: venues.id, ownerUid: venues.ownerUid })
         .from(venues)
         .where(eq(venues.id, pointer.venueId))
         .limit(1)
         .for("update");
       if (venueRows.length === 0) throw new ActionError("Booking venue not found.");
+      const venue = venueRows[0];
 
       if (pointer.leadId) {
         const leadLockRows = await tx
@@ -617,6 +726,15 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
 
       if (booking.ownerUid !== caller.uid) {
         throw new ActionError("Unauthorized. You do not own this venue's booking.");
+      }
+      // The booking stores the UPI destination at submission time. If a claim
+      // changed the live owner, neither party can safely verify that transfer
+      // against the other party's bank statement. Fail closed.
+      if (venue.ownerUid !== booking.ownerUid) {
+        throw new ActionError("Venue ownership changed after payment was submitted. Contact support before confirming.");
+      }
+      if (booking.status === "confirmed" && booking.utrVerified) {
+        return { ...booking, idempotent: true as const };
       }
       if (booking.status !== "utr_submitted") {
         throw new ActionError(`Cannot confirm a booking in "${booking.status}" state.`);
@@ -644,8 +762,16 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
         action: "booking.confirm",
         target: { type: "booking", id: bookingId },
       });
-      return booking;
+      return { ...booking, idempotent: false as const };
     });
+
+    // A network retry after a committed confirmation returns success without
+    // a second audit row or notification.
+    if (result.idempotent) {
+      revalidatePath("/host/bookings");
+      revalidatePath("/guest");
+      return { success: true };
+    }
 
     try {
       await dispatchNotification({
@@ -792,12 +918,25 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       if (venue.ownerUid !== caller.uid) {
         throw new ActionError("Unauthorized. This inquiry is not for your venue.");
       }
+      if (lead.status === "quoted") {
+        // A retry with the same commercial terms is the same write. Returning
+        // success keeps a lost response from forcing the host to guess, and it
+        // does not extend the original 48-hour quote expiry.
+        const sameAmount = Number(lead.hostQuoteAmount) === data.hostQuoteAmount;
+        const nextTimeSlot = data.timeSlot ?? lead.timeSlot ?? null;
+        const sameTimeSlot = (lead.timeSlot ?? null) === nextTimeSlot;
+        const sameNote = (data.hostQuote ?? null) === (lead.hostQuote ?? null);
+        if (sameAmount && sameTimeSlot && sameNote) {
+          return { guestUid: lead.guestUid, venueId: lead.venueId, idempotent: true as const };
+        }
+        throw new ActionError("A quote has already been sent for this inquiry. It cannot be changed while the guest can pay it.");
+      }
       if (!["new", "pinged"].includes(lead.status)) {
         throw new ActionError(`Cannot quote a lead in "${lead.status}" state.`);
       }
 
       const now = new Date();
-      const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+      const expiresAt = new Date(now.getTime() + QUOTE_WINDOW_HOURS * 60 * 60 * 1000);
       await tx.update(leads).set({
         status: "quoted",
         hostQuote: data.hostQuote ?? null,
@@ -815,8 +954,13 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
         metadata: { amount: String(data.hostQuoteAmount), venueId: venue.id },
       });
 
-      return { guestUid: lead.guestUid, venueId: lead.venueId };
+      return { guestUid: lead.guestUid, venueId: lead.venueId, idempotent: false as const };
     });
+
+    if (result.idempotent) {
+      revalidatePath("/host/bookings");
+      return { success: true };
+    }
 
     if (result.guestUid) {
       try {
@@ -837,5 +981,64 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
   } catch (error: unknown) {
     console.error("[booking] quote submission failed:", error instanceof Error ? error.name : "UnknownError");
     return { success: false, error: toActionError(error, "Failed to submit quote. Please retry.", "booking.quote") };
+  }
+}
+
+// ── 10. COMPLETE BOOKING (guest or admin) ────────────────────────────────────
+// `completed` needs a writer that does not invent money facts. Only the guest
+// who owns a confirmed, host-verified booking may close it, and only after the
+// event has ended in India time. An administrator may do the same. A retry is
+// a no-op success.
+const CompleteSchema = z.object({
+  bookingId: z.string().trim().min(1, "Booking ID is required"),
+});
+
+export async function completeBooking(formData: FormData): Promise<ActionResult> {
+  let caller;
+  try {
+    caller = await requireAuth();
+  } catch (err: unknown) {
+    return { success: false, error: toActionError(err, "Please sign in.", "booking.auth") };
+  }
+
+  const parsed = CompleteSchema.safeParse({ bookingId: formData.get("bookingId")?.toString() ?? "" });
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+  const { bookingId } = parsed.data;
+
+  try {
+    const rows = await getDb()
+      .select({ guestUid: bookings.guestUid })
+      .from(bookings)
+      .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+      .limit(1);
+    if (rows.length === 0) return { success: false, error: "Booking not found." };
+    if (rows[0].guestUid !== caller.uid && !caller.isAdmin) {
+      return { success: false, error: "Unauthorised action." };
+    }
+
+    const result = await completeBookingRecord(bookingId, {
+      actor: { uid: caller.uid, email: caller.email ?? undefined },
+      reason: caller.isAdmin ? "Completed by administrator" : "Event ended",
+    });
+
+    if (!result.idempotent) {
+      try {
+        await dispatchNotification({
+          uid:     result.booking.ownerUid,
+          type:    "booking_confirmed",
+          title:   "Booking completed",
+          message: `The booking for ${result.booking.venueName} on ${result.booking.eventDate} is closed. The date is free again.`,
+          link:    "/host/bookings",
+        });
+      } catch (err: unknown) { console.error("Notification failed:", err); }
+    }
+
+    revalidatePath("/guest");
+    revalidatePath("/host/bookings");
+    revalidatePath("/admin");
+    return { success: true };
+  } catch (e: unknown) {
+    if (e instanceof BookingPolicyError) return { success: false, error: e.message };
+    return { success: false, error: toActionError(e, "Could not complete this booking.", "booking.complete") };
   }
 }

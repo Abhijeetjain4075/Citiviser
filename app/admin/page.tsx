@@ -22,7 +22,14 @@ import { getDb, dbAtomic } from "@/db/client";
 import { venues, bookings, blogs } from "@/db/schema";
 import { createBlog, hardDeleteBlog } from "@/db/repo/blogs";
 import { hardDeleteVenue } from "@/db/repo/venues";
-import { updateBookingStatus, updateBookingAmount, hardDeleteBooking } from "@/db/repo/bookings";
+import {
+  updateBookingStatus,
+  updateBookingAmount,
+  hardDeleteBooking,
+  completeBooking,
+  recordBookingRefund,
+  reassignBookingOwner,
+} from "@/db/repo/bookings";
 import { auditTx, auditMandatory } from "@/lib/audit";
 import { BookingPolicyError } from "@/lib/bookingStateMachine";
 import { uploadToCloudinarySignedServer } from "@/lib/cloudinaryServer";
@@ -389,7 +396,9 @@ async function deleteBlog(formData: FormData) {
   revalidatePath("/admin"); revalidatePath("/blog"); revalidatePath("/");
 }
 
-const BOOKING_STATUSES = ["slot_locked", "utr_submitted", "confirmed", "completed", "cancelled", "refunded"] as const;
+// Administrators may cancel an active booking here. Completion and refunds
+// have their own guarded forms, so this list stays deliberately narrow.
+const BOOKING_STATUSES = ["cancelled"] as const;
 
 async function setBookingStatus(formData: FormData) {
   "use server"; const admin = await verifySuperAdmin("moderate");
@@ -449,6 +458,70 @@ async function deleteBooking(formData: FormData) {
   }
   revalidatePath("/admin");
   revalidatePath("/");
+}
+
+// Records an off-platform refund after a guest cancelled a paid booking. The
+// money moves directly between the parties; Citiviser records the fact.
+async function recordRefund(formData: FormData) {
+  "use server"; const admin = await verifySuperAdmin("high");
+  const bookingId = String(formData.get("bookingId") ?? "");
+  const amount = Number(formData.get("amount"));
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!bookingId) throw new AdminInputError("Missing booking.");
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new AdminInputError("Refund amount must be zero or more.");
+  }
+  try {
+    await recordBookingRefund(bookingId, amount, {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason,
+    });
+  } catch (err: unknown) {
+    console.error("[admin:recordRefund]", err);
+    if (err instanceof BookingPolicyError) throw err;
+    throw new Error("Refund recording failed.");
+  }
+  revalidatePath("/admin");
+  revalidatePath("/guest");
+}
+
+// Moves an active booking to the venue's current owner after a claim changed
+// ownership. Guest and host confirmation fail closed until this runs.
+async function reassignOwner(formData: FormData) {
+  "use server"; const admin = await verifySuperAdmin("high");
+  const bookingId = String(formData.get("bookingId") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!bookingId) throw new AdminInputError("Missing booking.");
+  try {
+    await reassignBookingOwner(bookingId, {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason,
+    });
+  } catch (err: unknown) {
+    console.error("[admin:reassignOwner]", err);
+    if (err instanceof BookingPolicyError) throw err;
+    throw new Error("Booking reassignment failed.");
+  }
+  revalidatePath("/admin");
+  revalidatePath("/host/bookings");
+}
+
+async function markBookingCompleted(formData: FormData) {
+  "use server"; const admin = await verifySuperAdmin("moderate");
+  const bookingId = String(formData.get("bookingId") ?? "");
+  if (!bookingId) throw new AdminInputError("Missing booking.");
+  try {
+    await completeBooking(bookingId, {
+      actor: { uid: admin.uid, email: admin.email ?? undefined },
+      reason: "Completed from admin dashboard",
+    });
+  } catch (err: unknown) {
+    console.error("[admin:markBookingCompleted]", err);
+    if (err instanceof BookingPolicyError) throw err;
+    throw new Error("Booking completion failed.");
+  }
+  revalidatePath("/admin");
+  revalidatePath("/guest");
 }
 
 export default async function AdminDashboard() {
@@ -601,13 +674,9 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                   <td className="space-x-2">
                     <form action={setBookingStatus} className="inline flex items-center gap-2">
                       <input type="hidden" name="bookingId" value={b.id} />
-                      <select name="status" defaultValue={b.status} className="border rounded p-1 text-xs">
-                        {BOOKING_STATUSES.map((status) => (
-                          <option key={status} value={status}>{status}</option>
-                        ))}
-                      </select>
-                      <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Status change reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
-                      <button type="submit" className="text-xs text-blue-600">Save status</button>
+                      <input type="hidden" name="status" value="cancelled" />
+                      <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Cancellation reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
+                      <button type="submit" className="text-xs text-blue-600">Cancel</button>
                     </form>
                     <form action={updateBookingValue} className="inline flex items-center gap-1">
                       <input type="hidden" name="bookingId" value={b.id} />
@@ -615,6 +684,27 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                       <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Amount change reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-emerald-700">Save value</button>
                     </form>
+                    {b.status === "cancelled" && b.utrVerified && (
+                      <form action={recordRefund} className="inline flex items-center gap-1">
+                        <input type="hidden" name="bookingId" value={b.id} />
+                        <input type="number" name="amount" min="0" step="0.01" defaultValue={Number(b.refundAmount ?? b.advanceAmount)} aria-label={`Refund amount for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
+                        <input name="reason" required minLength={3} placeholder="Refund reason" aria-label={`Refund reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
+                        <button type="submit" className="text-xs text-purple-700">Record refund</button>
+                      </form>
+                    )}
+                    {(b.status === "utr_submitted" || b.status === "confirmed") && (
+                      <form action={reassignOwner} className="inline flex items-center gap-1">
+                        <input type="hidden" name="bookingId" value={b.id} />
+                        <input name="reason" required minLength={3} placeholder="Ownership reason" aria-label={`Ownership reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
+                        <button type="submit" className="text-xs text-amber-700">Reassign owner</button>
+                      </form>
+                    )}
+                    {b.status === "confirmed" && (
+                      <form action={markBookingCompleted} className="inline">
+                        <input type="hidden" name="bookingId" value={b.id} />
+                        <button type="submit" className="text-xs text-emerald-700">Complete</button>
+                      </form>
+                    )}
                     <form action={deleteBooking} className="inline">
                       <input type="hidden" name="bookingId" value={b.id} />
                       <button type="submit" aria-label={`Delete booking ${b.id}`} className="text-xs text-rose-600"><Trash2 className="w-4 h-4 inline" /></button>

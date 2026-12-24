@@ -134,6 +134,20 @@
       "when": 1797591619052,
       "tag": "0018_mcp_project_bound_oauth_resource_audience",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797600000000,
+      "tag": "0019_booking_retry_and_utr_normalization",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797606000000,
+      "tag": "0020_booking_lifecycle_completion",
+      "breakpoints": true
     }
   ]
 }

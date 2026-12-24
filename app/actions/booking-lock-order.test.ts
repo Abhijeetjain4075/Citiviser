@@ -66,14 +66,14 @@ function makeForm() {
   return form;
 }
 
-function setup() {
+function setup(rowsOverride?: unknown[][]) {
   // Query sequence inside submitUTR:
   // 0) un-locked lead pointer read;
   // 1) venue row lock;
   // 2) lead row lock;
-  // 3) active booking conflict check;
+  // 3) active booking conflict check, or the existing booking on a retry;
   // 4) UTR ledger lock.
-  const rows = [
+  const rows = rowsOverride ?? [
     [{ venueId: lead.venueId }],
     [venue],
     [lead],
@@ -157,6 +157,51 @@ describe("submitUTR venue/lead lock ordering", () => {
     });
     expect(updates).toContainEqual(expect.objectContaining({ status: "pending_utr" }));
     expect(tx.select).toHaveBeenCalledTimes(5);
+  });
+
+  it("returns the original booking on a duplicate retry after commit", async () => {
+    const existing = {
+      id: "booking-created-123",
+      leadId: lead.id,
+      guestUid: caller.uid,
+      ownerUid: venue.ownerUid,
+      venueName: venue.propertyName,
+      guestName: lead.guestName,
+      eventDate: lead.eventDate,
+      utr: "ABCD12345678",
+      status: "utr_submitted",
+      deletedAt: null,
+    };
+    const { forUpdateOrder, inserts, updates } = setup([
+      [{ venueId: lead.venueId }],
+      [venue],
+      [{ ...lead, status: "pending_utr" }],
+      [existing],
+    ]);
+
+    const result = await submitUTR(makeForm());
+
+    expect(result.success).toBe(true);
+    expect(inserts).toHaveLength(0);
+    expect(updates).toHaveLength(0);
+    expect(forUpdateOrder).toEqual([1, 2]);
+    expect(mocks.dispatchNotification).not.toHaveBeenCalled();
+  });
+
+  it("does not treat a different UTR on the same lead as a retry", async () => {
+    const { inserts } = setup([
+      [{ venueId: lead.venueId }],
+      [venue],
+      [{ ...lead, status: "pending_utr" }],
+      [],
+    ]);
+    const form = makeForm();
+    form.set("utr", "WXYZ12345678");
+
+    const result = await submitUTR(form);
+
+    expect(result.success).toBe(false);
+    expect(inserts).toHaveLength(0);
   });
 
   it("fails without a booking when the preview lead is missing", async () => {

@@ -190,12 +190,19 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_revoke_unneeded_postgrest_privileges.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/migrations/0010_postgrest_privileges_verify.sql
   schema-replay:
-    name: Full schema replay (PostgreSQL 16)
+    name: Full schema replay and race jobs (PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # 16 covers Supabase's default major; 17 is the next upgrade target.
+        # The migration replay and every database race test run on both, so a
+        # planner or constraint difference cannot hide behind one version.
+        postgres: ["16", "17"]
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -243,7 +250,7 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM drizzle.__drizzle_migrations
-          " | grep -qx '19' || { echo "::error::Expected 19 applied migrations."; exit 1; }
+          " | grep -qx '21' || { echo "::error::Expected 21 applied migrations."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM information_schema.tables
@@ -282,11 +289,23 @@ jobs:
               done
             done
           done
-          echo "Schema replay complete: 19 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present."
+          echo "Schema replay complete: 21 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present."
       - name: Database-backed schema invariants
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
         run: npm test -- db/schema.integration.test.ts
+      - name: Booking race, retry and ownership experiments
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: npm test -- db/bookingRace.integration.test.ts
+      - name: Booking lifecycle (completed, refunded, owner reassignment)
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: npm test -- db/bookingLifecycle.integration.test.ts
+      - name: Booking expiry sweep and concurrent sweep race
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: npm test -- db/bookingExpiry.integration.test.ts
       - name: Exercise the MCP venue-claim request-only RPC
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay

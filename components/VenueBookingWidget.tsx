@@ -2,7 +2,7 @@
 
 // Quote-request card: submitting creates an inquiry only. It does not reserve
 // availability, issue a final price, or collect a payment.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Calendar, Users, ArrowRight, Loader2, Minus, Plus, BadgeIndianRupee } from "lucide-react";
@@ -37,6 +37,9 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
   const today = useMemo(() => todayIST(), []);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Stable per-attempt retry key: a double click or lost response must not
+  // create a second inquiry.
+  const idempotencyKeyRef = useRef<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
@@ -58,6 +61,7 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
     setErrorMsg("");
     setIsSubmitting(true);
     try {
+      idempotencyKeyRef.current ??= crypto.randomUUID();
       const result = await submitLead({
         venueId: venue.id,
         guestName: guestName.trim(),
@@ -65,6 +69,7 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
         eventDate,
         guestCount,
         eventType: eventType || "Other",
+        idempotencyKey: idempotencyKeyRef.current,
       });
       if (result.success && result.data?.leadId) {
         router.push(`/track/${result.data.leadId}`);

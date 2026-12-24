@@ -3,13 +3,13 @@
 // app/guest/page.tsx
 // ARCHITECTURE: Digital Ticket Vault, Strict Schema Sync, Zero Layout Shift
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { useRealtimeBookings } from "@/hooks/useRealtime";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
-import { cancelBooking } from "@/app/actions/booking";
-import { formatINR } from "@/lib/utils";
+import { cancelBooking, completeBooking } from "@/app/actions/booking";
+import { formatINR, todayIST } from "@/lib/utils";
 import LoginModal from "@/components/LoginModal";
 import Image from "next/image";
 import { Calendar, MapPin, Clock, ShieldCheck, Ticket, AlertCircle } from "lucide-react";
@@ -47,13 +47,35 @@ export default function GuestPage() {
   useEscapeKey(!!confirmCancelId && !cancelling, () => setConfirmCancelId(null));
   const [cancelError, setCancelError]       = useState("");
   const [cancelInfo, setCancelInfo]         = useState("");
+  const [actionError, setActionError]       = useState("");
+  const [completing, setCompleting]         = useState<string | null>(null);
+  // One retry key per cancellation attempt: a network retry returns the
+  // original result instead of failing with "already cancelled".
+  const cancelKeyRef = useRef<string | null>(null);
+  const today = todayIST();
 
   const needsLogin = !authLoading && !user;
 
   const handleCancel = (bookingId: string) => {
     setCancelError("");
     setCancelInfo("");
+    cancelKeyRef.current = crypto.randomUUID();
     setConfirmCancelId(bookingId);
+  };
+
+  const doComplete = async (bookingId: string) => {
+    setCompleting(bookingId);
+    setActionError("");
+    const fd = new FormData();
+    fd.append("bookingId", bookingId);
+    const res = await completeBooking(fd);
+    if (res.success) {
+      setCancelInfo("Booking marked complete. Thank you.");
+      setConfirmCancelId(null);
+    } else {
+      setActionError(res.error ?? "Could not complete this booking.");
+    }
+    setCompleting(null);
   };
 
   const doCancel = async () => {
@@ -63,6 +85,7 @@ export default function GuestPage() {
 
     const fd = new FormData();
     fd.append("bookingId", confirmCancelId);
+    fd.append("idempotencyKey", cancelKeyRef.current ?? crypto.randomUUID());
     
     const res = await cancelBooking(fd);
     if (res.success) {
@@ -75,7 +98,9 @@ export default function GuestPage() {
         setCancelInfo("Cancelled. Under the current policy, no refund amount is due for this cancellation. Citiviser does not hold or return funds.");
       }
       setConfirmCancelId(null); // The realtime listener will instantly update the UI
+      cancelKeyRef.current = null;
     } else {
+      // Keep the key: a retry of the same attempt must remain idempotent.
       setCancelError(res.error ?? "Cancellation failed. Please try again.");
     }
     setCancelling(null);
@@ -285,6 +310,18 @@ export default function GuestPage() {
                       >
                         {cancelling === b.id ? "Processing…" : "Cancel Ticket"}
                       </button>
+                    )}
+                    {b.status === "confirmed" && b.eventDate < today && (
+                      <button
+                        onClick={() => doComplete(b.id)}
+                        disabled={completing === b.id}
+                        className="w-full py-3.5 mt-2 border-2 border-emerald-200 bg-white rounded-xl text-xs font-black uppercase tracking-widest text-emerald-700 hover:bg-emerald-50 transition-all disabled:opacity-50"
+                      >
+                        {completing === b.id ? "Processing…" : "Event happened — mark complete"}
+                      </button>
+                    )}
+                    {actionError && (
+                      <p role="alert" className="mt-2 text-micro font-bold text-red-600 text-center">{actionError}</p>
                     )}
                   </div>
 

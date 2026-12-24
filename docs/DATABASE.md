@@ -22,8 +22,8 @@
 | `users` | Mirrors Supabase `auth.users`; profile + roles + prefs | `id` = Supabase UUID (PK) | unique(email) where not null; unique(phone) where not null; `preferences` JSONB |
 | `venues` | Venue/stay listings (host-created, claimed, or admin-seeded) | `ownerUid` → users.id (SET NULL) | unique(slug) where deleted_at is null; status enum incl. `unclaimed` |
 | `venue_reviews` | Guest reviews | `authorUid` → users.id | FK venue ON DELETE CASCADE |
-| `leads` | Guest inquiries (pre-quote) | `guestUid` (guest), `ownerUid` (host) | FK venue ON DELETE CASCADE; status enum |
-| `bookings` | Financial reservations | `guestUid` + `ownerUid` → users.id | **`bookings_active_slot_unique`** — partial unique index on (venue_id, event_date, time_slot) WHERE status IN (slot_locked, utr_submitted, confirmed) AND deleted_at IS NULL |
+| `leads` | Guest inquiries (pre-quote) | `guestUid` (guest), `ownerUid` (host) | FK venue ON DELETE CASCADE; status enum; **`leads_idempotency_key_unique`** — one inquiry per client retry key |
+| `bookings` | Financial reservations | `guestUid` + `ownerUid` → users.id | **`bookings_active_date_unique`** — partial unique index on (venue_id, event_date) WHERE status IN (slot_locked, utr_submitted, confirmed) AND deleted_at IS NULL. **`bookings_active_lead_unique`** — one active booking per lead; `cancelled_by`, `cancel_idempotency_key`, `completed_at`, `refund_amount`, `refunded_at`; `completed`/`refunded` require their timestamp (and refund amount). |
 | `blogs` | Blog + official announcements | `authorUid` → users.id | status enum; soft delete |
 | `notifications` | In-app inbox | `uid` → users.id (CASCADE) | indexed (uid, read, createdAt) |
 | `error_logs` | Frontend error sink | `userId` nullable | rate-limited writes via API |
@@ -41,6 +41,8 @@
 - **Double-booking** is impossible: the partial unique index backs the app-level conflict check. A racing second insert fails with a unique violation, surfaced as "This slot is already booked."
 - **UTR replay** is impossible: `submitUTR` inserts into `utr_ledger` inside the same transaction as the booking; the PK + row lock serialize concurrent submissions; rejection/cancellation flips `status` to `rejected` — the UTR can never be reused.
 - Payment state (`utrVerified`) flips to true ONLY in `confirmBooking`, which requires the verified session to own the booking. No client can set it.
+- **Expiry clocks**: a quote is payable for 48 hours; a host must confirm or reject a UTR within 48 hours (or before the event date starts in India time). The daily maintenance cron (`/api/cron/retention`) runs the sweep in `lib/bookingExpiry.ts`; payment submission enforces quote expiry exactly.
+- **Lifecycle completion**: `confirmed → completed` needs host-verified payment and an ended event; `cancelled → refunded` needs host-verified payment and an admin-recorded amount. Both write an audit row in the same transaction.
 
 ## 4. Identity Model
 

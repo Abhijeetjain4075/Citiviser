@@ -1,16 +1,17 @@
 "use server";
 
 import { headers } from "next/headers";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { Schemas } from "@/lib/validation";
-import { dbAtomic } from "@/db/client";
+import { dbAtomic, getDb } from "@/db/client";
 import { leads, venues } from "@/db/schema";
 import { generateId } from "@/lib/id";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getOptionalCaller } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
+import { IDEMPOTENCY_KEY_PATTERN } from "@/lib/utils";
 import type { ActionResult } from "@/types";
 
 const LEAD_SCHEMA = z.object({
@@ -21,6 +22,9 @@ const LEAD_SCHEMA = z.object({
   guestCount:      z.coerce.number().int("Guests must be a whole number").min(1, "At least 1 guest").max(100000),
   eventType:       z.string().trim().min(1).max(60).default("Wedding"),
   message:         z.string().trim().max(1000).optional(),
+  // Client-generated retry key. A double submit or network retry with the same
+  // key returns the first inquiry instead of creating a second one.
+  idempotencyKey:  z.string().trim().regex(IDEMPOTENCY_KEY_PATTERN, "Invalid request key.").optional(),
 });
 
 export interface SubmitLeadPayload {
@@ -31,6 +35,7 @@ export interface SubmitLeadPayload {
   guestCount: number | string;
   eventType?: string;
   message?:   string;
+  idempotencyKey?: string;
 }
 
 class LeadRequestError extends Error {
@@ -38,6 +43,15 @@ class LeadRequestError extends Error {
     super(message);
     this.name = "LeadRequestError";
   }
+}
+
+/** A retry key may only reveal a lead to the same inquirer. */
+function isSameInquirer(
+  lead: { guestUid: string | null; guestPhone: string },
+  input: { guestUid: string | null; guestPhone: string },
+): boolean {
+  if (lead.guestUid !== null || input.guestUid !== null) return lead.guestUid === input.guestUid;
+  return lead.guestPhone === input.guestPhone;
 }
 
 function getClientIp(h: Headers): string {
@@ -136,9 +150,35 @@ export async function submitLead(
         throw new LeadRequestError(`This venue fits up to ${maxCap} guests. Please adjust your count.`);
       }
 
+      // Idempotent retry. The venue lock above serialises two submissions, so
+      // the second one always sees the first committed row. The unique index on
+      // idempotency_key is the database-level backstop.
+      if (data.idempotencyKey) {
+        const existingRows = await tx
+          .select()
+          .from(leads)
+          .where(and(eq(leads.idempotencyKey, data.idempotencyKey), isNull(leads.deletedAt)))
+          .limit(1);
+        const existing = existingRows[0];
+        if (existing) {
+          if (existing.venueId !== venue.id || !isSameInquirer(existing, { guestUid, guestPhone: data.guestPhone })) {
+            throw new LeadRequestError("This request key is already in use. Reload the page and try again.");
+          }
+          return {
+            leadId: existing.id,
+            ownerUid: venue.ownerUid,
+            venueName: venue.propertyName,
+            eventDate: existing.eventDate,
+            guestName: existing.guestName,
+            idempotent: true,
+          };
+        }
+      }
+
       const leadId = generateId("lead");
       await tx.insert(leads).values({
         id: leadId,
+        idempotencyKey: data.idempotencyKey ?? null,
         venueId: data.venueId,
         ownerUid: venue.ownerUid,
         guestUid,
@@ -159,8 +199,14 @@ export async function submitLead(
         venueName: venue.propertyName,
         eventDate: data.eventDate,
         guestName: data.guestName,
+        idempotent: false,
       };
     });
+
+    // A retry must not notify the host twice.
+    if (result.idempotent) {
+      return { success: true, data: { leadId: result.leadId, venueName: result.venueName } };
+    }
 
     // Best-effort notification happens only after the transaction commits.
     try {
@@ -179,6 +225,32 @@ export async function submitLead(
   } catch (error) {
     if (error instanceof LeadRequestError) {
       return { success: false, error: error.message };
+    }
+    const code = (error as { code?: unknown; cause?: { code?: unknown } } | null)?.code
+      ?? (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+    if (code === "23505" && data.idempotencyKey) {
+      // A concurrent submission committed first. Return the original inquiry
+      // only when it belongs to this inquirer.
+      const existingRows = await getDb()
+        .select({
+          id: leads.id,
+          venueId: leads.venueId,
+          guestUid: leads.guestUid,
+          guestPhone: leads.guestPhone,
+          venueName: venues.propertyName,
+        })
+        .from(leads)
+        .innerJoin(venues, eq(leads.venueId, venues.id))
+        .where(and(eq(leads.idempotencyKey, data.idempotencyKey), isNull(leads.deletedAt)))
+        .limit(1);
+      const existing = existingRows[0];
+      if (
+        existing
+        && existing.venueId === data.venueId
+        && isSameInquirer(existing, { guestUid, guestPhone: data.guestPhone })
+      ) {
+        return { success: true, data: { leadId: existing.id, venueName: existing.venueName } };
+      }
     }
     console.error("[leads] inquiry transaction failed:", error instanceof Error ? error.name : "UnknownError");
     return { success: false, error: "Could not submit your request. Please try again." };
