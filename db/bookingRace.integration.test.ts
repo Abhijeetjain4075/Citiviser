@@ -76,11 +76,11 @@ async function seed(options: {
   await s`INSERT INTO leads (
             id, venue_id, owner_uid, guest_uid, guest_name, guest_email,
             guest_phone, event_date, guest_count, event_type, time_slot,
-            host_quote_amount, status, expires_at
+            host_quote_amount, quote_unit, status, expires_at
           ) VALUES (
             ${leadId}, ${venueId}, ${hostId}, ${guestId}, 'Race Guest',
             ${`${guestId}@example.test`}, '9876543210', ${eventDate},
-            ${options.guestCount ?? 100}, 'Wedding', 'TBD', '100000',
+            ${options.guestCount ?? 100}, 'Wedding', 'TBD', '100000', 'event',
             ${options.leadStatus ?? "quoted"},
             ${expiresAt}
           )`;
@@ -149,11 +149,11 @@ describe.skipIf(!hasDb)("real PostgreSQL booking race contract", () => {
       await sql!`INSERT INTO leads (
                    id, venue_id, owner_uid, guest_uid, guest_name, guest_email,
                    guest_phone, event_date, guest_count, event_type, time_slot,
-                   host_quote_amount, status, expires_at
+                   host_quote_amount, quote_unit, status, expires_at
                  ) VALUES (
                    ${secondLead}, ${first.venueId}, ${first.hostId}, ${secondGuest},
                    'Second Guest', ${`${secondGuest}@example.test`}, '9876505678',
-                   ${first.eventDate}, 120, 'Wedding', 'TBD', '100000', 'quoted', now() + interval '1 day'
+                   ${first.eventDate}, 120, 'Wedding', 'TBD', '100000', 'event', 'quoted', now() + interval '1 day'
                  )`;
 
       auth.queue = [guestCaller(first.guestId), guestCaller(secondGuest)];

@@ -73,4 +73,18 @@ npm run db:migrate     # apply pending migrations (db/migrator.ts; drizzle-compa
 npm run db:generate    # generate SQL from schema changes
 ```
 
-Migration list: `0000_initial` (core tables), `0001_audit_log`, `0002_supabase_auth` (uid columns + users RLS), `0003_booking_integrity` (booking unique index, utr ledger status, users.preferences, RLS everywhere).
+Migration list: `0000_initial` (core tables), `0001_audit_log`, `0002_supabase_auth` (uid columns + users RLS), `0003_booking_integrity` (booking unique index, utr ledger status, users.preferences, RLS everywhere), … `0019_booking_retry_and_utr_normalization`, `0020_booking_lifecycle_completion`, `0021_stay_date_range_and_quote_terms`.
+
+## 8. Stay dates and quote terms (0021)
+
+A stay is not an event with a second date. It has its own product semantics.
+
+- `leads.date_mode` is `event` or `stay`. It defaults to `event`, so every row written before 0021, and every writer that does not set it, stays an event and is never reclassified.
+- A stay lead stores `stay_check_in`, `stay_check_out` and `stay_nights`. `event_date` equals check-in because legacy readers use it as the range start; a CHECK keeps the two in lockstep. The range is half-open `[check-in, check-out)`.
+- A stay booking stores `checkout_date`, `nights`, `nightly_rate` and `fees_amount`. An event booking keeps all four NULL/zero.
+- Quote terms are explicit: `quote_unit` (`night`, `stay`, `event`, `hour`), `quote_nights`, `quote_nightly_rate`, `quote_fees`, `quote_taxes_included`, `quote_taxes_note`. `host_quote_amount` may not exist without a unit. A per-night quote must satisfy `host_quote_amount = round(nightly_rate × nights, 2) + fees` on the stored values.
+- The trigger `bookings_enforce_range` rejects an active booking whose day range overlaps another active booking for the same venue. Only `slot_locked`, `utr_submitted` and `confirmed` hold a range; `cancelled`, `refunded` and `completed` do not. Pending inquiries are requests, not holds. The trigger locks the venue row first, matching the application's parent-first lock order, so direct SQL cannot double-book a range. A status-only update skips the check.
+- The trigger `leads_default_quote_unit` labels an amount-only event quote as `event` (MCP RPC and older tools) and refuses that write on a stay, where a per-night rate is required.
+- A stay quote may only use the `night` unit. Event dates on `leads` and `bookings` must have a real `YYYY-MM-DD` shape.
+
+Replay check: 0021 is idempotent and was verified twice on a fresh disposable database (22 applied, second run 0). It is not applied to production in this task.

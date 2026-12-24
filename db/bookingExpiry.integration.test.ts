@@ -56,11 +56,11 @@ async function seedLead(venueId: string, hostId: string, guestId: string, option
   await sql!`INSERT INTO leads (
                id, venue_id, owner_uid, guest_uid, guest_name, guest_email,
                guest_phone, event_date, guest_count, event_type, time_slot,
-               host_quote_amount, status, expires_at
+               host_quote_amount, quote_unit, status, expires_at
              ) VALUES (
                ${leadId}, ${venueId}, ${hostId}, ${guestId}, 'Expiry Guest',
                'expiry@example.test', '9876543210', ${eventDate}, 100, 'Wedding',
-               'TBD', '100000', ${options.status}, ${options.expiresAt}::timestamptz
+               'TBD', '100000', 'event', ${options.status}, ${options.expiresAt}::timestamptz
              )`;
   return leadId;
 }

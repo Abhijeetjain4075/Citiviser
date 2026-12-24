@@ -5,7 +5,8 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { submitUTR } from "@/app/actions/booking";
 import type { Venue, Lead } from "@/types";
-import { calcBookingAmounts } from "@/lib/utils";
+import { calcBookingAmounts, formatINR } from "@/lib/utils";
+import { formatStayRange } from "@/lib/stayBooking";
 import { ArrowRight, QrCode, Smartphone, Loader2, AlertTriangle } from "lucide-react";
 import LoginModal from "@/components/LoginModal";
 import UpiQr from "@/components/UpiQr";
@@ -202,8 +203,17 @@ function BookingPaymentGateway() {
                     <dd className="font-black text-slate-900">{venue.propertyName}</dd>
                   </div>
                   <div className="flex justify-between items-center pb-4 border-b border-slate-200">
-                    <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">Event Date</dt>
-                    <dd className="font-black text-slate-900 text-right">{lead.eventDate}<span className="block text-xs font-medium text-slate-500">{lead.timeSlot || "Exact time to be agreed with host"}</span></dd>
+                    <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">
+                      {lead.dateMode === "stay" ? "Stay Dates" : "Event Date"}
+                    </dt>
+                    <dd className="font-black text-slate-900 text-right">
+                      {lead.dateMode === "stay" && lead.stayCheckOut
+                        ? formatStayRange({ checkIn: lead.stayCheckIn ?? lead.eventDate, checkOut: lead.stayCheckOut, nights: lead.stayNights })
+                        : lead.eventDate}
+                      <span className="block text-xs font-medium text-slate-500">
+                        {lead.dateMode === "stay" ? "Check-out day is not charged as a night" : (lead.timeSlot || "Exact time to be agreed with host")}
+                      </span>
+                    </dd>
                   </div>
                   <div className="flex justify-between items-center pb-4 border-b border-slate-200">
                     <dt className="text-slate-500 font-bold uppercase tracking-wider text-xs">Guests</dt>
@@ -221,6 +231,28 @@ function BookingPaymentGateway() {
               </div>
 
               <div className="bg-blue-50/50 rounded-2xl p-5 border border-blue-100 space-y-4">
+                {lead.dateMode === "stay" && lead.quoteNightlyRate ? (
+                  <dl className="space-y-2 text-sm pb-3 border-b border-blue-200">
+                    <div className="flex justify-between">
+                      <dt className="text-slate-600 font-bold">Nightly rate</dt>
+                      <dd className="font-black text-slate-900">{formatINR(Number(lead.quoteNightlyRate))}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-slate-600 font-bold">Included nights</dt>
+                      <dd className="font-black text-slate-900">{lead.quoteNights ?? lead.stayNights}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-slate-600 font-bold">Mandatory fees</dt>
+                      <dd className="font-black text-slate-900">{formatINR(Number(lead.quoteFees ?? 0))}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-slate-600 font-bold">Taxes</dt>
+                      <dd className="font-bold text-slate-700 text-right max-w-[60%]">
+                        {lead.quoteTaxesIncluded ? "Included" : (lead.quoteTaxesNote || "Not included or unknown — confirm with host")}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : null}
                 <div className="flex justify-between items-center">
                   <span className="text-slate-600 font-bold text-sm">Approved Quote</span>
                   <span className="font-black text-slate-900 text-lg">₹{lead.hostQuoteAmount?.toLocaleString("en-IN")}</span>

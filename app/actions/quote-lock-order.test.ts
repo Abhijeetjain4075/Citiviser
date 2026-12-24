@@ -78,7 +78,8 @@ describe("submitQuote approved ownership gate and lock ordering", () => {
     expect(tx.update).toHaveBeenCalledTimes(1);
     expect(updateValues).toHaveBeenCalledWith(expect.objectContaining({
       status: "quoted",
-      hostQuoteAmount: "50000",
+      hostQuoteAmount: "50000.00",
+      quoteUnit: "event",
       readByHost: true,
     }));
     expect(mocks.auditTx).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
@@ -115,6 +116,12 @@ describe("submitQuote approved ownership gate and lock ordering", () => {
       status: "quoted",
       hostQuoteAmount: "50000.00",
       hostQuote: "Package includes hall and seating.",
+      quoteUnit: "event",
+      quoteNights: null,
+      quoteNightlyRate: null,
+      quoteFees: "0.00",
+      quoteTaxesIncluded: false,
+      quoteTaxesNote: null,
       timeSlot: null,
     });
 

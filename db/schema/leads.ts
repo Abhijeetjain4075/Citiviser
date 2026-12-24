@@ -39,8 +39,14 @@ export const leads = pgTable(
     guestEmail: text("guest_email").notNull(),
     guestPhone: text("guest_phone").notNull(),
 
-    // Event details
+    // Event details. `eventDate` is the range start for every row: the event
+    // day, or the stay check-in day. Stay truth lives in the stay_* columns.
     eventDate:    text("event_date").notNull(),         // YYYY-MM-DD
+    // 0021: explicit product semantics. Legacy rows are events, never stays.
+    dateMode:     text("date_mode").notNull().default("event"), // event | stay
+    stayCheckIn:  text("stay_check_in"),                // YYYY-MM-DD, equals eventDate
+    stayCheckOut: text("stay_check_out"),               // YYYY-MM-DD, exclusive
+    stayNights:   integer("stay_nights"),
     guestCount:   integer("guest_count").notNull(),
     eventType:    text("event_type").notNull(),
     message:      text("message"),
@@ -49,6 +55,13 @@ export const leads = pgTable(
     // Host quote
     hostQuote:        text("host_quote"),
     hostQuoteAmount:  numeric("host_quote_amount", { precision: 12, scale: 2 }),
+    // 0021: quote terms. A total is never interpreted without its unit.
+    quoteUnit:          text("quote_unit"),            // night | stay | event | hour
+    quoteNights:        integer("quote_nights"),
+    quoteNightlyRate:   numeric("quote_nightly_rate", { precision: 12, scale: 2 }),
+    quoteFees:          numeric("quote_fees", { precision: 12, scale: 2 }).notNull().default("0"),
+    quoteTaxesIncluded: boolean("quote_taxes_included").notNull().default(false),
+    quoteTaxesNote:     text("quote_taxes_note"),
     hostViewedAt:     timestamp("host_viewed_at", { withTimezone: true }),
     readByHost:       boolean("read_by_host").notNull().default(false),
 
@@ -114,6 +127,9 @@ export const bookings = pgTable(
     // Event
     eventDate:        text("event_date").notNull(),     // YYYY-MM-DD
     checkoutDate:     text("checkout_date"),            // YYYY-MM-DD for stays
+    nights:           integer("nights"),                // NULL for a one-day event
+    nightlyRate:      numeric("nightly_rate", { precision: 12, scale: 2 }),
+    feesAmount:       numeric("fees_amount", { precision: 12, scale: 2 }).notNull().default("0"),
     timeSlot:         text("time_slot").notNull(),      // "HH:MM" or "TBD" for lead-flow
     guestCount:       integer("guest_count").notNull(),
     eventType:        text("event_type").notNull(),

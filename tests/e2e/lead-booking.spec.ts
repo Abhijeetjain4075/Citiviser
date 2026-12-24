@@ -126,12 +126,12 @@ test.describe("lead submission and booking (seeded Postgres)", () => {
         id, venue_id, owner_uid, guest_uid,
         guest_name, guest_email, guest_phone,
         event_date, guest_count, event_type, message, time_slot,
-        host_quote, host_quote_amount, status, expires_at
+        host_quote, host_quote_amount, quote_unit, status, expires_at
       ) VALUES (
         ${QUOTED_LEAD_ID}, ${VENUE_ID}, ${HOST.sub}, ${GUEST.sub},
         ${"Priya Nair"}, ${GUEST.email}, ${"9876501234"},
         ${EVENT_DATE}, 180, ${"Reception"}, ${"Need a stage for the sangeet."}, ${"TBD"},
-        ${"Includes banquet hall, basic lighting and parking."}, ${"150000"}, ${"quoted"},
+        ${"Includes banquet hall, basic lighting and parking."}, ${"150000"}, ${"event"}, ${"quoted"},
         ${new Date(Date.now() + 24 * 60 * 60 * 1000)}
       )
     `;
@@ -327,12 +327,12 @@ test.describe("lead submission and booking (seeded Postgres)", () => {
         id, venue_id, owner_uid, guest_uid,
         guest_name, guest_email, guest_phone,
         event_date, guest_count, event_type, time_slot,
-        host_quote_amount, status, expires_at
+        host_quote_amount, quote_unit, status, expires_at
       ) VALUES (
         ${secondLeadId}, ${VENUE_ID}, ${HOST.sub}, ${GUEST.sub},
         ${"Second Guest"}, ${GUEST.email}, ${"9876505678"},
         ${SECOND_EVENT_DATE}, 120, ${"Wedding"}, ${"TBD"},
-        ${"100000"}, ${"quoted"}, ${new Date(Date.now() + 24 * 60 * 60 * 1000)}
+        ${"100000"}, ${"event"}, ${"quoted"}, ${new Date(Date.now() + 24 * 60 * 60 * 1000)}
       )
     `;
 

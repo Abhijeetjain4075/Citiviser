@@ -11,6 +11,7 @@ import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
 import { confirmBooking, hostRejectBooking } from "@/app/actions/booking";
 import { formatINR, formatDate }             from "@/lib/utils";
+import { formatStayRange }                    from "@/lib/stayBooking";
 import LoginModal                            from "@/components/LoginModal";
 import RejectUTRModal                        from "@/components/RejectUTRModal";
 import { toast }                             from "@/components/Toast";
@@ -218,7 +219,10 @@ export default function HostBookingsPage() {
                   ["Asset Name",    activeBooking.venueName],
                   ["Client Name",   activeBooking.guestName],
                   ["Contact",       `${activeBooking.guestPhone} | ${activeBooking.guestEmail}`],
-                  ["Event Date",    `${activeBooking.eventDate} (${activeBooking.timeSlot})`],
+                  [activeBooking.checkoutDate ? "Stay Dates" : "Event Date",
+                    activeBooking.checkoutDate
+                      ? formatStayRange({ checkIn: activeBooking.eventDate, checkOut: activeBooking.checkoutDate, nights: activeBooking.nights })
+                      : `${activeBooking.eventDate} (${activeBooking.timeSlot})`],
                   ["Logistics",     `${activeBooking.guestCount} Guests | ${activeBooking.eventType}`],
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between items-start gap-4 py-2 border-b border-slate-200/60 last:border-0 last:pb-0">
@@ -416,8 +420,15 @@ export default function HostBookingsPage() {
                 {/* Middle: Logistics Grid */}
                 <div className="flex-1 grid grid-cols-2 gap-y-4 gap-x-6">
                   <div>
-                    <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mb-1">Event Date</p>
-                    <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-slate-500" /> {b.eventDate}</p>
+                    <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mb-1">
+                      {b.checkoutDate ? "Stay Dates" : "Event Date"}
+                    </p>
+                    <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                      {b.checkoutDate
+                        ? formatStayRange({ checkIn: b.eventDate, checkOut: b.checkoutDate, nights: b.nights })
+                        : b.eventDate}
+                    </p>
                   </div>
                   <div>
                     <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mb-1">Contact</p>

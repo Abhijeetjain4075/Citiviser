@@ -26,8 +26,10 @@ import LoginModal from "@/components/LoginModal";
 import type { Lead, Venue } from "@/types";
 import {
   Loader2, CheckCircle, ShieldAlert, IndianRupee,
-  MapPin, Users, Calendar, Clock, PartyPopper, Shield,
+  MapPin, Users, Calendar, Clock, PartyPopper, Shield, MoonStar,
 } from "lucide-react";
+import { formatINR } from "@/lib/utils";
+import { formatStayRange } from "@/lib/stayBooking";
 
 export default function HostQuoteGateway() {
   const params  = useParams<{ leadId: string }>();
@@ -36,7 +38,7 @@ export default function HostQuoteGateway() {
   const { user: sessionUser, loading: authLoading } = useAuth();
 
   const [lead,    setLead]    = useState<Lead | null>(null);
-  const [venue,   setVenue]   = useState<{ id: string; propertyName: string; city: string; status: string } | null>(null);
+  const [venue,   setVenue]   = useState<{ id: string; propertyName: string; city: string; status: string; listingType?: string | null; priceUnit?: string | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState("");
   const [showLogin, setShowLogin] = useState(false);
@@ -44,9 +46,19 @@ export default function HostQuoteGateway() {
 
   // ── Quote form state ────────────────────────────────────────────────────────
   const [quoteAmount, setQuoteAmount] = useState("");
+  // Stay terms: a per-night quote needs its unit, rate and mandatory fees.
+  const [nightlyRate, setNightlyRate] = useState("");
+  const [fees, setFees] = useState("");
+  const [taxesIncluded, setTaxesIncluded] = useState(false);
+  const [taxesNote, setTaxesNote] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const verifiedUser = sessionUser;
+  const isStay = lead?.dateMode === "stay";
+  const stayNights = lead?.stayNights ?? null;
+  const computedTotal = isStay
+    ? Math.round(((Number(nightlyRate) || 0) * (stayNights ?? 0) + (Number(fees) || 0)) * 100) / 100
+    : Number(quoteAmount) || 0;
 
   // ── 1. Fetch lead + venue (server-verified: caller must own the venue) ─────
   useEffect(() => {
@@ -100,8 +112,14 @@ export default function HostQuoteGateway() {
     e.preventDefault();
     if (!lead || !venue || !verifiedUser) return;
 
-    const numericQuote = Number(quoteAmount);
-    if (isNaN(numericQuote) || numericQuote < 500) { setError("Minimum quote is ₹500."); return; }
+    if (isStay) {
+      if (!stayNights || stayNights < 1) { setError("This stay has no valid night count. Ask the guest to submit a new request."); return; }
+      if (!(Number(nightlyRate) > 0)) { setError("Enter a nightly rate above ₹0."); return; }
+      if (computedTotal < 500) { setError("The quote total must be at least ₹500."); return; }
+    } else if (isNaN(Number(quoteAmount)) || Number(quoteAmount) < 500) {
+      setError("Minimum quote is ₹500.");
+      return;
+    }
 
     setIsSubmitting(true);
     setError("");
@@ -109,7 +127,16 @@ export default function HostQuoteGateway() {
     try {
       const fd = new FormData();
       fd.append("leadId", lead.id);
-      fd.append("hostQuoteAmount", String(numericQuote));
+      if (isStay) {
+        fd.append("quoteUnit", "night");
+        fd.append("nightlyRate", String(Number(nightlyRate)));
+        fd.append("fees", String(Number(fees) || 0));
+        fd.append("taxesIncluded", taxesIncluded ? "true" : "false");
+        if (taxesNote.trim()) fd.append("taxesNote", taxesNote.trim());
+      } else {
+        fd.append("quoteUnit", "event");
+        fd.append("hostQuoteAmount", String(Number(quoteAmount)));
+      }
 
       const result = await submitQuote(fd);
       if (!result.success) throw new Error(result.error || "Failed to submit quote.");
@@ -209,8 +236,19 @@ export default function HostQuoteGateway() {
                 <p className="font-black text-blue-400 text-xl">{lead.eventType}</p>
               </div>
               <div>
-                <p className="text-micro font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><Calendar className="w-3.5 h-3.5" /> Event Date</p>
-                <p className="font-black text-white text-lg">{lead.eventDate}</p>
+                <p className="text-micro font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2">
+                  <Calendar className="w-3.5 h-3.5" /> {lead.dateMode === "stay" ? "Stay Dates" : "Event Date"}
+                </p>
+                <p className="font-black text-white text-lg">
+                  {lead.dateMode === "stay" && lead.stayCheckOut
+                    ? formatStayRange({ checkIn: lead.stayCheckIn ?? lead.eventDate, checkOut: lead.stayCheckOut, nights: lead.stayNights })
+                    : lead.eventDate}
+                </p>
+                {lead.dateMode === "stay" && lead.stayNights ? (
+                  <p className="text-micro font-bold text-slate-500 uppercase tracking-widest mt-1 flex items-center gap-1">
+                    <MoonStar className="w-3 h-3" /> {lead.stayNights} night{lead.stayNights === 1 ? "" : "s"} · check-out day excluded
+                  </p>
+                ) : null}
               </div>
               <div>
                 <p className="text-micro font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5 mb-2"><Users className="w-3.5 h-3.5" /> Guests</p>
@@ -232,21 +270,84 @@ export default function HostQuoteGateway() {
         <div className="bg-slate-800 rounded-panel border border-slate-700 p-6 sm:p-10 shadow-2xl relative overflow-hidden">
           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-600 via-blue-400 to-transparent" />
           <form onSubmit={handleSubmitQuote} className="space-y-8">
-            <div className="space-y-3">
-              <label className="text-xs font-black text-white uppercase tracking-widest flex items-center gap-2">
-                <IndianRupee className="w-4 h-4 text-blue-500" /> Your Total Quote (₹)
-              </label>
-              <div className="relative">
-                <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500 font-black text-2xl">₹</span>
-                <input
-                  type="number" required min={500} inputMode="numeric"
-                  value={quoteAmount}
-                  onChange={e => setQuoteAmount(e.target.value)}
-                  className="w-full bg-slate-900 border-2 border-slate-700 rounded-2xl pl-12 pr-4 py-5 text-2xl font-black text-white outline-none focus:border-blue-500"
-                  placeholder="e.g. 150000"
-                />
+            {isStay ? (
+              <div className="space-y-5">
+                <div className="space-y-3">
+                  <label htmlFor="quote-nightly" className="text-xs font-black text-white uppercase tracking-widest flex items-center gap-2">
+                    <IndianRupee className="w-4 h-4 text-blue-500" /> Nightly rate (₹ per night)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500 font-black text-2xl">₹</span>
+                    <input
+                      id="quote-nightly" type="number" required min={1} step="0.01" inputMode="decimal"
+                      value={nightlyRate}
+                      onChange={e => setNightlyRate(e.target.value)}
+                      className="w-full bg-slate-900 border-2 border-slate-700 rounded-2xl pl-12 pr-4 py-5 text-2xl font-black text-white outline-none focus:border-blue-500"
+                      placeholder="e.g. 8500"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <label htmlFor="quote-fees" className="text-xs font-black text-white uppercase tracking-widest flex items-center gap-2">
+                    Mandatory fees for the whole stay (₹)
+                  </label>
+                  <input
+                    id="quote-fees" type="number" min={0} step="0.01" inputMode="decimal"
+                    value={fees}
+                    onChange={e => setFees(e.target.value)}
+                    className="w-full bg-slate-900 border-2 border-slate-700 rounded-2xl px-4 py-4 text-lg font-black text-white outline-none focus:border-blue-500"
+                    placeholder="0 if none (cleaning, extra bed, permit)"
+                  />
+                  <p className="text-xs font-medium text-slate-400 leading-relaxed">Only mandatory fees. Anything optional is not part of this quote.</p>
+                </div>
+                <div className="space-y-2">
+                  <label className="flex items-start gap-3 text-sm font-bold text-slate-200">
+                    <input type="checkbox" checked={taxesIncluded} onChange={e => setTaxesIncluded(e.target.checked)} className="mt-0.5 w-4 h-4 accent-blue-500" />
+                    Taxes are included in this total
+                  </label>
+                  <input
+                    type="text" maxLength={300} value={taxesNote} onChange={e => setTaxesNote(e.target.value)}
+                    aria-label="Tax note for the guest"
+                    placeholder="If taxes are excluded or unknown, say so here (e.g. GST extra at 12%)"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm font-semibold text-white outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="bg-slate-900 rounded-2xl border border-slate-700 p-5 space-y-2" aria-live="polite">
+                  <div className="flex justify-between text-xs font-bold text-slate-400">
+                    <span>{formatINR(Number(nightlyRate) || 0)} × {stayNights ?? 0} night{stayNights === 1 ? "" : "s"}</span>
+                    <span>{formatINR((Number(nightlyRate) || 0) * (stayNights ?? 0))}</span>
+                  </div>
+                  <div className="flex justify-between text-xs font-bold text-slate-400">
+                    <span>Mandatory fees</span>
+                    <span>{formatINR(Number(fees) || 0)}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-slate-700 text-base font-black text-white">
+                    <span>Quote total</span>
+                    <span>{formatINR(computedTotal)}</span>
+                  </div>
+                  <p className="text-micro font-bold text-slate-400">
+                    {taxesIncluded ? "Taxes included." : "Taxes are excluded or unknown. Guest should assume they are extra."}
+                  </p>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-3">
+                <label className="text-xs font-black text-white uppercase tracking-widest flex items-center gap-2">
+                  <IndianRupee className="w-4 h-4 text-blue-500" /> Your Total Quote (₹)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500 font-black text-2xl">₹</span>
+                  <input
+                    type="number" required min={500} inputMode="numeric"
+                    value={quoteAmount}
+                    onChange={e => setQuoteAmount(e.target.value)}
+                    className="w-full bg-slate-900 border-2 border-slate-700 rounded-2xl pl-12 pr-4 py-5 text-2xl font-black text-white outline-none focus:border-blue-500"
+                    placeholder="e.g. 150000"
+                  />
+                </div>
+                <p className="text-xs font-medium text-slate-400">This is the whole event price. The guest pays 20% as an advance directly to you.</p>
+              </div>
+            )}
             {error && (
               <div role="alert" className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-4 rounded-xl text-xs font-bold text-center">{error}</div>
             )}

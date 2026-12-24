@@ -10,6 +10,8 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ShieldCheck, Clock, CheckCircle2, ArrowRight, AlertTriangle, XCircle, Search } from "lucide-react";
 import { getLead } from "@/db/repo/bookings";
+import { formatStayRange } from "@/lib/stayBooking";
+import { formatINR } from "@/lib/utils";
 import TrackRefreshButton from "@/components/TrackRefreshButton";
 import type { Lead } from "@/types";
 
@@ -81,8 +83,14 @@ export default async function GuestTrackingPortal({
               <dd className="font-bold text-slate-900 truncate">{lead.venueName || "Selected venue"}</dd>
             </div>
             <div>
-              <dt className="text-micro font-black text-slate-500 uppercase tracking-widest mb-1">Event Date</dt>
-              <dd className="font-bold text-slate-900">{lead.eventDate}</dd>
+              <dt className="text-micro font-black text-slate-500 uppercase tracking-widest mb-1">
+                {lead.dateMode === "stay" ? "Stay Dates" : "Event Date"}
+              </dt>
+              <dd className="font-bold text-slate-900">
+                {lead.dateMode === "stay" && lead.stayCheckOut
+                  ? formatStayRange({ checkIn: lead.stayCheckIn ?? lead.eventDate, checkOut: lead.stayCheckOut, nights: lead.stayNights })
+                  : lead.eventDate}
+              </dd>
             </div>
             <div>
               <dt className="text-micro font-black text-slate-500 uppercase tracking-widest mb-1">Guests</dt>
@@ -160,10 +168,17 @@ export default async function GuestTrackingPortal({
                   {level === 3 && quoteAmount > 0 ? (
                     <div className="mt-4 bg-[#0A4D92]/[0.04] border border-[#0A4D92]/20 p-5 rounded-2xl w-full">
                       <p className="text-sm font-bold text-[#0A4D92] mb-2">The host sent a verified quote for your dates.</p>
-                      <p className="text-3xl font-black text-gray-900 tracking-tight mb-4">
+                      <p className="text-3xl font-black text-gray-900 tracking-tight mb-1">
                         ₹{quoteAmount.toLocaleString("en-IN")}
                         <span className="text-sm text-slate-500 font-bold"> total · pay 20% advance to confirm</span>
                       </p>
+                      {lead.dateMode === "stay" && lead.quoteNightlyRate ? (
+                        <p className="text-micro font-bold text-slate-600 mb-4">
+                          {formatINR(Number(lead.quoteNightlyRate))} × {lead.quoteNights ?? lead.stayNights} night{lead.quoteNights === 1 ? "" : "s"}
+                          {Number(lead.quoteFees ?? 0) > 0 ? ` + ${formatINR(Number(lead.quoteFees))} mandatory fees` : ""}
+                          {lead.quoteTaxesIncluded ? " · taxes included" : " · taxes not included or unknown"}
+                        </p>
+                      ) : null}
                       <Link
                         href={`/booking/${lead.venueId}?leadId=${lead.id}`}
                         className="inline-flex w-full items-center justify-center gap-2 py-4 bg-gradient-to-r from-[#0A4D92] to-[#083d75] text-white text-base font-black rounded-xl shadow-lg shadow-[#0A4D92]/25 transition-all hover:-translate-y-0.5"

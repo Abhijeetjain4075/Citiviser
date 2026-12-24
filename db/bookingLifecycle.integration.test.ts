@@ -56,11 +56,11 @@ async function seed(options: {
   await s`INSERT INTO leads (
             id, venue_id, owner_uid, guest_uid, guest_name, guest_email,
             guest_phone, event_date, guest_count, event_type, time_slot,
-            host_quote_amount, status, expires_at
+            host_quote_amount, quote_unit, status, expires_at
           ) VALUES (
             ${leadId}, ${venueId}, ${hostId}, ${guestId}, 'Lifecycle Guest',
             ${`${guestId}@example.test`}, '9876543210', ${eventDate}, 100,
-            'Wedding', 'TBD', '100000', 'pending_utr', now() + interval '1 day'
+            'Wedding', 'TBD', '100000', 'event', 'pending_utr', now() + interval '1 day'
           )`;
   await s`INSERT INTO bookings (
             id, venue_id, venue_name, lead_id, owner_uid, owner_email,

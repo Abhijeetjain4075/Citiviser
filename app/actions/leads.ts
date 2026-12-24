@@ -11,14 +11,22 @@ import { dispatchNotification } from "@/db/repo/notifications";
 import { getOptionalCaller } from "@/lib/auth";
 import { checkRateLimit } from "@/db/repo/rateLimit";
 import { indiaLocalDateTimeToEpoch } from "@/lib/bookingPolicy";
-import { IDEMPOTENCY_KEY_PATTERN } from "@/lib/utils";
+import { IDEMPOTENCY_KEY_PATTERN, todayIST } from "@/lib/utils";
+import { formatStayRange, validateStayRange } from "@/lib/stayBooking";
 import type { ActionResult } from "@/types";
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const LEAD_SCHEMA = z.object({
   venueId:         z.string().trim().min(1, "Venue is required"),
   guestName:       z.string().trim().min(2,  "Please enter your full name").max(80),
   guestPhone:      Schemas.phoneIndia,
-  eventDate:       z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose an event date"),
+  // Event listings send eventDate. Stay listings send checkInDate and
+  // checkOutDate. A stay may send eventDate only as a legacy alias for the
+  // check-in day; the server still requires an explicit check-out.
+  eventDate:       z.string().regex(ISO_DATE, "Choose a valid date").optional(),
+  checkInDate:     z.string().regex(ISO_DATE, "Choose a valid check-in date").optional(),
+  checkOutDate:    z.string().regex(ISO_DATE, "Choose a valid check-out date").optional(),
   guestCount:      z.coerce.number().int("Guests must be a whole number").min(1, "At least 1 guest").max(100000),
   eventType:       z.string().trim().min(1).max(60).default("Wedding"),
   message:         z.string().trim().max(1000).optional(),
@@ -31,7 +39,10 @@ export interface SubmitLeadPayload {
   venueId:    string;
   guestName:  string;
   guestPhone: string;
-  eventDate:  string;
+  /** Event day for event listings; legacy alias for check-in on stays. */
+  eventDate?: string;
+  checkInDate?: string;
+  checkOutDate?: string;
   guestCount: number | string;
   eventType?: string;
   message?:   string;
@@ -102,8 +113,13 @@ export async function submitLead(
     return { success: false, error: "Too many requests from this network. Please try again later." };
   }
 
-  const eventDateMs = indiaLocalDateTimeToEpoch(data.eventDate, "00:00");
-  if (eventDateMs === null || eventDateMs < Date.now()) {
+  // A stay sends a range; an event sends one day. The listing decides which
+  // contract applies, and the server never guesses a unit from a client field.
+  // A stay may check in today, so the event-only past-date rule applies only
+  // when the payload carries no stay fields. The locked venue decides the mode.
+  const hasStayFields = Boolean(data.checkInDate || data.checkOutDate);
+  const eventDateMs = data.eventDate ? indiaLocalDateTimeToEpoch(data.eventDate, "00:00") : null;
+  if (!hasStayFields && data.eventDate && (eventDateMs === null || eventDateMs < Date.now())) {
     return { success: false, error: "Please choose a future event date." };
   }
 
@@ -140,6 +156,37 @@ export async function submitLead(
         throw new LeadRequestError("This venue is not accepting inquiries right now.");
       }
 
+      // ── Date contract ──────────────────────────────────────────────────
+      // The listing type, read from the locked venue row, decides whether this
+      // is a one-day event request or a stay range. A stay always needs a
+      // check-out and gets its night count computed here, never on the client.
+      const isStay = venue.listingType === "Stay";
+      let resolvedEventDate: string;
+      let stayCheckOut: string | null = null;
+      let stayNights: number | null = null;
+
+      if (isStay) {
+        if (data.eventDate && data.checkInDate && data.eventDate !== data.checkInDate) {
+          throw new LeadRequestError("Event date and check-in date disagree. Please reload and try again.");
+        }
+        const checkIn = data.checkInDate ?? data.eventDate ?? "";
+        const range = validateStayRange({
+          checkIn,
+          checkOut: data.checkOutDate,
+          todayIst: todayIST(),
+        });
+        if (!range.ok) throw new LeadRequestError(range.error);
+        resolvedEventDate = range.range.checkIn;
+        stayCheckOut = range.range.checkOut;
+        stayNights = range.range.nights;
+      } else {
+        if (data.checkInDate || data.checkOutDate) {
+          throw new LeadRequestError("Check-in and check-out dates apply only to stay listings.");
+        }
+        if (!data.eventDate) throw new LeadRequestError("Choose an event date.");
+        resolvedEventDate = data.eventDate;
+      }
+
       // Capacity is re-read from the same locked row used for the transaction.
       const minCap = venue.minGuestCapacity ?? 0;
       const maxCap = venue.maxGuestCapacity;
@@ -164,11 +211,18 @@ export async function submitLead(
           if (existing.venueId !== venue.id || !isSameInquirer(existing, { guestUid, guestPhone: data.guestPhone })) {
             throw new LeadRequestError("This request key is already in use. Reload the page and try again.");
           }
+          // A retry key must also describe the same dates, otherwise the guest
+          // would receive an inquiry for a different range than they asked.
+          if (existing.eventDate !== resolvedEventDate || (existing.stayCheckOut ?? null) !== stayCheckOut) {
+            throw new LeadRequestError("This request key was used for different dates. Reload the page and try again.");
+          }
           return {
             leadId: existing.id,
             ownerUid: venue.ownerUid,
             venueName: venue.propertyName,
-            eventDate: existing.eventDate,
+            dateLabel: isStay && stayCheckOut && stayNights
+              ? formatStayRange({ checkIn: resolvedEventDate, checkOut: stayCheckOut, nights: stayNights })
+              : existing.eventDate,
             guestName: existing.guestName,
             idempotent: true,
           };
@@ -185,7 +239,11 @@ export async function submitLead(
         guestName: data.guestName,
         guestEmail,
         guestPhone: data.guestPhone,
-        eventDate: data.eventDate,
+        eventDate: resolvedEventDate,
+        dateMode: isStay ? "stay" : "event",
+        stayCheckIn: isStay ? resolvedEventDate : null,
+        stayCheckOut,
+        stayNights,
         guestCount: data.guestCount,
         eventType: data.eventType || "Wedding",
         message: data.message ?? null,
@@ -197,7 +255,9 @@ export async function submitLead(
         leadId,
         ownerUid: venue.ownerUid,
         venueName: venue.propertyName,
-        eventDate: data.eventDate,
+        dateLabel: isStay && stayCheckOut && stayNights
+          ? formatStayRange({ checkIn: resolvedEventDate, checkOut: stayCheckOut, nights: stayNights })
+          : resolvedEventDate,
         guestName: data.guestName,
         idempotent: false,
       };
@@ -214,7 +274,7 @@ export async function submitLead(
         uid: result.ownerUid,
         type: "booking_created",
         title: "New inquiry received! 🔔",
-        message: `${result.guestName} wants to book ${result.venueName} on ${result.eventDate}. Submit your quote now before it expires.`,
+        message: `${result.guestName} wants to book ${result.venueName} for ${result.dateLabel}. Submit your quote now before it expires.`,
         link: `/host/quote/${result.leadId}`,
       });
     } catch (notificationError) {

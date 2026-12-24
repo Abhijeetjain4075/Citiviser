@@ -5,7 +5,11 @@ import { getDb, dbAtomic } from "../client";
 import { bookings, leads, venues, pipelineSaves, utrLedger } from "../schema";
 import { generateId } from "@/lib/id";
 import { calcBookingAmounts } from "@/lib/utils";
-import { PLATFORM_ADVANCE_PERCENTAGE, eventEpochForRefund } from "@/lib/bookingPolicy";
+import {
+  PLATFORM_ADVANCE_PERCENTAGE,
+  eventEpochForRefund,
+  indiaLocalDateTimeToEpoch,
+} from "@/lib/bookingPolicy";
 import {
   assertAdminBookingTransition,
   canEditBookingAmount,
@@ -743,9 +747,13 @@ export async function completeBooking(
     if (booking.utrVerified !== true) {
       throw new BookingPolicyError("A booking can be completed only after the host verified the payment.");
     }
-    const eventEndMs = eventEpochForRefund(booking.eventDate, booking.timeSlot);
+    // A stay ends at check-out (exclusive end of the night range); an event
+    // ends on its event day. Both are evaluated on the Indian calendar.
+    const eventEndMs = booking.checkoutDate
+      ? indiaLocalDateTimeToEpoch(booking.checkoutDate, "00:00")
+      : eventEpochForRefund(booking.eventDate, booking.timeSlot);
     if (eventEndMs === null) {
-      throw new BookingPolicyError("The event date could not be validated.");
+      throw new BookingPolicyError("The stay or event date could not be validated.");
     }
     const now = new Date();
     if (now.getTime() < eventEndMs) {

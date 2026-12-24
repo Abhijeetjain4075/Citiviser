@@ -152,6 +152,11 @@ export interface Lead {
   guestEmail:         string;
   
   eventDate:          string;
+  /** Explicit product semantics. Legacy rows are events, never stays. */
+  dateMode?:          "event" | "stay";
+  stayCheckIn?:       string | null;
+  stayCheckOut?:      string | null;
+  stayNights?:        number | null;
   timeSlot?:          string | null;
   guestCount:         number;
   eventType:          string;
@@ -163,6 +168,13 @@ export interface Lead {
   
   status:             LeadStatus;
   hostQuoteAmount?:   number;
+  /** What the quote amount buys. Never inferred from the amount. */
+  quoteUnit?:         "night" | "stay" | "event" | "hour" | null;
+  quoteNights?:       number | null;
+  quoteNightlyRate?:  number | null;
+  quoteFees?:         number | null;
+  quoteTaxesIncluded?: boolean;
+  quoteTaxesNote?:    string | null;
   expiresAt?:         Timestamp; 
   
   // 🌟 ADDED: Negotiation Logs & Self-Healing Tracking
@@ -249,7 +261,10 @@ export interface Booking {
   guestIdDocumentUrl?: string;      
   
   eventDate:          string; 
-  checkoutDate?:      string;         
+  checkoutDate?:      string | null;
+  nights?:            number | null;
+  nightlyRate?:       number | null;
+  feesAmount?:        number | null;
   timeSlot:           string; 
   guestCount:         number;
   eventType:          string;          

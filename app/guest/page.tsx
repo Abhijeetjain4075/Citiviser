@@ -10,6 +10,7 @@ import { useRealtimeBookings } from "@/hooks/useRealtime";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { cancelBooking, completeBooking } from "@/app/actions/booking";
 import { formatINR, todayIST } from "@/lib/utils";
+import { formatStayRange } from "@/lib/stayBooking";
 import LoginModal from "@/components/LoginModal";
 import Image from "next/image";
 import { Calendar, MapPin, Clock, ShieldCheck, Ticket, AlertCircle } from "lucide-react";
@@ -267,7 +268,12 @@ export default function GuestPage() {
                       </div>
                       
                       <div className="grid grid-cols-2 gap-4 text-sm font-semibold text-slate-600 mb-4">
-                        <div className="flex items-center gap-2"><Calendar className="w-4 h-4 text-blue" /> {b.eventDate}</div>
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-4 h-4 text-blue" />
+                          {b.checkoutDate
+                            ? formatStayRange({ checkIn: b.eventDate, checkOut: b.checkoutDate, nights: b.nights })
+                            : b.eventDate}
+                        </div>
                         <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-blue" /> {b.timeSlot || "Confirm time with host"}</div>
                         <div className="flex items-center gap-2 col-span-2"><MapPin className="w-4 h-4 text-blue" /> {b.venueCity}</div>
                       </div>
@@ -311,7 +317,7 @@ export default function GuestPage() {
                         {cancelling === b.id ? "Processing…" : "Cancel Ticket"}
                       </button>
                     )}
-                    {b.status === "confirmed" && b.eventDate < today && (
+                    {b.status === "confirmed" && (b.checkoutDate ?? b.eventDate) < today && (
                       <button
                         onClick={() => doComplete(b.id)}
                         disabled={completing === b.id}

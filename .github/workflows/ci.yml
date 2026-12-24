@@ -250,7 +250,17 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM drizzle.__drizzle_migrations
-          " | grep -qx '21' || { echo "::error::Expected 21 applied migrations."; exit 1; }
+          " | grep -qx '22' || { echo "::error::Expected 22 applied migrations."; exit 1; }
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
+            SELECT count(*) FROM pg_trigger
+             WHERE tgname = 'bookings_enforce_range' AND NOT tgisinternal
+          " | grep -qx '1' || { echo "::error::The stay range trigger is missing."; exit 1; }
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
+            SELECT column_default FROM information_schema.columns
+             WHERE table_name = 'leads' AND column_name = 'date_mode'
+          " | grep -q "event" || { echo "::error::leads.date_mode must default to event."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM information_schema.tables
@@ -289,7 +299,7 @@ jobs:
               done
             done
           done
-          echo "Schema replay complete: 21 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present."
+          echo "Schema replay complete: 22 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present, stay range trigger present."
       - name: Database-backed schema invariants
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
@@ -306,6 +316,10 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
         run: npm test -- db/bookingExpiry.integration.test.ts
+      - name: Stay range, quote terms, overlap policy and stay race
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
+        run: npm test -- db/bookingStay.integration.test.ts
       - name: Exercise the MCP venue-claim request-only RPC
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay

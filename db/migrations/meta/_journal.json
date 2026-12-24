@@ -148,6 +148,13 @@
       "when": 1797606000000,
       "tag": "0020_booking_lifecycle_completion",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797612000000,
+      "tag": "0021_stay_date_range_and_quote_terms",
+      "breakpoints": true
     }
   ]
 }

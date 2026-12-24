@@ -83,7 +83,11 @@ export async function GET(req: NextRequest) {
         guestName: lead.guestName,
         guestEmail: lead.guestEmail,
         guestPhone: lead.guestPhone,
+        dateMode: lead.dateMode,
         eventDate: lead.eventDate,
+        stayCheckIn: lead.stayCheckIn ?? null,
+        stayCheckOut: lead.stayCheckOut ?? null,
+        stayNights: lead.stayNights ?? null,
         guestCount: lead.guestCount,
         eventType: lead.eventType,
         message: lead.message,
@@ -91,6 +95,12 @@ export async function GET(req: NextRequest) {
         expiresAt: lead.expiresAt,
         hostQuote: lead.hostQuote,
         hostQuoteAmount: lead.hostQuoteAmount,
+        quoteUnit: lead.quoteUnit ?? null,
+        quoteNights: lead.quoteNights ?? null,
+        quoteNightlyRate: lead.quoteNightlyRate ?? null,
+        quoteFees: lead.quoteFees ?? null,
+        quoteTaxesIncluded: lead.quoteTaxesIncluded ?? false,
+        quoteTaxesNote: lead.quoteTaxesNote ?? null,
         timeSlot: lead.timeSlot,
       },
       venue: {
@@ -98,6 +108,8 @@ export async function GET(req: NextRequest) {
         propertyName: venue.propertyName,
         city: venue.city,
         status: venue.status,
+        listingType: venue.listingType ?? null,
+        priceUnit: venue.priceUnit ?? null,
       },
     }, { headers: PRIVATE_HEADERS });
   } catch (error) {

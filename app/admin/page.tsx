@@ -668,7 +668,7 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                   <td className="py-2 font-mono text-xs">{b.id.slice(0, 8).toUpperCase()}</td>
                   <td>{b.venueName}</td>
                   <td>{b.guestName}</td>
-                  <td>{b.eventDate}</td>
+                  <td>{b.checkoutDate ? `${b.eventDate} → ${b.checkoutDate} (${b.nights ?? "?"}n)` : b.eventDate}</td>
                   <td><StatusPill status={b.status} /></td>
                   <td>₹{b.totalAmount}</td>
                   <td className="space-x-2">

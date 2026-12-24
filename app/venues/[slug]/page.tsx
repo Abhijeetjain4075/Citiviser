@@ -139,6 +139,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
     // price, and never infers one.
     price: venue.price,
     priceUnit: venue.priceUnit ?? undefined,
+    listingType: venue.listingType ?? undefined,
     minGuestCapacity: venue.minGuestCapacity,
     maxGuestCapacity: venue.maxGuestCapacity,
   };

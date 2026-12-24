@@ -45,7 +45,8 @@ Key differentiators:
 - Browse and filter verified venues by city, type, capacity, and budget
 - View detailed venue pages with photos, AI scores, and amenities
 - Lead-based quote flow: inquire → host quotes → pay 20% advance via UPI → submit UTR → host confirms
-- Direct-flow booking with concrete date + time slot
+- Quote-led event booking with a clear date and time slot
+- Stay inquiries with check-in, check-out and server-computed nights; the host confirms the range, the nightly rate and the fees (no live availability claim)
 - Personalized feed based on city and venue-type preferences
 - Recently viewed venues, share bar, and PWA install support
 - "My Bookings" dashboard to track status and cancel

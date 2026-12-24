@@ -2,13 +2,18 @@
 
 // Quote-request card: submitting creates an inquiry only. It does not reserve
 // availability, issue a final price, or collect a payment.
+//
+// Stays use a check-in / check-out range. The night count shown here is a
+// preview only: the server recomputes it on the Indian calendar and is the
+// source of truth for the quote.
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Calendar, Users, ArrowRight, Loader2, Minus, Plus, BadgeIndianRupee } from "lucide-react";
+import { Calendar, Users, ArrowRight, Loader2, Minus, Plus, BadgeIndianRupee, MoonStar } from "lucide-react";
 import { submitLead } from "@/app/actions/leads";
 import { formatINR, todayIST } from "@/lib/utils";
 import { normalizeGuestCapacity } from "@/lib/venueCapacity";
+import { addCalendarDays, nightsBetween, normalizePriceUnit, STAY_MAX_NIGHTS } from "@/lib/stayBooking";
 
 export type BookingCardVenue = {
   id: string;
@@ -16,23 +21,27 @@ export type BookingCardVenue = {
   // null means unknown: the card shows "Price on host quote" and never ₹0.
   price: number | string | null;
   priceUnit?: string | null;
+  listingType?: string | null;
   minGuestCapacity?: number | null;
   maxGuestCapacity?: number | null;
 };
 
 const EVENT_TYPES = ["Wedding", "Reception", "Birthday", "Corporate Event", "Anniversary", "Engagement", "Conference", "Party", "Other"];
 const PRICE_UNIT_LABELS: Record<string, string> = {
-  day: "/ day", per_day: "/ day",
-  night: "/ night", per_night: "/ night",
-  event: "/ event", per_event: "/ event",
-  hour: "/ hour", per_hour: "/ hour",
+  day: "/ day",
+  night: "/ night",
+  event: "/ event",
+  hour: "/ hour",
 };
 
 export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue }) {
   const router = useRouter();
+  const isStay = venue.listingType === "Stay";
   const listedPrice = Number(venue.price);
   const hasPrice = Number.isFinite(listedPrice) && listedPrice > 0;
-  const unitLabel = PRICE_UNIT_LABELS[String(venue.priceUnit || "").toLowerCase()] || " (host-listed rate)";
+  const unit = normalizePriceUnit(venue.priceUnit);
+  const unitLabel = unit ? PRICE_UNIT_LABELS[unit] : " (host-listed rate)";
+  const perNight = unit === "night";
   const { minGuestCapacity: minG, maxGuestCapacity: maxG } = normalizeGuestCapacity(venue);
   const today = useMemo(() => todayIST(), []);
 
@@ -44,8 +53,15 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [eventDate, setEventDate] = useState("");
+  const [checkInDate, setCheckInDate] = useState("");
+  const [checkOutDate, setCheckOutDate] = useState("");
   const [guestCount, setGuestCount] = useState<number>(() => maxG !== null ? Math.min(Math.max(minG, 50), maxG) : Math.max(minG, 50));
   const [eventType, setEventType] = useState("Wedding");
+
+  // Preview only. A zero or negative difference means the range is not ready.
+  const nights = checkInDate && checkOutDate ? nightsBetween(checkInDate, checkOutDate) : null;
+  const validNights = nights !== null && nights > 0 && nights <= STAY_MAX_NIGHTS;
+  const earliestCheckOut = checkInDate ? addCalendarDays(checkInDate, 1) ?? undefined : undefined;
 
   const stepGuests = (delta: number) => setGuestCount((count) => {
     const next = Math.max(minG, count + delta);
@@ -54,8 +70,21 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!eventDate || !guestName.trim() || guestPhone.length !== 10) {
-      setErrorMsg("Please enter your name, a valid 10-digit phone number, and an event date.");
+    if (!guestName.trim() || guestPhone.length !== 10) {
+      setErrorMsg("Please enter your name and a valid 10-digit phone number.");
+      return;
+    }
+    if (isStay) {
+      if (!checkInDate || !checkOutDate) {
+        setErrorMsg("Please choose your check-in and check-out dates.");
+        return;
+      }
+      if (!validNights) {
+        setErrorMsg("Check-out must be after check-in, and a stay can be at most 90 nights.");
+        return;
+      }
+    } else if (!eventDate) {
+      setErrorMsg("Please choose your event date.");
       return;
     }
     setErrorMsg("");
@@ -66,7 +95,9 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
         venueId: venue.id,
         guestName: guestName.trim(),
         guestPhone,
-        eventDate,
+        ...(isStay
+          ? { checkInDate, checkOutDate }
+          : { eventDate }),
         guestCount,
         eventType: eventType || "Other",
         idempotencyKey: idempotencyKeyRef.current,
@@ -86,7 +117,7 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
   return (
     <div className="bg-white rounded-card border border-gray-200 shadow-[0_16px_48px_rgba(10,77,146,0.10)] p-6 md:p-7">
       <div className="flex items-baseline justify-between gap-3 mb-3">
-        {hasPrice ? (
+        {hasPrice && (unit !== null) ? (
           <p className="text-[1.65rem] leading-none font-black text-gray-900 tracking-tight">
             {formatINR(listedPrice)}
             <span className="text-sm font-bold text-gray-500">{unitLabel}</span>
@@ -98,7 +129,11 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
           <BadgeIndianRupee className="w-3 h-3" aria-hidden="true" /> ₹0 Citiviser booking fee
         </span>
       </div>
-      <p className="text-xs text-gray-500 leading-relaxed mb-5">Any listed price is supplied by the host and may not be the final quote.</p>
+      <p className="text-xs text-gray-500 leading-relaxed mb-5">
+        {isStay
+          ? "Listed nightly rate is supplied by the host. The host confirms the date range and sends the final per-night quote."
+          : "Any listed price is supplied by the host and may not be the final quote."}
+      </p>
 
       <form onSubmit={handleSubmit} className="space-y-4" aria-label={`Request a quote for ${venue.propertyName}`}>
         {errorMsg && (
@@ -108,25 +143,71 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="col-span-2 sm:col-span-1 space-y-1.5">
-            <label htmlFor="vw-date" className="text-micro font-black text-gray-500 uppercase tracking-widest flex items-center gap-1">
-              <Calendar className="w-3 h-3 text-[#c2410c]" aria-hidden="true" /> Event date
-            </label>
-            <input
-              id="vw-date" type="date" required min={today} value={eventDate}
-              onChange={(e) => setEventDate(e.target.value)}
-              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
-            />
-          </div>
-          <div className="col-span-2 sm:col-span-1 space-y-1.5">
-            <label htmlFor="vw-type" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Occasion</label>
-            <select
-              id="vw-type" value={eventType} onChange={(e) => setEventType(e.target.value)}
-              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all appearance-none"
-            >
-              {EVENT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-            </select>
-          </div>
+          {isStay ? (
+            <>
+              <div className="col-span-2 sm:col-span-1 space-y-1.5">
+                <label htmlFor="vw-checkin" className="text-micro font-black text-gray-500 uppercase tracking-widest flex items-center gap-1">
+                  <Calendar className="w-3 h-3 text-[#c2410c]" aria-hidden="true" /> Check-in
+                </label>
+                <input
+                  id="vw-checkin" type="date" required min={today} value={checkInDate}
+                  onChange={(e) => setCheckInDate(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
+                />
+              </div>
+              <div className="col-span-2 sm:col-span-1 space-y-1.5">
+                <label htmlFor="vw-checkout" className="text-micro font-black text-gray-500 uppercase tracking-widest flex items-center gap-1">
+                  <MoonStar className="w-3 h-3 text-[#c2410c]" aria-hidden="true" /> Check-out
+                </label>
+                <input
+                  id="vw-checkout" type="date" required min={earliestCheckOut ?? today} value={checkOutDate}
+                  onChange={(e) => setCheckOutDate(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
+                />
+              </div>
+              <p className="col-span-2 text-xs font-bold text-gray-600" aria-live="polite">
+                {validNights
+                  ? `${nights} night${nights === 1 ? "" : "s"}`
+                  : "Choose both dates. Check-out must be after check-in."}
+                {validNights && perNight && hasPrice && (
+                  <span className="block text-micro font-semibold text-gray-500 mt-1">
+                    Preview at the listed rate: {formatINR(listedPrice)} × {nights} = {formatINR(listedPrice * nights!)} before fees and taxes. The host confirms the final quote.
+                  </span>
+                )}
+              </p>
+              <div className="col-span-2 sm:col-span-1 space-y-1.5">
+                <label htmlFor="vw-type" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Occasion</label>
+                <select
+                  id="vw-type" value={eventType} onChange={(e) => setEventType(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all appearance-none"
+                >
+                  {EVENT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                </select>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="col-span-2 sm:col-span-1 space-y-1.5">
+                <label htmlFor="vw-date" className="text-micro font-black text-gray-500 uppercase tracking-widest flex items-center gap-1">
+                  <Calendar className="w-3 h-3 text-[#c2410c]" aria-hidden="true" /> Event date
+                </label>
+                <input
+                  id="vw-date" type="date" required min={today} value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
+                />
+              </div>
+              <div className="col-span-2 sm:col-span-1 space-y-1.5">
+                <label htmlFor="vw-type" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Occasion</label>
+                <select
+                  id="vw-type" value={eventType} onChange={(e) => setEventType(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all appearance-none"
+                >
+                  {EVENT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                </select>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="space-y-1.5" role="group" aria-labelledby="vw-guests-label">
@@ -148,7 +229,9 @@ export default function VenueBookingWidget({ venue }: { venue: BookingCardVenue 
         </div>
 
         <p className="rounded-xl bg-slate-50 border border-slate-100 p-4 text-xs font-medium leading-relaxed text-gray-600">
-          This request does not reserve a date or charge you. The host will provide the final quote and terms; confirm availability and event time directly.
+          {isStay
+            ? "This request does not reserve the stay and does not charge you. Citiviser does not show live availability: the host confirms the date range, the nightly rate and the house rules."
+            : "This request does not reserve a date or charge you. The host will provide the final quote and terms; confirm availability and event time directly."}
         </p>
 
         <div className="grid grid-cols-2 gap-3">

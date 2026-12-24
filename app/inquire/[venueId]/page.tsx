@@ -15,6 +15,7 @@ import { Calendar, Users, ArrowRight, ShieldCheck, Loader2, MapPin, User, PartyP
 import { submitLead } from "@/app/actions/leads";
 import { formatINR, todayIST } from "@/lib/utils";
 import { getPriceUnitLabel } from "@/lib/pricing";
+import { addCalendarDays, nightsBetween } from "@/lib/stayBooking";
 
 interface VenueContext {
   id: string;
@@ -24,6 +25,7 @@ interface VenueContext {
   city?: string;
   price?: number | null;
   priceUnit?: string | null;
+  listingType?: string | null;
   minGuestCapacity?: number | null;
   maxGuestCapacity?: number | null;
   coverImage?: string | null;
@@ -40,6 +42,7 @@ export default function InquiryPage() {
   const [guestName, setGuestName]   = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [eventDate, setEventDate]   = useState("");
+  const [checkOutDate, setCheckOutDate] = useState("");
   const [guestCount, setGuestCount] = useState<number | "">("");
   const [eventType, setEventType]   = useState("Wedding");
   const [message, setMessage]       = useState("");
@@ -69,13 +72,20 @@ export default function InquiryPage() {
   }, [venueId]);
 
   const venueName = venue?.propertyName || "this venue";
+  // Stay listings ask for a range. Until the venue loads, the page keeps the
+  // event contract so an unavailable listing can never silently become a stay.
+  const isStay = venue?.listingType === "Stay";
+  const nights = isStay && eventDate && checkOutDate ? nightsBetween(eventDate, checkOutDate) : null;
+  const validNights = nights !== null && nights > 0;
 
   // ── 4. SUBMIT (server action → Postgres) ─────────────────────────────────
   const handleFinalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guestName.trim()) { setErrorMsg("Please enter your full name."); return; }
     if (!guestPhone.trim()) { setErrorMsg("Please enter your 10-digit WhatsApp number."); return; }
-    if (!eventDate) { setErrorMsg("Please choose your event date."); return; }
+    if (!eventDate) { setErrorMsg(isStay ? "Please choose your check-in date." : "Please choose your event date."); return; }
+    if (isStay && !checkOutDate) { setErrorMsg("Please choose your check-out date."); return; }
+    if (isStay && !validNights) { setErrorMsg("Check-out must be after check-in. A stay needs at least one night."); return; }
     if (!guestCount) { setErrorMsg("Please enter your guest count."); return; }
 
     if (guestPhone.length !== 10) {
@@ -97,7 +107,7 @@ export default function InquiryPage() {
       venueId,
       guestName,
       guestPhone,
-      eventDate,
+      ...(isStay ? { checkInDate: eventDate, checkOutDate } : { eventDate }),
       guestCount: Number(guestCount),
       eventType,
       message: [extras, message].filter(Boolean).join(" — ") || undefined,
@@ -128,6 +138,11 @@ export default function InquiryPage() {
             <BadgeCheck className="w-3.5 h-3.5" /> Zero commission · Direct to host
           </span>
           <h1 className="text-3xl md:text-4xl font-black text-gray-900 tracking-tight">Request Availability</h1>
+          <p className="text-xs font-bold text-gray-500 mt-3">
+            {isStay
+              ? "Send a request for your dates. Citiviser does not show live availability; the host confirms the range and the per-night quote."
+              : "Send a request for your event date. The host confirms availability and sends a quote."}
+          </p>
           <div className="flex items-center justify-center gap-2 text-gray-600 mt-3 font-semibold">
             <MapPin className="w-4 h-4 text-[#c2410c]" />
             <Link href={venue?.slug ? `/venues/${venue.slug}` : "#"} className="hover:text-[#0A4D92] transition-colors hover:underline underline-offset-2">
@@ -187,7 +202,9 @@ export default function InquiryPage() {
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <label htmlFor="inq-date" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Event Date</label>
+                  <label htmlFor="inq-date" className="text-micro font-black text-gray-500 uppercase tracking-widest block">
+                    {isStay ? "Check-in" : "Event Date"}
+                  </label>
                   <input
                     id="inq-date" type="date" required
                     min={todayIST()}
@@ -195,6 +212,20 @@ export default function InquiryPage() {
                     className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
                   />
                 </div>
+                {isStay && (
+                  <div className="space-y-2 md:col-span-2">
+                    <label htmlFor="inq-checkout" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Check-out</label>
+                    <input
+                      id="inq-checkout" type="date" required
+                      min={eventDate ? addCalendarDays(eventDate, 1) ?? undefined : todayIST()}
+                      value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)}
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 font-bold text-gray-900 focus:ring-2 focus:ring-[#0A4D92]/40 focus:border-[#0A4D92] outline-none transition-all"
+                    />
+                    <p className="text-xs font-bold text-gray-600" aria-live="polite">
+                      {validNights ? `${nights} night${nights === 1 ? "" : "s"}` : "Choose both dates. Check-out must be after check-in."}
+                    </p>
+                  </div>
+                )}
                 <div className="space-y-2">
                   <label htmlFor="inq-count" className="text-micro font-black text-gray-500 uppercase tracking-widest block">Total Guests</label>
                   <input

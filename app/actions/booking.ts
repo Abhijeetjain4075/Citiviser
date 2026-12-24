@@ -20,7 +20,7 @@ import { venues, leads, bookings, utrLedger } from "@/db/schema";
 import { completeBooking as completeBookingRecord } from "@/db/repo/bookings";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { generateId } from "@/lib/id";
-import { isValidUTR, canonicalUtr, IDEMPOTENCY_KEY_PATTERN } from "@/lib/utils";
+import { isValidUTR, canonicalUtr, IDEMPOTENCY_KEY_PATTERN, todayIST } from "@/lib/utils";
 import { requireAuth } from "@/lib/auth";
 import type { ActionResult } from "@/types";
 import { auditTx } from "@/lib/audit";
@@ -28,8 +28,12 @@ import {
   indiaLocalDateTimeToEpoch,
   guestCancellationRefundAmount,
   PLATFORM_ADVANCE_PERCENTAGE,
-  QUOTE_WINDOW_HOURS,
 } from "@/lib/bookingPolicy";
+import {
+  computeStayQuote,
+  formatStayRange,
+  quoteExpiryForStay,
+} from "@/lib/stayBooking";
 import { ActionError, toActionError } from "@/lib/actionErrors";
 import { BookingPolicyError } from "@/lib/bookingStateMachine";
 
@@ -166,10 +170,21 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         return { expired: true as const };
       }
 
-      // The lead form records a date, not a time; apply the one-day rule at
-      // the start of that calendar day in India, independent of server TZ.
+      // The lead form records a date, not a time; apply the day rule at the
+      // start of that calendar day in India, independent of server TZ. A stay
+      // may start today (India); an event still needs a full day of notice.
+      const isStayLead = lead.dateMode === "stay";
+      if (
+        isStayLead
+        && (!lead.stayCheckOut || !lead.stayNights || lead.stayCheckIn !== lead.eventDate)
+      ) {
+        throw new ActionError("This stay inquiry has no valid date range. Please submit a new request.");
+      }
       const eventDateMs = indiaLocalDateTimeToEpoch(lead.eventDate, "00:00");
-      if (eventDateMs === null || eventDateMs < Date.now() + 24 * 60 * 60 * 1000) {
+      const dateFloorMs = isStayLead
+        ? indiaLocalDateTimeToEpoch(todayIST(), "00:00")
+        : Date.now() + 24 * 60 * 60 * 1000;
+      if (eventDateMs === null || dateFloorMs === null || eventDateMs < dateFloorMs) {
         throw new ActionError("This inquiry's event date has already passed. Please submit a new request.");
       }
 
@@ -183,19 +198,25 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
       // advance — fail with an honest message instead of a cryptic FK error.
       if (!venue.ownerUid) throw new ActionError("This venue is not accepting payments yet. Please contact support.");
 
-      // D. Conflict check
+      // D. Conflict check. The venue row is locked above, so this read cannot
+      // race another booking creation for the same venue. The predicate is the
+      // half-open day-range overlap: an event occupies one day, a stay occupies
+      // [check-in, check-out). The database trigger enforces the same rule for
+      // direct SQL writes.
+      const requestedEnd = lead.stayCheckOut ?? null;
       const conflict = await tx
         .select({ id: bookings.id })
         .from(bookings)
         .where(and(
           eq(bookings.venueId, venueId),
-          eq(bookings.eventDate, lead.eventDate),
           inArray(bookings.status, ["slot_locked", "utr_submitted", "confirmed"]),
           isNull(bookings.deletedAt),
+          sql`to_date(${bookings.eventDate}, 'YYYY-MM-DD') < coalesce(to_date(${requestedEnd}, 'YYYY-MM-DD'), to_date(${lead.eventDate}, 'YYYY-MM-DD') + 1)`,
+          sql`coalesce(to_date(${bookings.checkoutDate}, 'YYYY-MM-DD'), to_date(${bookings.eventDate}, 'YYYY-MM-DD') + 1) > to_date(${lead.eventDate}, 'YYYY-MM-DD')`,
         ))
         .limit(1);
       if (conflict.length > 0) {
-        throw new ActionError("This slot was just booked by another guest. Please contact the venue for an alternate date.");
+        throw new ActionError("These dates were just booked by another guest. Please contact the venue for an alternate date.");
       }
 
       // E. UTR replay protection — ledger row is locked FOR UPDATE so two
@@ -232,6 +253,12 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         guestEmail:        lead.guestEmail ?? "",
         guestPhone:        lead.guestPhone,
         eventDate:         lead.eventDate,
+        // Stay facts travel with the booking. A one-day event keeps all three
+        // NULL, so legacy event rows are never misread as stays.
+        checkoutDate:      isStayLead ? lead.stayCheckOut : null,
+        nights:            isStayLead ? lead.stayNights : null,
+        nightlyRate:       isStayLead ? lead.quoteNightlyRate : null,
+        feesAmount:        isStayLead ? (lead.quoteFees ?? "0") : "0",
         timeSlot:          lead.timeSlot?.trim() || "TBD",
         guestCount:        lead.guestCount,
         eventType:         lead.eventType,
@@ -274,6 +301,9 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         venueName: venue.propertyName,
         guestName: lead.guestName,
         eventDate: lead.eventDate,
+        dateLabel: isStayLead && lead.stayCheckOut && lead.stayNights
+          ? formatStayRange({ checkIn: lead.eventDate, checkOut: lead.stayCheckOut, nights: lead.stayNights })
+          : lead.eventDate,
         utr,
       };
     });
@@ -297,14 +327,14 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
           uid:     result.ownerUid,
           type:    "booking_created",
           title:   "Guest reports payment — check UTR",
-          message: `UTR ${result.utr} submitted by ${result.guestName} for ${result.venueName} on ${result.eventDate}. Check your bank and confirm.`,
+          message: `UTR ${result.utr} submitted by ${result.guestName} for ${result.venueName} — ${result.dateLabel}. Check your bank and confirm.`,
           link:    "/host/bookings",
         }),
         dispatchNotification({
           uid:     result.guestUid,
           type:    "booking_created",
           title:   "UTR submitted — awaiting host confirmation ⏳",
-          message: `Your UTR for ${result.venueName} on ${result.eventDate} was submitted. The host must check it against their bank statement and confirm the booking.`,
+          message: `Your UTR for ${result.venueName} (${result.dateLabel}) was submitted. The host must check it against their bank statement and confirm the booking.`,
           link:    "/guest",
         }),
       ]);
@@ -316,10 +346,11 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   } catch (e: unknown) {
     const code = (e as { code?: unknown; cause?: { code?: unknown } } | null)?.code
       ?? (e as { cause?: { code?: unknown } } | null)?.cause?.code;
-    if (code === "23505") {
-      // A concurrent winner committed first. Do not expose the constraint
-      // name, but tell the guest what to do next.
-      return { success: false, error: "This slot or UTR was already used. Refresh the page and try again." };
+    if (code === "23505" || code === "23P01") {
+      // A concurrent winner committed first (unique index or the range
+      // trigger). Do not expose the constraint name, but tell the guest what
+      // to do next.
+      return { success: false, error: "These dates or this UTR were already used. Refresh the page and try again." };
     }
     return { success: false, error: toActionError(e, "UTR submission failed.", "booking.submitUTR") };
   }
@@ -368,14 +399,18 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
       if (venueRows.length === 0) throw new ActionError("Booking venue not found.");
       const venue = venueRows[0];
 
+      // Keep the locked inquiry row: its date mode decides the fresh quote
+      // window, so no second lookup is needed after the booking lock.
+      let lockedLead: { dateMode: string; stayCheckIn: string | null } | null = null;
       if (pointer.leadId) {
         const leadLockRows = await tx
-          .select({ id: leads.id })
+          .select({ id: leads.id, dateMode: leads.dateMode, stayCheckIn: leads.stayCheckIn })
           .from(leads)
           .where(eq(leads.id, pointer.leadId))
           .limit(1)
           .for("update");
         if (leadLockRows.length === 0) throw new ActionError("Booking inquiry not found.");
+        lockedLead = leadLockRows[0];
       }
 
       const rows = await tx
@@ -433,9 +468,13 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
         // Rejected UTR returns the lead to quoted so the guest can submit a new
         // reference. The old expiry may have elapsed during host review, so the
         // quote gets a fresh window; otherwise the guest could never pay again.
+        // A stay quote still cannot outlive check-in.
+        const expiresAt = lockedLead?.dateMode === "stay" && lockedLead.stayCheckIn
+          ? quoteExpiryForStay(now.getTime(), lockedLead.stayCheckIn)
+          : new Date(now.getTime() + 48 * 60 * 60 * 1000);
         await tx.update(leads).set({
           status:    "quoted",
-          expiresAt: new Date(now.getTime() + QUOTE_WINDOW_HOURS * 60 * 60 * 1000),
+          expiresAt,
           updatedAt: now,
         }).where(eq(leads.id, booking.leadId));
       }
@@ -469,6 +508,7 @@ export async function hostRejectBooking(formData: FormData): Promise<ActionResul
         type:    "booking_cancelled",
         title:   "Booking cancelled by host",
         message: `The host could not confirm the submitted UTR for ${result.venueName} on ${result.eventDate}. This booking is not confirmed. Check your bank transaction and contact the host before taking further action.`,
+
         link:    "/guest",
       });
     } catch (err: unknown) { console.error("Notification failed:", err); }
@@ -778,7 +818,9 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
         uid:     result.guestUid,
         type:    "booking_confirmed",
         title:   "Booking confirmed! 🎉",
-        message: `${result.venueName} is yours on ${result.eventDate}. See you there!`,
+        message: result.checkoutDate && result.nights
+          ? `${result.venueName} is yours: ${formatStayRange({ checkIn: result.eventDate, checkOut: result.checkoutDate, nights: result.nights })}. See you there!`
+          : `${result.venueName} is yours on ${result.eventDate}. See you there!`,
         link:    "/guest",
       });
     } catch (err: unknown) { console.error("Notification failed:", err); }
@@ -854,9 +896,17 @@ export async function linkAnonLeadToRealUser(formData: FormData): Promise<Action
 // verified server-side inside one atomic transaction.
 const QuoteSchema = z.object({
   leadId:          z.string().trim().min(1).max(120),
-  hostQuoteAmount: z.coerce.number().finite().min(500, "Quote must be at least ₹500").max(10000000),
+  // For a stay the server computes the total from the nightly rate and fees;
+  // a client-supplied total is only accepted when it matches exactly.
+  hostQuoteAmount: z.coerce.number().finite().min(0).max(10000000).optional(),
   hostQuote:       z.string().trim().max(2000).optional(),
   timeSlot:        z.string().trim().max(40).optional(),
+  // Quote terms. The unit is never inferred from the amount.
+  quoteUnit:       z.enum(["night", "stay", "event", "hour"]).optional(),
+  nightlyRate:     z.coerce.number().finite().min(0).max(10000000).optional(),
+  fees:            z.coerce.number().finite().min(0).max(10000000).optional(),
+  taxesIncluded:   z.enum(["true", "false"]).optional(),
+  taxesNote:       z.string().trim().max(300).optional(),
 });
 
 export async function submitQuote(formData: FormData): Promise<ActionResult> {
@@ -872,9 +922,14 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
 
   const parsed = QuoteSchema.safeParse({
     leadId: formData.get("leadId")?.toString() ?? "",
-    hostQuoteAmount: formData.get("hostQuoteAmount"),
+    hostQuoteAmount: formData.get("hostQuoteAmount")?.toString() || undefined,
     hostQuote: formData.get("hostQuote")?.toString() || undefined,
     timeSlot: formData.get("timeSlot")?.toString() || undefined,
+    quoteUnit: formData.get("quoteUnit")?.toString() || undefined,
+    nightlyRate: formData.get("nightlyRate")?.toString() || undefined,
+    fees: formData.get("fees")?.toString() || undefined,
+    taxesIncluded: formData.get("taxesIncluded")?.toString() === "true" ? "true" : "false",
+    taxesNote: formData.get("taxesNote")?.toString() || undefined,
   });
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid quote." };
   const data = parsed.data;
@@ -918,16 +973,85 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       if (venue.ownerUid !== caller.uid) {
         throw new ActionError("Unauthorized. This inquiry is not for your venue.");
       }
+      // ── Quote terms ────────────────────────────────────────────────────
+      // A stay is priced per night, and the total is arithmetic the server
+      // performs from the stored night count. An event keeps its single total.
+      const isStay = lead.dateMode === "stay";
+      let quoteAmount: number;
+      let quoteNights: number | null = null;
+      let nightlyRate: number | null = null;
+      let quoteFees = 0;
+      let quoteUnit: "night" | "stay" | "event" | "hour";
+
+      if (isStay) {
+        if (!lead.stayNights || !lead.stayCheckOut || lead.stayCheckIn !== lead.eventDate) {
+          throw new ActionError("This stay inquiry has no valid date range. Ask the guest to submit a new request.");
+        }
+        if (data.quoteUnit && data.quoteUnit !== "night") {
+          throw new ActionError("A stay quote must be priced per night.");
+        }
+        const terms = computeStayQuote({
+          unit: "night",
+          nightlyRate: data.nightlyRate,
+          nights: lead.stayNights,
+          fees: data.fees ?? 0,
+        });
+        if (!terms.ok) throw new ActionError(terms.error);
+        if (terms.total < 500) throw new ActionError("Quote must be at least ₹500.");
+        if (
+          data.hostQuoteAmount !== undefined
+          && Math.abs(data.hostQuoteAmount - terms.total) > 0.005
+        ) {
+          throw new ActionError(
+            `The quote total must equal the nightly rate × ${terms.nights} nights plus mandatory fees (₹${terms.total.toLocaleString("en-IN")}).`,
+          );
+        }
+        quoteAmount = terms.total;
+        quoteNights = terms.nights;
+        nightlyRate = terms.nightlyRate;
+        quoteFees = terms.fees;
+        quoteUnit = "night";
+      } else {
+        if (data.quoteUnit && data.quoteUnit !== "event") {
+          throw new ActionError("An event listing is quoted per event, not per night.");
+        }
+        if (data.nightlyRate !== undefined && data.nightlyRate > 0) {
+          throw new ActionError("A nightly rate applies only to stay listings.");
+        }
+        if ((data.fees ?? 0) > 0) {
+          throw new ActionError("Mandatory fees apply only to per-night stay quotes.");
+        }
+        if (data.hostQuoteAmount === undefined) {
+          throw new ActionError("Enter the total quote amount.");
+        }
+        if (data.hostQuoteAmount < 500) throw new ActionError("Quote must be at least ₹500.");
+        quoteAmount = data.hostQuoteAmount;
+        quoteUnit = "event";
+      }
+
       if (lead.status === "quoted") {
         // A retry with the same commercial terms is the same write. Returning
         // success keeps a lost response from forcing the host to guess, and it
-        // does not extend the original 48-hour quote expiry.
-        const sameAmount = Number(lead.hostQuoteAmount) === data.hostQuoteAmount;
+        // does not extend the original quote expiry.
+        const sameAmount = Number(lead.hostQuoteAmount) === quoteAmount;
         const nextTimeSlot = data.timeSlot ?? lead.timeSlot ?? null;
         const sameTimeSlot = (lead.timeSlot ?? null) === nextTimeSlot;
         const sameNote = (data.hostQuote ?? null) === (lead.hostQuote ?? null);
-        if (sameAmount && sameTimeSlot && sameNote) {
-          return { guestUid: lead.guestUid, venueId: lead.venueId, idempotent: true as const };
+        const sameTerms =
+          (lead.quoteUnit ?? null) === quoteUnit
+          && Number(lead.quoteNights ?? 0) === Number(quoteNights ?? 0)
+          && Number(lead.quoteNightlyRate ?? 0) === Number(nightlyRate ?? 0)
+          && Number(lead.quoteFees ?? 0) === Number(quoteFees)
+          && lead.quoteTaxesIncluded === (data.taxesIncluded === "true")
+          && (lead.quoteTaxesNote ?? null) === (data.taxesNote ?? null);
+        if (sameAmount && sameTimeSlot && sameNote && sameTerms) {
+          return {
+            guestUid: lead.guestUid,
+            venueId: lead.venueId,
+            dateLabel: isStay ? "" : lead.eventDate,
+            termsLabel: "",
+            idempotent: true as const,
+          };
         }
         throw new ActionError("A quote has already been sent for this inquiry. It cannot be changed while the guest can pay it.");
       }
@@ -936,11 +1060,21 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
       }
 
       const now = new Date();
-      const expiresAt = new Date(now.getTime() + QUOTE_WINDOW_HOURS * 60 * 60 * 1000);
+      // A stay quote cannot outlive check-in. The earlier of the standard
+      // window and the start of the stay in India time wins.
+      const expiresAt = isStay && lead.stayCheckIn
+        ? quoteExpiryForStay(now.getTime(), lead.stayCheckIn)
+        : new Date(now.getTime() + 48 * 60 * 60 * 1000);
       await tx.update(leads).set({
         status: "quoted",
         hostQuote: data.hostQuote ?? null,
-        hostQuoteAmount: String(data.hostQuoteAmount),
+        hostQuoteAmount: quoteAmount.toFixed(2),
+        quoteUnit,
+        quoteNights,
+        quoteNightlyRate: nightlyRate === null ? null : nightlyRate.toFixed(2),
+        quoteFees: quoteFees.toFixed(2),
+        quoteTaxesIncluded: data.taxesIncluded === "true",
+        quoteTaxesNote: data.taxesNote ?? null,
         timeSlot: data.timeSlot ?? lead.timeSlot,
         expiresAt,
         readByHost: true,
@@ -951,10 +1085,25 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
         actor: { uid: caller.uid, email: caller.email ?? undefined },
         action: "lead.quote",
         target: { type: "lead", id: data.leadId },
-        metadata: { amount: String(data.hostQuoteAmount), venueId: venue.id },
+        metadata: {
+          amount: quoteAmount.toFixed(2),
+          unit: quoteUnit,
+          nights: quoteNights,
+          venueId: venue.id,
+        },
       });
 
-      return { guestUid: lead.guestUid, venueId: lead.venueId, idempotent: false as const };
+      return {
+        guestUid: lead.guestUid,
+        venueId: lead.venueId,
+        dateLabel: isStay && lead.stayCheckOut && lead.stayNights
+          ? formatStayRange({ checkIn: lead.eventDate, checkOut: lead.stayCheckOut, nights: lead.stayNights })
+          : lead.eventDate,
+        termsLabel: isStay && nightlyRate !== null
+          ? `₹${nightlyRate.toLocaleString("en-IN")} per night × ${quoteNights} night${quoteNights === 1 ? "" : "s"}${quoteFees > 0 ? ` + ₹${quoteFees.toLocaleString("en-IN")} mandatory fees` : ""}${data.taxesIncluded === "true" ? ", taxes included" : ", taxes not included or unknown"}`
+          : "",
+        idempotent: false as const,
+      };
     });
 
     if (result.idempotent) {
@@ -968,7 +1117,8 @@ export async function submitQuote(formData: FormData): Promise<ActionResult> {
           uid: result.guestUid,
           type: "booking_created",
           title: "You've received a quote! 💬",
-          message: "The host has sent a quote. Review the terms; if you accept, payment is made directly to the host by UPI. The inquiry is not confirmed until the host confirms it.",
+          message: `${result.termsLabel ? `${result.termsLabel}. ` : "The host has sent a quote. "}Your dates: ${result.dateLabel}. If you accept, payment is made directly to the host by UPI. The inquiry is not confirmed until the host confirms it.`,
+
           link: `/track/${data.leadId}`,
         });
       } catch (err: unknown) {
@@ -1027,7 +1177,9 @@ export async function completeBooking(formData: FormData): Promise<ActionResult>
           uid:     result.booking.ownerUid,
           type:    "booking_confirmed",
           title:   "Booking completed",
-          message: `The booking for ${result.booking.venueName} on ${result.booking.eventDate} is closed. The date is free again.`,
+          message: result.booking.checkoutDate && result.booking.nights
+            ? `The stay at ${result.booking.venueName} (${formatStayRange({ checkIn: result.booking.eventDate, checkOut: result.booking.checkoutDate, nights: result.booking.nights })}) is closed. Those nights are free again.`
+            : `The booking for ${result.booking.venueName} on ${result.booking.eventDate} is closed. The date is free again.`,
           link:    "/host/bookings",
         });
       } catch (err: unknown) { console.error("Notification failed:", err); }
