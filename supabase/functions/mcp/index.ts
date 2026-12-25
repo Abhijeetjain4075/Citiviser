@@ -1751,7 +1751,9 @@ const handleWithOAuthPipeline = pipeline(
               bookingId: String(row.bookingId ?? bookingId),
               status: String(row.status ?? "cancelled"),
               // A policy calculation of what the host owes. Not a refund sent.
-              refundDueAmountINR: Number(row.refundDueINR ?? row.refundAmountINR ?? 0),
+              refundDueAmountINR: Number(
+                row.refundDueINR ?? row.refundAmountINR ?? 0,
+              ),
               paymentVerified: row.paymentVerified === true,
               note: String(
                 row.note ??
