@@ -16,6 +16,7 @@ import {
   BookingPolicyError,
 } from "@/lib/bookingStateMachine";
 import { auditTx, type AuditActor } from "@/lib/audit";
+import { checkRefundNote } from "@/lib/refundNote";
 
 // Active statuses used by conflict checks and parent-first workflows.
 const ACTIVE_BOOKING_STATUSES = ["slot_locked", "utr_submitted", "confirmed"] as const;
@@ -281,7 +282,16 @@ export async function updateBookingStatus(
     assertAdminBookingTransition(booking.status, status);
 
     const now = new Date();
-    await tx.update(bookings).set({ status, updatedAt: now }).where(eq(bookings.id, bookingId));
+    // An admin cancellation records the policy amount the host owes. It never
+    // reports a refund as sent: that is the host's evidence to give.
+    const paymentVerified = booking.utrVerified === true;
+    await tx.update(bookings).set({
+      status,
+      updatedAt: now,
+      refundDueAmount: paymentVerified ? Number(booking.advanceAmount).toFixed(2) : "0.00",
+      refundDueReason: paymentVerified ? "admin_cancel_full" : "admin_cancel_unpaid",
+      refundDueCalculatedAt: now,
+    }).where(eq(bookings.id, bookingId));
 
     // A cancellation burns an unverified held UTR. Verified/confirmed payment
     // evidence and terminal states are never rewritten by an admin action.
@@ -776,15 +786,23 @@ export async function completeBooking(
 }
 
 /**
- * Record an off-platform refund on a booking the guest cancelled after the host
- * verified the payment. Citiviser does not move money; this is the auditable
- * record that the host settled the refund. A retry with the same amount is a
- * no-op success.
+ * Record that the BOOKING HOST reports sending money back, off-platform.
+ *
+ * This is evidence of the host's report, not proof that a bank transfer
+ * happened: Citiviser cannot see either bank account. Therefore:
+ *   • only the booking's host may write it;
+ *   • an administrator cannot mark a refund as sent;
+ *   • the booking status stays `cancelled` — the app never claims `refunded`;
+ *   • the policy amount (`refund_due_amount`) is never overwritten;
+ *   • the reported amount may be lower than the due amount (partial refund);
+ *   • the optional note is at most 200 characters and is refused if it looks
+ *     like it holds personal data (email, UPI ID, long number, IFSC, secret).
+ * A retry with the same amount and note is a no-op success.
  */
-export async function recordBookingRefund(
+export async function reportBookingRefund(
   bookingId: string,
   amount: number,
-  options: { actor?: AuditActor; reason?: string } = {},
+  options: { actor?: AuditActor; reason: string; note?: string },
 ) {
   if (!Number.isFinite(amount) || amount < 0) {
     throw new BookingPolicyError("Refund amount must be zero or a positive number.");
@@ -794,35 +812,62 @@ export async function recordBookingRefund(
   }
   const reason = String(options.reason ?? "").trim();
   if (reason.length < 3) {
-    throw new BookingPolicyError("A reason is required to record a refund.");
+    throw new BookingPolicyError("A reason is required to report a refund.");
+  }
+  // The note is short and must not hold personal or payment data. A refused
+  // note is rejected, never truncated, so half an account number is not stored.
+  const noteCheck = checkRefundNote(options.note);
+  if (!noteCheck.ok) throw new BookingPolicyError(noteCheck.error);
+  const note = noteCheck.note ?? "";
+  const actorUid = options.actor?.uid;
+  if (!actorUid) {
+    throw new BookingPolicyError("Sign in as the booking host to report a refund.");
   }
 
   return dbAtomic(async (tx) => {
     const { booking } = await lockBookingGraph(tx, bookingId);
-    if (booking.status === "refunded") {
-      if (Number(booking.refundAmount) === amount) return { booking, idempotent: true as const };
-      throw new BookingPolicyError("A different refund amount is already recorded for this booking.");
+    if (booking.ownerUid !== actorUid) {
+      throw new BookingPolicyError("Only the host of this booking can report a refund.");
     }
     if (booking.status !== "cancelled") {
-      throw new BookingPolicyError("Only a cancelled booking can be marked refunded.");
+      throw new BookingPolicyError("A refund can only be reported for a cancelled booking.");
     }
     if (booking.utrVerified !== true) {
-      throw new BookingPolicyError("A refund can only be recorded after the host verified the payment.");
+      throw new BookingPolicyError("A refund can only be reported after the host verified the payment.");
     }
-    if (amount > Number(booking.totalAmount) + 0.005) {
-      throw new BookingPolicyError("A refund cannot exceed the booking total.");
+    if (booking.refundReportedAt && booking.refundReportedAmount != null) {
+      const already = Number(booking.refundReportedAmount);
+      if (Math.abs(already - amount) < 0.005 && (booking.refundReportedNote ?? "") === note) {
+        return { booking, idempotent: true as const };
+      }
+      throw new BookingPolicyError("A different refund report is already recorded for this booking.");
+    }
+    if (amount > Number(booking.advanceAmount) + 0.005) {
+      throw new BookingPolicyError("A reported refund cannot exceed the verified advance.");
     }
 
     const now = new Date();
     await tx.update(bookings)
-      .set({ status: "refunded", refundAmount: amount.toFixed(2), refundedAt: now, updatedAt: now })
+      .set({
+        refundReportedAmount: amount.toFixed(2),
+        refundReportedAt: now,
+        refundReportedByUid: actorUid,
+        refundReportedNote: note || null,
+        updatedAt: now,
+      })
       .where(eq(bookings.id, bookingId));
 
     await auditTx(tx, {
-      actor: options.actor ?? {},
-      action: "booking.admin.refund",
+      actor: { ...options.actor, uid: actorUid },
+      action: "booking.refund_reported",
       target: { type: "booking", id: bookingId },
-      metadata: { reason, amount, previousRefundAmount: booking.refundAmount },
+      metadata: {
+        reason,
+        reportedAmount: amount,
+        policyDueAmount: booking.refundDueAmount,
+        partial: booking.refundDueAmount != null && amount + 0.005 < Number(booking.refundDueAmount),
+        noteLength: note.length,
+      },
     });
 
     return { booking, idempotent: false as const };

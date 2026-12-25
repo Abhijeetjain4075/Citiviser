@@ -82,7 +82,7 @@ Journal entry `idx 21` added. Not applied to production.
 
 Verified on a **fresh** disposable PostgreSQL 19 database (embedded, port
 55432): `db:bootstrap`, then `db:migrate` twice →
-`22 applied, 0 already present`, second run `0 applied, 22 already present`.
+`23 applied, 0 already present`, second run `0 applied, 23 already present`.
 `applied_migrations 22`. Trigger and columns present.
 
 ## 4. The flow
@@ -174,7 +174,7 @@ boundary, huge multi-year stay, overlap (adjacent, partial, contained, event
 inside stay), quote arithmetic (missing unit, non-night unit, zero/negative
 rate, negative fees, paise rounding), quote expiry capped at check-in, labels.
 
-Database (`vitest` against disposable PostgreSQL, 22 migrations):
+Database (`vitest` against disposable PostgreSQL, 23 migrations):
 `db/bookingStay.integration.test.ts` — 12 cases:
 legacy event lead stays an event; missing check-out / same-day / reversed /
 wrong night count rejected; quote amount with no unit rejected; wrong per-night

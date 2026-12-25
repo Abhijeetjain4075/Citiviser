@@ -1702,7 +1702,7 @@ const handleWithOAuthPipeline = pipeline(
           outputSchema: z.object({
             bookingId: z.string(),
             status: z.string(),
-            refundAmountINR: z.number(),
+            refundDueAmountINR: z.number(),
             paymentVerified: z.boolean(),
             note: z.string(),
           }),
@@ -1750,7 +1750,8 @@ const handleWithOAuthPipeline = pipeline(
             const output = {
               bookingId: String(row.bookingId ?? bookingId),
               status: String(row.status ?? "cancelled"),
-              refundAmountINR: Number(row.refundAmountINR ?? 0),
+              // A policy calculation of what the host owes. Not a refund sent.
+              refundDueAmountINR: Number(row.refundDueINR ?? row.refundAmountINR ?? 0),
               paymentVerified: row.paymentVerified === true,
               note: String(
                 row.note ??

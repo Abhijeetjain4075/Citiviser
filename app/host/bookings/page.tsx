@@ -9,7 +9,8 @@ import { Suspense, useState }               from "react";
 import Link                                  from "next/link";
 import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
-import { confirmBooking, hostRejectBooking } from "@/app/actions/booking";
+import { confirmBooking, hostCancelBooking, hostRejectBooking, hostReportRefund } from "@/app/actions/booking";
+import { bookingStatusLabel, deriveRefundState } from "@/lib/paymentState";
 import { formatINR, formatDate }             from "@/lib/utils";
 import { formatStayRange }                    from "@/lib/stayBooking";
 import LoginModal                            from "@/components/LoginModal";
@@ -50,7 +51,7 @@ const STATUS_LABELS: Record<string, string> = {
   confirmed:     "Confirmed",
   completed:     "Completed",
   cancelled:     "Cancelled",
-  refunded:      "Refunded",
+  refunded:      "Cancelled — legacy refund record",
 };
 export default function HostBookingsPage() {
   const { user, loading: authLoading } = useAuth();
@@ -60,6 +61,11 @@ export default function HostBookingsPage() {
   const [filter, setFilter]         = useState("all");
   const [selectedId, setSelectedId] = useState<string | null>(null); // 🌟 FIX: Store ID, not object
   const [processing, setProcessing] = useState<string | null>(null); 
+  // Host-side cancellation needs a written reason (obligation record).
+  const [cancelReason, setCancelReason] = useState("");
+  const [refundNote, setRefundNote] = useState("");
+  // Host attestation: confirmation is a bank-statement decision, not a click.
+  const [statementChecked, setStatementChecked] = useState(false);
 
   const needsLogin = !authLoading && !user;
   
@@ -81,6 +87,7 @@ export default function HostBookingsPage() {
     setProcessing(`confirm-${id}`);
     const fd = new FormData();
     fd.append("bookingId", id);
+    fd.append("statementChecked", statementChecked ? "true" : "false");
     // SECURITY: hostUid is not sent — the server derives identity from the
     // verified session (requireAuth) and checks booking ownership there.
 
@@ -122,6 +129,39 @@ export default function HostBookingsPage() {
     setProcessing(null);
     setRejectTargetId(null);
     setSelectedId(null);
+  };
+
+  const handleHostCancel = async (id: string) => {
+    if (!user) return;
+    setProcessing(`host-cancel-${id}`);
+    const fd = new FormData();
+    fd.append("bookingId", id);
+    fd.append("reason", cancelReason);
+    const result = await hostCancelBooking(fd);
+    if (!result.success) {
+      toast.error(result.error || "Cancellation failed.");
+    } else {
+      toast.success("Booking cancelled. The full advance is now recorded as a refund due from you.");
+      setCancelReason("");
+    }
+    setProcessing(null);
+  };
+
+  const handleReportRefund = async (id: string, dueAmount: number) => {
+    if (!user) return;
+    setProcessing(`refund-${id}`);
+    const fd = new FormData();
+    fd.append("bookingId", id);
+    fd.append("amount", String(dueAmount));
+    fd.append("note", refundNote);
+    const result = await hostReportRefund(fd);
+    if (!result.success) {
+      toast.error(result.error || "Refund report failed.");
+    } else {
+      toast.success("Refund report recorded. Citiviser relays your statement; it does not verify the transfer.");
+      setRefundNote("");
+    }
+    setProcessing(null);
   };
 
   if (needsLogin) return (
@@ -177,7 +217,7 @@ export default function HostBookingsPage() {
               <div className={`flex items-center justify-between p-4 rounded-xl border ${STATUS_STYLES[activeBooking.status]}`}>
                 <div className="flex items-center gap-2">
                   {STATUS_ICONS[activeBooking.status]}
-                  <span className="font-black text-sm uppercase tracking-widest">{STATUS_LABELS[activeBooking.status] ?? activeBooking.status}</span>
+                  <span className="font-black text-sm uppercase tracking-widest">{bookingStatusLabel(activeBooking)}</span>
                 </div>
                 <span className="text-xs font-bold opacity-80">{formatDate(activeBooking.createdAt)}</span>
               </div>
@@ -194,6 +234,15 @@ export default function HostBookingsPage() {
                       </p>
                     </div>
                   </div>
+                  <label className="flex items-start gap-2 text-xs font-bold text-slate-700 mb-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={statementChecked}
+                      onChange={(e) => setStatementChecked(e.target.checked)}
+                      className="mt-0.5 h-4 w-4"
+                    />
+                    I checked my own bank statement and can see this transfer.
+                  </label>
                   <div className="flex gap-3">
                     <button 
                       onClick={() => setRejectTargetId(activeBooking.id)}
@@ -204,7 +253,7 @@ export default function HostBookingsPage() {
                     </button>
                     <button 
                       onClick={() => handleConfirmUTR(activeBooking.id)}
-                      disabled={!!processing}
+                      disabled={!!processing || !statementChecked}
                       className="flex-[2] py-3 bg-green-500 text-white font-black rounded-xl shadow-[0_8px_20px_rgba(34,197,94,0.3)] hover:-translate-y-0.5 active:scale-95 transition-all disabled:opacity-50"
                     >
                       {processing === `confirm-${activeBooking.id}` ? "Confirming…" : "✓ Confirm Booking"}
@@ -244,6 +293,10 @@ export default function HostBookingsPage() {
                     <span className="text-slate-300">Calculated advance amount (20%)</span>
                     <span className="font-bold text-green-400">{formatINR(activeBooking.advanceAmount)}</span>
                   </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-300">Taxes in the quote</span>
+                    <span className="font-bold">{activeBooking.taxesIncluded ? "Included" : "Not included — confirm with guest"}</span>
+                  </div>
                   <div className="flex justify-between text-sm border-t border-slate-700 pt-3">
                     <span className="font-bold text-white">Remaining quoted amount</span>
                     <span className="font-black text-amber-400">{formatINR(activeBooking.balanceAmount || (activeBooking.totalAmount - activeBooking.advanceAmount))}</span>
@@ -254,6 +307,73 @@ export default function HostBookingsPage() {
                   <span className="font-mono font-black text-white bg-slate-700 px-2 py-1 rounded">{activeBooking.utr || "PENDING"}</span>
                 </div>
               </div>
+
+              {/* Host cancellation obligation: recorded, never executed by Citiviser. */}
+              {activeBooking.status === "confirmed" && (
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900 space-y-2">
+                  <p className="font-black text-xs uppercase tracking-widest text-amber-700">Cancel this booking?</p>
+                  <p className="font-medium leading-relaxed">
+                    If you cancel, the whole confirmed advance ({formatINR(activeBooking.advanceAmount)}) is due back to the guest.
+                    Citiviser cannot send it and does not verify it. You must report the refund after you send it.
+                  </p>
+                  <input
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    maxLength={300}
+                    placeholder="Reason for cancelling (required)"
+                    aria-label="Reason for cancelling this booking"
+                    className="w-full border border-amber-300 bg-white rounded-lg p-2 text-sm"
+                  />
+                  <button
+                    onClick={() => handleHostCancel(activeBooking.id)}
+                    disabled={!!processing || cancelReason.trim().length < 3}
+                    className="w-full py-2.5 bg-amber-600 text-white font-black rounded-xl disabled:opacity-50"
+                  >
+                    {processing === `host-cancel-${activeBooking.id}` ? "Cancelling…" : "Cancel booking and record full refund due"}
+                  </button>
+                </div>
+              )}
+
+              {/* Refund evidence: due amount is a calculation; reported amount is the host's statement. */}
+              {/* A legacy `refunded` row also opens this panel; the copy is derived from evidence. */}
+              {(activeBooking.status === "cancelled" || activeBooking.status === "refunded") && activeBooking.utrVerified && (() => {
+                const refund = deriveRefundState(activeBooking);
+                return (
+                  <div className="p-4 bg-purple-50 border border-purple-200 rounded-xl text-sm text-purple-900 space-y-2">
+                    <p className="font-black text-xs uppercase tracking-widest text-purple-700">Refund record</p>
+                    {refund.state === "refund_reported_by_host" ? (
+                      <p className="font-medium leading-relaxed">
+                        You reported sending {formatINR(refund.reportedAmount ?? 0)} on {formatDate(activeBooking.refundReportedAt)}.
+                        {refund.partial ? ` This is less than the ${formatINR(refund.dueAmount)} due under the policy.` : ""}
+                        {" "}Citiviser relays your report and does not verify the transfer.
+                      </p>
+                    ) : (
+                      <>
+                        <p className="font-medium leading-relaxed">
+                          Policy refund due from you: <span className="font-black">{formatINR(refund.dueAmount)}</span>.
+                          This is a calculation, not a payment you made. Send it in your own UPI app, then record it here.
+                          Do not enter bank credentials or upload screenshots.
+                        </p>
+                        <input
+                          value={refundNote}
+                          onChange={(e) => setRefundNote(e.target.value)}
+                          maxLength={200}
+                          placeholder="Optional note, e.g. refund reference last 4 digits"
+                          aria-label="Refund note"
+                          className="w-full border border-purple-300 bg-white rounded-lg p-2 text-sm"
+                        />
+                        <button
+                          onClick={() => handleReportRefund(activeBooking.id, refund.dueAmount)}
+                          disabled={!!processing}
+                          className="w-full py-2.5 bg-purple-700 text-white font-black rounded-xl disabled:opacity-50"
+                        >
+                          {processing === `refund-${activeBooking.id}` ? "Recording…" : "Report refund sent"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
 
               {activeBooking.specialRequests && (
                 <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900">
@@ -411,7 +531,7 @@ export default function HostBookingsPage() {
                   <div className="flex items-center gap-3 mb-1">
                     <h3 className="font-black text-lg text-slate-900 tracking-tight group-hover:text-[#0A4D92] transition-colors">{b.guestName}</h3>
                     <span className={`flex items-center gap-1.5 text-micro font-black uppercase tracking-widest px-2.5 py-1 rounded-md border ${STATUS_STYLES[b.status]}`}>
-                      {STATUS_ICONS[b.status]} {STATUS_LABELS[b.status] ?? b.status}
+                      {STATUS_ICONS[b.status]} {bookingStatusLabel(b)}
                     </span>
                   </div>
                   <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">{b.venueName}</p>

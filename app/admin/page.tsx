@@ -27,11 +27,11 @@ import {
   updateBookingAmount,
   hardDeleteBooking,
   completeBooking,
-  recordBookingRefund,
   reassignBookingOwner,
 } from "@/db/repo/bookings";
 import { auditTx, auditMandatory } from "@/lib/audit";
 import { BookingPolicyError } from "@/lib/bookingStateMachine";
+import { bookingStatusLabel } from "@/lib/paymentState";
 import { uploadToCloudinarySignedServer } from "@/lib/cloudinaryServer";
 import type { BlogCategory } from "@/types";
 
@@ -460,31 +460,6 @@ async function deleteBooking(formData: FormData) {
   revalidatePath("/");
 }
 
-// Records an off-platform refund after a guest cancelled a paid booking. The
-// money moves directly between the parties; Citiviser records the fact.
-async function recordRefund(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin("high");
-  const bookingId = String(formData.get("bookingId") ?? "");
-  const amount = Number(formData.get("amount"));
-  const reason = String(formData.get("reason") ?? "").trim();
-  if (!bookingId) throw new AdminInputError("Missing booking.");
-  if (!Number.isFinite(amount) || amount < 0) {
-    throw new AdminInputError("Refund amount must be zero or more.");
-  }
-  try {
-    await recordBookingRefund(bookingId, amount, {
-      actor: { uid: admin.uid, email: admin.email ?? undefined },
-      reason,
-    });
-  } catch (err: unknown) {
-    console.error("[admin:recordRefund]", err);
-    if (err instanceof BookingPolicyError) throw err;
-    throw new Error("Refund recording failed.");
-  }
-  revalidatePath("/admin");
-  revalidatePath("/guest");
-}
-
 // Moves an active booking to the venue's current owner after a claim changed
 // ownership. Guest and host confirmation fail closed until this runs.
 async function reassignOwner(formData: FormData) {
@@ -669,7 +644,8 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                   <td>{b.venueName}</td>
                   <td>{b.guestName}</td>
                   <td>{b.checkoutDate ? `${b.eventDate} → ${b.checkoutDate} (${b.nights ?? "?"}n)` : b.eventDate}</td>
-                  <td><StatusPill status={b.status} /></td>
+                  {/* A legacy `refunded` row must never read as a completed refund. */}
+                  <td><StatusPill status={bookingStatusLabel(b)} /></td>
                   <td>₹{b.totalAmount}</td>
                   <td className="space-x-2">
                     <form action={setBookingStatus} className="inline flex items-center gap-2">
@@ -684,13 +660,14 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                       <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Amount change reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-emerald-700">Save value</button>
                     </form>
-                    {b.status === "cancelled" && b.utrVerified && (
-                      <form action={recordRefund} className="inline flex items-center gap-1">
-                        <input type="hidden" name="bookingId" value={b.id} />
-                        <input type="number" name="amount" min="0" step="0.01" defaultValue={Number(b.refundAmount ?? b.advanceAmount)} aria-label={`Refund amount for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
-                        <input name="reason" required minLength={3} placeholder="Refund reason" aria-label={`Refund reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
-                        <button type="submit" className="text-xs text-purple-700">Record refund</button>
-                      </form>
+                    {(b.status === "cancelled" || b.status === "refunded") && b.utrVerified && (
+                      <span className="text-xs text-slate-600" title="Citiviser cannot verify a bank transfer. Only the host can report a refund.">
+                        {b.refundReportedAt
+                          ? `Refund reported by host: ₹${b.refundReportedAmount ?? "?"}`
+                          : b.refundDueAmount != null
+                            ? `Refund due: ₹${b.refundDueAmount} · not reported by host`
+                            : "No refund due recorded · not reported by host"}
+                      </span>
                     )}
                     {(b.status === "utr_submitted" || b.status === "confirmed") && (
                       <form action={reassignOwner} className="inline flex items-center gap-1">

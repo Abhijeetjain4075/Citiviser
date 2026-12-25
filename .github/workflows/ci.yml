@@ -250,7 +250,7 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM drizzle.__drizzle_migrations
-          " | grep -qx '22' || { echo "::error::Expected 22 applied migrations."; exit 1; }
+          " | grep -qx '23' || { echo "::error::Expected 23 applied migrations."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM pg_trigger
@@ -299,7 +299,7 @@ jobs:
               done
             done
           done
-          echo "Schema replay complete: 22 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present, stay range trigger present."
+          echo "Schema replay complete: 23 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present, stay range trigger present."
       - name: Database-backed schema invariants
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay
