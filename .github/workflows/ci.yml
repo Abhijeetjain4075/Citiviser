@@ -6,7 +6,7 @@ on:
     # The corrective R-06.1 branch runs the same workflow directly so the
     # exact corrective commit gets independent CI evidence without creating a
     # PR/preview deployment before Preview isolation is fully approved.
-    branches: [main, r06.1-corrective-2026-12-16, feat/chatgpt-mcp-guest-host-2026-12-17]
+    branches: [main, r06.1-corrective-2026-12-16, feat/chatgpt-mcp-guest-host-2026-12-17, fix/prompt-06-clean-main-2026-12-21]
   workflow_dispatch:
 
 permissions:
