@@ -45,10 +45,16 @@ ownership check as the web action.
 | `no_refund_due` | cancelled, verified, `refund_due_amount = 0` | No refund due under the policy |
 | `refund_due` | `refund_due_amount > 0`, no report | Refund due from host — not yet reported as sent |
 | `refund_reported_by_host` | `refund_reported_at` and amount present | Refund reported by host (or "Partial refund reported by host") |
+| `legacy_admin_record` | status `refunded`, no host report, old `refund_amount` / `refunded_at` present | Unverified past admin refund note: the amount, the date, and "Citiviser could not verify this refund" |
+
+A refund line appears only on a cancelled or legacy `refunded` booking. A live
+or completed booking never prints one.
 
 A report smaller than the due amount is marked partial. The due amount is not
 overwritten. A report is refused when it is written by an administrator, a
-different host, an unpaid booking, or above the confirmed advance.
+different host, an unpaid booking, a zero-rupee amount, or above the confirmed
+advance. The host panel offers the report only when a positive policy amount is
+due (`canReportRefund`).
 
 The optional host note is capped at 200 characters and is refused, not
 truncated, when it looks like personal or payment data: an email address or UPI
