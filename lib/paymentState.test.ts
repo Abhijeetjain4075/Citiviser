@@ -4,10 +4,12 @@ import {
   bookingStatusLabel,
   canGuestCancel,
   canHostCancel,
+  canReportRefund,
   derivePaymentState,
   deriveRefundState,
   guestRefundDue,
   hostCancellationRefundDue,
+  refundLineApplies,
 } from "./paymentState";
 import { indiaLocalDateTimeToEpoch } from "./bookingPolicy";
 
@@ -95,6 +97,45 @@ describe("refund state separates due from reported", () => {
     expect(state.state).toBe("refund_due");
     expect(bookingStatusLabel({ status: "refunded", eventDate: "2026-12-31", utrVerified: true, refundDueAmount: "1000" }))
       .toBe("Cancelled — refund due from host");
+  });
+
+  it("shows a legacy refund_amount record as an unverified past admin note", () => {
+    const booking = {
+      status: "refunded",
+      utrVerified: true,
+      refundAmount: "5000.00",
+      refundedAt: new Date("2026-12-20T00:00:00Z"),
+    };
+    const state = deriveRefundState(booking);
+    expect(state.state).toBe("legacy_admin_record");
+    expect(state.legacyAmount).toBe(5000);
+    expect(bookingStatusLabel({ ...booking, eventDate: "2026-12-31" })).toBe("Cancelled — unverified past admin note");
+    // There is no host evidence, so no refund report may be offered.
+    expect(canReportRefund(state)).toBe(false);
+  });
+
+  it("never offers a zero-rupee refund report", () => {
+    const state = deriveRefundState({
+      status: "cancelled",
+      utrVerified: true,
+      refundDueAmount: "0.00",
+      refundDueReason: "guest_cancel_0",
+    });
+    expect(state.state).toBe("no_refund_due");
+    expect(canReportRefund(state)).toBe(false);
+    expect(canReportRefund(deriveRefundState({
+      status: "cancelled",
+      utrVerified: true,
+      refundDueAmount: "5000.00",
+    }))).toBe(true);
+  });
+
+  it("puts a refund line only on cancelled or legacy refunded bookings", () => {
+    expect(refundLineApplies("cancelled")).toBe(true);
+    expect(refundLineApplies("refunded")).toBe(true);
+    for (const status of ["confirmed", "completed", "utr_submitted", "slot_locked"]) {
+      expect(refundLineApplies(status)).toBe(false);
+    }
   });
 });
 

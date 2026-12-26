@@ -878,8 +878,8 @@ export async function hostReportRefund(formData: FormData): Promise<ActionResult
   const bookingId = formData.get("bookingId")?.toString() || "";
   const amount = Number(formData.get("amount")?.toString() || "");
   if (!bookingId) return { success: false, error: "Missing required fields." };
-  if (!Number.isFinite(amount) || amount < 0) {
-    return { success: false, error: "Refund amount must be zero or more." };
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { success: false, error: "A reported refund must be more than ₹0." };
   }
   // Refuse personal or payment data before any database work. The repository
   // repeats this check, so a direct caller cannot bypass it.

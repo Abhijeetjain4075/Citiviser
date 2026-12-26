@@ -299,6 +299,8 @@ export interface Booking {
   refundReportedNote?:   string | null;
   /** DEPRECATED legacy column. New code never writes it. */
   refundAmount?:       number;
+  /** DEPRECATED legacy column: when the old admin record was written. */
+  refundedAt?:         Timestamp;
   
   // 🌟 ADDED: Soft Deletes
   isDeleted?:      boolean;

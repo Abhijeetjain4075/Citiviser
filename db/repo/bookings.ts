@@ -804,8 +804,8 @@ export async function reportBookingRefund(
   amount: number,
   options: { actor?: AuditActor; reason: string; note?: string },
 ) {
-  if (!Number.isFinite(amount) || amount < 0) {
-    throw new BookingPolicyError("Refund amount must be zero or a positive number.");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new BookingPolicyError("A reported refund must be more than ₹0.");
   }
   if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) {
     throw new BookingPolicyError("Refund amount can have at most two decimal places.");

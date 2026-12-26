@@ -9,13 +9,14 @@ import { useAuth } from "@/components/AuthProvider";
 import { useRealtimeBookings } from "@/hooks/useRealtime";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { cancelBooking, completeBooking } from "@/app/actions/booking";
-import { formatINR, todayIST } from "@/lib/utils";
+import { formatDate, formatINR, todayIST } from "@/lib/utils";
 import { formatStayRange } from "@/lib/stayBooking";
 import {
   bookingStatusLabel,
   deriveRefundState,
   guestCancellationOpen,
   paymentStateNow,
+  refundLineApplies,
   PAYMENT_STATE_LABELS,
 } from "@/lib/paymentState";
 import type { Booking } from "@/types";
@@ -38,7 +39,17 @@ const STATUS_STYLES: Record<string, string> = {
 // "Refund due" is a policy calculation; "Refund reported by host" is the
 // host's own statement. Neither is proof that a bank transfer happened.
 function refundLine(b: Booking): string | null {
+  // A live or completed booking has no refund question.
+  if (!refundLineApplies(b.status)) return null;
   const refund = deriveRefundState(b);
+  if (refund.state === "legacy_admin_record") {
+    const dated = refund.legacyRecordedAt
+      ? ` on ${formatDate(refund.legacyRecordedAt)}`
+      : "";
+    return refund.legacyAmount != null
+      ? `Past admin note: ₹${refund.legacyAmount.toLocaleString("en-IN")} was recorded as refunded${dated}. Citiviser could not verify this refund, and the host has not reported sending it.`
+      : `Past admin note: a refund was recorded${dated}. Citiviser could not verify this refund, and the host has not reported sending it.`;
+  }
   if (refund.state === "refund_reported_by_host") {
     return refund.partial
       ? `Host reports sending ₹${refund.reportedAmount?.toLocaleString("en-IN")} of ₹${refund.dueAmount.toLocaleString("en-IN")} due. Citiviser has not verified it.`

@@ -31,7 +31,8 @@ import {
 } from "@/db/repo/bookings";
 import { auditTx, auditMandatory } from "@/lib/audit";
 import { BookingPolicyError } from "@/lib/bookingStateMachine";
-import { bookingStatusLabel } from "@/lib/paymentState";
+import { bookingStatusLabel, deriveRefundState } from "@/lib/paymentState";
+import { formatDate } from "@/lib/utils";
 import { uploadToCloudinarySignedServer } from "@/lib/cloudinaryServer";
 import type { BlogCategory } from "@/types";
 
@@ -660,15 +661,31 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                       <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Amount change reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-emerald-700">Save value</button>
                     </form>
-                    {(b.status === "cancelled" || b.status === "refunded") && b.utrVerified && (
-                      <span className="text-xs text-slate-600" title="Citiviser cannot verify a bank transfer. Only the host can report a refund.">
-                        {b.refundReportedAt
-                          ? `Refund reported by host: ₹${b.refundReportedAmount ?? "?"}`
-                          : b.refundDueAmount != null
-                            ? `Refund due: ₹${b.refundDueAmount} · not reported by host`
-                            : "No refund due recorded · not reported by host"}
-                      </span>
-                    )}
+                    {(b.status === "cancelled" || b.status === "refunded") && (() => {
+                      const refund = deriveRefundState(b);
+                      // A legacy `refunded` row keeps its old admin record visible, marked unverified.
+                      if (refund.state === "legacy_admin_record") {
+                        return (
+                          <span className="text-xs text-slate-600" title="An administrator recorded this refund without host evidence. Citiviser cannot verify a bank transfer.">
+                            {refund.legacyAmount != null
+                              ? `Past admin note: ₹${refund.legacyAmount}`
+                              : "Past admin note: refund recorded"}
+                            {refund.legacyRecordedAt ? ` on ${formatDate(refund.legacyRecordedAt)}` : ""}
+                            {" · not verified, host did not report"}
+                          </span>
+                        );
+                      }
+                      if (refund.state === "not_applicable") return null;
+                      return (
+                        <span className="text-xs text-slate-600" title="Citiviser cannot verify a bank transfer. Only the host can report a refund.">
+                          {refund.state === "refund_reported_by_host"
+                            ? `Refund reported by host: ₹${refund.reportedAmount ?? "?"}`
+                            : refund.state === "refund_due"
+                              ? `Refund due: ₹${refund.dueAmount} · not reported by host`
+                              : "No refund due under the policy"}
+                        </span>
+                      );
+                    })()}
                     {(b.status === "utr_submitted" || b.status === "confirmed") && (
                       <form action={reassignOwner} className="inline flex items-center gap-1">
                         <input type="hidden" name="bookingId" value={b.id} />

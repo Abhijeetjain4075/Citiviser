@@ -35,7 +35,8 @@ export type RefundState =
   | "not_applicable"
   | "no_refund_due"
   | "refund_due"
-  | "refund_reported_by_host";
+  | "refund_reported_by_host"
+  | "legacy_admin_record";
 
 export type RefundDueReason =
   | "guest_cancel_50"
@@ -77,6 +78,10 @@ export interface RefundSnapshot {
   refundReportedAmount?: string | number | null;
   refundReportedAt?: Date | string | null;
   refundReportedNote?: string | null;
+  /** DEPRECATED (0022): an old administrator record, not host evidence. */
+  refundAmount?: string | number | null;
+  /** DEPRECATED (0022): when the old administrator record was written. */
+  refundedAt?: Date | string | null;
 }
 
 export type CancelledStatus = "cancelled" | "refunded";
@@ -95,7 +100,17 @@ export const REFUND_STATE_LABELS: Record<RefundState, string> = {
   no_refund_due: "No refund due under the policy",
   refund_due: "Refund due from host — not yet reported as sent",
   refund_reported_by_host: "Refund reported by host",
+  legacy_admin_record: "Unverified past admin refund note",
 };
+
+/**
+ * A refund line belongs only to a cancelled or legacy `refunded` booking. A
+ * live or completed booking has no refund question, so the guest, host and
+ * admin screens must not print one.
+ */
+export function refundLineApplies(status: string | null | undefined): boolean {
+  return status === "cancelled" || status === "refunded";
+}
 
 /**
  * True when the stored row is in the legacy `refunded` status. That status
@@ -143,32 +158,85 @@ export function derivePaymentState(booking: PaymentSnapshot, nowMs: number): Pay
   return "awaiting_guest_payment";
 }
 
-export function deriveRefundState(booking: RefundSnapshot): {
+interface LegacyAdminRecord {
+  amount: number | null;
+  recordedAt: Date | string | null;
+}
+
+/**
+ * The old `refunded` status was written by an administrator without host
+ * evidence. Its `refund_amount` / `refunded_at` record is kept as a past admin
+ * note and shown to every screen, but it is never read as a sent refund.
+ */
+function legacyAdminRecord(booking: RefundSnapshot): LegacyAdminRecord | null {
+  if (booking.status !== "refunded") return null;
+  const legacyAmount = toAmount(booking.refundAmount);
+  const legacyAt = booking.refundedAt ?? null;
+  const flagged = booking.refundDueReason === "legacy_admin_record";
+  if (legacyAmount === 0 && !legacyAt && !flagged) return null;
+
+  const reported = toAmount(booking.refundReportedAmount);
+  const due = toAmount(booking.refundDueAmount);
+  const amount = legacyAmount > 0 ? legacyAmount : reported > 0 ? reported : due > 0 ? due : null;
+  return {
+    amount,
+    recordedAt: legacyAt ?? booking.refundReportedAt ?? null,
+  };
+}
+
+export interface RefundStateResult {
   state: RefundState;
   dueAmount: number;
   reportedAmount: number | null;
   partial: boolean;
-} {
+  /** Amount written by the old administrator record, when one exists. */
+  legacyAmount: number | null;
+  /** When the old administrator record was written, when known. */
+  legacyRecordedAt: Date | string | null;
+}
+
+export function deriveRefundState(booking: RefundSnapshot): RefundStateResult {
   const dueAmount = toAmount(booking.refundDueAmount);
   const reported = booking.refundReportedAt && booking.refundReportedAmount != null
     ? toAmount(booking.refundReportedAmount)
     : null;
 
+  const legacy = legacyAdminRecord(booking);
+  if (legacy) {
+    return {
+      state: "legacy_admin_record",
+      dueAmount,
+      reportedAmount: null,
+      partial: false,
+      legacyAmount: legacy.amount,
+      legacyRecordedAt: legacy.recordedAt,
+    };
+  }
   if (reported !== null) {
     return {
       state: "refund_reported_by_host",
       dueAmount,
       reportedAmount: reported,
       partial: reported + 0.005 < dueAmount,
+      legacyAmount: null,
+      legacyRecordedAt: null,
     };
   }
   if (booking.utrVerified !== true) {
-    return { state: "not_applicable", dueAmount: 0, reportedAmount: null, partial: false };
+    return { state: "not_applicable", dueAmount: 0, reportedAmount: null, partial: false, legacyAmount: null, legacyRecordedAt: null };
   }
   if (dueAmount > 0) {
-    return { state: "refund_due", dueAmount, reportedAmount: null, partial: false };
+    return { state: "refund_due", dueAmount, reportedAmount: null, partial: false, legacyAmount: null, legacyRecordedAt: null };
   }
-  return { state: "no_refund_due", dueAmount: 0, reportedAmount: null, partial: false };
+  return { state: "no_refund_due", dueAmount: 0, reportedAmount: null, partial: false, legacyAmount: null, legacyRecordedAt: null };
+}
+
+/**
+ * A host may report a refund only when a positive policy amount is due. A
+ * zero-rupee report says nothing and must not be offered.
+ */
+export function canReportRefund(refund: RefundStateResult): boolean {
+  return refund.state === "refund_due" && refund.dueAmount > 0;
 }
 
 function toAmount(value: string | number | null | undefined): number {
@@ -254,6 +322,7 @@ export function guestCancellationOpen(booking: PaymentSnapshot): boolean {
 /** Short status chip for a booking list. Never returns the bare word "Refunded". */
 export function bookingStatusLabel(booking: PaymentSnapshot & RefundSnapshot): string {
   const refund = deriveRefundState(booking);
+  if (refund.state === "legacy_admin_record") return "Cancelled — unverified past admin note";
   if (refund.state === "refund_reported_by_host") {
     return refund.partial ? "Partial refund reported by host" : "Refund reported by host";
   }

@@ -10,7 +10,7 @@ import Link                                  from "next/link";
 import { useAuth }                           from "@/components/AuthProvider";
 import { useRealtimeBookings }               from "@/hooks/useRealtime";
 import { confirmBooking, hostCancelBooking, hostRejectBooking, hostReportRefund } from "@/app/actions/booking";
-import { bookingStatusLabel, deriveRefundState } from "@/lib/paymentState";
+import { bookingStatusLabel, canReportRefund, deriveRefundState } from "@/lib/paymentState";
 import { formatINR, formatDate }             from "@/lib/utils";
 import { formatStayRange }                    from "@/lib/stayBooking";
 import LoginModal                            from "@/components/LoginModal";
@@ -335,9 +335,27 @@ export default function HostBookingsPage() {
               )}
 
               {/* Refund evidence: due amount is a calculation; reported amount is the host's statement. */}
-              {/* A legacy `refunded` row also opens this panel; the copy is derived from evidence. */}
-              {(activeBooking.status === "cancelled" || activeBooking.status === "refunded") && activeBooking.utrVerified && (() => {
+              {/* The old `refunded` row shows its record as an unverified past admin note. */}
+              {(() => {
                 const refund = deriveRefundState(activeBooking);
+                if (refund.state === "legacy_admin_record") {
+                  const dated = refund.legacyRecordedAt ? ` on ${formatDate(refund.legacyRecordedAt)}` : "";
+                  return (
+                    <div className="p-4 bg-slate-100 border border-slate-300 rounded-xl text-sm text-slate-800 space-y-2">
+                      <p className="font-black text-xs uppercase tracking-widest text-slate-600">Past admin note — not verified</p>
+                      <p className="font-medium leading-relaxed">
+                        {refund.legacyAmount != null
+                          ? `An administrator recorded ${formatINR(refund.legacyAmount)} as refunded${dated}.`
+                          : `An administrator recorded a refund${dated}.`}
+                        {" "}There is no host evidence and no bank proof, so Citiviser does not count this as a sent refund.
+                        {" "}If you sent money back, this record cannot be changed here; contact support.
+                      </p>
+                    </div>
+                  );
+                }
+                if (!((activeBooking.status === "cancelled" || activeBooking.status === "refunded") && activeBooking.utrVerified)) {
+                  return null;
+                }
                 return (
                   <div className="p-4 bg-purple-50 border border-purple-200 rounded-xl text-sm text-purple-900 space-y-2">
                     <p className="font-black text-xs uppercase tracking-widest text-purple-700">Refund record</p>
@@ -346,6 +364,11 @@ export default function HostBookingsPage() {
                         You reported sending {formatINR(refund.reportedAmount ?? 0)} on {formatDate(activeBooking.refundReportedAt)}.
                         {refund.partial ? ` This is less than the ${formatINR(refund.dueAmount)} due under the policy.` : ""}
                         {" "}Citiviser relays your report and does not verify the transfer.
+                      </p>
+                    ) : refund.state === "no_refund_due" || !canReportRefund(refund) ? (
+                      <p className="font-medium leading-relaxed">
+                        No refund is due under the policy, so there is nothing to report.
+                        {" "}Citiviser does not send or verify refunds.
                       </p>
                     ) : (
                       <>
