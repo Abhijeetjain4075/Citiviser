@@ -9,8 +9,17 @@ import { useAuth } from "@/components/AuthProvider";
 import { useRealtimeBookings } from "@/hooks/useRealtime";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { cancelBooking, completeBooking } from "@/app/actions/booking";
-import { formatINR, todayIST } from "@/lib/utils";
+import { formatDate, formatINR, todayIST } from "@/lib/utils";
 import { formatStayRange } from "@/lib/stayBooking";
+import {
+  bookingStatusLabel,
+  deriveRefundState,
+  guestCancellationOpen,
+  paymentStateNow,
+  refundLineApplies,
+  PAYMENT_STATE_LABELS,
+} from "@/lib/paymentState";
+import type { Booking } from "@/types";
 import LoginModal from "@/components/LoginModal";
 import Image from "next/image";
 import { Calendar, MapPin, Clock, ShieldCheck, Ticket, AlertCircle } from "lucide-react";
@@ -26,15 +35,33 @@ const STATUS_STYLES: Record<string, string> = {
   refunded:       "bg-purple-50 text-purple-700 border-purple-200",
 };
 
-const STATUS_LABELS: Record<string, string> = {
-  slot_locked:    "Awaiting Host Check",
-  pending_utr:    "Awaiting Payment",
-  utr_submitted:  "Awaiting Host Verification",
-  confirmed:      "Confirmed",
-  completed:      "Completed",
-  cancelled:      "Cancelled",
-  refunded:       "Refunded",
-};
+// What the guest sees about money is derived from stored evidence only.
+// "Refund due" is a policy calculation; "Refund reported by host" is the
+// host's own statement. Neither is proof that a bank transfer happened.
+function refundLine(b: Booking): string | null {
+  // A live or completed booking has no refund question.
+  if (!refundLineApplies(b.status)) return null;
+  const refund = deriveRefundState(b);
+  if (refund.state === "legacy_admin_record") {
+    const dated = refund.legacyRecordedAt
+      ? ` on ${formatDate(refund.legacyRecordedAt)}`
+      : "";
+    return refund.legacyAmount != null
+      ? `Past admin note: ₹${refund.legacyAmount.toLocaleString("en-IN")} was recorded as refunded${dated}. Citiviser could not verify this refund, and the host has not reported sending it.`
+      : `Past admin note: a refund was recorded${dated}. Citiviser could not verify this refund, and the host has not reported sending it.`;
+  }
+  if (refund.state === "refund_reported_by_host") {
+    return refund.partial
+      ? `Host reports sending ₹${refund.reportedAmount?.toLocaleString("en-IN")} of ₹${refund.dueAmount.toLocaleString("en-IN")} due. Citiviser has not verified it.`
+      : `Host reports sending ₹${refund.reportedAmount?.toLocaleString("en-IN")}. Citiviser has not verified it.`;
+  }
+  if (refund.state === "refund_due") {
+    return `Refund due from host: ₹${refund.dueAmount.toLocaleString("en-IN")}. The host has not reported sending it.`;
+  }
+  if (refund.state === "no_refund_due") return "No refund due under the policy.";
+  return null;
+}
+
 export default function GuestPage() {
   const { user, loading: authLoading } = useAuth();
   
@@ -93,8 +120,8 @@ export default function GuestPage() {
       const info = res.data;
       if (!info?.paymentVerified) {
         setCancelInfo("Cancelled. No payment is verified on this booking. If you transferred money to the host, contact them and your UPI provider about any refund.");
-      } else if (info?.refundAmount > 0) {
-        setCancelInfo(`Cancelled. Under the current policy, the host owes ₹${Number(info.refundAmount).toLocaleString("en-IN")} off-platform. Citiviser has not sent this refund${info.payee ? `; contact the host at ${info.payee}` : "; contact the host"}.`);
+      } else if (info?.refundDueAmount > 0) {
+        setCancelInfo(`Cancelled. Under the policy, the host owes ₹${Number(info.refundDueAmount).toLocaleString("en-IN")} off-platform. The host has not reported sending it, and Citiviser has not sent this refund${info.payee ? `; contact the host at ${info.payee}` : "; contact the host"}.`);
       } else {
         setCancelInfo("Cancelled. Under the current policy, no refund amount is due for this cancellation. Citiviser does not hold or return funds.");
       }
@@ -263,7 +290,7 @@ export default function GuestPage() {
                       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
                         <h3 className="font-black text-xl text-slate-900 truncate">{b.venueName}</h3>
                         <span className={`text-micro font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border ${STATUS_STYLES[b.status] || "bg-slate-50 text-slate-500"}`}>
-                          {STATUS_LABELS[b.status] || b.status}
+                          {bookingStatusLabel(b)}
                         </span>
                       </div>
                       
@@ -280,8 +307,11 @@ export default function GuestPage() {
                       
                       {b.utr && (
                         <p className="text-micro font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-                          <ShieldCheck className="w-3.5 h-3.5 text-green-500" /> UTR submitted{b.utrVerified ? " · host reports transfer checked" : " · awaiting host check"}: <span className="font-mono text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{b.utr}</span>
+                          <ShieldCheck className="w-3.5 h-3.5 text-green-500" /> {PAYMENT_STATE_LABELS[paymentStateNow(b)]}: <span className="font-mono text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{b.utr}</span>
                         </p>
+                      )}
+                      {refundLine(b) && (
+                        <p className="text-micro font-bold text-purple-700 mt-1">{refundLine(b)}</p>
                       )}
                     </div>
                   </div>
@@ -298,7 +328,7 @@ export default function GuestPage() {
                         <span className="text-slate-900">{formatINR(b.totalAmount)}</span>
                       </div>
                       <div className="flex justify-between items-center text-sm font-bold text-slate-500">
-                        <span>{b.utrVerified ? "Advance (host reports checked)" : b.utr ? "Advance claimed by guest" : "Quoted advance"}</span>
+                        <span>{b.utrVerified ? "Advance confirmed by host" : b.utr ? "Advance claimed by guest (not confirmed)" : "Quoted advance"}</span>
                         <span className={`${b.utrVerified ? "text-green-700 bg-green-50" : "text-amber-700 bg-amber-50"} px-2 py-0.5 rounded`}>{formatINR(b.advanceAmount)}</span>
                       </div>
                       <div className="flex justify-between items-center pt-3 border-t border-slate-200">
@@ -308,7 +338,7 @@ export default function GuestPage() {
                       </div>
                     </div>
 
-                    {["slot_locked", "utr_submitted", "confirmed"].includes(b.status) && (
+                    {guestCancellationOpen(b) && (
                       <button 
                         onClick={() => handleCancel(b.id)} 
                         disabled={cancelling === b.id}

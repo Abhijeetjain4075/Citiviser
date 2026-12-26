@@ -202,10 +202,12 @@ export default async function GuestTrackingPortal({
                 <div>
                   <h3 className={`font-black text-lg ${level >= 4 ? "text-slate-900" : "text-slate-500"}`}>Payment &amp; Confirmation</h3>
                   {level === 4 && (
-                    <p className="text-sm font-medium text-amber-600 mt-1 leading-relaxed">Advance UTR received — the host is verifying your bank transfer.</p>
+                    <p className="text-sm font-medium text-amber-600 mt-1 leading-relaxed">
+                      UTR submitted — the host is checking their own bank statement. A submitted UTR is not proof of payment. The host has not confirmed yet.
+                    </p>
                   )}
                   {level >= 5 && (
-                    <p className="text-sm font-bold text-emerald-700 mt-1">The host confirmed this booking. If the exact event time is not shown, agree it directly with the host.</p>
+                    <p className="text-sm font-bold text-emerald-700 mt-1">Payment confirmed by host. If the exact event time is not shown, agree it directly with the host.</p>
                   )}
                   {level < 4 && (
                     <p className="text-sm font-medium text-slate-500 mt-1 leading-relaxed">Pay the 20% advance via UPI once you accept the quote.</p>

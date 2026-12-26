@@ -47,7 +47,7 @@ export default function HelpCenterPage() {
             "name": "How do bookings and direct UPI payments work?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Guests submit a date inquiry and receive a host quote. If they accept, they pay the host directly through UPI. The host manually checks the UTR and confirms the booking; Citiviser does not process or hold funds."
+              "text": "Guests submit a date inquiry and receive a host quote. If they accept, they pay the host directly through UPI and submit the UTR. A UTR is a guest claim, not proof of payment. The host checks their own bank statement and confirms the booking; only then does the app show payment as confirmed by the host. Citiviser does not process, hold, send or verify the money, and never labels a booking refunded."
             }
           },
           {

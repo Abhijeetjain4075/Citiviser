@@ -130,6 +130,8 @@ export const bookings = pgTable(
     nights:           integer("nights"),                // NULL for a one-day event
     nightlyRate:      numeric("nightly_rate", { precision: 12, scale: 2 }),
     feesAmount:       numeric("fees_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+    // 0022: quote tax statement, carried onto the booking.
+    taxesIncluded:    boolean("taxes_included").notNull().default(false),
     timeSlot:         text("time_slot").notNull(),      // "HH:MM" or "TBD" for lead-flow
     guestCount:       integer("guest_count").notNull(),
     eventType:        text("event_type").notNull(),
@@ -154,8 +156,21 @@ export const bookings = pgTable(
     cancelledBy: text("cancelled_by"),            // host | guest | admin | system
     cancelIdempotencyKey: text("cancel_idempotency_key"),
     completedAt: timestamp("completed_at", { withTimezone: true }),
+    // DEPRECATED (0022): old calculated/refund amount. New code reads/writes
+    // refundDueAmount (policy calculation) and refundReported* (host report).
     refundAmount: numeric("refund_amount", { precision: 12, scale: 2 }),
     refundedAt:  timestamp("refunded_at", { withTimezone: true }),
+    // 0022: refund calculation (owed, not sent) is separate from the host's
+    // report that money was sent. Citiviser never marks a refund as executed.
+    refundDueAmount:       numeric("refund_due_amount", { precision: 12, scale: 2 }),
+    refundDueReason:       text("refund_due_reason"),
+    refundDueCalculatedAt: timestamp("refund_due_calculated_at", { withTimezone: true }),
+    refundReportedAmount:  numeric("refund_reported_amount", { precision: 12, scale: 2 }),
+    refundReportedAt:      timestamp("refund_reported_at", { withTimezone: true }),
+    refundReportedByUid:   text("refund_reported_by_uid").references(() => users.id, { onDelete: "set null" }),
+    // Optional host note, at most 200 characters. Application code refuses
+    // personal and payment data in it (lib/refundNote.ts).
+    refundReportedNote:    text("refund_reported_note"),
 
     // Audit
     createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

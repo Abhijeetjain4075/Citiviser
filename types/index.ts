@@ -18,6 +18,8 @@ export type ListingType     = "Venue" | "Stay";
 // (a lead's state while its booking's UTR is being verified) -- the overlap
 // in name between two different state machines was the actual problem,
 // not the presence of the state itself.
+// `refunded` is a legacy stored value. New code never writes it; read it as a
+// cancelled booking with refund evidence (lib/paymentState.ts).
 export type BookingStatus   = "slot_locked" | "utr_submitted" | "confirmed" | "completed" | "cancelled" | "refunded";
 export type LeadStatus      = "new" | "pinged" | "quoted" | "pending_utr" | "accepted" | "rejected" | "expired" | "archived" | "cancelled" | "paid";
 export type BlogStatus      = "draft" | "pending_review" | "pending" | "published" | "rejected";
@@ -265,6 +267,8 @@ export interface Booking {
   nights?:            number | null;
   nightlyRate?:       number | null;
   feesAmount?:        number | null;
+  /** Snapshot of the host quote's tax statement (0022). */
+  taxesIncluded?:     boolean;
   timeSlot:           string; 
   guestCount:         number;
   eventType:          string;          
@@ -285,7 +289,18 @@ export interface Booking {
   
   status:              BookingStatus;
   cancellationReason?: string;
+  cancelledBy?:        "host" | "guest" | "admin" | "system" | null;
+  /** Policy calculation of what the host owes. Not proof a refund was sent. */
+  refundDueAmount?:    number | null;
+  refundDueReason?:    string | null;
+  /** The host's own report that they sent money back. Not verified by Citiviser. */
+  refundReportedAmount?: number | null;
+  refundReportedAt?:     Timestamp;
+  refundReportedNote?:   string | null;
+  /** DEPRECATED legacy column. New code never writes it. */
   refundAmount?:       number;
+  /** DEPRECATED legacy column: when the old admin record was written. */
+  refundedAt?:         Timestamp;
   
   // 🌟 ADDED: Soft Deletes
   isDeleted?:      boolean;

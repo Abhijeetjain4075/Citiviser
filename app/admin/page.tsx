@@ -27,11 +27,12 @@ import {
   updateBookingAmount,
   hardDeleteBooking,
   completeBooking,
-  recordBookingRefund,
   reassignBookingOwner,
 } from "@/db/repo/bookings";
 import { auditTx, auditMandatory } from "@/lib/audit";
 import { BookingPolicyError } from "@/lib/bookingStateMachine";
+import { bookingStatusLabel, deriveRefundState } from "@/lib/paymentState";
+import { formatDate } from "@/lib/utils";
 import { uploadToCloudinarySignedServer } from "@/lib/cloudinaryServer";
 import type { BlogCategory } from "@/types";
 
@@ -460,31 +461,6 @@ async function deleteBooking(formData: FormData) {
   revalidatePath("/");
 }
 
-// Records an off-platform refund after a guest cancelled a paid booking. The
-// money moves directly between the parties; Citiviser records the fact.
-async function recordRefund(formData: FormData) {
-  "use server"; const admin = await verifySuperAdmin("high");
-  const bookingId = String(formData.get("bookingId") ?? "");
-  const amount = Number(formData.get("amount"));
-  const reason = String(formData.get("reason") ?? "").trim();
-  if (!bookingId) throw new AdminInputError("Missing booking.");
-  if (!Number.isFinite(amount) || amount < 0) {
-    throw new AdminInputError("Refund amount must be zero or more.");
-  }
-  try {
-    await recordBookingRefund(bookingId, amount, {
-      actor: { uid: admin.uid, email: admin.email ?? undefined },
-      reason,
-    });
-  } catch (err: unknown) {
-    console.error("[admin:recordRefund]", err);
-    if (err instanceof BookingPolicyError) throw err;
-    throw new Error("Refund recording failed.");
-  }
-  revalidatePath("/admin");
-  revalidatePath("/guest");
-}
-
 // Moves an active booking to the venue's current owner after a claim changed
 // ownership. Guest and host confirmation fail closed until this runs.
 async function reassignOwner(formData: FormData) {
@@ -669,7 +645,8 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                   <td>{b.venueName}</td>
                   <td>{b.guestName}</td>
                   <td>{b.checkoutDate ? `${b.eventDate} → ${b.checkoutDate} (${b.nights ?? "?"}n)` : b.eventDate}</td>
-                  <td><StatusPill status={b.status} /></td>
+                  {/* A legacy `refunded` row must never read as a completed refund. */}
+                  <td><StatusPill status={bookingStatusLabel(b)} /></td>
                   <td>₹{b.totalAmount}</td>
                   <td className="space-x-2">
                     <form action={setBookingStatus} className="inline flex items-center gap-2">
@@ -684,14 +661,31 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                       <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Amount change reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-emerald-700">Save value</button>
                     </form>
-                    {b.status === "cancelled" && b.utrVerified && (
-                      <form action={recordRefund} className="inline flex items-center gap-1">
-                        <input type="hidden" name="bookingId" value={b.id} />
-                        <input type="number" name="amount" min="0" step="0.01" defaultValue={Number(b.refundAmount ?? b.advanceAmount)} aria-label={`Refund amount for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
-                        <input name="reason" required minLength={3} placeholder="Refund reason" aria-label={`Refund reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
-                        <button type="submit" className="text-xs text-purple-700">Record refund</button>
-                      </form>
-                    )}
+                    {(b.status === "cancelled" || b.status === "refunded") && (() => {
+                      const refund = deriveRefundState(b);
+                      // A legacy `refunded` row keeps its old admin record visible, marked unverified.
+                      if (refund.state === "legacy_admin_record") {
+                        return (
+                          <span className="text-xs text-slate-600" title="An administrator recorded this refund without host evidence. Citiviser cannot verify a bank transfer.">
+                            {refund.legacyAmount != null
+                              ? `Past admin note: ₹${refund.legacyAmount}`
+                              : "Past admin note: refund recorded"}
+                            {refund.legacyRecordedAt ? ` on ${formatDate(refund.legacyRecordedAt)}` : ""}
+                            {" · not verified, host did not report"}
+                          </span>
+                        );
+                      }
+                      if (refund.state === "not_applicable") return null;
+                      return (
+                        <span className="text-xs text-slate-600" title="Citiviser cannot verify a bank transfer. Only the host can report a refund.">
+                          {refund.state === "refund_reported_by_host"
+                            ? `Refund reported by host: ₹${refund.reportedAmount ?? "?"}`
+                            : refund.state === "refund_due"
+                              ? `Refund due: ₹${refund.dueAmount} · not reported by host`
+                              : "No refund due under the policy"}
+                        </span>
+                      );
+                    })()}
                     {(b.status === "utr_submitted" || b.status === "confirmed") && (
                       <form action={reassignOwner} className="inline flex items-center gap-1">
                         <input type="hidden" name="bookingId" value={b.id} />
