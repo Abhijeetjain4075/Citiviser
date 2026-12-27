@@ -31,7 +31,7 @@ import {
 } from "@/db/repo/bookings";
 import { auditTx, auditMandatory } from "@/lib/audit";
 import { BookingPolicyError } from "@/lib/bookingStateMachine";
-import { bookingStatusLabel, deriveRefundState } from "@/lib/paymentState";
+import { bookingStatusLabel, deriveRefundState, refundLineApplies } from "@/lib/paymentState";
 import { formatDate } from "@/lib/utils";
 import { uploadToCloudinarySignedServer } from "@/lib/cloudinaryServer";
 import type { BlogCategory } from "@/types";
@@ -661,15 +661,13 @@ function AdminDashboardUI({ data }: AdminDashboardProps) {
                       <input name="reason" required minLength={3} placeholder="Reason" aria-label={`Amount change reason for ${b.id}`} className="w-24 border rounded p-1 text-xs" />
                       <button type="submit" className="text-xs text-emerald-700">Save value</button>
                     </form>
-                    {(b.status === "cancelled" || b.status === "refunded") && (() => {
+                    {refundLineApplies(b.status) && (() => {
                       const refund = deriveRefundState(b);
                       // A legacy `refunded` row keeps its old admin record visible, marked unverified.
                       if (refund.state === "legacy_admin_record") {
                         return (
                           <span className="text-xs text-slate-600" title="An administrator recorded this refund without host evidence. Citiviser cannot verify a bank transfer.">
-                            {refund.legacyAmount != null
-                              ? `Past admin note: ₹${refund.legacyAmount}`
-                              : "Past admin note: refund recorded"}
+                            {`Past admin note: ${refund.legacyAmount != null ? `₹${refund.legacyAmount}` : "refund recorded"}`}
                             {refund.legacyRecordedAt ? ` on ${formatDate(refund.legacyRecordedAt)}` : ""}
                             {" · not verified, host did not report"}
                           </span>

@@ -112,15 +112,6 @@ export function refundLineApplies(status: string | null | undefined): boolean {
   return status === "cancelled" || status === "refunded";
 }
 
-/**
- * True when the stored row is in the legacy `refunded` status. That status
- * came from an administrator recording a refund without host evidence. It is
- * read as "refund reported" at best and is never written by new code.
- */
-export function isLegacyRefundedStatus(status: string | null | undefined): boolean {
-  return status === "refunded";
-}
-
 /** Start of the event or stay in India time. Used for both refund tiers and cancellation deadlines. */
 export function bookingStartEpoch(input: {
   eventDate: string;
@@ -200,35 +191,25 @@ export function deriveRefundState(booking: RefundSnapshot): RefundStateResult {
   const reported = booking.refundReportedAt && booking.refundReportedAmount != null
     ? toAmount(booking.refundReportedAmount)
     : null;
+  const base: RefundStateResult = {
+    state: "not_applicable",
+    dueAmount,
+    reportedAmount: null,
+    partial: false,
+    legacyAmount: null,
+    legacyRecordedAt: null,
+  };
 
   const legacy = legacyAdminRecord(booking);
   if (legacy) {
-    return {
-      state: "legacy_admin_record",
-      dueAmount,
-      reportedAmount: null,
-      partial: false,
-      legacyAmount: legacy.amount,
-      legacyRecordedAt: legacy.recordedAt,
-    };
+    return { ...base, state: "legacy_admin_record", legacyAmount: legacy.amount, legacyRecordedAt: legacy.recordedAt };
   }
   if (reported !== null) {
-    return {
-      state: "refund_reported_by_host",
-      dueAmount,
-      reportedAmount: reported,
-      partial: reported + 0.005 < dueAmount,
-      legacyAmount: null,
-      legacyRecordedAt: null,
-    };
+    return { ...base, state: "refund_reported_by_host", reportedAmount: reported, partial: reported + 0.005 < dueAmount };
   }
-  if (booking.utrVerified !== true) {
-    return { state: "not_applicable", dueAmount: 0, reportedAmount: null, partial: false, legacyAmount: null, legacyRecordedAt: null };
-  }
-  if (dueAmount > 0) {
-    return { state: "refund_due", dueAmount, reportedAmount: null, partial: false, legacyAmount: null, legacyRecordedAt: null };
-  }
-  return { state: "no_refund_due", dueAmount: 0, reportedAmount: null, partial: false, legacyAmount: null, legacyRecordedAt: null };
+  if (booking.utrVerified !== true) return base;
+  if (dueAmount > 0) return { ...base, state: "refund_due" };
+  return { ...base, state: "no_refund_due", dueAmount: 0 };
 }
 
 /**

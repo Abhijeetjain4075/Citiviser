@@ -43,12 +43,11 @@ function refundLine(b: Booking): string | null {
   if (!refundLineApplies(b.status)) return null;
   const refund = deriveRefundState(b);
   if (refund.state === "legacy_admin_record") {
-    const dated = refund.legacyRecordedAt
-      ? ` on ${formatDate(refund.legacyRecordedAt)}`
-      : "";
-    return refund.legacyAmount != null
-      ? `Past admin note: ₹${refund.legacyAmount.toLocaleString("en-IN")} was recorded as refunded${dated}. Citiviser could not verify this refund, and the host has not reported sending it.`
-      : `Past admin note: a refund was recorded${dated}. Citiviser could not verify this refund, and the host has not reported sending it.`;
+    const amount = refund.legacyAmount != null
+      ? `₹${refund.legacyAmount.toLocaleString("en-IN")}`
+      : "a refund";
+    const dated = refund.legacyRecordedAt ? ` on ${formatDate(refund.legacyRecordedAt)}` : "";
+    return `Past admin note: ${amount} was recorded as a refund${dated}. Citiviser could not verify this refund, and the host has not reported sending it.`;
   }
   if (refund.state === "refund_reported_by_host") {
     return refund.partial
@@ -276,7 +275,10 @@ export default function GuestPage() {
             
             /* 🌟 THE DIGITAL TICKET VAULT */
             <div className="space-y-6">
-              {filtered.map(b => (
+              {filtered.map(b => {
+                // One refund line per card, gated by status.
+                const line = refundLine(b);
+                return (
                 <div key={b.id} className="bg-white rounded-panel border border-slate-200 overflow-hidden shadow-[0_10px_40px_rgba(0,0,0,0.04)] flex flex-col md:flex-row hover:border-blue/30 transition-colors">
                   
                   {/* TICKET LEFT: Image & Core Details */}
@@ -310,8 +312,8 @@ export default function GuestPage() {
                           <ShieldCheck className="w-3.5 h-3.5 text-green-500" /> {PAYMENT_STATE_LABELS[paymentStateNow(b)]}: <span className="font-mono text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{b.utr}</span>
                         </p>
                       )}
-                      {refundLine(b) && (
-                        <p className="text-micro font-bold text-purple-700 mt-1">{refundLine(b)}</p>
+                      {line && (
+                        <p className="text-micro font-bold text-purple-700 mt-1">{line}</p>
                       )}
                     </div>
                   </div>
@@ -362,7 +364,8 @@ export default function GuestPage() {
                   </div>
 
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
