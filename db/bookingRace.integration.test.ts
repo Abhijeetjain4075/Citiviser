@@ -281,6 +281,7 @@ describe.skipIf(!hasDb)("real PostgreSQL booking race contract", () => {
     const bookingId = booking[0].id as string;
     const confirmForm = new FormData();
     confirmForm.set("bookingId", bookingId);
+    confirmForm.set("statementChecked", "true");
     const rejectForm = new FormData();
     rejectForm.set("bookingId", bookingId);
     rejectForm.set("reason", "bank statement did not show this transfer");
@@ -369,6 +370,7 @@ describe.skipIf(!hasDb)("real PostgreSQL booking race contract", () => {
     auth.queue = [hostCaller(ids.hostId)];
     const formData = new FormData();
     formData.set("bookingId", bookingId);
+    formData.set("statementChecked", "true");
     const result = await confirmBooking(formData);
 
     expect(result.success).toBe(false);

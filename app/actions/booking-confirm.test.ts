@@ -80,9 +80,10 @@ function setup(bookingRow: unknown, venueOwnerUid: string | null = "host-123") {
   return { lockOrder, updates };
 }
 
-function bookingForm(reason?: string) {
+function bookingForm(reason?: string, statementChecked = true) {
   const form = new FormData();
   form.set("bookingId", booking.id);
+  form.set("statementChecked", statementChecked ? "true" : "false");
   if (reason) form.set("reason", reason);
   return form;
 }
@@ -122,6 +123,16 @@ describe("host confirmation idempotency and ownership freshness", () => {
     expect(updates).toHaveLength(0);
     expect(mocks.auditTx).not.toHaveBeenCalled();
     expect(mocks.dispatchNotification).not.toHaveBeenCalled();
+  });
+
+  it("refuses confirmation without the host bank-statement attestation", async () => {
+    setup(booking);
+
+    const result = await confirmBooking(bookingForm(undefined, false));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/bank statement/i);
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
   });
 
   it("refuses confirmation when a claim changed the live venue owner", async () => {

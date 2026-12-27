@@ -23,7 +23,7 @@
 | `venues` | Venue/stay listings (host-created, claimed, or admin-seeded) | `ownerUid` → users.id (SET NULL) | unique(slug) where deleted_at is null; status enum incl. `unclaimed` |
 | `venue_reviews` | Guest reviews | `authorUid` → users.id | FK venue ON DELETE CASCADE |
 | `leads` | Guest inquiries (pre-quote) | `guestUid` (guest), `ownerUid` (host) | FK venue ON DELETE CASCADE; status enum; **`leads_idempotency_key_unique`** — one inquiry per client retry key |
-| `bookings` | Financial reservations | `guestUid` + `ownerUid` → users.id | **`bookings_active_date_unique`** — partial unique index on (venue_id, event_date) WHERE status IN (slot_locked, utr_submitted, confirmed) AND deleted_at IS NULL. **`bookings_active_lead_unique`** — one active booking per lead; `cancelled_by`, `cancel_idempotency_key`, `completed_at`, `refund_amount`, `refunded_at`; `completed`/`refunded` require their timestamp (and refund amount). |
+| `bookings` | Financial reservations | `guestUid` + `ownerUid` → users.id | **`bookings_active_date_unique`** — partial unique index on (venue_id, event_date) WHERE status IN (slot_locked, utr_submitted, confirmed) AND deleted_at IS NULL. **`bookings_active_lead_unique`** — one active booking per lead; `cancelled_by`, `cancel_idempotency_key`, `completed_at`; 0022 refund evidence: `refund_due_amount` + `refund_due_reason` (policy calculation) and `refund_reported_amount` + `refund_reported_at` + `refund_reported_by_uid` + `refund_reported_note` (the host's report that they sent money, which Citiviser does not verify; at most 200 characters and refused when it looks like personal or payment data). `refund_amount` / `refunded_at` are legacy. |
 | `blogs` | Blog + official announcements | `authorUid` → users.id | status enum; soft delete |
 | `notifications` | In-app inbox | `uid` → users.id (CASCADE) | indexed (uid, read, createdAt) |
 | `error_logs` | Frontend error sink | `userId` nullable | rate-limited writes via API |
@@ -42,7 +42,7 @@
 - **UTR replay** is impossible: `submitUTR` inserts into `utr_ledger` inside the same transaction as the booking; the PK + row lock serialize concurrent submissions; rejection/cancellation flips `status` to `rejected` — the UTR can never be reused.
 - Payment state (`utrVerified`) flips to true ONLY in `confirmBooking`, which requires the verified session to own the booking. No client can set it.
 - **Expiry clocks**: a quote is payable for 48 hours; a host must confirm or reject a UTR within 48 hours (or before the event date starts in India time). The daily maintenance cron (`/api/cron/retention`) runs the sweep in `lib/bookingExpiry.ts`; payment submission enforces quote expiry exactly.
-- **Lifecycle completion**: `confirmed → completed` needs host-verified payment and an ended event; `cancelled → refunded` needs host-verified payment and an admin-recorded amount. Both write an audit row in the same transaction.
+- **Lifecycle completion**: `confirmed → completed` needs host-verified payment and an ended event. Refunds never change the status: a cancelled booking keeps a policy `refund_due_amount`, and only its host may add a `refund_reported_*` record. Both writes include an audit row in the same transaction; new code never writes the legacy `refunded` status.
 
 ## 4. Identity Model
 
@@ -87,4 +87,6 @@ A stay is not an event with a second date. It has its own product semantics.
 - The trigger `leads_default_quote_unit` labels an amount-only event quote as `event` (MCP RPC and older tools) and refuses that write on a stay, where a per-night rate is required.
 - A stay quote may only use the `night` unit. Event dates on `leads` and `bookings` must have a real `YYYY-MM-DD` shape.
 
-Replay check: 0021 is idempotent and was verified twice on a fresh disposable database (22 applied, second run 0). It is not applied to production in this task.
+0022 adds the refund-evidence columns and constraints, copies legacy records without inventing host evidence, and replaces `mcp_cancel_booking` with a version that writes `refund_due_*` and refuses a cancellation after the start.
+
+Replay check: 0021 and 0022 are idempotent and were verified twice on a fresh disposable database (23 applied, second run 0). They are not applied to production in this task.

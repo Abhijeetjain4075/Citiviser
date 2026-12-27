@@ -17,16 +17,24 @@ import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { dbAtomic, getDb } from "@/db/client";
 import { venues, leads, bookings, utrLedger } from "@/db/schema";
-import { completeBooking as completeBookingRecord } from "@/db/repo/bookings";
+import { completeBooking as completeBookingRecord, reportBookingRefund } from "@/db/repo/bookings";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { generateId } from "@/lib/id";
-import { isValidUTR, canonicalUtr, IDEMPOTENCY_KEY_PATTERN, todayIST } from "@/lib/utils";
+import { IDEMPOTENCY_KEY_PATTERN, todayIST } from "@/lib/utils";
+import { checkUtr, UTR_ERROR_MESSAGES } from "@/lib/utr";
+import {
+  bookingStartEpoch,
+  canGuestCancel,
+  canHostCancel,
+  guestRefundDue,
+  hostCancellationRefundDue,
+  type RefundDueReason,
+} from "@/lib/paymentState";
 import { requireAuth } from "@/lib/auth";
 import type { ActionResult } from "@/types";
 import { auditTx } from "@/lib/audit";
 import {
   indiaLocalDateTimeToEpoch,
-  guestCancellationRefundAmount,
   PLATFORM_ADVANCE_PERCENTAGE,
 } from "@/lib/bookingPolicy";
 import {
@@ -35,6 +43,7 @@ import {
   quoteExpiryForStay,
 } from "@/lib/stayBooking";
 import { ActionError, toActionError } from "@/lib/actionErrors";
+import { checkRefundNote } from "@/lib/refundNote";
 import { BookingPolicyError } from "@/lib/bookingStateMachine";
 
 // ── 1. SCHEMA VALIDATION ─────────────────────────────────────────────────────
@@ -45,15 +54,6 @@ const UTRSchema = z.object({
   venueId: z.string().trim().min(1, "Venue ID is required"),
   utr:     z.string().trim().regex(/^[a-zA-Z0-9]{12}$/, "UTR must be exactly 12 alphanumeric characters"),
 });
-
-// ── AI RISK ENGINE ────────────────────────────────────────────────────────────
-function isFraudulentUTR(utr: string): boolean {
-  const lower = utr.toLowerCase();
-  if (/^(.)\1{11}$/.test(lower)) return true;
-  if (lower === "123456789012") return true;
-  if (lower === "098765432109") return true;
-  return false;
-}
 
 // ── 2. CREATE BOOKING (direct flow) — REMOVED ─────────────────────────────────
 // Deleted: zero UI consumers (the booking page creates bookings exclusively
@@ -91,10 +91,11 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
   const { leadId, venueId } = parsed.data;
   // Canonical form: UTRs are case-insensitive identifiers. Storing raw input
   // let "abcd…12" and "ABCD…12" occupy two ledger keys, defeating the PK
-  // replay guard. Normalize once, use everywhere below.
-  const utr = canonicalUtr(parsed.data.utr);
-  if (!isValidUTR(utr)) return { success: false, error: "UTR must be exactly 12 alphanumeric characters." };
-  if (isFraudulentUTR(utr)) return { success: false, error: "Security Engine flagged this UTR as invalid. Please enter the real UTR from your bank app." };
+  // replay guard. One validator also rejects inner spaces and placeholders,
+  // so a mistyped reference cannot be silently coerced into another one.
+  const utrCheck = checkUtr(parsed.data.utr);
+  if (!utrCheck.ok) return { success: false, error: UTR_ERROR_MESSAGES[utrCheck.reason] };
+  const utr = utrCheck.utr;
 
   try {
     const result = await dbAtomic(async (tx) => {
@@ -259,6 +260,7 @@ export async function submitUTR(formData: FormData): Promise<ActionResult> {
         nights:            isStayLead ? lead.stayNights : null,
         nightlyRate:       isStayLead ? lead.quoteNightlyRate : null,
         feesAmount:        isStayLead ? (lead.quoteFees ?? "0") : "0",
+        taxesIncluded:     lead.quoteTaxesIncluded === true,
         timeSlot:          lead.timeSlot?.trim() || "TBD",
         guestCount:        lead.guestCount,
         eventType:         lead.eventType,
@@ -531,7 +533,7 @@ const CancelSchema = z.object({
   idempotencyKey: z.string().trim().regex(IDEMPOTENCY_KEY_PATTERN, "Missing or invalid cancellation key."),
 });
 
-export async function cancelBooking(formData: FormData): Promise<ActionResult<{ refundAmount: number; paymentVerified: boolean; payee: string | null; note: string }>> {
+export async function cancelBooking(formData: FormData): Promise<ActionResult<{ refundDueAmount: number; refundDueReason: RefundDueReason; paymentVerified: boolean; payee: string | null; note: string }>> {
   let caller;
   try {
     caller = await requireAuth();
@@ -602,31 +604,53 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
           return {
             idempotent: true as const,
             booking,
-            refundAmount: Number(booking.refundAmount ?? 0),
+            refundDueAmount: Number(booking.refundDueAmount ?? 0),
+            refundDueReason: (booking.refundDueReason ?? "guest_cancel_unpaid") as RefundDueReason,
             paymentVerified: booking.utrVerified === true,
           };
         }
         throw new ActionError("Cannot cancel a booking in this state.");
       }
 
-      // Refund tiers apply to the advance. Stored times are India-local; for
-      // date-only lead bookings the established policy uses 23:59 IST.
-      const paymentVerified = booking.utrVerified === true;
-      const refundAmount = paymentVerified ? guestCancellationRefundAmount(
-        Number(booking.advanceAmount), booking.eventDate, booking.timeSlot, Date.now(),
-      ) : 0;
-      if (refundAmount === null) {
-        throw new ActionError("The event date could not be validated. Contact support before cancelling this booking.");
+      // Guests can cancel only before the event or stay starts (India time).
+      // After the start, only the host or support can act; the guest must use
+      // the dispute path.
+      const now = new Date();
+      const nowMs = now.getTime();
+      const permission = canGuestCancel(booking, nowMs);
+      if (!permission.allowed) {
+        throw new ActionError(
+          permission.reason === "event_started"
+            ? "This event or stay has already started. Contact the host, or Citiviser support for a dispute."
+            : "Cannot cancel a booking in this state.",
+        );
       }
 
-      const now = new Date();
+      // The result is a refund DUE calculation, not a refund sent. The host
+      // must separately report any money they send back.
+      const paymentVerified = booking.utrVerified === true;
+      let refundDueAmount = 0;
+      let refundDueReason: RefundDueReason = "guest_cancel_unpaid";
+      if (paymentVerified) {
+        const due = guestRefundDue(
+          Number(booking.advanceAmount), bookingStartEpoch(booking), nowMs,
+        );
+        if (due === null) {
+          throw new ActionError("The event date could not be validated. Contact support before cancelling this booking.");
+        }
+        refundDueAmount = due.amount;
+        refundDueReason = due.reason;
+      }
+
       await tx.update(bookings).set({
-        status:               "cancelled",
-        cancelledBy:          "guest",
-        cancelIdempotencyKey: idempotencyKey,
-        refundAmount:         refundAmount.toFixed(2),
-        utrRejectedReason:    reason, // reuse field for cancellation reason
-        updatedAt:            now,
+        status:                 "cancelled",
+        cancelledBy:            "guest",
+        cancelIdempotencyKey:   idempotencyKey,
+        refundDueAmount:        refundDueAmount.toFixed(2),
+        refundDueReason,
+        refundDueCalculatedAt:  now,
+        utrRejectedReason:      reason, // reuse field for cancellation reason
+        updatedAt:              now,
       }).where(eq(bookings.id, bookingId));
 
       // Burn any submitted UTR — the booking is dead, the UTR must not be
@@ -651,22 +675,24 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
         actor: { uid: caller.uid, email: caller.email ?? undefined },
         action: "booking.cancel",
         target: { type: "booking", id: bookingId },
-        metadata: { reason, paymentVerified, refundAmount },
+        metadata: { reason, paymentVerified, refundDueAmount, refundDueReason, refundReported: false },
       });
 
       return {
         idempotent: false as const,
         booking,
-        refundAmount,
+        refundDueAmount,
+        refundDueReason,
         paymentVerified,
       };
     });
 
     const data = {
-      refundAmount: result.refundAmount,
+      refundDueAmount: result.refundDueAmount,
+      refundDueReason: result.refundDueReason,
       paymentVerified: result.paymentVerified,
       payee: result.booking.hostPhone,
-      note: "Any policy refund is settled off-platform by the host. Citiviser does not send or verify the refund.",
+      note: "The amount shown is what the host owes under the policy. Citiviser has not sent this refund. The host has not reported sending it.",
     };
 
     if (result.idempotent) {
@@ -681,14 +707,18 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
           uid:     result.booking.ownerUid,
           type:    "booking_cancelled",
           title:   "Booking cancelled",
-          message: `${result.booking.guestName} cancelled their booking at ${result.booking.venueName}.`,
+          message: result.paymentVerified
+            ? `${result.booking.guestName} cancelled their booking at ${result.booking.venueName}. Policy refund due from you: ₹${result.refundDueAmount.toLocaleString("en-IN")}. This is a calculation, not a payment you made. Report the refund in your dashboard after you send it.`
+            : `${result.booking.guestName} cancelled their booking at ${result.booking.venueName}. No payment was confirmed by you, so no refund is due.`,
           link:    "/host/bookings",
         }),
         dispatchNotification({
           uid:     result.booking.guestUid,
           type:    "booking_cancelled",
           title:   "Booking cancelled",
-          message: `Your booking at ${result.booking.venueName} was cancelled successfully.`,
+          message: result.paymentVerified
+            ? `Your booking at ${result.booking.venueName} was cancelled. The host owes ₹${result.refundDueAmount.toLocaleString("en-IN")} under the policy and has not reported sending it. Citiviser does not send or verify refunds.`
+            : `Your booking at ${result.booking.venueName} was cancelled. The host did not confirm a payment, so the app records no refund amount. If you transferred money, contact the host and your bank.`,
           link:    "/guest",
         }),
       ]);
@@ -699,6 +729,195 @@ export async function cancelBooking(formData: FormData): Promise<ActionResult<{ 
     return { success: true, data };
   } catch (e: unknown) {
     return { success: false, error: toActionError(e, "Cancellation failed.", "booking.cancel") };
+  }
+}
+
+// ── 6b. HOST CANCELS A CONFIRMED BOOKING ─────────────────────────────────────
+// A host cancellation is a promise to return the whole confirmed advance. The
+// app records the obligation; it cannot send or verify the money. Only the
+// booking host may act, and only before the event or stay starts.
+export async function hostCancelBooking(formData: FormData): Promise<ActionResult<{ refundDueAmount: number }>> {
+  let caller;
+  try {
+    caller = await requireAuth();
+  } catch (err: unknown) {
+    return { success: false, error: toActionError(err, "Please sign in.", "booking.auth") };
+  }
+  if (caller.role !== "host" || !caller.isHost || !caller.emailVerified) {
+    return { success: false, error: "Verified host access is required." };
+  }
+
+  const bookingId = formData.get("bookingId")?.toString() || "";
+  const reason = (formData.get("reason")?.toString() || "Host cancelled").trim().slice(0, 300);
+  if (!bookingId) return { success: false, error: "Missing required fields." };
+  if (reason.length < 3) return { success: false, error: "Give a reason of at least 3 characters." };
+
+  try {
+    const result = await dbAtomic(async (tx) => {
+      const pointerRows = await tx
+        .select({ venueId: bookings.venueId, leadId: bookings.leadId })
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1);
+      if (pointerRows.length === 0) throw new ActionError("Booking not found.");
+      const pointer = pointerRows[0];
+
+      const venueRows = await tx
+        .select({ id: venues.id, ownerUid: venues.ownerUid })
+        .from(venues)
+        .where(eq(venues.id, pointer.venueId))
+        .limit(1)
+        .for("update");
+      if (venueRows.length === 0) throw new ActionError("Booking venue not found.");
+      const venue = venueRows[0];
+
+      if (pointer.leadId) {
+        const leadRows = await tx
+          .select({ id: leads.id })
+          .from(leads)
+          .where(eq(leads.id, pointer.leadId))
+          .limit(1)
+          .for("update");
+        if (leadRows.length === 0) throw new ActionError("Booking inquiry not found.");
+      }
+
+      const rows = await tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), isNull(bookings.deletedAt)))
+        .limit(1)
+        .for("update");
+      if (rows.length === 0) throw new ActionError("Booking not found.");
+      const booking = rows[0];
+      if (booking.venueId !== pointer.venueId || booking.leadId !== pointer.leadId) {
+        throw new ActionError("Booking changed during this request. Please retry.");
+      }
+
+      if (booking.ownerUid !== caller.uid) {
+        throw new ActionError("Unauthorized. You do not own this venue's booking.");
+      }
+      if (venue.ownerUid !== booking.ownerUid) {
+        throw new ActionError("Venue ownership changed. Contact support before cancelling.");
+      }
+
+      // Retry with the same reason on an already host-cancelled booking is safe.
+      if (booking.status === "cancelled" && booking.cancelledBy === "host") {
+        return { idempotent: true as const, booking, refundDueAmount: Number(booking.refundDueAmount ?? 0) };
+      }
+
+      const now = new Date();
+      const permission = canHostCancel(booking, now.getTime());
+      if (!permission.allowed) {
+        throw new ActionError(
+          permission.reason === "event_started"
+            ? "This event or stay has already started. Contact Citiviser support; the dispute path applies."
+            : "Only a confirmed booking can be cancelled by the host.",
+        );
+      }
+
+      const refundDueAmount = hostCancellationRefundDue(Number(booking.advanceAmount));
+      await tx.update(bookings).set({
+        status:                "cancelled",
+        cancelledBy:           "host",
+        utrRejectedReason:     `Host cancelled: ${reason}`,
+        refundDueAmount:       refundDueAmount.toFixed(2),
+        refundDueReason:       "host_cancel_full",
+        refundDueCalculatedAt: now,
+        updatedAt:             now,
+      }).where(eq(bookings.id, bookingId));
+
+      if (booking.leadId) {
+        await tx.update(leads).set({ status: "cancelled", updatedAt: now }).where(eq(leads.id, booking.leadId));
+      }
+
+      await auditTx(tx, {
+        actor: { uid: caller.uid, email: caller.email ?? undefined },
+        action: "booking.host_cancel",
+        target: { type: "booking", id: bookingId },
+        metadata: { reason, refundDueAmount, refundReported: false, paymentVerified: booking.utrVerified === true },
+      });
+
+      return { idempotent: false as const, booking, refundDueAmount };
+    });
+
+    if (!result.idempotent) {
+      try {
+        await dispatchNotification({
+          uid:     result.booking.guestUid,
+          type:    "booking_cancelled",
+          title:   "Host cancelled your booking",
+          message: `The host cancelled ${result.booking.venueName}. Under the policy the host owes you ₹${result.refundDueAmount.toLocaleString("en-IN")} back. The host has not reported sending it. Citiviser does not send or verify refunds; contact the host, then support if it is not resolved.`,
+          link:    "/guest",
+        });
+      } catch (err: unknown) { console.error("Notification failed:", err); }
+    }
+
+    revalidatePath("/host/bookings");
+    revalidatePath("/guest");
+    return { success: true, data: { refundDueAmount: result.refundDueAmount } };
+  } catch (e: unknown) {
+    return { success: false, error: toActionError(e, "Host cancellation failed.", "booking.hostCancel") };
+  }
+}
+
+// ── 6c. HOST REPORTS A REFUND SENT ───────────────────────────────────────────
+// Only the booking host can report this. It records the host's statement, not
+// a verified transfer. The booking stays `cancelled`; the UI says "Refund
+// reported by host" and never "Refunded".
+export async function hostReportRefund(formData: FormData): Promise<ActionResult<{ reportedAmount: number }>> {
+  let caller;
+  try {
+    caller = await requireAuth();
+  } catch (err: unknown) {
+    return { success: false, error: toActionError(err, "Please sign in.", "booking.auth") };
+  }
+  if (caller.role !== "host" || !caller.isHost || !caller.emailVerified) {
+    return { success: false, error: "Verified host access is required." };
+  }
+
+  const bookingId = formData.get("bookingId")?.toString() || "";
+  const amount = Number(formData.get("amount")?.toString() || "");
+  if (!bookingId) return { success: false, error: "Missing required fields." };
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { success: false, error: "A reported refund must be more than ₹0." };
+  }
+  // Refuse personal or payment data before any database work. The repository
+  // repeats this check, so a direct caller cannot bypass it.
+  const noteCheck = checkRefundNote(formData.get("note")?.toString());
+  if (!noteCheck.ok) return { success: false, error: noteCheck.error };
+
+  try {
+    await reportBookingRefund(bookingId, amount, {
+      actor: { uid: caller.uid, email: caller.email ?? undefined },
+      reason: "Host reported a refund as sent",
+      note: noteCheck.note ?? undefined,
+    });
+
+    const booking = await getDb()
+      .select({ guestUid: bookings.guestUid, venueName: bookings.venueName })
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+    if (booking.length > 0) {
+      try {
+        await dispatchNotification({
+          uid:     booking[0].guestUid,
+          type:    "general",
+          title:   "Host reports a refund sent",
+          message: `The host reported sending ₹${amount.toLocaleString("en-IN")} back for ${booking[0].venueName}. Citiviser has not verified this transfer. Check your bank or UPI app, then contact the host if it is missing.`,
+          link:    "/guest",
+        });
+      } catch (err: unknown) { console.error("Notification failed:", err); }
+    }
+
+    revalidatePath("/host/bookings");
+    revalidatePath("/guest");
+    return { success: true, data: { reportedAmount: amount } };
+  } catch (e: unknown) {
+    // Refund-report refusals are written for the host to read (wrong owner,
+    // partial-report conflict, amount above the advance).
+    if (e instanceof BookingPolicyError) return { success: false, error: e.message };
+    return { success: false, error: toActionError(e, "Refund report failed.", "booking.reportRefund") };
   }
 }
 
@@ -719,6 +938,12 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
 
   const bookingId = formData.get("bookingId")?.toString() || "";
   if (!bookingId) return { success: false, error: "Missing required security parameters." };
+  // Attestation: the host states they checked their own bank statement. It is
+  // recorded in the audit row, not stored as a separate claim on the booking.
+  const statementChecked = formData.get("statementChecked")?.toString() === "true";
+  if (!statementChecked) {
+    return { success: false, error: "Confirm that you checked your own bank statement and can see this transfer." };
+  }
 
   try {
     const result = await dbAtomic(async (tx) => {
@@ -797,10 +1022,13 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
 
       // Ledger status is a UTR burn state (held/rejected), not payment
       // verification. Host receipt verification lives on the booking row.
+      // The audit row records who confirmed and the kind of evidence they
+      // used. No bank data is stored: the host checked their own statement.
       await auditTx(tx, {
         actor: { uid: caller.uid, email: caller.email ?? undefined },
         action: "booking.confirm",
         target: { type: "booking", id: bookingId },
+        metadata: { evidence: "host_bank_statement", utrVerified: true },
       });
       return { ...booking, idempotent: false as const };
     });
@@ -819,8 +1047,8 @@ export async function confirmBooking(formData: FormData): Promise<ActionResult> 
         type:    "booking_confirmed",
         title:   "Booking confirmed! 🎉",
         message: result.checkoutDate && result.nights
-          ? `${result.venueName} is yours: ${formatStayRange({ checkIn: result.eventDate, checkOut: result.checkoutDate, nights: result.nights })}. See you there!`
-          : `${result.venueName} is yours on ${result.eventDate}. See you there!`,
+          ? `The host confirmed your advance for ${result.venueName}: ${formatStayRange({ checkIn: result.eventDate, checkOut: result.checkoutDate, nights: result.nights })}. See you there!`
+          : `The host confirmed your advance for ${result.venueName} on ${result.eventDate}. See you there!`,
         link:    "/guest",
       });
     } catch (err: unknown) { console.error("Notification failed:", err); }

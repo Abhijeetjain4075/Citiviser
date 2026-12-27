@@ -9,8 +9,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { getSql } from "./pool";
 import {
   completeBooking,
-  recordBookingRefund,
   reassignBookingOwner,
+  reportBookingRefund,
 } from "./repo/bookings";
 
 const hasDb = Boolean(process.env.DATABASE_URL);
@@ -27,6 +27,7 @@ async function seed(options: {
   utrVerified?: boolean;
   eventDate?: string;
   utr?: string | null;
+  refundDue?: number;
 } = {}) {
   const s = sql!;
   const hostId = id("host");
@@ -76,6 +77,13 @@ async function seed(options: {
             '9876543210', ${eventDate}, 'TBD', 100, 'Wedding', '100000', 20,
             '20000', '80000', 0, ${utr}, now(), ${verified}, ${status}
           )`;
+  if (options.refundDue != null) {
+    await s`UPDATE bookings
+               SET refund_due_amount = ${String(options.refundDue)},
+                   refund_due_reason = 'guest_cancel_50',
+                   refund_due_calculated_at = now()
+             WHERE id = ${bookingId}`;
+  }
   if (utr) {
     await s`INSERT INTO utr_ledger (utr, booking_id, lead_id, guest_uid, status)
             VALUES (${utr}, ${bookingId}, ${leadId}, ${guestId}, 'held')`;
@@ -133,36 +141,75 @@ describe.skipIf(!hasDb)("real PostgreSQL booking lifecycle", () => {
     await expect(completeBooking(unverified.bookingId)).rejects.toThrow(/verified/i);
   });
 
-  it("records an off-platform refund once, with the amount as a stored fact", async () => {
-    const ids = await seed({ status: "cancelled", utrVerified: true });
+  it("records only the host's report of a refund and leaves the status cancelled", async () => {
+    const ids = await seed({ status: "cancelled", utrVerified: true, refundDue: 5000 });
 
-    await recordBookingRefund(ids.bookingId, 5000, { reason: "guest cancelled 4 days before event" });
-    const stored = await sql!`SELECT status, refund_amount, refunded_at FROM bookings WHERE id = ${ids.bookingId}`;
-    expect(stored[0].status).toBe("refunded");
-    expect(Number(stored[0].refund_amount)).toBe(5000);
-    expect(stored[0].refunded_at).not.toBeNull();
+    await reportBookingRefund(ids.bookingId, 5000, {
+      actor: { uid: ids.hostId, email: `${ids.hostId}@example.test` },
+      reason: "host sent the refund in their UPI app",
+      note: "UPI ref ending 1234",
+    });
+    const stored = await sql!`SELECT status, refund_due_amount, refund_reported_amount,
+                                     refund_reported_at, refund_reported_by_uid, refund_reported_note
+                                FROM bookings WHERE id = ${ids.bookingId}`;
+    expect(stored[0].status).toBe("cancelled");
+    expect(Number(stored[0].refund_due_amount)).toBe(5000);
+    expect(Number(stored[0].refund_reported_amount)).toBe(5000);
+    expect(stored[0].refund_reported_at).not.toBeNull();
+    expect(stored[0].refund_reported_by_uid).toBe(ids.hostId);
+    expect(stored[0].refund_reported_note).toBe("UPI ref ending 1234");
 
-    const retry = await recordBookingRefund(ids.bookingId, 5000, { reason: "retry" });
+    const retry = await reportBookingRefund(ids.bookingId, 5000, {
+      actor: { uid: ids.hostId },
+      reason: "retry",
+      note: "UPI ref ending 1234",
+    });
     expect(retry.idempotent).toBe(true);
-    await expect(recordBookingRefund(ids.bookingId, 6000, { reason: "changed" }))
-      .rejects.toThrow(/different refund amount/i);
+    await expect(reportBookingRefund(ids.bookingId, 6000, { actor: { uid: ids.hostId }, reason: "changed" }))
+      .rejects.toThrow(/different refund report/i);
 
     const audits = await sql!`SELECT count(*)::int AS count FROM audit_log
-                              WHERE action = 'booking.admin.refund' AND target_id = ${ids.bookingId}`;
+                              WHERE action = 'booking.refund_reported' AND target_id = ${ids.bookingId}`;
     expect(audits[0].count).toBe(1);
   });
 
-  it("refuses a refund on an unpaid or active booking and above the total", async () => {
+  it("keeps a refund due with no report when the host has not sent it", async () => {
+    const ids = await seed({ status: "cancelled", utrVerified: true, refundDue: 5000 });
+
+    const stored = await sql!`SELECT refund_due_amount, refund_reported_amount, refund_reported_at
+                                FROM bookings WHERE id = ${ids.bookingId}`;
+    expect(Number(stored[0].refund_due_amount)).toBe(5000);
+    expect(stored[0].refund_reported_amount).toBeNull();
+    expect(stored[0].refund_reported_at).toBeNull();
+  });
+
+  it("accepts a partial refund report without changing the due amount", async () => {
+    const ids = await seed({ status: "cancelled", utrVerified: true, refundDue: 5000 });
+
+    await reportBookingRefund(ids.bookingId, 2000, {
+      actor: { uid: ids.hostId },
+      reason: "partial refund agreed with guest",
+      note: "rest pending",
+    });
+
+    const stored = await sql!`SELECT refund_due_amount, refund_reported_amount FROM bookings WHERE id = ${ids.bookingId}`;
+    expect(Number(stored[0].refund_due_amount)).toBe(5000);
+    expect(Number(stored[0].refund_reported_amount)).toBe(2000);
+  });
+
+  it("refuses a refund report from an administrator, an unpaid booking, or above the advance", async () => {
     const active = await seed({ status: "confirmed" });
-    await expect(recordBookingRefund(active.bookingId, 100, { reason: "not cancelled" }))
+    await expect(reportBookingRefund(active.bookingId, 100, { actor: { uid: active.hostId }, reason: "not cancelled" }))
       .rejects.toThrow(/cancelled booking/i);
 
     const unpaid = await seed({ status: "cancelled", utrVerified: false });
-    await expect(recordBookingRefund(unpaid.bookingId, 100, { reason: "no payment" }))
+    await expect(reportBookingRefund(unpaid.bookingId, 100, { actor: { uid: unpaid.hostId }, reason: "no payment" }))
       .rejects.toThrow(/verified/i);
 
     const paid = await seed({ status: "cancelled", utrVerified: true });
-    await expect(recordBookingRefund(paid.bookingId, 100000.01, { reason: "too much" }))
+    await expect(reportBookingRefund(paid.bookingId, 100, { actor: { uid: "admin-uid" }, reason: "admin tries" }))
+      .rejects.toThrow(/only the host/i);
+    await expect(reportBookingRefund(paid.bookingId, 20000.01, { actor: { uid: paid.hostId }, reason: "too much" }))
       .rejects.toThrow(/exceed/i);
   });
 

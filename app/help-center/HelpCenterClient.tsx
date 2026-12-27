@@ -19,7 +19,7 @@ const FAQS = [
   {
     category: "Pricing & Payments",
     question: "How do direct UPI payments work?",
-    answer: "After the host sends a quote, checkout may show the host's UPI ID and the advance amount. This is a direct transfer from your UPI app to the host; Citiviser does not process, hold, or escrow the money. Check the payee name and amount before sending. Submit the UTR only after payment; the host manually checks it against their bank statement, and the booking is confirmed only when the host confirms it. Bank processing times vary."
+    answer: "After the host sends a quote, checkout may show the host's UPI ID and the advance amount (20% of the quote, rounded to the nearest rupee). This is a direct transfer from your UPI app to the host; Citiviser does not process, hold, or escrow the money. Check the payee name and amount before sending. Submit the UTR only after payment. The app checks that the UTR has 12 letters or digits, ignores letter case, and refuses a UTR already on record. A UTR is your claim, not proof. The host checks their own bank statement, and the booking shows “Payment confirmed by host” only after the host confirms it in the app. Bank processing times vary, and the balance is paid directly to the host."
   },
   {
     category: "Pricing & Payments",
@@ -48,14 +48,14 @@ const FAQS = [
   {
     category: "Trust & Safety",
     question: "What happens if a venue doesn't match its listing photos?",
-    answer: "Contact the host first and keep the listing, written agreement, messages, and payment evidence. You may also report the issue through our contact form. Because payment is made directly to the host, contact your bank or UPI provider about a payment dispute; Citiviser cannot reverse or retrieve the transfer."
+    answer: "Contact the host first and keep the listing, written agreement, messages, and your own bank evidence. You may also report the issue through our contact form. If the host does not confirm a submitted UTR within 48 hours, or does not report a recorded refund due, Citiviser support can record the dispute and may suspend the account. Because payment is made directly to the host, contact your bank or UPI provider about a payment dispute; Citiviser cannot reverse or retrieve the transfer."
   },
 
   // BOOKING & POLICIES
   {
     category: "Booking & Policies",
     question: "What is the cancellation and refund policy?",
-    answer: "For a guest cancellation, the current policy is a refund of 50% of the advance when cancelled 72 or more hours before the event, 25% from 24 to under 72 hours, and no refund under 24 hours. For date-only bookings with no recorded time, the cutoff is calculated from 23:59 India time on the event date. Any refund is paid directly by the host; Citiviser does not hold or automatically return funds. Review the Terms and the host's written quote before paying."
+    answer: "You can cancel only before the event or stay starts. For a stay, the start is 00:00 India time on the check-in date. For an event, the start is the agreed time, or 23:59 India time on the event date. If the host confirmed your advance, the policy refund amount is 50% at 72 or more hours before the start, 25% from 24 to under 72 hours, and 0% under 24 hours. The app shows this amount as “refund due”. It is not sent by Citiviser. The host must send it in their own UPI app, and the app shows “Refund reported by host” only after the host records that they sent it. Citiviser cannot verify the transfer and never labels a booking “Refunded”. If the host does not report the refund, contact the host, then Citiviser support, and contact your bank or UPI provider."
   },
   {
     category: "Booking & Policies",
@@ -77,7 +77,7 @@ const FAQS = [
   {
     category: "Hosting",
     question: "As a host, how are guest payments made?",
-    answer: "Citiviser does not receive or disburse guest funds. The guest transfers the quoted advance directly to the UPI ID shown at checkout; bank processing times vary. Check your bank statement against the submitted UTR and confirm the booking in your dashboard only when the transfer is verified."
+    answer: "Citiviser does not receive or disburse guest funds. The guest transfers the quoted advance directly to the UPI ID shown at checkout; bank processing times vary. Check your own bank statement against the submitted UTR, then confirm the booking in your dashboard. Confirm only a transfer you can see: your confirmation is shown to the guest as “Payment confirmed by host”. If you cancel a confirmed booking, you owe the full confirmed advance back. Send it in your own UPI app, then record “Refund reported by host”. Do not record it before you send it, and never enter bank credentials or upload statements."
   },
   {
     category: "Hosting",

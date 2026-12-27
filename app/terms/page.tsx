@@ -26,32 +26,46 @@ export default function TermsPage() {
     },
     {
       id: "payment",
-      title: "4. Payment & Fees",
-      content: `The current platform terms set zero booking commission for guests and hosts and a ₹0 platform fee in this booking flow. Checkout calculates a 20% advance from the host's final quote; it is paid peer-to-peer from guest to host via UPI. Citiviser does not store payment-card information and does not receive or disburse the money. Duplicate UTRs are rejected by the system, but an accepted UTR is not proof that a transfer settled; the host must check their bank statement. Host UPI details are provided only for the guest-owned, active quote checkout. Separate promotional or placement services, if offered, may have their own disclosed price.`,
+      title: "4. Payment, Evidence and Fees",
+      content: `The current platform terms set zero booking commission for guests and hosts and a ₹0 platform fee in this booking flow. Checkout calculates a 20% advance from the host's final quote; it is paid peer-to-peer from guest to host via UPI. The advance is rounded to the nearest rupee. The remaining quoted balance is due directly to the host on terms the host states in the quote; Citiviser does not collect it. Citiviser does not store payment-card information, bank credentials or bank statements, and does not receive, hold, escrow, transfer or disburse the money. A submitted UTR is a claim by the guest: the system checks its shape and refuses a UTR that is already on record, but it does not check that a transfer happened. Only the host can confirm receipt, after checking their own bank statement, and only that confirmation is shown as “Payment confirmed by host”. Host UPI details are provided only for the guest-owned, active quote checkout. Separate promotional or placement services, if offered, may have their own disclosed price.`,
     },
     {
       id: "cancellation",
-      title: "5. Cancellation Policy",
-      content: `Guest cancellations: 72 or more hours before the event, the policy refund amount is 50% of the advance; from 24 to under 72 hours, it is 25%; under 24 hours, it is 0%. For date-only bookings without a recorded time, the cutoff is calculated using 23:59 India time on the event date. Any refund is settled directly by the host; Citiviser does not hold funds, initiate the transfer, or guarantee that it has been sent. For a host cancellation, contact the host promptly to arrange return of the advance and contact Citiviser support if needed. A cancellation status in the app is not proof of a completed refund.`,
+      title: "5. Cancellation and Refund Policy",
+      content: `Guest cancellations are allowed only before the event or stay starts. For a stay, the start is 00:00 India time on the check-in date. For an event, the start is the agreed time, or 23:59 India time on the event date when no time was agreed. After the start, only the host or support can act.
+
+If the host confirmed the advance, the policy refund amount is: 50% of the advance at 72 or more hours before the start; 25% from 24 to under 72 hours; 0% under 24 hours. Amounts are rounded to the nearest rupee. If the host did not confirm the payment, no refund amount is recorded and the guest must raise any transfer claim directly with the host and their bank.
+
+A host who cancels a confirmed booking owes the whole confirmed advance back to the guest. The application records that obligation as a “refund due”. A refund is “reported by host” only when the host records in the app that they sent it. Citiviser does not hold funds, initiate the transfer, reverse it, or verify that it arrived, and it never labels a booking “Refunded”. Check your own bank or UPI app before relying on a refund. A cancellation status or a host report is not proof that money was returned.`,
+    },
+    {
+      id: "hosts",
+      title: "6. Host Obligations",
+      content: `A host must provide an accurate UPI ID that belongs to them, check each submitted UTR against their own bank statement before confirming, and report the exact amount when they send money back. A host must not confirm a payment they cannot see, must not mark a refund as sent before sending it, and must not ask a guest to pay outside the quoted terms. A host cancellation of a confirmed booking creates an obligation to return the full confirmed advance within a reasonable time. Citiviser may suspend a host account for false payment confirmation, a false refund report, or a failure to return an advance after a host cancellation.`,
+    },
+    {
+      id: "disputes",
+      title: "7. Disputes",
+      content: `If a host does not confirm a submitted UTR within 48 hours, or before the event or stay starts, the guest should contact the host and then Citiviser support. If a host does not return a recorded refund due, the guest should contact the host, keep written messages and bank evidence, and contact Citiviser support. Citiviser can record the dispute, suspend an account, and share the recorded facts, but it cannot reverse or retrieve a UPI transfer; contact your bank or UPI provider for that. Citiviser is not a party to the guest-host payment and does not decide whether a bank transfer happened.`,
     },
     {
       id: "ai",
-      title: "6. AI Moderation",
+      title: "8. AI Moderation",
       content: `AI tools may assist with listing copy, search, or content review. They can be inaccurate and do not verify a property's existence, ownership, identity, images, amenities, price, availability, or an article's factual accuracy. Publication or an AI-assisted review is not a guarantee or physical inspection. Listings remain subject to platform review and applicable host responsibilities.`,
     },
     {
       id: "liability",
-      title: "7. Limitation of Liability",
+      title: "9. Limitation of Liability",
       content: `Citiviser is not liable for disputes between hosts and guests regarding the condition or amenities of a venue. We provide a platform for discovery and booking — the contractual relationship for the event itself is between the host and guest. Citiviser's maximum liability in any dispute is limited to the advance amount shown on the booking.`,
     },
     {
       id: "prohibited",
-      title: "8. Prohibited Use",
+      title: "10. Prohibited Use",
       content: `You may not use Citiviser to list or book venues for illegal activities, to submit fraudulent UTRs or payment claims, to create fake reviews or listings, or to circumvent our booking and payment system. Violations result in immediate account suspension.`,
     },
     {
       id: "contact",
-      title: "9. Contact",
+      title: "11. Contact",
       content: `For platform issues or a payment dispute, contact us at citiviser@gmail.com. Response times may vary. Because UPI payments are made directly to the host, contact your bank or UPI provider about a transfer; Citiviser cannot reverse or retrieve it.`,
     },
   ];
@@ -61,7 +75,7 @@ export default function TermsPage() {
       <div className="bg-gradient-to-r from-navy to-blue py-12">
         <div className="container">
           <h1 className="font-display font-black text-4xl text-white mb-2">Terms of Service</h1>
-          <p className="text-slate-300">Last updated: 29 September 2026</p>
+          <p className="text-slate-300">Last updated: 25 December 2026</p>
         </div>
       </div>
 
