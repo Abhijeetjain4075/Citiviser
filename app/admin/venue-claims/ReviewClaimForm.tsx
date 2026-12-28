@@ -3,13 +3,18 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { reviewVenueClaimRequest } from "@/app/actions/venueClaims";
+import { VERIFICATION_FACTS } from "@/lib/verification";
+
+const OWNERSHIP_EVIDENCE_OPTIONS = VERIFICATION_FACTS.ownership_authority.evidenceBasis;
 
 export default function ReviewClaimForm({
   requestId,
   decision,
+  dualReviewRequired = false,
 }: {
   requestId: string;
   decision: "approved" | "rejected";
+  dualReviewRequired?: boolean;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -43,6 +48,26 @@ export default function ReviewClaimForm({
       <input type="hidden" name="decision" value={decision} />
       {decision === "approved" && (
         <>
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700" htmlFor={`evidence-type-${requestId}`}>
+              Ownership evidence type reviewed
+            </label>
+            <select
+              id={`evidence-type-${requestId}`}
+              name="evidenceType"
+              required
+              defaultValue=""
+              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+            >
+              <option value="" disabled>Choose the evidence type</option>
+              {OWNERSHIP_EVIDENCE_OPTIONS.map((option) => (
+                <option key={option} value={option}>{option.replaceAll("_", " ")}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-micro leading-relaxed text-slate-500">
+              No document is uploaded here. Keep the document in the restricted case system and record only its reference.
+            </p>
+          </div>
           <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
             <input
               type="checkbox"
@@ -50,7 +75,16 @@ export default function ReviewClaimForm({
               required
               className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-700"
             />
-            <span>I independently reviewed the supporting authority evidence in the referenced case record and found it sufficient for this ownership decision. I am not relying on email, phone, venue name, or claimant self-attestation alone.</span>
+            <span>I independently reviewed the supporting authority evidence in the referenced case record and found it sufficient for this ownership decision. I am not relying on email, phone, venue name, claimant self-attestation or an AI score.</span>
+          </label>
+          <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+            <input
+              type="checkbox"
+              name="conflictDeclared"
+              required
+              className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-700"
+            />
+            <span>I declare no ownership, employment, family or financial conflict of interest on this listing or claimant.</span>
           </label>
           <div>
           <label className="mb-1 block text-xs font-bold text-slate-700" htmlFor={`evidence-${requestId}`}>
@@ -66,6 +100,22 @@ export default function ReviewClaimForm({
             className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
           />
           </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700" htmlFor={`second-reviewer-${requestId}`}>
+              Second administrator user ID {dualReviewRequired ? "(required)" : "(optional)"}
+            </label>
+            <input
+              id={`second-reviewer-${requestId}`}
+              name="secondReviewerUid"
+              required={dualReviewRequired}
+              maxLength={128}
+              placeholder="Second administrator user ID"
+              className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+            />
+            <p className="mt-1 text-micro leading-relaxed text-slate-500">
+              Required for a listing that still carries legacy host email, phone or UPI details. The second reviewer must be a different active administrator.
+            </p>
+          </div>
         </>
       )}
       <div>
@@ -76,10 +126,10 @@ export default function ReviewClaimForm({
           id={`reason-${requestId}-${decision}`}
           name="reason"
           required
-          minLength={12}
+          minLength={decision === "approved" ? 20 : 12}
           maxLength={1200}
           rows={3}
-          placeholder={decision === "approved" ? "Summarize what authority evidence was reviewed." : "Explain what was insufficient or inconsistent."}
+          placeholder={decision === "approved" ? "Say what you reviewed and why it is sufficient." : "Explain what was insufficient or inconsistent."}
           className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100"
         />
       </div>

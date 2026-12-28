@@ -377,6 +377,12 @@ function HostAcquisitionPortal() {
               >
                 <LayoutDashboard className="w-4 h-4" /> Portfolio
               </Link>
+              <Link
+                href="/host/trust"
+                className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl border border-slate-700 transition-all"
+              >
+                <ShieldCheck className="w-4 h-4" /> Trust
+              </Link>
               <button 
                 onClick={() => setFormOpen(true)}
                 className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-[#c2410c] hover:bg-[#d95a18] text-white font-bold rounded-xl shadow-[0_8px_16px_-6px_rgba(194,65,12,0.4)] hover:-translate-y-0.5 transition-all"

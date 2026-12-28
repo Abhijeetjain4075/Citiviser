@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { dbAtomic, getDb } from "@/db/client";
-import { auditLog, bookings, leads, moderationLogs, users, venues } from "@/db/schema";
+import { auditLog, bookings, leads, moderationLogs, users, venueVerifications, venues } from "@/db/schema";
 import { dispatchNotification } from "@/db/repo/notifications";
 import { getUserById } from "@/db/repo/users";
 import { requireAuth } from "@/lib/auth";
@@ -14,6 +14,15 @@ import { assertVerifiedAuthIdentity, promoteHostRole } from "@/lib/hostRole";
 import { generateId } from "@/lib/id";
 import { isVenueClaimable } from "@/lib/venueClaim";
 import { revalidateVenueSurfaces } from "@/lib/revalidateVenue";
+import { findActiveAdministrator } from "@/db/repo/venueVerification";
+import {
+  factsResetOnOwnershipTransfer,
+  isEvidenceTypeAllowed,
+  isValidCaseReference,
+  recheckDateFor,
+  requiresDualReview,
+  resolveSecondReviewer,
+} from "@/lib/verification";
 import type { ActionResult } from "@/types";
 import { z } from "zod";
 
@@ -31,10 +40,13 @@ const ClaimReviewSchema = z.object({
   decision: z.enum(["approved", "rejected"]),
   reason: z.string().trim().min(12).max(1200),
   evidenceReference: z.string().trim()
-    .regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{5,159}$/, "Use a 6–160 character evidence/case reference.")
+    .refine(isValidCaseReference, "Use a 6–160 character evidence/case reference, not a link.")
     .optional()
     .or(z.literal("")),
+  evidenceType: z.string().trim().max(64).optional().or(z.literal("")),
   evidenceReviewed: z.boolean(),
+  conflictDeclared: z.boolean(),
+  secondReviewerUid: z.string().trim().max(128).optional().or(z.literal("")),
 });
 
 class VenueClaimWorkflowError extends Error {
@@ -314,7 +326,10 @@ export async function reviewVenueClaimRequest(
     decision: formData.get("decision")?.toString() ?? "",
     reason: formData.get("reason")?.toString() ?? "",
     evidenceReference: formData.get("evidenceReference")?.toString() ?? "",
+    evidenceType: formData.get("evidenceType")?.toString() ?? "",
     evidenceReviewed: formData.get("evidenceReviewed") === "on",
+    conflictDeclared: formData.get("conflictDeclared") === "on",
+    secondReviewerUid: formData.get("secondReviewerUid")?.toString() ?? "",
   });
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid claim decision." };
@@ -322,6 +337,12 @@ export async function reviewVenueClaimRequest(
   const data = parsed.data;
   if (data.decision === "approved" && (!data.evidenceReference || !data.evidenceReviewed)) {
     return { success: false, error: "Independent authority evidence must be reviewed and its internal case reference recorded before approval." };
+  }
+  if (data.decision === "approved" && !isEvidenceTypeAllowed("ownership_authority", data.evidenceType)) {
+    return { success: false, error: "Choose the ownership evidence type you reviewed. A declaration, email or AI score is not evidence." };
+  }
+  if (data.decision === "approved" && !data.conflictDeclared) {
+    return { success: false, error: "Confirm that you have no ownership, employment or family conflict on this listing." };
   }
 
   // Load only the claimant identity required for the approval decision.
@@ -361,6 +382,10 @@ export async function reviewVenueClaimRequest(
       ...requestRow,
       claimantUid: requestRow.claimantUid,
     };
+
+    if (data.decision === "approved" && claimRequest.claimantUid === admin.uid) {
+      return { success: false, error: "An administrator cannot approve their own listing claim." };
+    }
 
     if (data.decision === "approved") {
       claimant = await getUserById(claimRequest.claimantUid);
@@ -431,6 +456,9 @@ export async function reviewVenueClaimRequest(
           id: venues.id,
           status: venues.status,
           ownerUid: venues.ownerUid,
+          ownerEmail: venues.ownerEmail,
+          ownerPhone: venues.ownerPhone,
+          hostUpiId: venues.hostUpiId,
           deletedAt: venues.deletedAt,
         })
         .from(venues)
@@ -440,6 +468,24 @@ export async function reviewVenueClaimRequest(
       const venue = venueRows[0];
       if (!venue || !isVenueClaimable(venue)) {
         throw new VenueClaimWorkflowError("The listing is no longer eligible for an ownership claim.");
+      }
+      if (venue.ownerUid && venue.ownerUid === admin.uid) {
+        throw new VenueClaimWorkflowError("An administrator cannot decide a claim on a listing they own.");
+      }
+
+      // Legacy host contact details make impersonation easier, so that
+      // transfer needs two different administrators (lib/verification.ts).
+      let secondReviewer: { id: string; email: string | null } | null = null;
+      if (data.decision === "approved") {
+        const resolved = await resolveSecondReviewer({
+          firstReviewerUid: admin.uid,
+          secondReviewerUid: data.secondReviewerUid ?? "",
+          required: requiresDualReview({
+            legacyContactPresent: Boolean(venue.ownerEmail || venue.ownerPhone || venue.hostUpiId),
+          }),
+        }, findActiveAdministrator);
+        if (resolved.problem) throw new VenueClaimWorkflowError(resolved.problem);
+        secondReviewer = resolved.reviewer;
       }
 
       const lockedRequestRows = await tx
@@ -535,6 +581,18 @@ export async function reviewVenueClaimRequest(
           throw new VenueClaimWorkflowError("The listing has an existing guest inquiry or quote. Reconcile it before approving ownership.");
         }
 
+        const transferAt = new Date();
+        // Old ownership, listing and inspection labels belong to the previous
+        // operator. Revoke them; the new owner needs a fresh review.
+        await tx.update(venueVerifications).set({
+          status: "revoked",
+          updatedAt: transferAt,
+        }).where(and(
+          eq(venueVerifications.venueId, lockedRequest.venueId),
+          eq(venueVerifications.status, "approved"),
+          inArray(venueVerifications.fact, factsResetOnOwnershipTransfer()),
+        ));
+
         await tx.update(venues).set({
           ownerUid: lockedRequest.claimantUid,
           ownerEmail: claimantEmail!,
@@ -544,8 +602,33 @@ export async function reviewVenueClaimRequest(
           hostUpiId: null,
           status: "pending",
           verified: false,
-          updatedAt: new Date(),
+          updatedAt: transferAt,
         }).where(eq(venues.id, lockedRequest.venueId));
+      }
+
+      let ownershipVerificationId: string | null = null;
+      let ownershipRecheckAt: Date | null = null;
+      if (data.decision === "approved") {
+        const decidedAt = new Date();
+        ownershipVerificationId = generateId("vverif");
+        ownershipRecheckAt = recheckDateFor("ownership_authority", decidedAt);
+        await tx.insert(venueVerifications).values({
+          id: ownershipVerificationId,
+          venueId: lockedRequest.venueId,
+          fact: "ownership_authority",
+          status: "approved",
+          evidenceType: data.evidenceType || null,
+          caseReference: data.evidenceReference || null,
+          reviewerUid: admin.uid,
+          reviewerEmail: admin.email ?? null,
+          reviewedAt: decidedAt,
+          decisionReason: data.reason,
+          recheckAt: ownershipRecheckAt,
+          secondReviewerUid: secondReviewer?.id ?? null,
+          secondReviewedAt: secondReviewer ? decidedAt : null,
+          createdAt: decidedAt,
+          updatedAt: decidedAt,
+        });
       }
 
       await tx.insert(moderationLogs).values({
@@ -559,8 +642,12 @@ export async function reviewVenueClaimRequest(
           venueId: lockedRequest.venueId,
           claimantUid: lockedRequest.claimantUid,
           evidenceReference: data.decision === "approved" ? data.evidenceReference : null,
+          evidenceType: data.decision === "approved" ? data.evidenceType || null : null,
           evidenceReviewed: data.decision === "approved" ? data.evidenceReviewed : false,
-          schemaVersion: 1,
+          verificationId: ownershipVerificationId,
+          dualReview: Boolean(secondReviewer),
+          secondReviewerUid: secondReviewer?.id ?? null,
+          schemaVersion: 2,
         },
       });
 
@@ -579,7 +666,13 @@ export async function reviewVenueClaimRequest(
           requestId: data.requestId,
           claimantUid: lockedRequest.claimantUid,
           evidenceReference: data.decision === "approved" ? data.evidenceReference : null,
+          evidenceType: data.decision === "approved" ? data.evidenceType || null : null,
           evidenceReviewed: data.decision === "approved" ? data.evidenceReviewed : false,
+          verificationId: ownershipVerificationId,
+          recheckAt: ownershipRecheckAt ? ownershipRecheckAt.toISOString() : null,
+          dualReview: Boolean(secondReviewer),
+          secondReviewerUid: secondReviewer?.id ?? null,
+          legacyContactCleared: data.decision === "approved",
           ownershipTransferred: data.decision === "approved",
           publicationStatus: data.decision === "approved" ? "pending" : null,
         },

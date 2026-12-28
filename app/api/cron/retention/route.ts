@@ -5,6 +5,7 @@
 // 1. Enforces the documented log-retention policy (SECURITY.md):
 //      error_logs  — 30 days
 //      audit_log   — 365 days
+//      venue_verifications.case_reference — 365 days (decision kept)
 // 2. Runs the booking expiry sweep (lib/bookingExpiry.ts): expired quotes are
 //    marked expired and unverified UTR bookings release their date after the
 //    verification window.
@@ -48,9 +49,13 @@ export async function GET(request: Request) {
   return NextResponse.json(
     {
       ok,
-      purged: { errorLogs: retention.errors, auditLog: retention.audits },
+      purged: {
+        errorLogs: retention.errors,
+        auditLog: retention.audits,
+        verificationEvidence: retention.verificationEvidence,
+      },
       bookingExpiry,
-      policy: { errorLogsDays: 30, auditLogDays: 365 },
+      policy: { errorLogsDays: 30, auditLogDays: 365, verificationEvidenceDays: 365 },
     },
     { status: ok ? 200 : 500, headers: { "Cache-Control": "no-store" } },
   );

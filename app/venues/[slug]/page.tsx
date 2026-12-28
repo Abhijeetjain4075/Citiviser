@@ -13,6 +13,12 @@ import {
 } from "@/db/repo/venues";
 import { getPublicVenueBySlug } from "@/lib/publicDetailResources";
 import { isVerifiedHostOwnedPublicDetail } from "@/lib/venueVisibility";
+import { listApprovedPublicVerifications } from "@/db/repo/venueVerification";
+import {
+  PUBLIC_TRUST_PREAMBLE,
+  publicTrustLabels,
+  uncheckedPublicFacts,
+} from "@/lib/verification";
 import { cache } from "react";
 import type { Review } from "@/types";
 import { AMENITY_ICONS, formatINR } from "@/lib/utils";
@@ -119,6 +125,12 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
   // fails the gate is a claim page (no booking widget, no Offer, noindex).
   const canBook = isVerifiedHostOwnedPublicDetail(venue);
   const isUnclaimed = !canBook;
+  // Public trust labels come from approved, current facts only. The query
+  // never selects reviewer, evidence type, case reference or notes.
+  const trustLabels = canBook
+    ? publicTrustLabels(await listApprovedPublicVerifications(venue.id))
+    : [];
+  const uncheckedLabels = uncheckedPublicFacts(trustLabels);
   // Only send the fields each client component actually needs. Never serialize
   // host UPI, private contacts, owner IDs, or moderation metadata to browsers.
   const recentVenue = {
@@ -199,7 +211,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                   <span className="bg-white/20 backdrop-blur-md text-white text-micro font-black px-3 py-1.5 rounded-md uppercase tracking-widest border border-white/10">{venue.category}</span>
                     {venue.verified && (
                     <span className="bg-green-500/90 backdrop-blur-md text-white text-micro font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5 border border-green-400/50">
-                      <ShieldCheck className="w-3.5 h-3.5" /> Verification review recorded
+                      <ShieldCheck className="w-3.5 h-3.5" /> Listing review recorded
                     </span>
                   )}
                 </div>
@@ -213,7 +225,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
           <section className="relative w-full h-[45vh] md:h-[55vh] bg-gradient-to-br from-[#0A4D92] to-[#052b54] flex flex-col items-center justify-center overflow-hidden">
             <div className="relative z-10 text-center px-4 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white font-bold text-sm mb-6 shadow-xl">
-                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verified ? "Verification review recorded" : "Listing, not a certificate"}
+                <ShieldCheck className="w-4 h-4 text-green-400" /> {venue.verified ? "Listing review recorded" : "Listing, not a certificate"}
               </div>
               <p className="text-2xl md:text-4xl font-black text-white tracking-tight mb-4 leading-tight">
                 {venue.category || "Event venue"}
@@ -236,7 +248,7 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
             <span className="bg-[#0A4D92]/5 border border-[#0A4D92]/[0.15] text-[#0A4D92] text-micro font-black px-3 py-1.5 rounded-full uppercase tracking-widest">{venue.category}</span>
                 {venue.verified && (
                   <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-micro font-black px-3 py-1.5 rounded-md uppercase tracking-widest flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" /> Verification review recorded
+                <ShieldCheck className="w-3.5 h-3.5" /> Listing review recorded
               </span>
             )}
           </div>
@@ -294,6 +306,35 @@ export default async function VenueDetailPage({ params }: { params: Promise<{ sl
                     </div>
                   ))}
                 </div>
+
+                <section aria-labelledby="trust-checks-heading" className="rounded-2xl border border-slate-200 bg-white p-6">
+                  <h2 id="trust-checks-heading" className="text-xl font-black text-gray-900">What Citiviser checked</h2>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-600">{PUBLIC_TRUST_PREAMBLE}</p>
+                  {trustLabels.length > 0 ? (
+                    <ul className="mt-4 space-y-2">
+                      {trustLabels.map((label) => (
+                        <li key={label.fact} className="flex items-start gap-2 text-sm font-semibold text-emerald-800">
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{label.label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+                      No separate check label is current for this listing.
+                    </p>
+                  )}
+                  {uncheckedLabels.length > 0 && (
+                    <details className="mt-4">
+                      <summary className="cursor-pointer text-sm font-bold text-slate-700">What is not checked</summary>
+                      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-600">
+                        {uncheckedLabels.map((item) => (
+                          <li key={item.fact}>{item.label}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </section>
 
                 <section>
                   <h2 className="text-2xl font-black text-gray-900 mb-4">About this space</h2>

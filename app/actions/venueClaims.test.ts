@@ -112,7 +112,9 @@ function reviewForm(decision: "approved" | "rejected", overrides: Record<string,
   form.set("reason", "Reviewed the submitted property authority records and verified the claimant.");
   if (decision === "approved") {
     form.set("evidenceReference", "CASE-VERIFY-2026-001");
+    form.set("evidenceType", "registry_title_document");
     form.set("evidenceReviewed", "on");
+    form.set("conflictDeclared", "on");
   }
   for (const [key, value] of Object.entries(overrides)) form.set(key, value);
   return form;
@@ -122,7 +124,7 @@ describe("secure venue claim request workflow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requireAuth.mockResolvedValue(caller);
-    mocks.requireAdmin.mockResolvedValue({ ...caller, isAdmin: true });
+    mocks.requireAdmin.mockResolvedValue({ ...caller, uid: "admin-1", email: "admin@citiviser.test", isAdmin: true });
     mocks.headers.mockResolvedValue(new Headers({
       "x-vercel-forwarded-for": "203.0.113.10",
       "user-agent": "Citiviser test",
@@ -459,12 +461,23 @@ describe("secure venue claim request workflow", () => {
     expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
       type: "venue_claim_review",
       docId: requestRow.id,
-      authorUid: "host-123",
+      authorUid: "admin-1",
       decision: "approved",
       scores: expect.objectContaining({
         evidenceReference: "CASE-VERIFY-2026-001",
         evidenceReviewed: true,
       }),
+    }));
+    expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({
+      status: "revoked",
+    }));
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      venueId: "venue_legacy_123",
+      fact: "ownership_authority",
+      status: "approved",
+      evidenceType: "registry_title_document",
+      recheckAt: expect.any(Date),
+      reviewerUid: "admin-1",
     }));
     expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({
       action: "venue.claim.approved",
@@ -473,11 +486,98 @@ describe("secure venue claim request workflow", () => {
       metadata: expect.objectContaining({
         requestId: requestRow.id,
         evidenceReference: "CASE-VERIFY-2026-001",
+        evidenceType: "registry_title_document",
         evidenceReviewed: true,
         ownershipTransferred: true,
         publicationStatus: "pending",
+        legacyContactCleared: true,
+        dualReview: false,
       }),
     }));
+  });
+
+  it("refuses an ownership approval without an evidence type", async () => {
+    const result = await reviewVenueClaimRequest(reviewForm("approved", { evidenceType: "" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/evidence type/i);
+    expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+
+  it("refuses an ownership approval without a conflict-of-interest declaration", async () => {
+    const form = reviewForm("approved");
+    form.delete("conflictDeclared");
+
+    const result = await reviewVenueClaimRequest(form);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/conflict/i);
+    expect(mocks.getDb).not.toHaveBeenCalled();
+  });
+
+  it("refuses self-approval by the claimant administrator", async () => {
+    const selfRequest = { ...requestRow, claimantUid: "host-123" };
+    mocks.requireAdmin.mockResolvedValue({ ...caller, isAdmin: true });
+    mocks.getUserById.mockResolvedValue({ ...profile, id: "host-123" });
+    mocks.getDb.mockReturnValue({
+      select: vi.fn(() => ({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue([selfRequest]),
+      })),
+    });
+
+    const result = await reviewVenueClaimRequest(reviewForm("approved"));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/cannot approve their own/i);
+    expect(mocks.dbAtomic).not.toHaveBeenCalled();
+  });
+
+  it("requires a second administrator when legacy host contact is present", async () => {
+    mocks.getDb.mockReturnValue({
+      select: vi.fn(() => ({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue([requestRow]),
+      })),
+    });
+    setupReviewQueries([[requestRow], [{ actorEmail: "host@example.test" }]]);
+    setupTransaction([
+      [{
+        id: "venue_legacy_123", status: "published", ownerUid: null,
+        ownerEmail: "legacy@example.test", ownerPhone: "9876543210",
+        hostUpiId: "legacy@ybl", deletedAt: null,
+      }],
+    ]);
+
+    const result = await reviewVenueClaimRequest(reviewForm("approved"));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/second administrator/i);
+  });
+
+  it("refuses a second reviewer who is the same administrator", async () => {
+    mocks.getDb.mockReturnValue({
+      select: vi.fn(() => ({
+        from: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue([requestRow]),
+      })),
+    });
+    setupReviewQueries([[requestRow], [{ actorEmail: "host@example.test" }]]);
+    setupTransaction([
+      [{
+        id: "venue_legacy_123", status: "published", ownerUid: null,
+        ownerEmail: "legacy@example.test", ownerPhone: null,
+        hostUpiId: null, deletedAt: null,
+      }],
+    ]);
+
+    const result = await reviewVenueClaimRequest(reviewForm("approved", { secondReviewerUid: "admin-1" }));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/different administrator/i);
   });
 
   it("does not report an approved transaction as failed when cache revalidation throws", async () => {

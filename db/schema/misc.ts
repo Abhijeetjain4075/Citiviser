@@ -8,6 +8,7 @@ import {
   boolean,
   jsonb,
   index,
+  uniqueIndex,
   pgEnum,
   check,
 } from "drizzle-orm/pg-core";
@@ -215,6 +216,70 @@ export const moderationLogs = pgTable("moderation_logs", {
   scores:     jsonb("scores"),
   createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Venue verification decisions. One row per fact. Evidence documents are not
+// stored: only the evidence type and an internal case reference are kept.
+export const venueVerifications = pgTable(
+  "venue_verifications",
+  {
+    id:                text("id").primaryKey(),
+    venueId:           text("venue_id").notNull().references(() => venues.id, { onDelete: "cascade" }),
+    fact:              text("fact").notNull(),
+    status:            text("status").notNull(),
+    evidenceType:      text("evidence_type"),
+    caseReference:     text("case_reference"),
+    reviewerUid:       text("reviewer_uid").references(() => users.id, { onDelete: "set null" }),
+    reviewerEmail:     text("reviewer_email"),
+    reviewedAt:        timestamp("reviewed_at", { withTimezone: true }),
+    decisionReason:    text("decision_reason"),
+    recheckAt:         timestamp("recheck_at", { withTimezone: true }),
+    secondReviewerUid: text("second_reviewer_uid").references(() => users.id, { onDelete: "set null" }),
+    secondReviewedAt:  timestamp("second_reviewed_at", { withTimezone: true }),
+    evidencePurgedAt:  timestamp("evidence_purged_at", { withTimezone: true }),
+    createdAt:         timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:         timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    venueIdx: index("venue_verifications_venue_idx").on(t.venueId, t.createdAt.desc()),
+    currentIdx: uniqueIndex("venue_verifications_one_current_idx")
+      .on(t.venueId, t.fact)
+      .where(sql`${t.status} = 'approved'`),
+    recheckIdx: index("venue_verifications_recheck_idx")
+      .on(t.recheckAt)
+      .where(sql`${t.status} = 'approved'`),
+  })
+);
+
+// Appeal, dispute and suspension cases. Suspension keeps every verification
+// row and moderation event; only public visibility changes.
+export const venueTrustCases = pgTable(
+  "venue_trust_cases",
+  {
+    id:                  text("id").primaryKey(),
+    venueId:             text("venue_id").notNull().references(() => venues.id, { onDelete: "cascade" }),
+    kind:                text("kind").notNull(),
+    status:              text("status").notNull().default("open"),
+    openedByUid:         text("opened_by_uid").references(() => users.id, { onDelete: "set null" }),
+    summary:             text("summary").notNull(),
+    assignedReviewerUid: text("assigned_reviewer_uid").references(() => users.id, { onDelete: "set null" }),
+    resolutionReason:    text("resolution_reason"),
+    openedAt:            timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt:          timestamp("resolved_at", { withTimezone: true }),
+    createdAt:           timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:           timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    venueIdx: index("venue_trust_cases_venue_idx").on(t.venueId, t.createdAt.desc()),
+    openIdx: index("venue_trust_cases_open_idx")
+      .on(t.status, t.createdAt)
+      .where(sql`${t.status} IN ('open', 'under_review')`),
+  })
+);
+
+export type VenueVerification = typeof venueVerifications.$inferSelect;
+export type NewVenueVerification = typeof venueVerifications.$inferInsert;
+export type VenueTrustCase = typeof venueTrustCases.$inferSelect;
+export type NewVenueTrustCase = typeof venueTrustCases.$inferInsert;
 
 // Audit log — append-only record of every privileged action.
 // Unlike moderation_logs (which is content-focused), this tracks

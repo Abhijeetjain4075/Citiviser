@@ -162,6 +162,13 @@
       "when": 1797618000000,
       "tag": "0022_payment_evidence_and_refund_state",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797624000000,
+      "tag": "0023_venue_verification_review",
+      "breakpoints": true
     }
   ]
 }

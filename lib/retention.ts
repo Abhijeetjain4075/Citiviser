@@ -3,6 +3,9 @@
 // Policy (see SECURITY.md):
 //   • error_logs — 30 days
 //   • audit_log  — 365 days (SOC 2 evidence window; adjust per counsel)
+//   • venue_verifications.case_reference — 365 days. The decision, fact,
+//     reviewer and dates stay; the case reference to an external evidence
+//     bundle is cleared (evidence minimisation).
 //
 // Enforced by GET /api/cron/retention, which vercel.json schedules daily.
 // Previously this function existed with no caller at all, so the documented
@@ -13,6 +16,7 @@ import { getSql } from "@/db/pool";
 export interface RetentionResult {
   errors: number;
   audits: number;
+  verificationEvidence: number;
   ok: boolean;
 }
 
@@ -20,6 +24,7 @@ export async function purgeExpiredLogs(): Promise<RetentionResult> {
   const sql = getSql();
   let errors = 0;
   let audits = 0;
+  let verificationEvidence = 0;
   let ok = true;
 
   try {
@@ -40,5 +45,20 @@ export async function purgeExpiredLogs(): Promise<RetentionResult> {
     console.warn("[retention] audit_log purge failed:", err instanceof Error ? err.name : typeof err);
   }
 
-  return { errors, audits, ok };
+  try {
+    const purgedEvidence = await sql`
+      UPDATE venue_verifications
+         SET case_reference = NULL,
+             evidence_purged_at = now(),
+             updated_at = now()
+       WHERE case_reference IS NOT NULL
+         AND created_at < now() - interval '365 days'
+      RETURNING 1`;
+    verificationEvidence = Array.isArray(purgedEvidence) ? purgedEvidence.length : 0;
+  } catch (err) {
+    ok = false;
+    console.warn("[retention] verification evidence purge failed:", err instanceof Error ? err.name : typeof err);
+  }
+
+  return { errors, audits, verificationEvidence, ok };
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { authorizeAdmin } from "@/lib/adminAuthorization";
 import { buildClaimRequestEmailMap } from "@/lib/venueClaimAudit";
+import { requiresDualReview } from "@/lib/verification";
 import { getDb } from "@/db/client";
 import { auditLog, moderationLogs, users, venues } from "@/db/schema";
 import ReviewClaimForm from "./ReviewClaimForm";
@@ -55,6 +56,9 @@ export default async function VenueClaimReviewsPage() {
           state: venues.state,
           status: venues.status,
           ownerUid: venues.ownerUid,
+          ownerEmail: venues.ownerEmail,
+          ownerPhone: venues.ownerPhone,
+          hostUpiId: venues.hostUpiId,
           deletedAt: venues.deletedAt,
         }).from(venues).where(inArray(venues.id, venueIds))
       : Promise.resolve([]),
@@ -112,7 +116,7 @@ export default async function VenueClaimReviewsPage() {
         </header>
 
         <section className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950">
-          <strong>Approval control:</strong> enter an internal evidence or case reference that identifies the proof you actually reviewed. This form does not upload documents. Do not approve based only on an email address, venue name, phone number, self-attestation, or knowledge of a listing ID. Claim approval is not physical inspection, government accreditation, or publication approval.
+          <strong>Approval control:</strong> choose the ownership evidence type, enter an internal case reference that identifies the proof you actually reviewed, and declare any conflict of interest. This form does not upload documents. Do not approve based only on an email address, venue name, phone number, self-attestation, or knowledge of a listing ID. Claim approval is not physical inspection, government accreditation, payment verification, or publication approval.
         </section>
 
         {pendingRequests.length === 0 ? (
@@ -138,6 +142,11 @@ export default async function VenueClaimReviewsPage() {
                 venue && !venue.ownerUid && !venue.deletedAt &&
                 ["published", "unclaimed"].includes(venue.status) &&
                 scores.authorityRelationship === "owner"
+              );
+              const dualReviewRequired = Boolean(
+                venue && requiresDualReview({
+                  legacyContactPresent: Boolean(venue.ownerEmail || venue.ownerPhone || venue.hostUpiId),
+                })
               );
 
               return (
@@ -177,10 +186,19 @@ export default async function VenueClaimReviewsPage() {
                     <div className="rounded-xl border border-emerald-200 p-4">
                       <h3 className="text-sm font-black text-emerald-900">Approve after evidence review</h3>
                       <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                        Approval assigns this listing to the claimant, clears legacy host contact and payout values, enables host access, and sets the listing to pending publication review.
+                        Approval assigns this listing to the claimant, clears legacy host contact and payout values, revokes old ownership and listing labels, and sets the listing to pending publication review.
                       </p>
+                      {dualReviewRequired && (
+                        <p className="mt-2 rounded-lg bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+                          This listing still carries legacy host email, phone or UPI details. Two different administrators must approve the transfer.
+                        </p>
+                      )}
                       {stillClaimable && canonicalClaimantProfile && auditedRequestEmail ? (
-                        <ReviewClaimForm requestId={request.id} decision="approved" />
+                        <ReviewClaimForm
+                          requestId={request.id}
+                          decision="approved"
+                          dualReviewRequired={dualReviewRequired}
+                        />
                       ) : (
                         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs font-semibold text-amber-900">
                           Approval is disabled because only a legal property owner may receive owner-level access through this workflow, or the claimant/listing needs manual reconciliation.
