@@ -250,7 +250,7 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM drizzle.__drizzle_migrations
-          " | grep -qx '23' || { echo "::error::Expected 23 applied migrations."; exit 1; }
+          " | grep -qx '24' || { echo "::error::Expected 24 applied migrations."; exit 1; }
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM pg_trigger
@@ -265,8 +265,25 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM information_schema.tables
              WHERE table_schema = 'public'
-               AND table_name IN ('users','venues','venue_reviews','bookings','leads','blogs','notifications','error_logs','pipeline_runs','pipeline_saves','rate_limits','audit_log','moderation_logs','utr_ledger','citiviser_mcp_oauth_resource_clients')
-          " | grep -qx '15' || { echo "::error::Replay did not create every expected table."; exit 1; }
+               AND table_name IN ('users','venues','venue_reviews','bookings','leads','blogs','notifications','error_logs','pipeline_runs','pipeline_saves','rate_limits','audit_log','moderation_logs','utr_ledger','citiviser_mcp_oauth_resource_clients','venue_verifications','venue_trust_cases')
+          " | grep -qx '17' || { echo "::error::Replay did not create every expected table."; exit 1; }
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
+            SELECT count(*) FROM pg_class
+             WHERE relname IN ('venue_verifications','venue_trust_cases') AND relrowsecurity
+          " | grep -qx '2' || { echo "::error::RLS is not enabled on the trust tables."; exit 1; }
+
+          for role in anon authenticated; do
+            for priv in SELECT INSERT UPDATE DELETE; do
+              for rel in public.venue_verifications public.venue_trust_cases; do
+                held=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "SELECT has_table_privilege('$role','$rel','$priv')")
+                if [ "$held" != "f" ]; then
+                  echo "::error::$role still holds $priv on $rel"
+                  exit 1
+                fi
+              done
+            done
+          done
 
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tAc "
             SELECT count(*) FROM pg_class
@@ -299,7 +316,7 @@ jobs:
               done
             done
           done
-          echo "Schema replay complete: 23 migrations, 15 tables, RLS enabled, no direct data-API grants, directory index present, stay range trigger present."
+          echo "Schema replay complete: 24 migrations, 17 tables, RLS enabled, no direct data-API grants, directory index present, stay range trigger present."
       - name: Database-backed schema invariants
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/citiviser_replay

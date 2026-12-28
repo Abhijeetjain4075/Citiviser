@@ -89,4 +89,6 @@ A stay is not an event with a second date. It has its own product semantics.
 
 0022 adds the refund-evidence columns and constraints, copies legacy records without inventing host evidence, and replaces `mcp_cancel_booking` with a version that writes `refund_due_*` and refuses a cancellation after the start.
 
-Replay check: 0021 and 0022 are idempotent and were verified twice on a fresh disposable database (23 applied, second run 0). They are not applied to production in this task.
+0023 adds `venue_verifications` (one append-only decision per verification fact, evidence type and internal case reference only) and `venue_trust_cases` (appeal, dispute, suspension). Both are server-only: RLS is enabled and browser roles hold no privilege.
+
+Replay check: 0021, 0022 and 0023 are idempotent and were verified twice on a fresh disposable database (24 applied, second run 0). They are not applied to production in this task.
